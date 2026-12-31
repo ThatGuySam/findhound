@@ -8,7 +8,8 @@ Rune, GPUI and Blood each keep one local `finder palette` child alive while the 
 later. It uses standard macOS menus, settings controls and tooltips. The few pieces
 that are its own, such as rows, badges, key caps and icon buttons, are in
 [Kit.swift](swift/Sources/Findhound/Kit.swift) with their sizes and colors. Change
-the look there.
+the look there. [Two looks](../docs/looks.md) describes it for the other apps, next to
+the shadcn look and the setting that switches between them.
 
 - It follows light and dark mode, and Settings is a separate window.
 - Before you type, results are grouped by date. What is open now comes first

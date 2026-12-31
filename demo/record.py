@@ -41,9 +41,9 @@ STEPS = [
     settings("", 1500),
     settings("right", 400),
     settings("right right", 1100),
-    *[settings("right right" + " down" * n, 180) for n in range(1, 5)],
-    settings("right right" + " down" * 5, 500),
-    settings("right right" + " down" * 5 + " space", 2000),
+    *[settings("right right" + " down" * n, 180) for n in range(1, 6)],
+    settings("right right" + " down" * 6, 500),
+    settings("right right" + " down" * 6 + " space", 2000),
 ]
 
 
