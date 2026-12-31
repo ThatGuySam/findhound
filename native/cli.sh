@@ -30,6 +30,8 @@ if grep -aqF "$HOME/" "$folder/bin/finder"; then
 fi
 # The same folders as the packaged app, so the program finds its scripts.
 native/scripts.sh "$folder/Resources/app"
-tar -czf "$folder.tar.gz" -C dist "$name"
+# An archive lists the owner of each file, so leave this computer's user out of it.
+tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel \
+  -czf "$folder.tar.gz" -C dist "$name"
 rm -r "$folder"
 shasum -a 256 "$folder.tar.gz"
