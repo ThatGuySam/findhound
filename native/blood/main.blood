@@ -57,11 +57,18 @@ fn icon(s: State, start: u64, n: u64) -> ui.ImageId {
 }
 // What a button says when pointed at. Four of these follow the icons and matched ranges.
 fn button_name(data: [u8], start: u64, n: u64) -> str {
+    let end = std.bytes.find_byte(data, start, data.len(), '\n')
     let a = start
-    for _ in 0..7 { a = std.bytes.find_byte(data, a, data.len(), '\t') + 1 }
-    for _ in 0..n+5 { a = std.bytes.find_byte(data, a, data.len(), ',') + 1 }
+    for _ in 0..7 {
+        a = std.bytes.find_byte(data, a, end, '\t') + 1
+        if a > end { return "" }
+    }
+    for _ in 0..n+5 {
+        a = std.bytes.find_byte(data, a, end, ',') + 1
+        if a > end { return "" }
+    }
     let b = a
-    while b < data.len() && data[b] != ',' && data[b] != '\t' { b += 1 }
+    while b < end && data[b] != ',' && data[b] != '\t' { b += 1 }
     std.text.from_utf8_lossy(data[a..b])
 }
 fn named_icon(s: State, name: str) -> ui.ImageId {
@@ -453,7 +460,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 if !tip.is_empty() {
                     // Below the button and level with its right edge, on top of the next row.
                     v.row("tip-place", ui.Box { justify: .End, pad: ui.Insets { top: 42.0, right: tip_right } }) { mut v =>
-                        ui.kit.tooltip(mut v, "tip", tip, ui.tokens.Theme.Dark)
+                        ui.kit.tooltip(mut v, "tip", tip, .Dark)
                     }
                 }
             }

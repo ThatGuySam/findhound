@@ -114,7 +114,7 @@ test "clicking a result opens it, also on a highlighted word" {
     let s = State { hits: [0], data: "one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n" }
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Up)
-    let item = results_list().child("row0").child("item0")
+    let item = results_list().child("row0").child("line").child("item0")
     let assert .Some(whole) = w.rect_of(item)
     let assert .Some(word) = w.rect_of(item.child("title").child("mark4"))
     let spots = [(word.x + 2.0, word.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
