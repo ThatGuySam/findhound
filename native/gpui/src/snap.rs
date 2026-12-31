@@ -6,7 +6,7 @@
 use gpui::{
     AnyWindowHandle, App, Entity, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render,
-    ScrollDelta, ScrollWheelEvent, Window, point, px, size,
+    ScrollDelta, ScrollEvent, Window, point, px, size,
 };
 use std::time::Duration;
 
@@ -59,7 +59,7 @@ pub fn run<V: Render>(
                 send(&mut cx, win, release(at, button));
             }
             "scroll" => {
-                let event = ScrollWheelEvent {
+                let event = ScrollEvent {
                     position: at,
                     delta: ScrollDelta::Pixels(point(px(0.), px(n[2]))),
                     ..Default::default()
