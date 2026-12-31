@@ -2,9 +2,31 @@
 
 Rune, GPUI and Blood each keep one local `finder palette` child alive while the app is open. The Rust CLI loads the [shared store](../docs/reference.md#one-store-per-machine) and owns keyword matching, ranking, result order and the palette actions. Blood's UI and pipe client are written in Blood. Rune and GPUI share a Rust client. The palette picks up new records within a few seconds, without a relaunch. The browser still offers source filtering and semantic search. The native prototypes show up to 80 ranked keyword matches with up to four actions. They have no global shortcut.
 
+## The Swift version
+
+[swift](swift/) is a SwiftUI app over the same palette and store, for macOS 15 and
+later. It uses standard macOS menus, settings controls and tooltips. The few pieces
+that are its own, such as rows, badges, key caps and icon buttons, are in
+[Kit.swift](swift/Sources/Findhound/Kit.swift) with their sizes and colors. Change
+the look there.
+
+- It follows light and dark mode, and Settings is a separate window.
+- Before you type, results are grouped by date. What is open now comes first
+  once the check described below has run.
+- The buttons of a row show when it is selected or pointed at. Their space is always
+  kept, so titles don't move.
+- Command-K lists every action, Command-1 to 4 run one, Command-Y lists recent
+  searches, and a right click on a row opens the same actions.
+- Escape clears the search, then hides the app.
+
+It takes the rules in [Opening and loading](#opening-and-loading) from
+[Model.swift](swift/Sources/Findhound/Model.swift). To draw it off-screen, run
+`RECALL_DEMO=1 swift/.build/release/Findhound --snap swift.png`. RECALL_LOOK=light and
+RECALL_HOVER=2 change the scene, besides the variables below.
+
 ## Build and install
 
-Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood`. Both accept a subset of the names, and the build does all three without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
+Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood Swift`. Both accept a subset of the names, and the build does all four without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
 
 ## Packaged app and releases
 

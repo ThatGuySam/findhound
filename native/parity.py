@@ -18,6 +18,7 @@ apps = {
     "Rune": "rune/target/debug/recall-rune",
     "GPUI": "gpui/target/debug/recall-gpui",
     "Blood": "recall-blood",
+    "Swift": "swift/.build/release/Findhound",
 }
 rounds = 10
 # Open tabs are only in the palette and can change between runs.

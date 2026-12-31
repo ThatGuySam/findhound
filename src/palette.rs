@@ -453,7 +453,8 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 out.flush()?;
                 continue;
             }
-            if control == "recent" {
+            // The Swift client draws its own menu, so it only needs the list.
+            if control == "recent" || control == "recents" {
                 let past = history();
                 // Searches for an ID are listed by name, which takes the index.
                 if past.iter().any(|q| like_id(q.trim())) {
@@ -473,6 +474,14 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                         (Err(e), _) => resume_unwind(e),
                     }
                 };
+                if control == "recents" {
+                    for (label, query) in &list {
+                        writeln!(out, "{}\t{}", clean(label), clean(query))?;
+                    }
+                    out.write_all(&[0])?;
+                    out.flush()?;
+                    continue;
+                }
                 let labels: Vec<_> = list.iter().map(|(label, _)| label).collect();
                 let r = adapter
                     .args(["recent", &serde_json::json!(labels).to_string()])
