@@ -155,10 +155,12 @@ impl Index {
             m["title"] = Value::String(name);
             m["text"] = Value::String(text);
         }
-        *self
-            .counts
-            .entry(m["source"].as_str().unwrap().to_owned())
-            .or_default() += 1;
+        if m["source"] != missing::NOTICE {
+            *self
+                .counts
+                .entry(m["source"].as_str().unwrap().to_owned())
+                .or_default() += 1;
+        }
         for token in words(&title) {
             for n in 1..=3 {
                 let key: String = token.chars().take(n).collect();
@@ -185,7 +187,7 @@ impl Index {
         }
         self.docs.push(Doc {
             thread: m["source"] != "Files",
-            place: PLACES.iter().any(|p| m["source"] == *p),
+            place: PLACES.iter().any(|p| m["source"] == *p) || m["source"] == missing::NOTICE,
             updated: m["updated"].as_i64().unwrap_or_default(),
             meta: m,
             title,
@@ -249,6 +251,13 @@ impl Index {
                 continue;
             }
             let thread = d.thread;
+            // Something Recall needs from the person comes first until it is solved.
+            if d.meta["source"] == missing::NOTICE && terms.is_empty() {
+                if source.is_empty() && filters.is_empty() {
+                    hits.push((1, 0, i));
+                }
+                continue;
+            }
             // Recent lists work. A project is as new as its last chat and would repeat it.
             if d.place && terms.is_empty() && source.is_empty() && filters.is_empty() {
                 continue;

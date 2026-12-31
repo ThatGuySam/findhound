@@ -19,12 +19,17 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import locate
+
 REX = Path(
     "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current"
     "/Rex Server.app/Contents/MacOS/rex"
 )
 APP = "com.superlogical.rex"
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+# The route the Claude app uses for its own sessions. Anthropic does not document it.
+CLAUDE = "claude://claude.ai/epitaxy/"
 # How each agent names its conversation on the command line.
 ARGUMENT = {
     "claude": ("Claude Code", rf"(?:--resume|-r|--session-id)[ =]({UUID})"),
@@ -82,9 +87,9 @@ def processes(pids):
 
 def rows(path, sql, values=()):
     try:
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        with closing(locate.connect(path)) as db:
             return db.execute(sql, values).fetchall()
-    except sqlite3.Error:
+    except (OSError, sqlite3.Error):
         return []
 
 
@@ -94,7 +99,11 @@ def codex_started(when, cwd):
     Codex does not say which conversation a process shows. Two candidates mean
     there is no safe answer, and then the tab stays a result of its own.
     """
-    for path in sorted((Path.home() / ".codex").glob("state_*.sqlite"), reverse=True):
+    for path in sorted(
+        locate.codex_home(Path.home()).glob("state_*.sqlite"),
+        key=locate.number,
+        reverse=True,
+    ):
         found = rows(
             path,
             "SELECT id FROM threads WHERE cwd=? AND originator='codex-tui'"
@@ -200,13 +209,15 @@ def app_items():
         if r.get("entrypoint") == "claude-desktop" and r.get("sessionId")
     ]
     running = processes({r["pid"] for r in records})
+    # The app's own ID for a session leads to it. The transcript's ID does not.
     found = [
-        ("Claude Code", r["sessionId"], r.get("name"), "claude-app")
+        ("Claude Code", r["sessionId"], r.get("name"), CLAUDE + r["hostSessionId"])
         for r in records
         if "claude" in running.get(r["pid"], (0, ""))[1].lower()
+        and re.fullmatch(rf"local_{UUID}", r.get("hostSessionId") or "")
     ]
     route = rows(
-        home / ".codex/.codex-global-state.sqlite",
+        locate.codex_home(home) / ".codex-global-state.sqlite",
         "SELECT value FROM settings WHERE key='desktop-last-route-v1'",
     )
     # Another account adds a second route, and then neither is certain.

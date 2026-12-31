@@ -25,7 +25,8 @@ stay in the checkout.
   while the old one keeps answering. The next search uses it.
 - **A failed scan does not remove anything.** Every source is replaced in one
   transaction, and only after its scan finishes. If a scan stops, comes back
-  empty or cannot read a file or folder, the last good records stay.
+  empty or cannot read a file or folder, the last good records stay. See
+  [when another app changes](#when-another-app-changes).
 - **Duplicates merge.** The newest copy of a conversation supplies the title,
   date and links. If a preferred copy is older, its text stays searchable.
   Preference runs from named sources to background batches, cloud launches,
@@ -38,6 +39,50 @@ good scan and any problem for each source. Each machine keeps its own
 store. `./peer HOST` copies records from another machine, and `./refresh` then
 repeats that copy.
 
+
+## When another app changes
+
+Recall reads data that other apps move, rename and restructure without notice.
+It never changes that data. [locate.py](../locate.py) finds and opens it, and
+[store.py](../store.py) decides what a scan may remove.
+
+| What happened | What Recall does |
+| --- | --- |
+| A folder or database moved | Checks the app's own settings and every usual place. If all are empty, it looks through settings folders for a database with the same conversation IDs |
+| Several databases | Uses the one with the newest conversation, whatever its name |
+| A new layout it knows | Reads the new one, then older conversations that were not copied over |
+| One odd message, row or file | Skips it, keeps its old copy and reads the rest |
+| Messages are gone but titles remain | Reads the session file instead, or keeps the text it had |
+| An app went back to older data | Keeps the newer copy |
+| Many conversations vanish at once | Keeps its copies, marked "File missing" or "Recall's copy only" |
+| Nothing works | Keeps everything and shows one result named Recall, marked "Needs you", with what to do |
+
+At least five conversations and over 30% of a source must vanish together to
+count as many. Fewer are treated as deleted by you and leave Recall too. KEEP in
+store.py holds this rule. `recall store forget` removes the kept copies.
+
+If Recall can't find an app's folder, name it. This is saved in overrides.json.
+
+```sh
+recall config locate codex ~/Work/codex-home
+```
+
+The apps are codex, claude-code, t3, opencode and antigravity. CODEX_HOME,
+CODEX_SQLITE_HOME, CLAUDE_CONFIG_DIR, T3CODE_HOME, OPENCODE_DB and XDG_DATA_HOME
+are followed too, when Recall can see them. Apps opened from Finder don't get
+variables from your shell. The background schedule remembers the ones that were
+set when you turned it on.
+
+- A database that no app has open is read without creating files beside it.
+- If an app writes to such a database during the read, the read is repeated.
+- Codex session files without indexed messages take up to 20 seconds per refresh.
+  The background schedule reads the rest.
+- `recall store` lists every problem, and exports whose newest chat is over 30
+  days old.
+
+[test_chaos.py](../test_chaos.py) breaks made-up copies of all five apps in 29
+ways and fails database calls one at a time. When an app breaks Recall in a new
+way, add that case there first.
 
 ## Projects, sections, sites and devices
 
@@ -64,8 +109,8 @@ kind, and `device:server` lists what was copied from one computer.
   Office files under the indexed folders are listed by name.
 - ChatGPT project links use the address pattern without the name at the end.
   Claude projects are missing, because no local file holds their names.
-- These rows come from the whole scan. If any source fails, the last good
-  projects, sections and sites stay.
+- These rows come from the whole scan. If any source fails, new projects,
+  sections and sites are added and none are removed.
 
 - Second checkouts of a repository (Git worktrees), sample hosts such as
   your-site.com and sessions in temporary folders are skipped. So are offline
@@ -173,7 +218,7 @@ priority. It checks newest records first and reads up to the batch size of
 changed or unindexed sessions per source. It keeps up to 2,000 per source,
 with up to 32,000 characters of user text per session. Codex reads at most
 160 prompts, OpenCode reads 64 text parts, T3 reads 20 prompts and Claude Code
-skips files over 32 MB. Antigravity keeps only a title and preview. A source
+files over 32 MB are read once a day. Antigravity keeps only a title and preview. A source
 that fails does not stop the others. The schedule uses local data only. It does not call an agent, pull
 cloud history or embed. Stop the schedule before clearing.
 Existing base snapshots and vectors have separate lifecycles.
@@ -237,6 +282,7 @@ your setup.
 | `allow_private` | Folder names ending in -private that may be indexed |
 | `folders` | Folders to index, such as `["~/Code/app", "~/Notes"]`. The default is `["~/Code"]`. FINDER_ROOTS wins for one run |
 | `site_folders` | Folders to search for deployed sites, when they differ from `folders` |
+| `places` | Folders of apps that moved, set by `recall config locate` |
 | `archive` | A folder of ChatGPT and Claude exports to read on each refresh |
 | `queue` | A folder of cloud task launch receipts |
 | `vector_index` | Name of your Vectorize index. The default is `recall-v1` |

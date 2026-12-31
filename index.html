@@ -371,6 +371,7 @@
       Sections: ["≡", "#5b6b7a"],
       Sites: ["↗", "#2f7d6b"],
       Devices: ["▭", "#5a5f8a"],
+      Recall: ["!", "#a8541a"],
     };
     const preview =
       location.protocol === "file:" || location.search === "?demo";
@@ -449,6 +450,7 @@
           Number(a === "File") - Number(b === "File") ||
           Number(b.endsWith("web")) - Number(a.endsWith("web")),
       );
+      if (row.source === "Recall") return [["Copy details", row.missing]];
       const { Show, SSH, IP } = row.links;
       const show = Show ? [["Show all", Show]] : [];
       return [
@@ -561,7 +563,7 @@
             "small",
             [
               row.source,
-              row.missing ? "File missing" : "",
+              row.missing ? row.label || "File missing" : "",
               row.host,
               row.source === "Files"
                 ? row.uid.split("/").slice(-3, -1).join("/")

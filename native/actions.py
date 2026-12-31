@@ -13,12 +13,15 @@ import sys
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+APP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP))
+import locate
+
 try:
     from native import live
 except ImportError:  # Run as a script, the folder on the path is this one.
     import live
 
-APP = Path(__file__).resolve().parents[1]
 # The finder binary passes the shared data folder. See home() in store.py.
 ROOT = Path(os.environ.get("RECALL_HOME") or APP / "local")
 PREFS = ROOT / "preferences.json"
@@ -68,7 +71,6 @@ ALERT = """on run argv
 end run"""
 DETAILS = "This conversation can't be opened"
 APPS = {
-    "Claude Code": "Claude",
     "ChatGPT": "ChatGPT",
     "Claude Cloud": "Claude",
     "T3": "T3 Code (Nightly)",
@@ -105,11 +107,15 @@ end run"""
     ).strip()
 
 
-def lookup(pattern, sql, value):
+def lookup(kind, sql, value):
     """Return the first match for a conversation ID in local app databases."""
-    for path in sorted(Path.home().glob(pattern), reverse=True):
+    try:
+        paths = locate.databases(kind, Path.home())
+    except OSError:  # Moved, and to more than one place.
+        paths = []
+    for path in sorted(paths, key=locate.number, reverse=True):
         try:
-            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            with closing(locate.connect(path)) as db:
                 if row := db.execute(sql, (value,)).fetchone():
                     return row[0] or ""
         except sqlite3.Error:
@@ -119,8 +125,10 @@ def lookup(pattern, sql, value):
 
 def claude_session(value):
     """Return a resumable session ID and its starting folder."""
-    projects = Path.home() / ".claude/projects"
-    path = next(projects.rglob(f"*{value}.jsonl"), None)
+    folders = locate.claude_folders(Path.home())
+    path, projects = next(
+        ((p, f) for f in folders for p in f.rglob(f"*{value}.jsonl")), (None, None)
+    )
     if not path:
         raise ValueError(
             "Claude Code has no saved transcript for this conversation on this Mac."
@@ -144,10 +152,8 @@ def check_codex(value):
     Codex keeps the thread in its database after a cleanup removes the file,
     then fails to open it. It also compresses older files by itself.
     """
-    path = lookup(
-        ".codex/state_*.sqlite", "SELECT rollout_path FROM threads WHERE id=?", value
-    )
-    if path and not any(os.path.isfile(path + end) for end in ("", ".zst")):
+    path = lookup("codex", "SELECT rollout_path FROM threads WHERE id=?", value)
+    if path and not locate.rollout(path, locate.codex_home(Path.home())):
         raise ValueError(
             "Codex still lists this conversation, but its saved file is no longer on "
             "this computer. It was moved or deleted. Codex expects it at:\n" + path
@@ -161,18 +167,14 @@ def session(source, value):
         value, folder = claude_session(value)
     elif source == "Codex":
         check_codex(value)
-        folder = lookup(
-            ".codex/state_*.sqlite", "SELECT cwd FROM threads WHERE id=?", value
-        )
+        folder = lookup("codex", "SELECT cwd FROM threads WHERE id=?", value)
     elif source == "OpenCode":
         folder = lookup(
-            ".local/share/opencode/opencode.db",
-            "SELECT directory FROM session WHERE id=?",
-            value,
-        )
+            "opencode", "SELECT directory FROM session_v2 WHERE id=?", value
+        ) or lookup("opencode", "SELECT directory FROM session WHERE id=?", value)
     elif source == "Antigravity":
         uris = lookup(
-            ".gemini/antigravity*/conversation_summaries.db",
+            "antigravity",
             "SELECT workspace_uris FROM conversation_summaries WHERE conversation_id=?",
             value,
         )
@@ -186,6 +188,19 @@ def session(source, value):
     return value, folder
 
 
+def installed(name):
+    """The app, or another edition of it, such as T3 Code (Beta) for (Nightly)."""
+    folders = [Path("/Applications"), Path.home() / "Applications"]
+    if any((f / f"{name}.app").exists() for f in folders):
+        return name
+    base = name.split(" (")[0]
+    others = [p for f in folders for p in f.glob(f"{base} (*).app")]
+    others += [p for f in folders for p in f.glob(f"{base}.app")]
+    if not others:
+        return name
+    return max(others, key=lambda p: p.stat().st_mtime).stem
+
+
 def terminal(run, folder, p):
     """Run one command line in the chosen terminal."""
     # Apps start with a bare PATH. An interactive login shell finds the CLIs.
@@ -196,6 +211,24 @@ def terminal(run, folder, p):
     if name == "Ghostty":
         return ["/usr/bin/open", "-na", "Ghostty", "--args", "-e", *shell]
     return ["/usr/bin/osascript", "-e", TERMINAL, "--", shell[-1]]
+
+
+def check_claude(link):
+    """Raise unless the Claude app still lists this session. The link never fails."""
+    uid = link.removeprefix(live.CLAUDE)
+    if not re.fullmatch(rf"local_{live.UUID}", uid):
+        raise ValueError("Invalid session link")
+    folder = Path.home() / "Library/Application Support/Claude/claude-code-sessions"
+    for path in folder.glob("*/*/local_*.json"):
+        record = live.read(path)
+        if record.get("sessionId") == uid:
+            if record.get("isArchived"):
+                raise ValueError(
+                    "This session is archived in the Claude app. Unarchive it there, "
+                    "or use Terminal."
+                )
+            return
+    raise ValueError("The Claude app no longer lists this session. Use Terminal.")
 
 
 def go(target):
@@ -218,6 +251,8 @@ def open_tab(source, uid):
 
 def destination(source, label, value, uid, p):
     """Prefer a tab that is already open. The list on screen can be out of date."""
+    if label == "Go to" and value.startswith(live.CLAUDE):
+        return command(source, "App", value, p)
     if label == "Go to" and source not in RESUME:
         return go(value)
     if label in ("Terminal", "Resume", "Go to") and source in RESUME:
@@ -245,9 +280,10 @@ def command(source, label, value, p):
     if label in ("Copy ID", "Copy IP"):
         return ["/usr/bin/pbcopy"]
     if label == "Details":
-        return ["/usr/bin/osascript", "-e", ALERT, "--", DETAILS, value]
+        title = "Recall needs your help" if source == "Recall" else DETAILS
+        return ["/usr/bin/osascript", "-e", ALERT, "--", title, value]
     if label == "Launch":
-        return ["/usr/bin/open", "-a", APPS[source]]
+        return ["/usr/bin/open", "-a", installed(APPS[source])]
     parsed = urlsplit(value)
     if label == "Web" and parsed.scheme == "https":
         browser = p.get("browser", DEFAULT)
@@ -256,6 +292,9 @@ def command(source, label, value, p):
         if not (Path(app).stem == browser and os.path.isdir(app)):
             app = browser
         return ["/usr/bin/open", *(["-a", app] if browser != DEFAULT else []), value]
+    if label == "App" and value.startswith(live.CLAUDE):
+        check_claude(value)
+        return ["/usr/bin/open", value]
     if (
         label == "App"
         and source == "Claude Cloud"

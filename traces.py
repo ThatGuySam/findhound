@@ -1,6 +1,7 @@
 """Replay searches followed by a thread read. No raw calls or queries in reports."""
 
-from sources import DB, connect
+from locate import connect
+from sources import DB
 import store
 import json
 import re

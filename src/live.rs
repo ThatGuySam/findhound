@@ -108,7 +108,11 @@ impl Open {
             // Before typing, show what is open first.
             for hit in &mut hits {
                 let get = |k: &str| hit.2[k].as_str().unwrap_or("");
-                hit.0 = usize::from(targets.contains_key(&(get("source"), get("uid"))));
+                hit.0 = if get("source") == super::missing::NOTICE {
+                    2 // Something Recall needs from the person.
+                } else {
+                    usize::from(targets.contains_key(&(get("source"), get("uid"))))
+                };
             }
         }
         hits.sort_by_key(|h| std::cmp::Reverse((h.0, h.1)));

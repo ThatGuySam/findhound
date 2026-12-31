@@ -12,6 +12,7 @@ import subprocess
 import sys
 import zipfile
 
+import locate
 import sources as s
 import store
 
@@ -35,9 +36,9 @@ def conversations(path):
                     r"conversations[-_0-9]*\.json", Path(member.filename).name
                 ):
                     with archive.open(member) as f:
-                        yield from json.load(f)
+                        yield from locate.items(json.load(f))
     else:
-        yield from json.loads(path.read_bytes())
+        yield from locate.items(json.loads(path.read_bytes()))
 
 
 def export(chat, kind, path):
@@ -208,8 +209,19 @@ def main():
         import assist
 
         return assist.main(sys.argv[2:])
+    if sys.argv[1:2] == ["locate"]:
+        parser = argparse.ArgumentParser(prog="recall config locate")
+        parser.add_argument("app", choices=sorted(locate.NAMES))
+        parser.add_argument("folder", help="Where that app keeps its data")
+        a = parser.parse_args(sys.argv[2:])
+        try:
+            print("Recall will read", locate.locate(a.app, a.folder))
+        except (OSError, ValueError) as err:
+            raise SystemExit(str(err)) from None
+        return
     parser = argparse.ArgumentParser(
-        prog="finder config", epilog="Also available: background --help, assist --help"
+        prog="recall config",
+        epilog="Also available: background --help, assist --help, locate --help",
     )
     sub = parser.add_subparsers(dest="action", required=True)
     add = sub.add_parser("add", help="Index or replace a named source")

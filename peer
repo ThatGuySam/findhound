@@ -14,7 +14,7 @@ matches=[p for p in json.load(sys.stdin)["Peer"].values()
 if len(matches)!=1: sys.exit("Expected one online Tailscale peer")' "$host"
 # The other computer needs only Python. The scanner is sent along and removed again.
 # Add --files to skip its conversations. The login and key come from the SSH config.
-tar -cf - sources.py places.py store.py tags.py |
+tar -cf - sources.py locate.py places.py store.py tags.py |
   ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6 "$host" \
     'dir=$(mktemp -d) && trap "rm -r $dir" EXIT && tar -xf - -C "$dir" && python3 "$dir/sources.py"' "$@" |
   python3 store.py ingest "peer:$host"
