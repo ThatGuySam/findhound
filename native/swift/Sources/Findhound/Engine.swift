@@ -32,24 +32,29 @@ final class Engine: @unchecked Sendable {
 
     /// Wait for a search, but not longer than this. For the list a window opens with.
     func search(_ query: String, within seconds: Double, then: @escaping (Reply?) -> Void) {
-        let lock = NSLock()
+        let state = Early()
         let ready = DispatchSemaphore(value: 0)
-        var early: Reply??
-        var waiting = true
         queue.async {
             let reply = self.searchNow(query)
-            lock.lock()
-            let direct = waiting
-            if direct { early = .some(reply) }
-            lock.unlock()
+            let direct = state.lock.withLock {
+                if state.waiting { state.reply = .some(reply) }
+                return state.waiting
+            }
             if direct { ready.signal() } else { DispatchQueue.main.async { then(reply) } }
         }
         _ = ready.wait(timeout: .now() + seconds)
-        lock.lock()
-        waiting = false
-        let reply = early
-        lock.unlock()
+        let reply = state.lock.withLock {
+            state.waiting = false
+            return state.reply
+        }
         if let reply { then(reply) }
+    }
+
+    /// Whether someone still waits for the reply, or the reply itself.
+    private final class Early: @unchecked Sendable {
+        let lock = NSLock()
+        var waiting = true
+        var reply: Reply??
     }
 
     /// Ask for something other than a search, such as the settings.

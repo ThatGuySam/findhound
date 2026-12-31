@@ -238,9 +238,11 @@ struct Row: View {
                 }
             }
         } else {
-            Text(Self.when(item.age))
+            // The heading already says today and yesterday.
+            Text(model.now.layout.grouped && item.age.hasSuffix("day") && item.open == nil
+                ? "" : Self.when(item.age))
                 .font(Look.detail)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
     }
@@ -283,7 +285,7 @@ struct Footer: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(count).foregroundStyle(.tertiary).monospacedDigit()
+            Text(count).fontWeight(.regular).foregroundStyle(.secondary).monospacedDigit()
             Spacer()
             if model.phase == .results, let item = model.current {
                 ForEach(Array(item.actions.prefix(2).enumerated()), id: \.offset) { i, action in

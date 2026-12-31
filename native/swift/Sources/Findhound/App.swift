@@ -13,7 +13,7 @@ struct FindhoundApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
-        .defaultSize(width: 760, height: 580)
+        .defaultSize(width: 760, height: 600)
         .defaultPosition(UnitPoint(x: 0.5, y: 0.3))
         .commands {
             CommandGroup(replacing: .newItem) {}

@@ -13,7 +13,7 @@ import SwiftUI
         let page = env["RECALL_VIEW"] == "settings"
         let window = page
             ? window(SettingsView(model: model), size: NSSize(width: 500, height: 640), tall: false)
-            : window(MainView(model: model), size: NSSize(width: 760, height: 580), tall: true)
+            : window(MainView(model: model), size: NSSize(width: 760, height: 600), tall: true)
         let host = window.contentView!
         settle(0.4)
         if env["RECALL_SLOW"] == nil {

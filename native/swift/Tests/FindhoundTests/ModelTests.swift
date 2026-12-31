@@ -46,6 +46,13 @@ import XCTest
         XCTAssertEqual(sorted.entries, [.header("Today"), .row(0), .header("Past week"), .row(1), .row(2)])
         XCTAssertEqual(sorted.row(at: Layout.inset + 1), nil)
         XCTAssertEqual(sorted.row(at: Layout.inset + Layout.header + 1), 0)
+        var open = [item("today"), item("2d")]
+        open[1].open = "Rex"
+        XCTAssertEqual(
+            Layout(open, grouped: true).entries, [.header("Today"), .row(0), .header("Past week"), .row(1)])
+        XCTAssertEqual(
+            Layout(open.reversed(), grouped: true).entries,
+            [.header("Open now"), .row(0), .header("Today"), .row(1)])
         let mixed = Layout([item("today"), item("2d"), item("today")], grouped: true)
         XCTAssertEqual(mixed.entries, [.row(0), .row(1), .row(2)])
     }

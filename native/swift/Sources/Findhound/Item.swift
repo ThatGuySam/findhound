@@ -57,9 +57,10 @@ struct Item: Equatable {
     }
 
     /// The heading this belongs under before anything is typed.
-    var group: String {
-        if source == "Findhound" { return "Needs you" }
-        if open != nil { return "Open now" }
+    func group(leading: Bool) -> String {
+        if leading && source == "Findhound" { return "Needs you" }
+        // Open results lead, except in the list a window opens with. There the date counts.
+        if leading && open != nil { return "Open now" }
         switch age {
         case "today": return "Today"
         case "yesterday": return "Yesterday"
@@ -160,6 +161,8 @@ struct Layout: Equatable {
         var height: CGFloat { if case .header = self { Layout.header } else { Layout.row } }
     }
     var entries: [Entry] = []
+    private static let first = ["Needs you", "Open now"]
+    var grouped: Bool { if case .header = entries.first { true } else { false } }
 
     init(rows: Int) { entries = (0..<rows).map(Entry.row) }
 
@@ -170,10 +173,11 @@ struct Layout: Equatable {
         var seen: [String] = []
         var out: [Entry] = []
         for (i, item) in hits.enumerated() {
-            if item.group != seen.last {
-                if seen.contains(item.group) { return }
-                seen.append(item.group)
-                out.append(.header(item.group))
+            let group = item.group(leading: seen.allSatisfy(Self.first.contains))
+            if group != seen.last {
+                if seen.contains(group) { return }
+                seen.append(group)
+                out.append(.header(group))
             }
             out.append(.row(i))
         }

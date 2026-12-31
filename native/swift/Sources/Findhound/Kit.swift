@@ -83,7 +83,8 @@ struct Badge: View {
             Image(systemName: symbol).font(.system(size: 8, weight: .bold))
             Text(text).font(.system(size: 10.5, weight: .semibold))
         }
-        .foregroundStyle(color)
+        // Towards black or white, so it stays readable in light and dark.
+        .foregroundStyle(color.mix(with: .primary, by: 0.35))
         .padding(.horizontal, 5)
         .frame(height: Self.height)
         .background(color.opacity(0.15), in: .soft(5))
