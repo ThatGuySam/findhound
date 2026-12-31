@@ -459,7 +459,20 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 if past.iter().any(|q| like_id(q.trim())) {
                     live.wait(Ready::All, Duration::from_secs(20));
                 }
-                let list = recent(&live.get(), &past);
+                let list = loop {
+                    let index = live.get();
+                    match (
+                        catch_unwind(AssertUnwindSafe(|| recent(&index, &past))),
+                        &index,
+                    ) {
+                        (Ok(list), _) => break list,
+                        (Err(_), Catalog::Saved(_)) => {
+                            live.give_up(&index);
+                            live.wait(Ready::All, Duration::from_secs(20));
+                        }
+                        (Err(e), _) => resume_unwind(e),
+                    }
+                };
                 let labels: Vec<_> = list.iter().map(|(label, _)| label).collect();
                 let r = adapter
                     .args(["recent", &serde_json::json!(labels).to_string()])
@@ -523,23 +536,24 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 ready = live.wait(wanted, if retries { BLINK } else { HOUR });
             }
             // These are copies, so an action still matches the list on screen after a reload.
-            if ready >= wanted {
+            if let Some(index) = live.ready(wanted) {
                 // What is open leads the list before typing, so only that list waits for it.
                 // The one a window opens with doesn't, because it should be there at once.
                 open.refresh(blank && (number > 0 || whole));
-                let index = live.get();
                 let search = || open.search(&index, &query, 80);
                 match (catch_unwind(AssertUnwindSafe(search)), &index) {
                     (Ok(docs), _) => break docs,
                     // A damaged file. Load everything and ask again.
                     (Err(_), Catalog::Saved(_)) => {
-                        live.give_up();
+                        live.give_up(&index);
                         blinked = false;
                     }
                     (Err(e), _) => resume_unwind(e),
                 }
             } else if let (true, Some(first)) = (blank, first) {
                 break open.search(first, "", 80);
+            } else if ready >= wanted {
+                continue; // It was taken away just now. Wait again.
             } else {
                 let others = !here && *copies.get_or_insert_with(|| live.has_copies());
                 out.write_all(loading(others).as_bytes())?;
@@ -550,7 +564,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
             out.write_all(row(m, &query).as_bytes())?;
         }
         // The first scan can take a while, and an empty list would look broken.
-        if live.wait(wanted, Duration::ZERO) >= wanted && live.get().is_empty() {
+        if live.ready(wanted).is_some_and(|index| index.is_empty()) {
             if let Some(Ok(None)) = scan.as_mut().map(|s| s.try_wait()) {
                 scanned = Instant::now();
             }
