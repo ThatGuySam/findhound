@@ -242,6 +242,16 @@ def claude_status(uid, tags):
     return {**tags, **t.make(status=status)}
 
 
+def claude_links(uid):
+    """Link to this session in the Claude desktop app, if the app lists it."""
+    row = claude_desktop().get(uid) or {}
+    name = str(row.get("sessionId") or "")
+    if row.get("isArchived") or not re.fullmatch(r"local_[0-9a-f-]{36}", name):
+        return {}
+    # The app's own route for its sessions. Anthropic does not document it.
+    return {"Claude app": "claude://claude.ai/epitaxy/" + name}
+
+
 def claude_tags(uid, cwd, linked):
     row = claude_desktop().get(uid)
     if name := t.folder(cwd):
@@ -487,7 +497,9 @@ def transcript(p, source):
                 tags={k: v for k, v in tags.items() if k in ("project", "repo")},
             )
         if prompts:
-            emit(source, uid, prompts[0], when, " ".join(prompts[::-1]), p, tags=tags)
+            links = claude_links(uid) if source == "Claude Code" else {}
+            text = " ".join(prompts[::-1])
+            emit(source, uid, prompts[0], when, text, p, tags=tags, links=links)
 
 
 def rollouts():

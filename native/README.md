@@ -58,7 +58,7 @@ search after a pause waits for that check, about half a second and at most 1.5.
 | --- | --- | --- |
 | Rex tab running Claude Code, Codex, Antigravity or OpenCode | Rex's API and the program's conversation ID | Go to, which shows that tab |
 | Any other Rex tab | Rex's API, as a result with source Rex | Go to |
-| Claude desktop app, code sessions | Claude Code's live session records | Launch, which only shows the app |
+| Claude desktop app, code sessions | Claude Code's live session records | Go to, which shows that session |
 | Codex desktop app | The app's last visited conversation | App |
 
 A tab that shows a known conversation adds no second result, and its tab name
@@ -112,7 +112,13 @@ session is used when Rex is showing a remote one. macOS asks
 once to let Recall control the terminal. Failures show the underlying error.
 Launch opens an app without navigating to a session. T3, Antigravity and
 OpenCode have it because Recall knows no link to a conversation in those apps.
-T3 uses Launch and Copy ID. File
+T3 uses Launch and Copy ID.
+
+App on a Claude Code conversation shows that session in the Claude app, if the app
+lists it and it is not archived. It uses `claude://claude.ai/epitaxy/` and the app's
+own ID for the session. The app uses this address itself, but Anthropic does not
+document it, so an update could break it. Tested with Claude 20.10192.1. Avoid
+`claude://resume`, which can import a second copy of the conversation. File
 remains available as a fallback. Claude links follow the [documented chat
 format](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link).
 ChatGPT receives its web URL through macOS Open With.
