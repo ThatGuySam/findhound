@@ -470,8 +470,11 @@ Find your AI conversations and jump back into them.
   recall store               Show where the index is and what is in it
   recall config --help       Add ChatGPT and Claude exports, and other settings
 
-Search lists 10 results. Before the words, add --all for up to 80 or --json for
-programs.
+Search lists 10 results. These options go before the words:
+  --limit N                  List up to N results, at most 80. --all is 80
+  --json                     Print JSON, as a pipe gets
+  --fields title,uid,links   Print only these fields, one JSON result per line
+
 Filter with tags, such as: recall search status:active repo:planner calendar
 
 More: https://github.com/ThatGuySam/sams-thread-search
@@ -480,6 +483,63 @@ const COMMANDS: [&str; 12] = [
     "refresh", "search", "gui", "palette", "sources", "index", "same", "eval", "embed", "semantic",
     "sync", "remote",
 ];
+
+/// Print the results for a person, or as JSON.
+fn search(args: &[String]) -> io::Result<()> {
+    let mut json = !io::stdout().is_terminal();
+    let (mut limit, mut fields, mut from) = (None, vec![], 1);
+    while let Some(flag) = args.get(from) {
+        let value = args.get(from + 1).map_or("", String::as_str);
+        match flag.as_str() {
+            "--json" => json = true,
+            "--all" => limit = Some(80),
+            "--limit" => {
+                let n = value.parse().ok().filter(|n| (1..=80).contains(n));
+                limit =
+                    Some(n.ok_or_else(|| io::Error::other("--limit needs a number from 1 to 80"))?);
+                from += 1;
+            }
+            "--fields" => {
+                fields = value.split(',').collect();
+                if let Some(odd) = fields.iter().find(|f| !preview::FIELDS.contains(f)) {
+                    return Err(io::Error::other(format!(
+                        "There is no field \"{odd}\". Choose from: {}",
+                        preview::FIELDS.join(",")
+                    )));
+                }
+                from += 1;
+            }
+            _ => break,
+        }
+        from += 1;
+    }
+    let query = args[from..].join(" ");
+    let mut hits = store::Live::once(&query, 80)?.ok_or_else(|| io::Error::other(store::EMPTY))?;
+    let mut out = io::stdout().lock();
+    if json || !fields.is_empty() {
+        hits.truncate(limit.unwrap_or(80));
+    }
+    if !fields.is_empty() {
+        for doc in &hits {
+            writeln!(out, "{}", preview::pick(doc, &query, &fields))?;
+        }
+        return Ok(());
+    }
+    if json {
+        let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &query)).collect();
+        return writeln!(out, "{}", json!(hits));
+    }
+    if hits.is_empty() {
+        return writeln!(out, "Nothing found. Try fewer words.");
+    }
+    let shown = &hits[..hits.len().min(limit.unwrap_or(10))];
+    let color = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
+    write!(out, "{}", list::show(shown, &query, color))?;
+    if hits.len() > shown.len() {
+        writeln!(out, "More matches: recall search --all {query}")?;
+    }
+    Ok(())
+}
 
 fn main() {
     if let Err(err) = run() {
@@ -628,12 +688,13 @@ fn run() -> io::Result<()> {
     if cmd == "index" {
         return saved::save();
     }
+    if cmd == "search" {
+        return search(&args);
+    }
     let live = store::Live::load(cmd == "gui")?;
     let index = live.loaded();
     if index.docs.is_empty() {
-        return Err(io::Error::other(
-            "Nothing is indexed yet. Run: recall refresh\nIf you just did, it found no conversations from the apps it knows on this computer.",
-        ));
+        return Err(io::Error::other(store::EMPTY));
     }
     match cmd {
         "gui" => serve(live, args.get(1).map(String::as_str).unwrap_or("9473"))?,
@@ -664,33 +725,6 @@ fn run() -> io::Result<()> {
                 "pairs={total} indexed={present} hit@10={hit} p95_us={:?}",
                 times.get(times.len() * 95 / 100)
             );
-        }
-        "search" => {
-            let (mut json, mut limit, mut from) = (!io::stdout().is_terminal(), 10, 1);
-            while let Some(flag) = args.get(from) {
-                match flag.as_str() {
-                    "--json" => json = true,
-                    "--all" => limit = 80,
-                    _ => break,
-                }
-                from += 1;
-            }
-            let query = args[from..].join(" ");
-            let hits = index.search(&query, "", 80);
-            let mut out = io::stdout().lock();
-            if json {
-                let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &query)).collect();
-                return writeln!(out, "{}", json!(hits));
-            }
-            if hits.is_empty() {
-                return writeln!(out, "Nothing found. Try fewer words.");
-            }
-            let shown: Vec<_> = hits.iter().take(limit).map(|d| (*d).clone()).collect();
-            let color = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
-            write!(out, "{}", list::show(&shown, &query, color))?;
-            if hits.len() > shown.len() {
-                writeln!(out, "More matches: recall search --all {query}")?;
-            }
         }
         _ => return Err(io::Error::other("Unknown command, see recall help")),
     }
