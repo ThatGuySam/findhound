@@ -5,6 +5,7 @@ folders, then written once at the end, so one result covers every app that uses 
 Reads local files and the local Tailscale status only. No address is contacted.
 """
 
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -29,18 +30,10 @@ DEPLOYED = re.compile(
 )
 URL = re.compile(r"https://[a-zA-Z0-9.-]+\.[a-z]{2,}(?:/[\w./-]*)?")
 CONSOLES = ("dash.cloudflare.com", "vercel.com", "app.netlify.com", "claude.ai")
-HINTS = (
-    b" triggers",
-    b"Deployment ",
-    b"Production",
-    b"Aliased: ",
-    b"Website URL",
-    b"claude.ai/",
-    b".workers.dev",
-    b".pages.dev",
-    b".vercel.app",
-    b".netlify.app",
-)
+# Checked on every line of large logs, so few and cheap.
+HINTS = (b"s.dev", b".vercel.app", b".netlify.app", b" triggers", b"claude.ai/")
+# Hosts that documentation and templates use.
+SAMPLE = re.compile(r"(?:^|[.-])(?:example|your|my-?domain|changeme)(?:[.-]|$)")
 SKIP = {
     "node_modules",
     "target",
@@ -128,7 +121,7 @@ def conversation(source, updated, tags):
 def site(url, updated=0, title="", text=(), config=None, tags=None):
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
-    if parts.scheme != "https" or "." not in host:
+    if parts.scheme != "https" or "." not in host or SAMPLE.search(host):
         return
     # Cloudflare Pages gives each upload an address of its own. Keep the lasting one.
     host = re.sub(r"^[0-9a-f]{8}\.(?=[^.]+\.pages\.dev$)", "", host)
@@ -195,6 +188,7 @@ def folders(roots, private):
                 if not d.startswith(".")
                 and d not in SKIP
                 and not private(Path(base) / d)
+                and not t.worktree(Path(base) / d)
             ]
             if (Path(base) / ".vercel/project.json").is_file():
                 names_in = Path(base) / ".vercel/project.json"
@@ -272,14 +266,26 @@ def tailscale():
     return json.loads(run.stdout) if run.returncode == 0 else None
 
 
+def device(row):
+    return (row.get("DNSName") or row.get("HostName") or "").split(".")[0].lower()
+
+
 def devices(status, stamp, now):
     """Your own devices. Other people's shared machines are left out."""
     mine = (status.get("Self") or {}).get("UserID")
+    # Cloud tools leave behind dozens of machines called something-1, something-2.
+    peers = list((status.get("Peer") or {}).values())
+    sizes = Counter(re.sub(r"-\d+$", "-", device(p)) for p in peers)
+    gone = [
+        p
+        for p in peers
+        if not p.get("Online") and sizes[re.sub(r"-\d+$", "-", device(p))] >= 5
+    ]
     for own, row in [
         (True, status.get("Self") or {}),
-        *((False, p) for p in (status.get("Peer") or {}).values()),
+        *((False, p) for p in peers if p not in gone),
     ]:
-        name = (row.get("DNSName") or row.get("HostName") or "").split(".")[0].lower()
+        name = device(row)
         if not own and row.get("UserID") != mine and not row.get("Tags"):
             continue
         links = {}

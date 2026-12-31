@@ -1,5 +1,5 @@
 // Reads the catalog written by store.py. Every client goes through this file.
-use super::Index;
+use super::{missing, Index};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
@@ -123,7 +123,7 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
         index.add(json!({
             "key": text(0)?, "host": host, "source": source, "uid": text(3)?,
             "title": text(4)?, "updated": r.get::<_, i64>(5)?, "links": links,
-            "tags": tags, "text": text(8)?,
+            "tags": tags, "text": text(8)?, "away": away.is_some(),
         }));
     }
     // A device lists its files only when some were copied from it.
@@ -133,6 +133,8 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
             doc.meta["links"]["Show"] = json!(format!("device:{name}"));
         }
     }
+    let user = env::var_os("HOME").unwrap_or_default();
+    missing::mark(&mut index, Path::new(&user));
     Ok((version, index))
 }
 

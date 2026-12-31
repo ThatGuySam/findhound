@@ -101,12 +101,15 @@ let claude = Mark(app: handler("claude://x") ?? named("Claude"), letter: "C", co
 let antigravity = Mark(app: named("Antigravity"), letter: "A", color: hex(0x7455af))
 let opencode = Mark(app: named("OpenCode"), letter: "O", color: hex(0x444444))
 let t3 = Mark(app: named("T3 Code (Nightly)"), letter: "T", color: hex(0xa14c75))
+let rex = Mark(
+    app: space.urlForApplication(withBundleIdentifier: "com.superlogical.rex"), letter: "R",
+    color: hex(0x3b4a5a))
 let vscode = Mark(app: handler("vscode://file/x"), letter: "V", color: hex(0x2472c8))
 
 var icons: [(String, Mark)] = [
     ("app-codex", codex), ("app-chatgpt", chatgpt), ("app-claude", claude),
     ("app-antigravity", antigravity), ("app-opencode", opencode), ("app-t3", t3),
-    ("app-vscode", vscode),
+    ("app-vscode", vscode), ("app-rex", rex),
     ("web-codex", codex), ("web-chatgpt", chatgpt), ("web-claude", claude),
     ("web-other", Mark(symbol: "globe")),
     ("cli-codex", codex), ("cli-claude", claude), ("cli-antigravity", antigravity),

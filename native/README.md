@@ -8,7 +8,26 @@ Use the Recall checkout under `~/Library/Application Support/Recall`. Run `./bui
 
 ## Check search parity
 
-From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. Empty batches are valid.
+From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid.
+
+## What a result shows
+
+[preview.rs](../src/preview.rs) writes the title line for every client, and the
+clients put a background behind the words it marks. The browser gets the same
+line as `preview` in the JSON.
+
+- **Name.** Attachment paths are dropped, other local paths shrink to the file
+  name, and the notice that opens a continued Claude Code session gives way to
+  the request in its summary. Searching still uses the original words.
+- **Match.** If the title holds the match, it is highlighted there. If the
+  conversation text covers more of the query, the line keeps the start of the
+  name and quotes the text around the match. The quote comes from the stored
+  excerpt, so a word beyond the excerpt limit cannot be shown.
+- **Long names.** Without a match they lose their end. File names lose their
+  middle, because the end holds the version and type.
+
+A result that matched only on a tag, source or ID has no highlight. The tag is
+on the line below.
 
 ## Destination icons
 
@@ -27,6 +46,34 @@ in local/icons. No app artwork is stored in Git. Run the build again after
 changing a default app. An app that is missing gets a colored letter. Without
 local/icons the buttons show text only. [The palette](../src/palette.rs) picks
 the icon for each action. Copy ID opens nothing and has no icon.
+
+## What is open now
+
+Results that are open on this Mac start their second line with where, such as
+Open in Rex. They come first until you type. [live.py](live.py) checks while the
+palette is in use, at most every two seconds, and nothing is stored. The first
+search after a pause waits for that check, about half a second and at most 1.5.
+
+| Open in | Found through | First action |
+| --- | --- | --- |
+| Rex tab running Claude Code, Codex, Antigravity or OpenCode | Rex's API and the program's conversation ID | Go to, which shows that tab |
+| Any other Rex tab | Rex's API, as a result with source Rex | Go to |
+| Claude desktop app, code sessions | Claude Code's live session records | Launch, which only shows the app |
+| Codex desktop app | The app's last visited conversation | App |
+
+A tab that shows a known conversation adds no second result, and its tab name
+finds the conversation too. If one is open in Rex and an app, Rex wins. Terminal
+also goes to an open Rex tab instead of resuming a second copy. If the tab has
+closed since the list was drawn, Go to resumes the conversation.
+
+- A Codex tab started without an ID is matched by folder and start time. If two
+  conversations fit, the tab stays a separate result.
+- Only this Mac's Rex server is read, not tabs on other hosts.
+- Browser tabs are not marked. Firefox has no scripting interface to switch to
+  a tab, and asking Safari or Chrome would make macOS request permission.
+- The browser version of Recall does not show open items.
+
+Set `RECALL_LIVE=0` to turn the check off. Sample data always leaves it off.
 
 ## Inspect without taking focus
 
@@ -83,16 +130,24 @@ answers `settings` and `set` with every row as it now stands, so a refused
 change shows its real state and a message. To add a setting, add its row there.
 
 To inspect it off-screen, add `RECALL_VIEW=settings` to the demo commands above.
+Add `RECALL_QUERY=conference` instead to see a search.
 Run `../toolchain/toolchains/v0.0.28/blood test` in `blood` for its key and
 click tests. `RECALL_DEMO=1 RECALL_TEST=1 ./recall-blood` also changes a sample
 setting and searches again, to check that replies stay in step.
 
-## Known problem: Codex threads without a session file
+## Conversations whose file is missing
 
-Codex keeps a thread in `~/.codex/state_*.sqlite` after its file under
-`~/.codex/sessions` is removed, for example by a disk cleanup. Recall still finds
-the thread, but Codex cannot open it and reports "failed to resolve rollout
-path". App and Terminal now check for the file,
-plain or compressed as `.jsonl.zst`, and say where to restore it. Search results
-do not mark these threads yet. Keep session files, or a backup of them, when
-cleaning up disk space.
+An app can list a conversation after its saved file is moved or deleted. Codex
+keeps it in its database, and Recall may still have it in a snapshot from before
+Claude Code [removed the transcript](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically),
+after 30 days by default. Opening one fails with errors such as Codex's "failed
+to resolve rollout path".
+
+[missing.rs](../src/missing.rs) checks for these files each time the catalog
+loads. A missing conversation shows "File missing" beside its source and a reason
+on hover. It ranks lower than similar results, but still leads when it is clearly
+the best match. App and Terminal give way to Details, which shows the reason, and
+to File when there is an exported copy. Column nine of a palette row holds the
+reason. Codex files compressed as `.jsonl.zst` count as present. Only Codex and
+Claude Code are checked, and conversations with a web link are left alone. A file
+that disappears after the catalog loads is still caught when it is opened.

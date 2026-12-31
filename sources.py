@@ -244,6 +244,8 @@ def claude_status(uid, tags):
 
 def claude_tags(uid, cwd, linked):
     row = claude_desktop().get(uid)
+    if name := t.folder(cwd):
+        places.project(name, "Claude Code", t.checkout(cwd)[0] or cwd)
     repos = [t.repo(cwd), *linked]
     if row:
         repos.append(row.get("prRepository"))
@@ -739,8 +741,12 @@ DOCUMENTS = {
 }
 
 
-def folder_roots():
-    return os.environ.get("FINDER_ROOTS", str(HOME / "Code")).split(os.pathsep)
+def folder_roots(key="folders"):
+    """Folders to index. FINDER_ROOTS wins over overrides.json, then ~/Code."""
+    if "FINDER_ROOTS" in os.environ:
+        return os.environ["FINDER_ROOTS"].split(os.pathsep)
+    listed = OVERRIDES.get(key) or OVERRIDES.get("folders") or ["~/Code"]
+    return [str(HOME / f[2:]) if f.startswith("~/") else f for f in listed]
 
 
 def files(roots=None):
@@ -757,6 +763,8 @@ def files(roots=None):
         "coverage",
         "backups",
     }
+    # Another computer's code mostly repeats repositories that are here too.
+    wanted = {".md", ".txt", *DOCUMENTS} if "--files" in sys.argv else CODE | DOCUMENTS
     for root in roots or folder_roots():
         if not root or private(root):
             continue
@@ -771,13 +779,14 @@ def files(roots=None):
                 if not d.startswith(".")
                 and d not in skip
                 and not private(Path(base) / d)
+                and not t.worktree(Path(base) / d)
             ]
             for name in names:
                 p = Path(base) / name
                 if (
                     name.startswith(".")
                     or p.is_symlink()
-                    or p.suffix.lower() not in CODE | DOCUMENTS
+                    or p.suffix.lower() not in wanted
                 ):
                     continue
                 if SECRET.search(name):
@@ -833,7 +842,8 @@ def claude_code():
 
 
 def sites():
-    places.folders([r for r in folder_roots() if r and not private(r)], private)
+    roots = [r for r in folder_roots("site_folders") if r and not private(r)]
+    places.folders(roots, private)
     places.match()
     places.write(emit, ("Sites",))
 

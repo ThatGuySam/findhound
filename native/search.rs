@@ -4,9 +4,13 @@ use std::{
 };
 pub struct Item {
     pub title: String,
+    /// Byte ranges of the title that matched the search.
+    pub marks: Vec<std::ops::Range<usize>>,
     pub source: String,
     pub actions: Vec<String>,
     pub icons: Vec<String>,
+    /// Why nothing can open this conversation. Empty when it can be opened.
+    pub missing: String,
     key: String,
 }
 pub struct Setting {
@@ -38,6 +42,8 @@ pub struct Search {
     /// Highlight the current settings row once arrow keys are in use.
     pub keys: bool,
 }
+/// Behind matched words. The usual text colour stays readable on it, selected or not.
+pub const MARK: u32 = 0x7a5600;
 pub fn icon_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
         .join("Library/Application Support/Recall/local/icons")
@@ -104,19 +110,29 @@ impl Search {
         }
         for line in String::from_utf8_lossy(&buf).lines() {
             let v: Vec<_> = line.split('\t').collect();
-            if v.len() != 8 {
+            if v.len() != 9 {
                 self.hits.clear();
                 return;
             }
+            // Four icon names, then the matched ranges, such as 3-7 12-15.
+            let mut icons = v[7].split(',');
+            let names = icons.by_ref().take(4).map(String::from).collect();
+            let marks = icons.next().unwrap_or("").split(' ').filter_map(|m| {
+                let (a, b) = m.split_once('-')?;
+                let range = a.parse().ok()?..b.parse().ok()?;
+                v[0].get(range.clone()).map(|_| range)
+            });
             self.hits.push(Item {
                 title: v[0].into(),
+                marks: marks.collect(),
                 source: v[1].into(),
                 actions: [v[2], v[3], v[4], v[6]]
                     .into_iter()
                     .filter(|x| !x.is_empty())
                     .map(String::from)
                     .collect(),
-                icons: v[7].split(',').map(String::from).collect(),
+                icons: names,
+                missing: v[8].into(),
                 key: v[5].into(),
             });
         }

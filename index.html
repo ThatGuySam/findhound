@@ -205,6 +205,12 @@
     #menu[hidden] {
       display: none;
     }
+    mark {
+      background: #ffe08a;
+      color: #192532;
+      border-radius: 3px;
+      corner-shape: superellipse(1.5);
+    }
     .primary:hover {
       background: #145eb9;
     }
@@ -414,13 +420,29 @@
       if (cls) n.className = cls;
       return n;
     }
+    // The server sends the line in pieces and says which ones matched.
+    function title(row) {
+      const b = node("b", "");
+      for (const [text, matched] of row.preview)
+        b.append(matched ? node("mark", text) : text);
+      return b;
+    }
+    // Sample records have no server, so mark the words that start like the query.
+    function samplePreview(text, query) {
+      const terms = query.replace(/\S+:("[^"]*"?|\S*)/g, "").match(/[\p{L}\p{N}]+/gu);
+      if (!terms) return [[text, false]];
+      return text
+        .split(new RegExp("(?<![\\p{L}\\p{N}])(" + terms.join("|") + ")", "giu"))
+        .map((part, i) => [part, i % 2 === 1]);
+    }
     function actions(row) {
       const links = Object.entries(row.links).filter(
-        ([, url]) =>
-          preview ||
-          /^(https:\/\/|chatgpt:\/\/|codex:\/\/|vscode:\/\/|file:\/\/)/.test(
-            url,
-          ),
+        ([label, url]) =>
+          !(row.missing && label !== "File") &&
+          (preview ||
+            /^(https:\/\/|chatgpt:\/\/|codex:\/\/|vscode:\/\/|file:\/\/)/.test(
+              url,
+            )),
       );
       links.sort(
         ([a], [b]) =>
@@ -534,16 +556,12 @@
         icon.style.setProperty("--color", color);
         const desc = node("span", "", "desc");
         desc.append(
-          node(
-            "b",
-            row.title === row.uid && !["Sites", "Devices", "Projects", "Sections"].includes(row.source)
-              ? "Untitled"
-              : row.title,
-          ),
+          title(row),
           node(
             "small",
             [
               row.source,
+              row.missing ? "File missing" : "",
               row.host,
               row.source === "Files"
                 ? row.uid.split("/").slice(-3, -1).join("/")
@@ -571,6 +589,7 @@
           select(i);
           q.focus();
         };
+        if (row.missing) b.title = row.missing;
         b.ondblclick = () => el("open").click();
         list.append(b);
       });
@@ -631,6 +650,9 @@
                     body: JSON.stringify(payload),
                   })
                 ).json();
+            if (preview)
+              for (const r of data.hits)
+                r.preview = samplePreview(r.title, payload.q);
             if (seq === revision) render(data);
           } catch {
             if (seq === revision)

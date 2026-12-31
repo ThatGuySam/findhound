@@ -26,6 +26,7 @@ class Places(unittest.TestCase):
         self.enterContext(
             patch.dict("os.environ", FINDER_ROOTS=str(self.home / "Code"))
         )
+        self.enterContext(patch.object(tags, "SCRATCH", ("/scratch/",)))
         self.enterContext(patch.object(places, "tailscale", return_value=None))
         self.app = self.home / "Code/shop"
         (self.app / ".git").mkdir(parents=True)
@@ -99,9 +100,9 @@ class Places(unittest.TestCase):
         (self.app / "wrangler.jsonc").write_text(
             """{ // "name": "old"
               "name": "shop", /* two */
-              "routes": [{"pattern": "shop.example.com/*"}, "www.shop.example.com",
-                         "*.any.example.com/*"],
-              "env": {"beta": {"route": "https://beta.example.com",}},
+              "routes": ["your-site.com", {"pattern": "shop.demo.dev/*"}, "www.shop.demo.dev",
+                         "*.any.demo.dev/*"],
+              "env": {"beta": {"route": "https://beta.demo.dev",}},
             }"""
         )
         self.session(
@@ -111,17 +112,17 @@ class Places(unittest.TestCase):
         rows = self.run_all()
         sites = {uid for source, uid in rows if source == "Sites"}
         self.assertEqual(
-            sites, {"shop.example.com", "beta.example.com", "shop.team.workers.dev"}
+            sites, {"shop.demo.dev", "beta.demo.dev", "shop.team.workers.dev"}
         )
-        row = rows["Sites", "shop.example.com"]
-        self.assertEqual(row["links"]["Original"], "https://shop.example.com/")
+        row = rows["Sites", "shop.demo.dev"]
+        self.assertEqual(row["links"]["Original"], "https://shop.demo.dev/")
         self.assertTrue(row["links"]["File"].endswith("wrangler.jsonc"))
         self.assertEqual(row["tags"]["project"], "shop")
 
     def test_sites_from_deploy_output(self):
         art = "https://claude.ai/code/artifact/0a1b2c3d-0000-4000-8000-00000000000a"
         output = (
-            "Deployed demo triggers (1 sec)\n  https://demo.example.org\n"
+            "Deployed demo triggers (1 sec)\n  https://up.demo.org\n"
             "Current Version ID: x https://dash.cloudflare.com/abc"
         )
         self.session(
@@ -129,8 +130,8 @@ class Places(unittest.TestCase):
         )
         rows = self.run_all()
         sites = {uid for source, uid in rows if source == "Sites"}
-        self.assertEqual(sites, {"demo.example.org", art[8:]})
-        self.assertIn("Plan the launch", rows["Sites", "demo.example.org"]["text"])
+        self.assertEqual(sites, {"up.demo.org", art[8:]})
+        self.assertIn("Plan the launch", rows["Sites", "up.demo.org"]["text"])
         self.assertEqual(
             places.scan(
                 "Deployment complete! Take a peek over at https://0a1b2c3d.demo.pages.dev"
@@ -170,18 +171,45 @@ class Places(unittest.TestCase):
                 "a": {**peer, "DNSName": "Server.demo.ts.net.", "Online": True},
                 "b": {**peer, "DNSName": "phone.demo.ts.net.", "OS": "iOS",
                       "LastSeen": "2026-01-02T03:04:05Z"},
+                **{f"r{n}": {**peer, "DNSName": f"runner-{n}.demo.ts.net.", "Online": n == 1}
+                   for n in range(6)},
                 "c": {**peer, "DNSName": "guest.demo.ts.net.", "UserID": 2},
             },
         }  # fmt: skip
         places.devices(status, sources.stamp, 99)
         rows = {uid: row for (_, uid), row in places.found.items()}
-        self.assertEqual(set(rows), {"desk", "server", "phone"})
+        self.assertEqual(set(rows), {"desk", "server", "phone", "runner-1"})
         self.assertEqual(rows["server"]["links"], {"IP": "100.64.0.2", "SSH": "server"})
         self.assertEqual(rows["server"]["updated"], 99)
         self.assertEqual(rows["phone"]["links"], {"IP": "100.64.0.2"})
         self.assertEqual(
             rows["phone"]["updated"], sources.stamp("2026-01-02T03:04:05Z")
         )
+
+    def test_skips_scratch_folders_and_worktrees(self):
+        self.assertEqual(tags.folder("/scratch/abc"), "")
+        self.assertEqual(tags.folder("/work/scratchpad/x"), "")
+        self.assertEqual(tags.folder("/work/shop"), "shop")
+        for name, link in (("copy", "/worktrees/copy"), ("part", "/modules/part")):
+            folder = self.home / "Code" / name
+            folder.mkdir()
+            (folder / ".git").write_text(f"gitdir: {self.app}/.git{link}")
+            (folder / "wrangler.toml").write_text(f'route = "{name}.demo.dev"')
+            (folder / "notes.md").write_text("x")
+        rows = self.run_all()
+        self.assertIn(("Sites", "part.demo.dev"), rows)
+        self.assertNotIn(("Sites", "copy.demo.dev"), rows)
+        found = [Path(u).parent.name for s, u in rows if s == "Files"]
+        self.assertEqual(found, ["part"])
+
+    def test_folder_list(self):
+        with patch.dict("os.environ"):
+            del sources.os.environ["FINDER_ROOTS"]
+            self.assertEqual(sources.folder_roots(), [str(self.home / "Code")])
+            with patch.object(sources, "OVERRIDES", {"folders": ["~/Notes", "/x"]}):
+                both = [str(self.home / "Notes"), "/x"]
+                self.assertEqual(sources.folder_roots(), both)
+                self.assertEqual(sources.folder_roots("site_folders"), both)
 
     def test_incomplete_scan_does_not_replace_gathered_places(self):
         self.session()

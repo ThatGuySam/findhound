@@ -142,6 +142,10 @@ class Actions(unittest.TestCase):
         self.assertEqual(run("Devices", "Copy IP", "100.64.0.2"), ["/usr/bin/pbcopy"])
         self.assertEqual(run("Projects", "Folder", "file:///x")[-1], "file:///x")
 
+    def test_details_explains_without_opening(self):
+        cmd = actions.command("Codex", "Details", "It was moved.", {})
+        self.assertEqual(cmd[-2:], [actions.DETAILS, "It was moved."])
+
     def test_rejects_unsafe_ids(self):
         for source in actions.RESUME:
             with self.assertRaises(ValueError):

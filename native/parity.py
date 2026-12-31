@@ -20,6 +20,8 @@ apps = {
     "Blood": "recall-blood",
 }
 rounds = 10
+# Open tabs are only in the palette and can change between runs.
+os.environ["RECALL_LIVE"] = "0"
 payload = ("\n".join(queries) + "\n") * rounds
 start = time.perf_counter()
 with subprocess.Popen(

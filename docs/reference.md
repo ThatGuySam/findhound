@@ -67,7 +67,12 @@ kind, and `device:server` lists what was copied from one computer.
 - These rows come from the whole scan. If any source fails, the last good
   projects, sections and sites stay.
 
-To add another computer's files, run `./peer NAME --files` once. It needs
+- Second checkouts of a repository (Git worktrees), sample hosts such as
+  your-site.com and sessions in temporary folders are skipped. So are offline
+  devices from a numbered set of five or more, such as runner-1 to runner-9.
+
+To add another computer's documents, run `./peer NAME --files` once. Code files
+are left out, and `folders` in that computer's own overrides.json applies. It needs
 Tailscale, Python there and an SSH login that already works without a prompt.
 Leave out `--files` to copy its conversations too. `./refresh` then repeats the
 same copy while the computer is awake. Those files open in VS Code over SSH.
@@ -229,6 +234,8 @@ your setup.
 | --- | --- |
 | `aliases` | Words that dictation gets wrong, each with what was meant, such as `{"acmay": "acme"}` |
 | `allow_private` | Folder names ending in -private that may be indexed |
+| `folders` | Folders to index, such as `["~/Code/app", "~/Notes"]`. The default is `["~/Code"]`. FINDER_ROOTS wins for one run |
+| `site_folders` | Folders to search for deployed sites, when they differ from `folders` |
 | `archive` | A folder of ChatGPT and Claude exports to read on each refresh |
 | `queue` | A folder of cloud task launch receipts |
 | `vector_index` | Name of your Vectorize index. The default is `recall-v1` |
@@ -242,3 +249,6 @@ python3 -m unittest
 ```
 
 [native/README.md](../native/README.md) covers checks for the Mac apps.
+
+On a Mac the native apps also list open Rex tabs, mark what is already open and
+go there first. See [what is open now](../native/README.md#what-is-open-now).
