@@ -25,6 +25,22 @@ This is an early beta. Expect rough edges, and please
 [report what breaks](../../issues). Leave private titles and searches out of
 your report.
 
+## Review Claude Code responses
+
+Run `findhound audit --scan` to index local Claude Code transcripts. Repeat to
+refresh changed files. Type `audit:claude` in any search box or run
+`findhound search audit:claude`. Try `audit:claude omission` to narrow the
+results, or `audit:claude page:2` for the next 80. The terminal shows ten
+by default. Run `findhound audit --all` for every candidate as JSON.
+
+The scan checks visible replies, proposed edits and delegated instructions
+for omitted work, substitutions, softened copy, work left on hold, added
+prerequisites, sourcing restrictions, disclaimers and delegation constraints.
+It checks the recorded model, using Claude Code as the fallback for an
+unknown model. Review the original request before drawing conclusions.
+The local index keeps offsets and metadata. It skips changed files until
+the next scan. Search results can include private excerpts.
+
 ## Everywhere it looks
 
 | | Place |

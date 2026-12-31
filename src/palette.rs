@@ -64,6 +64,14 @@ pub(super) fn detail(doc: &Value) -> String {
         _ => "".into(),
     };
     let source = clean(get("source"));
+    if doc["rule"].is_string() {
+        return format!(
+            "{} · {} · {}",
+            source,
+            clean(get("host")),
+            clean(get("date"))
+        );
+    }
     let mut detail = match source.as_str() {
         "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
         _ => source,
@@ -531,6 +539,15 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         let here = filters.iter().any(|f| f.stays_here());
         let wanted = if here { Ready::Here } else { Ready::All };
         let docs = loop {
+            if let Some(filter) = super::review::filter(&query) {
+                match super::review::hits(filter) {
+                    Ok(reviews) => break reviews,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        break vec![];
+                    }
+                }
+            }
             let mut ready = live.wait(wanted, Duration::ZERO);
             if ready < wanted && blank && newest.is_none() {
                 // The saved index is usually open before the newest rows could be read.

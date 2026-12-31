@@ -5,6 +5,7 @@ mod live;
 mod missing;
 mod palette;
 mod preview;
+mod review;
 mod saved;
 mod store;
 mod tags;
@@ -408,7 +409,17 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 let mut error = "";
                 let idx = live.loaded();
                 let (text, filters) = tags::parse(query);
-                let hits = if matches!(mode, "semantic" | "remote") && !text.is_empty() {
+                let reviews;
+                let hits = if let Some(filter) = review::filter(query) {
+                    reviews = review::hits(filter).unwrap_or_else(|_| {
+                        error = "Claude review unavailable. Run findhound audit --scan.";
+                        vec![]
+                    });
+                    reviews
+                        .iter()
+                        .filter(|d| source.is_empty() || d["source"] == source)
+                        .collect()
+                } else if matches!(mode, "semantic" | "remote") && !text.is_empty() {
                     let output = Command::new("local/env/bin/python")
                         .args(["vectors.py", mode, &text])
                         .env("FINDER_KEYS", "1")
@@ -463,6 +474,8 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
 const HELP: &str = "\
 Find your AI conversations and jump back into them.
 
+  findhound audit --scan         Check local Claude Code transcripts
+  findhound search audit:claude  Review flagged replies and edits
   findhound refresh             Read your conversations. Run this first
   findhound search WORDS        List the best matches, newest first without words
   findhound resume ID           Reopen a conversation in this terminal
@@ -514,7 +527,11 @@ fn search(args: &[String]) -> io::Result<()> {
         from += 1;
     }
     let query = args[from..].join(" ");
-    let mut hits = store::Live::once(&query, 80)?.ok_or_else(|| io::Error::other(store::EMPTY))?;
+    let mut hits = if let Some(filter) = review::filter(&query) {
+        review::hits(filter)?
+    } else {
+        store::Live::once(&query, 80)?.ok_or_else(|| io::Error::other(store::EMPTY))?
+    };
     let mut out = io::stdout().lock();
     if json || !fields.is_empty() {
         hits.truncate(limit.unwrap_or(80));
@@ -568,8 +585,9 @@ fn run() -> io::Result<()> {
         println!("findhound {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    if matches!(cmd, "config" | "store" | "resume") {
+    if matches!(cmd, "config" | "store" | "resume" | "audit") {
         let script = match cmd {
+            "audit" => "review.py",
             "config" => "configure.py",
             "store" => "store.py",
             _ => "resume.py",
