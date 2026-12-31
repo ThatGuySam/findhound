@@ -339,6 +339,8 @@ def command(source, label, value, p):
     if label == "Details":
         title = "Recall needs your help" if source == "Recall" else DETAILS
         return ["/usr/bin/osascript", "-e", ALERT, "--", title, value]
+    if (source, label) == ("Recall", "Choose folder"):
+        return [sys.executable, str(APP / "native/settings.py"), "choose", value]
     if label == "Launch":
         return ["/usr/bin/open", "-a", installed(APPS[source])]
     parsed = urlsplit(value)

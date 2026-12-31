@@ -175,6 +175,7 @@ def patterns(kind, home, codex=None):
         return found
     return [
         *((f, "conversation_summaries.db") for f in setting(kind)),
+        *((f, "*/conversation_summaries.db") for f in setting(kind)),
         (home, ".gemini/antigravity*/conversation_summaries.db"),
     ]
 
@@ -324,6 +325,10 @@ KEPT = "Recall kept what it had."
 CHANGED = "changed how it saves conversations"
 
 
+# Settings and a "Needs you" result offer a folder picker for a problem that says this.
+CHOOSE = "Choose folder here or in Settings."
+
+
 def explain(kind, err=None):
     """What happened, then on a second line what to do. One line means just wait."""
     name = NAMES.get(kind, kind)
@@ -332,7 +337,7 @@ def explain(kind, err=None):
         places = " and ".join(err.args[1:])
         return (
             f"{name}'s data is in more than one place: {places}. {KEPT}\n"
-            f"Choose the one you use: recall config locate {kind} FOLDER"
+            f"Pick the one you use. Click {CHOOSE}"
         )
     if isinstance(err, Changed) or "locked" in said or "busy" in said:
         return (
@@ -349,7 +354,7 @@ def explain(kind, err=None):
             f"Open {name} so it can repair its database, then refresh Recall."
         )
     if err is None or isinstance(err, FileNotFoundError):
-        fix = f" If you moved its folder, run: recall config locate {kind} FOLDER"
+        fix = f" If you moved its folder, click {CHOOSE}"
         return (
             f"{name}'s conversations are not where Recall last found them. {KEPT}\n"
             f"Open {name} once, then refresh Recall." + (fix if kind in NAMES else "")
@@ -361,18 +366,50 @@ def explain(kind, err=None):
     )
 
 
-def locate(kind, folder):
-    """Save a folder that a person chose, after checking that the data is in it."""
-    folder = Path(folder).expanduser().resolve()
-    if kind == "claude-code":
-        good = any((folder / "projects").rglob("*.jsonl"))
-    else:
+def holds(kind, folder):
+    """Whether an app's data is directly in this folder."""
+    try:
+        if kind == "claude-code":
+            for path in list(folder.glob("projects/*/*.jsonl"))[:20]:
+                with path.open("rb") as f:
+                    if b'"sessionId"' in f.read(65536):
+                        return True
+            return False
         files = SIGNATURES[kind][0]
         if kind == "codex":
-            files = (*files, "sessions/**/rollout-*")
-        good = any(True for f in files for _ in folder.glob(f))
-    if not good:
+            files = (*files, "sessions/*/*/*/rollout-*", "archived_sessions/rollout-*")
+        return any(p.is_file() for f in files for p in folder.glob(f))
+    except OSError:
+        return False
+
+
+def fit(kind, folder):
+    """The app's own folder, when a person picked it, one inside it or one around it."""
+    home = Path.home().resolve()
+    for option in (folder, *folder.parents[:2]):
+        if option == home or option in home.parents:
+            break
+        if holds(kind, option):
+            return option
+    inside = []
+    if folder != Path(folder.anchor):
+        # Looking in Documents or Desktop makes macOS ask for permission.
+        inside = [
+            p
+            for p in sorted(folder.glob(".*" if folder == home else "*"))
+            if p.is_dir() and holds(kind, p)
+        ]
+    if len(inside) > 1:
+        names = " and ".join(p.name for p in inside[:3])
+        raise ValueError(f"{NAMES[kind]} is in {names} there. Choose one of them.")
+    if not inside:
         raise ValueError(f"No {NAMES[kind]} conversations in {folder}")
+    return inside[0]
+
+
+def locate(kind, folder):
+    """Save a folder that a person chose, after checking that the data is in it."""
+    folder = fit(kind, Path(folder).expanduser().resolve())
     path = store.ROOT / "overrides.json"
     try:
         data = json.loads(path.read_bytes())

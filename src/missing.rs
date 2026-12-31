@@ -38,6 +38,9 @@ pub fn label(doc: &Value) -> &str {
 /// Source name of a message from Recall itself.
 pub const NOTICE: &str = "Recall";
 
+/// Part of a problem that choosing a folder can solve. See CHOOSE in locate.py.
+pub const CHOOSE: &str = "Choose folder here";
+
 /// One result per app that needs something from the person, with what to do. A
 /// problem without a next step fixes itself, so only `recall store` lists it.
 pub fn notices(problems: &[(String, i64, String)]) -> Vec<Value> {

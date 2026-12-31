@@ -70,7 +70,10 @@ At least five conversations and over 30% of a source must vanish together to
 count as many. Fewer are treated as deleted by you and leave Recall too. KEEP in
 store.py holds this rule. `recall store forget` removes the kept copies.
 
-If Recall can't find an app's folder, name it. This is saved in overrides.json.
+If Recall can't find an app's folder, the "Needs you" result and Settings in the
+Mac apps offer Choose folder. It accepts the app's own folder, one inside it or the
+one around it, checks that conversations are there and reads that app again right
+away. Elsewhere, name the folder. Both save it in overrides.json.
 
 ```sh
 recall config locate codex ~/Work/codex-home
@@ -298,7 +301,7 @@ your setup.
 | `allow_private` | Folder names ending in -private that may be indexed |
 | `folders` | Folders to index, such as `["~/Code/app", "~/Notes"]`. The default is `["~/Code"]`. FINDER_ROOTS wins for one run |
 | `site_folders` | Folders to search for deployed sites, when they differ from `folders` |
-| `places` | Folders of apps that moved, set by `recall config locate` |
+| `places` | Folders of apps that moved, set by Choose folder or `recall config locate` |
 | `archive` | A folder of ChatGPT and Claude exports to read on each refresh |
 | `queue` | A folder of cloud task launch receipts |
 | `vector_index` | Name of your Vectorize index. The default is `recall-v1` |
