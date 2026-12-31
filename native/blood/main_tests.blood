@@ -96,12 +96,15 @@ test "settings scroll to keep the current row in view" {
     let assert .Some(first) = w.rect_of(list.child("group1").child("setting1"))
     assert s.setting == 1 && first.y >= view.y - 0.01
 }
+fn rows(n: u64, name: str) -> str {
+    let text = ""
+    for i in 0..n { text = "${text}${name} ${i}\tDemo\tApp\tWeb\t\tk${i}\t\t,,,,\n" }
+    text
+}
+/// A window that showed the reply to its first search long ago.
 fn found(n: u64) -> State {
-    let s = State {}
-    for i in 0..n {
-        s.hits.push(s.data.len())
-        s.data = "${s.data}title ${i}\tDemo\tApp\tWeb\t\tk${i}\t\t,,,,\n"
-    }
+    let s = State { now: 10 * LATE }
+    take(mut s, .Some(rows(n, "title")))
     s
 }
 /// A window as it opens, before anyone presses Tab or clicks.
@@ -111,7 +114,7 @@ fn fresh(mut s: State) -> ui.Scene<Msg> {
     w
 }
 test "clicking a result opens it, also on a highlighted word" {
-    let s = State { hits: [0], data: "one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n" }
+    let s = State { number: 1, hits: [0], data: "one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n" }
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Up)
     let item = results_list().child("row0").child("line").child("item0")
@@ -123,7 +126,7 @@ test "clicking a result opens it, also on a highlighted word" {
         s.target = ""
         w.input_with(mut s, ui.Input.Down { x: x, y: y }, draw, on)
         w.input_with(mut s, ui.Input.Up { x: x, y: y }, draw, on)
-        assert s.target == "0:0"
+        assert s.target == "1/0:0"
     }
 }
 test "typing, Backspace and the caret work in a fresh window" {
@@ -145,8 +148,8 @@ test "arrows pick a row and Return opens it while the field has text" {
     let _ = key(mut w, mut s, .Down)
     assert s.picked == 1
     let _ = key(mut w, mut s, .Down)
-    assert s.picked == 2 && key(mut w, mut s, .Enter) == "2:0"
-    assert key(mut w, mut s, .Enter, false, true) == "2:1"
+    assert s.picked == 2 && key(mut w, mut s, .Enter) == "1/2:0"
+    assert key(mut w, mut s, .Enter, false, true) == "1/2:1"
     let _ = key(mut w, mut s, .Up)
     assert s.picked == 1 && s.query == "title"
     let _ = key(mut w, mut s, .Char { ch: 115u32 })
@@ -157,7 +160,7 @@ test "arrows take focus back from a button, so Return opens the picked row" {
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Tab)
     let _ = key(mut w, mut s, .Down)
-    assert s.picked == 1 && key(mut w, mut s, .Enter) == "1:0"
+    assert s.picked == 1 && key(mut w, mut s, .Enter) == "1/1:0"
 }
 test "Return waits for the results of the latest query" {
     let s = found(3)
@@ -205,4 +208,176 @@ test "the list scrolls to keep the picked row in view" {
     let _ = key(mut w, mut s, .Up)
     follow(mut w, mut s)
     assert s.picked == 19 && std.f32.abs(w.scroll_of(results_list()) - (19.0 * 56.0 + 50.0 - view.h)) < 0.01
+}
+/// The list changes to the reply of a new search, now.
+fn change(mut s: State, reply: str) {
+    remember(mut s)
+    take(mut s, .Some(reply.clone()))
+}
+/// Let two frames pass, then press and release at a point, as the window loop does.
+fn tap(mut w: ui.Scene<Msg>, mut s: State, x: f32, y: f32) {
+    let sh = ui.FakeShell {}
+    s.target = ""
+    for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
+    let top = if w.rect_of(results_list()) is .Some(r) { r.y } else { 0.0 }
+    w.input_with(mut s, ui.Input.Down { x: x, y: y }, draw, on)
+    press_changed(mut s, true, y - top)
+    w.input_with(mut s, ui.Input.Up { x: x, y: y }, draw, on)
+    press_changed(mut s, false, 0.0)
+}
+/// Where the middle of a slot is on screen, below the top of the window.
+fn middle(w: ui.Scene<Msg>, slot: u64) -> f32 {
+    let top = if w.rect_of(results_list()) is .Some(r) { r.y } else { 0.0 }
+    top + slot.to_f32() * SLOT + ROW / 2.0
+}
+test "placeholders and their button use the same slots as results" {
+    let s = found(0)
+    let w = fresh(mut s)
+    change(mut s, "\tloading\t1\n")
+    let _ = key(mut w, mut s, .Up)
+    assert s.loading == Option<bool>.Some(true) && s.hits.len() == 0 && !s.failed
+    assert w.rect_of(ui.key("root").child("none")) is .None
+    let places: Vec<ui.Rect> = []
+    for i in 0..PLACEHOLDERS+1 {
+        let assert .Some(r) = w.rect_of(results_list().child("wait${i}"))
+        places.push(r)
+    }
+    let assert .Some(hint) = w.rect_of(ui.key("root").child("hint"))
+    change(mut s, rows(9, "result"))
+    let _ = key(mut w, mut s, .Up)
+    for i in 0..PLACEHOLDERS+1 {
+        let assert .Some(r) = w.rect_of(results_list().child("row${i}"))
+        assert r.x == places[i].x && r.y == places[i].y && r.w == places[i].w && r.h == places[i].h
+    }
+    let assert .Some(after) = w.rect_of(ui.key("root").child("hint"))
+    assert hint.y == after.y
+}
+test "the button shows only when other computers are the reason" {
+    let s = found(0)
+    let w = fresh(mut s)
+    change(mut s, "\tloading\t0\n")
+    let _ = key(mut w, mut s, .Up)
+    assert w.rect_of(results_list().child("wait5")) is .Some(_)
+    assert w.rect_of(results_list().child("wait6")) is .None
+}
+test "Search this device only changes the search" {
+    let s = found(0)
+    s.query = "conference "
+    let w = fresh(mut s)
+    change(mut s, "\tloading\t1\n")
+    s.now += 2 * LATE
+    let _ = key(mut w, mut s, .Up)
+    tap(mut w, mut s, 375.0, middle(w, PLACEHOLDERS))
+    assert s.query == "conference device:this" && s.dirty && s.target == ""
+}
+test "a press just after placeholders turn into results was aimed at them" {
+    let s = found(0)
+    s.query = "conference"
+    let w = fresh(mut s)
+    change(mut s, "\tloading\t1\n")
+    s.now += 2 * LATE
+    change(mut s, rows(9, "result"))
+    let _ = key(mut w, mut s, .Up)
+    s.now += LATE / 2
+    tap(mut w, mut s, 100.0, middle(w, 0))
+    assert s.target == "" && !s.dirty
+    tap(mut w, mut s, 375.0, middle(w, PLACEHOLDERS))
+    assert s.target == "" && s.query == "conference device:this" && s.dirty
+    s.query = "conference"
+    s.dirty = false
+    s.now += LATE
+    tap(mut w, mut s, 100.0, middle(w, 0))
+    assert s.target == "3/0:0" && !s.dirty
+}
+test "a late press opens what was there before" {
+    let s = found(3)
+    let w = fresh(mut s)
+    let _ = key(mut w, mut s, .Up)
+    change(mut s, rows(3, "new"))
+    s.now += LATE / 2
+    tap(mut w, mut s, 100.0, middle(w, 1))
+    assert s.target == "1/1:0"
+    s.now += LATE
+    tap(mut w, mut s, 100.0, middle(w, 1))
+    assert s.target == "2/1:0"
+    // Typing fast does not bring back a list that nobody had time to see.
+    change(mut s, rows(3, "third"))
+    s.now += LATE / 10
+    change(mut s, rows(3, "fourth"))
+    s.now += LATE / 10
+    tap(mut w, mut s, 100.0, middle(w, 1))
+    assert s.target == "2/1:0"
+}
+test "a press let go elsewhere does not count for a later key" {
+    let s = found(3)
+    press_changed(mut s, true, 0.0)
+    press_changed(mut s, false, 0.0)
+    s.now += 2 * LATE
+    change(mut s, rows(3, "new"))
+    s.now += 2 * LATE
+    click(mut s, 2, .None)
+    assert s.target == "2/2:0"
+}
+test "late presses match buttons from the right and rows by where they were" {
+    let s = found(20)
+    s.data = ""
+    s.hits.clear()
+    for i in 0..20 {
+        s.hits.push(s.data.len())
+        s.data = "${s.data}old ${i}\tDemo\tApp\tWeb\tFolder\tk${i}\tDetails\t,,,,\n"
+    }
+    // Scrolled down by two rows and a bit.
+    s.scroll = 2.0 * SLOT + 10.0
+    change(mut s, rows(3, "new"))
+    s.scroll = 0.0
+    let at = s.now + LATE / 2
+    assert aim(s, at, 0, .None, 25.0) == Aim.Open(1, 2, 0)
+    assert aim(s, at, 0, .None, 45.0) == Aim.Nothing
+    assert aim(s, at, 0, .None, 49.0) == Aim.Open(1, 3, 0)
+    // The new row has two buttons and the old one had four.
+    assert aim(s, at, 0, .Some(0), 25.0) == Aim.Open(1, 2, 2)
+    assert aim(s, at, 0, .Some(1), 25.0) == Aim.Open(1, 2, 3)
+    assert aim(s, at + LATE, 0, .Some(1), 25.0) == Aim.Open(2, 0, 1)
+    // The other way round, a button where there was none counts for the row.
+    let few = State { now: 10 * LATE }
+    take(mut few, .Some(rows(1, "old")))
+    change(mut few, "new\tDemo\tApp\tWeb\tFolder\tk\tDetails\t,,,,\n")
+    assert aim(few, few.now, 0, .Some(0), 25.0) == Aim.Open(1, 0, 0)
+    assert aim(few, few.now, 0, .Some(3), 25.0) == Aim.Open(1, 0, 1)
+}
+test "a waiting search asks again, but not under a pressed button or behind settings" {
+    let s = found(3)
+    change(mut s, "\tloading\t1\n")
+    s.asked = s.now
+    assert !may_retry(s)
+    s.now += RETRY
+    assert may_retry(s)
+    press_changed(mut s, true, 0.0)
+    s.now += 20 * RETRY
+    assert !may_retry(s)
+    // The click that follows the release can arrive a moment later.
+    press_changed(mut s, false, 0.0)
+    assert !may_retry(s)
+    s.now += RETRY
+    assert may_retry(s)
+    s.settings = true
+    assert !may_retry(s)
+    s.settings = false
+    take(mut s, .Some(rows(3, "result")))
+    assert !may_retry(s)
+}
+test "Return waits for the results of a loading search, and typing cancels it" {
+    let s = found(3)
+    let w = fresh(mut s)
+    change(mut s, "\tloading\t1\n")
+    assert key(mut w, mut s, .Enter, false, true) == "" && s.waiting == Option<u64>.Some(1)
+    let _ = key(mut w, mut s, .Char { ch: 97u32 })
+    assert s.waiting is .None && s.dirty
+}
+test "only lists from the last moment are kept, and the one before them" {
+    let s = found(3)
+    for _ in 0..6 { s.now += 3 * LATE; change(mut s, rows(3, "slow")) }
+    assert s.past.len() == 1 && s.past[0].number == 6
+    for _ in 0..4 { s.now += LATE / 10; change(mut s, rows(3, "fast")) }
+    assert s.past.len() == 5 && s.past[0].number == 6
 }

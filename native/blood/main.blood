@@ -1,9 +1,34 @@
 namespace recall
 
 @derive(Eq, Show)
-enum Msg { Edit(str), Prev, Next, Go(u64, u64), Enter(u64), Exit, Focus, Settings, Done, Recent, Set(u64, u64), Press(u64), Flip, Move(bool), Shift(bool) }
+enum Msg { Edit(str), Prev, Next, Go(u64, Option<u64>), Here, Enter(u64), Exit, Focus, Settings, Done, Recent, Set(u64, u64), Press(u64), Flip, Move(bool), Shift(bool) }
 /// One row of the settings page, as native/settings.py wrote it.
 struct Setting { kind: str, id: str, label: str, detail: str, value: str, options: Vec<str>, icons: Vec<str> }
+/// A press this soon after the list changes was aimed at what was there before.
+/// Nobody can see a new row, move to it and press in this time. The rules for loading
+/// and late presses are those of native/search.rs, which Rune and GPUI share.
+const LATE: u64 = 200000000
+/// How often to ask again while a search waits.
+const RETRY: u64 = 50000000
+/// Placeholder rows while a search waits. The button takes the slot after them.
+const PLACEHOLDERS: u64 = 6
+/// Height of a row, and of a row with the gap below it.
+const ROW: f32 = 50.0
+const SLOT: f32 = 56.0
+/// What the results area showed, and since when.
+struct Shown {
+    since: u64
+    /// Counts the replies to searches, as the palette does.
+    number: u64
+    /// How far the list was scrolled.
+    scroll: f32 = 0.0
+    data: str = ""
+    hits: Vec<u64> = []
+    loading: Option<bool> = .None
+}
+/// What a press was aimed at.
+@derive(Eq, Show)
+enum Aim { Open(u64, u64, u64), Here, Nothing }
 struct State {
     dirty: bool = false
     failed: bool = false
@@ -13,6 +38,23 @@ struct State {
     picked: u64 = 0
     /// Bring the picked row into view on the next frame.
     follow: bool = false
+    /// Some while placeholders stand in for the results. True if leaving out other computers would help.
+    loading: Option<bool> = .None
+    /// Counts the replies to searches, as the palette does.
+    number: u64 = 0
+    /// The time on the loop's clock, when the list last changed and when the last search was sent.
+    now: u64 = 0
+    since: u64 = 0
+    asked: u64 = 0
+    scroll: f32 = 0.0
+    /// Lists that were on screen until a moment ago, oldest first.
+    past: Vec<Shown> = []
+    /// When the mouse button went down and up, whether it still is down, and how far below
+    /// the top of the list it was pressed.
+    pressed: Option<u64> = .None
+    released: Option<u64> = .None
+    held: bool = false
+    spot: f32 = 0.0
     /// Return pressed before the results for the latest query arrived.
     waiting: Option<u64> = .None
     target: str = ""
@@ -115,14 +157,55 @@ fn ask(mut child: std.sys.IoChild, line: str, wait_ns: u64) -> Option<str> {
     if !ok || bytes.len() == 0 || bytes.view_of()[bytes.len()-1] != 0 { return .None }
     .Some(std.text.from_utf8_lossy(bytes.view_of()[0..bytes.len()-1]))
 }
+/// Run the search in the box. The list it replaces still counts for late presses.
 fn update(mut s: State, mut child: std.sys.IoChild) {
+    remember(mut s)
+    search(mut s, mut child)
+}
+fn remember(mut s: State) {
+    // Before the first reply there was no list.
+    if s.number > 0 {
+        s.past.push(Shown { since: s.since, number: s.number, scroll: s.scroll, data: s.data.clone(), hits: s.hits.clone(), loading: s.loading })
+    }
+    s.since = s.now
+    // Keep the lists shown within the last moment and the one before them.
+    while s.past.len() > 1 && s.now >= s.past[1].since + 2 * LATE {
+        let _ = try { s.past.remove(0)?; true } catch { std.NotFound { .. } => false }
+    }
+}
+/// While a search waits, ask again. Results replace the placeholders once, and not under a
+/// pressed mouse button. The click itself can arrive just after the button comes up.
+fn may_retry(s: State) -> bool {
+    let up = if s.released is .Some(t) { s.now - t >= RETRY } else { true }
+    s.loading is .Some(_) && !s.held && up && !s.settings && s.now - s.asked >= RETRY
+}
+fn retry(mut s: State, mut child: std.sys.IoChild) {
+    if !may_retry(s) { return }
+    let old = Shown { since: s.since, number: s.number, loading: s.loading }
+    search(mut s, mut child)
+    if s.loading != old.loading {
+        s.past.push(move old)
+        s.since = s.now
+    }
+}
+fn search(mut s: State, mut child: std.sys.IoChild) {
+    s.asked = s.now
+    let reply = ask(mut child, " ${s.query}\n", 10000000000u64)
+    take(mut s, move reply)
+}
+/// Show the reply to a search. One that has to wait gets a single row that says so.
+fn take(mut s: State, move reply: Option<str>) {
+    s.number += 1
+    s.loading = .None
+    s.data = ""
     s.hits.clear()
     s.picked = 0
     s.follow = true
     s.failed = true
-    let .Some(reply) = ask(mut child, " ${s.query}\n", 10000000000u64) else { return }
+    let .Some(text) = move reply else { return }
     s.failed = false
-    s.data = move reply
+    if text.starts_with("\tloading\t") { s.loading = .Some(text.starts_with("\tloading\t1")); return }
+    s.data = move text
     let at: u64 = 0
     let data = std.bytes.of_str(s.data)
     while at < data.len() && s.hits.len() < 80 {
@@ -368,6 +451,27 @@ fn draw_title(s: State, start: u64, title: str, top: str, ink: ui.StyleId, mut v
 fn button_width(s: State, start: u64, n: u64, action: str, mut v: ui.View<Msg>) -> f32 {
     if icon(s, start, n).is_none() { v.measure_text(action, ui.Font {}) + 20.0 } else { 38.0 }
 }
+/// Rows that stand in for results while records load, in the same places as the results.
+fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let turn = (s.now - s.since).to_f32() / 1400000000.0
+    let glow = 0.14 - 0.04 * std.f32.cos(turn * 6.2831855)
+    let card = v.style(ui.Style { bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
+    let bar = v.style(ui.Style { bg: .Some(ui.Color.over_srgb(t.surface, ui.Color.from_rgb(0xffffffu32, 1.0), glow)), radius: 4.0, corners: .Squircle })
+    for i in 0..PLACEHOLDERS {
+        v.col("wait${i}", ui.Box { h: .Fixed(ROW), gap: 7.0, justify: .Center, pad: ui.Insets { left: 10.0 }, style: card }) { mut v =>
+            v.decorative()
+            v.col("title", ui.Box { w: .Fixed(190.0 + (i * 67 % 130).to_f32()), h: .Fixed(11.0), style: bar }) { mut _v => }
+            v.col("detail", ui.Box { w: .Fixed(120.0), h: .Fixed(8.0), style: bar }) { mut _v => }
+        }
+    }
+    if others {
+        v.row("wait${PLACEHOLDERS}", ui.Box { h: .Fixed(ROW), align: .Center, justify: .Center }) { mut v =>
+            let look = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x3a3a42u32, 1.0)), hover_bg: .Some(ui.Color.from_rgb(0x52525bu32, 1.0)), radius: 7.0, corners: .Squircle, pad: ui.Insets { left: 12.0, right: 12.0, top: 7.0, bottom: 7.0 } })
+            v.button_styled("this-device", "Search this device only", look, .Here)
+        }
+    }
+}
 fn draw(s: State, mut v: ui.View<Msg>) {
     if s.settings { draw_settings(s, mut v); return }
     v.key(.Char { ch: 44u32 }, ui.Mods { cmd: true }, .Settings)
@@ -398,6 +502,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.button("settings","Settings",.Settings)
         }
         v.scroll("results",ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+        if s.loading is .Some(others) { placeholders(s, others, mut v) }
         for i in 0..s.hits.len() {
             let a = s.hits[i]
             let title = column(s.data, a, 0)
@@ -408,8 +513,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             let tip = ""
             let tip_right: f32 = 6.0
             let ink = if why.is_empty() { ui.StyleId.none() } else { muted }
-            v.stack("row${i}", ui.Box { h: .Fixed(50.0) }) { mut v =>
-                v.row("line", ui.Box { h: .Fixed(50.0), align: .Center, pad: ui.Insets { right: 6.0 }, style: style }) { mut v =>
+            v.stack("row${i}", ui.Box { h: .Fixed(ROW) }) { mut v =>
+                v.row("line", ui.Box { h: .Fixed(ROW), align: .Center, pad: ui.Insets { right: 6.0 }, style: style }) { mut v =>
                     // Window padding 36, title padding 18, row padding 6 and 8 for rounding, then the buttons.
                     let room = v.width() - 68.0
                     for j in 0..4 {
@@ -419,7 +524,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                     let top = cut(mut v, title, room)
                     let below = cut(mut v, source, room)
                     v.col("item${i}", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets { left: 10.0, right: 8.0 } }) { mut v =>
-                        v.on_click(.Go(i, 0))
+                        v.on_click(.Go(i, .None))
                         v.describe_label("${top}\n${below}")
                         v.row("title", ui.Box { w: .Hug }) { mut v => draw_title(s, a, title, top, ink, mut v) }
                         v.text("detail", below, ui.StyleId.none())
@@ -435,7 +540,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                             let wide = button_width(s, a, j, action, mut v)
                             // The buttons fill the row's height and touch, so there is no gap to miss.
                             v.row(key, ui.Box { w: .Fixed(wide), h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                                v.on_click(.Go(i, j))
+                                v.on_click(.Go(i, .Some(j)))
                                 v.describe_label(button_name(std.bytes.of_str(s.data), a, j))
                                 v.row("chip", ui.Box { w: .Fixed(wide - 4.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: chip }) { mut v =>
                                     if image.is_none() {
@@ -476,7 +581,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             }
         }
         v.text("hint", hint, muted)
-        if s.hits.len() == 0 { v.text("none", if s.failed { "Search unavailable" } else { "No matches" }, muted) }
+        if s.hits.len() == 0 && s.loading is .None { v.text("none", if s.failed { "Search unavailable" } else { "No matches" }, muted) }
     }
 }
 fn search_field() -> ui.Id { ui.key("root").child("header").child("search") }
@@ -487,8 +592,8 @@ fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     let .Some(view) = scene.scroll_range_of(results_list()) else { s.follow = scene.scroll_of(results_list()) != 0.0; return }
     s.follow = false
     let now = scene.scroll_of(results_list())
-    let top = s.picked.to_f32() * 56.0
-    let to = if top < now { top } else if top + 50.0 > now + view.height { top + 50.0 - view.height } else { now }
+    let top = s.picked.to_f32() * SLOT
+    let to = if top < now { top } else if top + ROW > now + view.height { top + ROW - view.height } else { now }
     if to != now && scene.eph.scroll_by(results_list(), to - now, view.most, scene.now_ns) { scene.invalidate() }
 }
 /// Scroll just far enough to show the whole current settings row.
@@ -505,20 +610,102 @@ fn follow_setting(mut scene: ui.Scene<Msg>, mut s: State) {
     let by = if row.y < view.y { row.y - view.y } else if row.y + row.h > view.y + view.h { row.y + row.h - view.y - view.h } else { 0.0 }
     if by != 0.0 && scene.eph.scroll_by(list, by, range.most, scene.now_ns) { scene.invalidate() }
 }
-fn choose(mut s: State, i: u64, alt: u64) {
-    if i >= s.hits.len() { return }
-    let action = column(s.data, s.hits[i], if alt == 3 { 6u64 } else { alt+2 })
+/// How many buttons a row has. The palette leaves no gaps between them.
+fn count(data: str, start: u64) -> u64 {
+    let n: u64 = 0
+    while n < 4 && !column(data, start, if n == 3 { 6u64 } else { n+2 }).is_empty() { n += 1 }
+    n
+}
+/// Queue an action of a row in one of the lists. The palette keeps the last few of them too.
+fn choose(mut s: State, number: u64, data: str, start: u64, row: u64, action: u64) {
+    let alt = if action < count(data, start) { action } else { 0u64 }
     // Show all lists what belongs to a project, section or device.
-    s.target = if action == "Show all" { "show:${i}" } else { "${i}:${alt}" }
+    let all = column(data, start, if alt == 3 { 6u64 } else { alt+2 }) == "Show all"
+    s.target = if all { "show:${number}/${row}" } else { "${number}/${row}:${alt}" }
+}
+/// Queue an action of the picked row.
+fn enter(mut s: State, action: u64) {
+    if s.picked >= s.hits.len() { return }
+    let data = s.data.clone()
+    let (number, start, row) = (s.number, s.hits[s.picked], s.picked)
+    choose(mut s, number, data, start, row, action)
+}
+/// What a press at this time on a row that is on screen now was aimed at.
+/// `spot` is how far below the top of the list it was.
+fn aim(s: State, at: u64, row: u64, button: Option<u64>, spot: f32) -> Aim {
+    if at >= s.since + LATE || s.past.len() == 0 {
+        if s.loading is .Some(others) { return if row == PLACEHOLDERS && others { Aim.Here } else { Aim.Nothing } }
+        return if row < s.hits.len() { Aim.Open(s.number, row, button ?? 0) } else { Aim.Nothing }
+    }
+    // The latest list that had been there long enough, or else the oldest one.
+    let i = s.past.len() - 1
+    while i > 0 && at < s.past[i].since + LATE { i = i - 1 }
+    if at < s.past[i].since + LATE { i = 0 }
+    let y = spot + s.past[i].scroll
+    if y < 0.0 { return .Nothing }
+    let was = (y / SLOT).to_u64()
+    if s.past[i].loading is .Some(others) { return if was == PLACEHOLDERS && others { Aim.Here } else { Aim.Nothing } }
+    // Between two rows there was nothing to press.
+    if was >= s.past[i].hits.len() || y - was.to_f32() * SLOT > ROW { return .Nothing }
+    let action: u64 = 0
+    if button is .Some(b) {
+        // Buttons line up on the right, so count from there.
+        let had = count(s.past[i].data, s.past[i].hits[was])
+        let has = if row < s.hits.len() { count(s.data, s.hits[row]) } else { b + 1 }
+        if had + b > has { action = had + b - has }
+    }
+    .Open(s.past[i].number, was, action)
+}
+/// A click on a row that is on screen now, or on one of its buttons. It counts for what was
+/// there when the button went down, if the list has just changed.
+fn click(mut s: State, row: u64, button: Option<u64>) {
+    // A press that was let go elsewhere has nothing to do with this click, which can also
+    // come from the keyboard.
+    let stale = if s.released is .Some(t) { s.now > t + LATE } else { false }
+    let at = s.now
+    let spot = row.to_f32() * SLOT + ROW / 2.0 - s.scroll
+    if s.pressed is .Some(t) && !stale { at = t; spot = s.spot }
+    s.pressed = .None
+    s.held = false
+    match aim(s, at, row, button, spot) {
+        .Open(number, was, action) => {
+            if number == s.number {
+                let data = s.data.clone()
+                let start = s.hits[was]
+                choose(mut s, number, data, start, was, action)
+                return
+            }
+            for i in 0..s.past.len() {
+                if s.past[i].number != number { continue }
+                let data = s.past[i].data.clone()
+                let start = s.past[i].hits[was]
+                choose(mut s, number, data, start, was, action)
+                return
+            }
+        }
+        .Here => {
+            s.query = std.text.trim("${std.text.trim(s.query)} device:this")
+            s.dirty = true
+            s.waiting = .None
+        }
+        .Nothing => {}
+    }
+}
+/// The mouse button went down or up, at this distance below the top of the list.
+fn press_changed(mut s: State, down: bool, spot: f32) {
+    s.held = down
+    if down { s.pressed = .Some(s.now); s.released = .None; s.spot = spot } else { s.released = .Some(s.now) }
 }
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     let n = s.hits.len()
     match move msg {
-        .Edit(value) => { s.query = move value; s.dirty = true; s.hits.clear() }
+        .Edit(value) => { s.query = move value; s.dirty = true; s.waiting = .None }
         .Next => { if n > 0 { s.picked = (s.picked + 1) % n; s.follow = true }; cmds.focus(search_field()) }
         .Prev => { if n > 0 { s.picked = (s.picked + n - 1) % n; s.follow = true }; cmds.focus(search_field()) }
-        .Go(i, alt) => { choose(mut s, i, alt); cmds.focus(search_field()) }
-        .Enter(alt) => { if s.dirty { s.waiting = .Some(alt) } else { let i = s.picked; choose(mut s, i, alt) } }
+        .Go(i, button) => { click(mut s, i, button); cmds.focus(search_field()) }
+        .Here => { click(mut s, PLACEHOLDERS, .None); cmds.focus(search_field()) }
+        // Return always means the latest search, so it waits if the results are not there yet.
+        .Enter(alt) => { if s.dirty || s.loading is .Some(_) { s.waiting = .Some(alt) } else { enter(mut s, alt) } }
         .Focus => cmds.focus(search_field())
         .Settings => { s.target = "settings" }
         .Recent => { s.target = "recent"; cmds.focus(search_field()) }
@@ -545,7 +732,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
                 }
             }
         }
-        .Exit => { if s.query.is_empty() { cmds.quit() } else { s.query = ""; s.dirty = true; s.waiting = .None; s.hits.clear() } }
+        .Exit => { if s.query.is_empty() { cmds.quit() } else { s.query = ""; s.dirty = true; s.waiting = .None } }
     }
     move cmds
 }
@@ -566,10 +753,29 @@ fn send(mut s: State, mut child: std.sys.IoChild) {
         if query.len() > 1 {
             s.query = std.text.from_utf8_lossy(std.bytes.of_str(query)[0..query.len()-1])
             s.dirty = true
+            s.waiting = .None
         }
     } else {
         let _ = try { child.write_all(std.bytes.of_str("\t${line}\n"))?; true } catch { std.sys.IoError { .. } => false }
     }
+}
+/// Search again if the box changed or a search waits. Return pressed before the results
+/// came opens the first one now.
+fn refresh(mut s: State, mut child: std.sys.IoChild) -> bool {
+    if s.dirty {
+        s.dirty = false
+        update(mut s, mut child)
+    } else if may_retry(s) { retry(mut s, mut child) } else { return false }
+    // Loading can take a while, and late presses count from when the list appears.
+    let now = std.perf.now_ns()
+    if s.since == s.now { s.since = now }
+    s.now = now
+    if s.loading is .None && s.waiting is .Some(alt) {
+        s.waiting = .None
+        enter(mut s, alt)
+        if !s.target.is_empty() { send(mut s, mut child) }
+    }
+    true
 }
 /// Open settings, change one, then search again, so a misread reply cannot reach the results.
 fn test_settings(mut s: State, mut child: std.sys.IoChild) -> bool {
@@ -582,31 +788,48 @@ fn test_settings(mut s: State, mut child: std.sys.IoChild) -> bool {
     update(mut s, mut child)
     !s.failed && s.hits.len() > 0 && !column(s.data, s.hits[0], 5).is_empty()
 }
+/// Run the loop's part of a waiting search for a while, without a window.
+fn pass(mut s: State, mut child: std.sys.IoChild, ms: u64) {
+    let end = std.perf.now_ns() + ms * 1000000
+    while std.perf.now_ns() < end {
+        s.now = std.perf.now_ns()
+        let _ = refresh(mut s, mut child)
+    }
+}
+/// Search while the sample data loads in two steps. Run with RECALL_SLOW=400.
+fn test_loading(mut s: State, mut child: std.sys.IoChild) -> bool {
+    s.query = "conference"
+    s.dirty = true
+    pass(mut s, mut child, 20)
+    if s.loading != Option<bool>.Some(true) { return false }
+    // Nothing changes under a pressed button, and then the results come by themselves.
+    press_changed(mut s, true, 0.0)
+    pass(mut s, mut child, 1000)
+    if s.loading is .None { return false }
+    press_changed(mut s, false, 0.0)
+    pass(mut s, mut child, 200)
+    if s.loading is .Some(_) || s.failed || s.hits.len() == 0 { return false }
+    true
+}
 fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui.WindowHost, std.sys.Fs } {
     let sh = ui.Window.open(750.0, 568.0, "Recall · Blood", .Dark, .Standard {})
     if !sh.is_open() { return 2u8 }
     defer sh.close()
     load_icons(mut s, mut sh, "${icons}/index.txt", "${icons}/sheet.rgba")
     let scene = ui.Scene.new<Msg>(750.0, 568.0)
-    let ev = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    let ev = std.buf.filled<ui.engine.HostEvent>(1, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     ui.dispatch_with(mut scene, mut s, .Focus, draw, on)
-    loop {
+    let open = true
+    while open {
+        s.now = std.perf.now_ns()
+        s.scroll = scene.scroll_of(results_list())
         if !s.target.is_empty() {
             send(mut s, mut child)
             // Opening settings, or adding a browser there, can draw icons for new apps.
             if s.settings { load_icons(mut s, mut sh, "${icons}/apps.txt", "${icons}/apps.rgba") }
             scene.invalidate()
         }
-        if s.dirty {
-            s.dirty = false
-            update(mut s, mut child)
-            if s.waiting is .Some(alt) {
-                s.waiting = .None
-                choose(mut s, 0, alt)
-                send(mut s, mut child)
-            }
-            scene.invalidate()
-        }
+        if refresh(mut s, mut child) { scene.invalidate() }
         let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
         if focus != s.focus { s.focus = focus; scene.invalidate() }
         follow(mut scene, mut s)
@@ -615,8 +838,19 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui
         if !(kind is ui.engine.FrameKind.Idle) {
             let _ = sh.present(mut scene, kind, scene.wants_frame())
         }
-        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 16u64)
-        if !sh.poll_inputs_with(16u64, mut into, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
+        // One at a time, to note when the mouse button changed before its click is handled.
+        for k in 0..16 {
+            ev[0].kind = 0u32
+            let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 1u64)
+            open = sh.poll_inputs_with(if k == 0 { 16u64 } else { 0u64 }, mut into, mut scene, mut s, ui.OutlineText {}, draw, on)
+            let kind = ev[0].kind
+            if !open || kind == 0u32 { break }
+            s.now = std.perf.now_ns()
+            if kind == ui.engine.EV_DOWN {
+                let top = if scene.rect_of(results_list()) is .Some(r) { r.y } else { 0.0 }
+                press_changed(mut s, true, ev[0].b.to_f32() / 16.0 - top)
+            } else if kind == ui.engine.EV_UP || kind == ui.engine.EV_BLUR { press_changed(mut s, false, 0.0) }
+        }
     }
     0u8
 }
@@ -624,10 +858,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     let home = std.sys.Env.var("HOME") ?? ""
     let process = std.sys.command("${home}/Library/Application Support/Recall/target/release/finder")
     std.sys.arg(mut process, "palette")
+    std.sys.arg(mut process, "--retry")
     let child = try { std.sys.spawn_io(process, std.sys.SpawnOptions.piped())? } catch {
         std.sys.IoError { .. } => return 3u8
     }
-    let s = State { query: std.sys.Env.var("RECALL_QUERY") ?? "" }
+    let s = State { query: std.sys.Env.var("RECALL_QUERY") ?? "", now: std.perf.now_ns() }
     update(mut s, mut child)
     if (std.sys.Env.var("RECALL_VIEW") ?? "") == "settings" { s.target = "settings" }
     let code = 0u8
@@ -639,7 +874,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
             let start = at
             let end = std.bytes.next_line(data, mut at)
             s.query = std.text.from_utf8_lossy(data[start..end])
-            update(mut s, mut child)
+            search(mut s, mut child)
             let ids = ""
             for i in 0..s.hits.len() {
                 if i > 0 { ids = "${ids}," }
@@ -652,6 +887,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
         if s.hits.len() == 0 { code = 5u8 }
         // Demo mode answers from fixed sample rows and saves nothing.
         if (std.sys.Env.var("RECALL_DEMO") ?? "") == "1" && !test_settings(mut s, mut child) { code = 7u8 }
+    } else if (std.sys.Env.var("RECALL_LOADS") ?? "") == "1" {
+        if !test_loading(mut s, mut child) { code = 8u8 }
     } else {
         code = provide { ui.WindowHost } { window(mut s, mut child, "${home}/Library/Application Support/Recall/local/icons") }
     }

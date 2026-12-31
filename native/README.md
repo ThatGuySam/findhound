@@ -158,21 +158,20 @@ The first list does not mark what is open yet, because that check takes about
 half a second and would reorder the rows. They lead the list once you type
 something and clear it.
 
-The rows, buttons and late clicks above work in Rune and GPUI. Blood opens as fast,
-but typing before the index is ready still waits, because it does not have placeholders yet.
-
 A client that starts `finder palette --retry` can show placeholders. A search
 that has to wait then gets one row, an empty column, `loading` and 1 if other
 computers are the reason. The client then asks again every 50 ms. An action
 names the list it came from as well as the row, as in `3/0:1` for the second
 action of the first row in the third reply. [search.rs](search.rs) holds these
-rules for Rune and GPUI.
+rules for Rune and GPUI, and [main.blood](blood/main.blood) repeats them in Blood.
 
 To see it with sample data, add `RECALL_SLOW=2000 RECALL_QUERY=conference` to the
 demo commands above. Each half of the data then takes that many milliseconds.
 `RECALL_DEMO=1 RECALL_SLOW=400 cargo test -- --test-threads=1` in `rune` presses
-real buttons while it loads. `RECALL_WAIT=1` makes the palette load everything
-before its first reply.
+real buttons while it loads. `RECALL_DEMO=1 RECALL_SLOW=400 RECALL_LOADS=1 ./recall-blood`
+checks without a window that a waiting search gets its results, but not under a
+pressed button. It exits with 0 if that works. `RECALL_WAIT=1` makes the palette
+load everything before its first reply.
 
 ## Settings page
 
