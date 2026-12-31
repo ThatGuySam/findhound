@@ -146,7 +146,8 @@ What is on screen stays put:
   first one when they arrive. Typing again cancels that.
 
 The first list does not mark what is open yet, because that check takes about
-half a second and would reorder the rows. Clear the search box to see open items first.
+half a second and would reorder the rows. They lead the list once you type
+something and clear it.
 
 A search that has to wait gets one row, an empty column, `loading` and 1 if other
 computers are the reason. The client then asks again every 50 ms. An action
