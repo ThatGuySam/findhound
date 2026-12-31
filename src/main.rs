@@ -1,3 +1,4 @@
+mod app;
 mod compare;
 mod fast;
 mod list;
@@ -466,6 +467,7 @@ Find your AI conversations and jump back into them.
   findhound refresh             Read your conversations. Run this first
   findhound search WORDS        List the best matches, newest first without words
   findhound resume ID           Reopen a conversation in this terminal
+  findhound app                 Open the Mac app, and put it in Applications
   findhound gui [PORT]          Search in your browser, on this computer only
   findhound store               Show where the index is and what is in it
   findhound config --help       Add ChatGPT and Claude exports, and other settings
@@ -567,6 +569,9 @@ fn run() -> io::Result<()> {
     if matches!(cmd, "version" | "--version" | "-V") {
         println!("findhound {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
+    }
+    if cmd == "app" {
+        return app::open();
     }
     if matches!(cmd, "config" | "store" | "resume") {
         let script = match cmd {

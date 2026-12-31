@@ -1,10 +1,12 @@
 #!/bin/bash
-# Build one app that needs nothing else installed, as a disk image for a release:
+# Build one app that needs nothing else installed:
 #   native/package.sh
 # It includes the Rune interface, the finder, the helper scripts and Python.
 #
 # SIGN_IDENTITY  A "Developer ID Application" identity. Without one the app is
-#                signed for local use only and macOS warns people who download it.
+#                signed for local use only, and packed for a Homebrew formula
+#                instead of as a disk image. macOS blocks such an app when a
+#                browser downloads it, but not when a formula installs it.
 # NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER
 #                App Store Connect API key (path to the .p8 file, ID, issuer).
 #                With all three, Apple notarizes the disk image.
@@ -106,19 +108,28 @@ done
 codesign "${options[@]}" --entitlements native/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"
 
-image=$dist/$(python3 native/cask.py token "$NAME")-$version-arm64.dmg
+token=$(python3 native/cask.py token "$NAME")
+if [[ $identity == - ]]; then
+  # In a folder of its own, because Homebrew steps into an archive's only folder.
+  folder=$token-app-$version
+  mv "$dist/image" "$dist/$folder"
+  tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel \
+    -czf "$dist/$folder.tar.gz" -C "$dist" "$folder"
+  (cd "$dist" && shasum -a 256 "$folder.tar.gz")
+  exit 0
+fi
+
+image=$dist/$token-$version-arm64.dmg
 ln -s /Applications "$dist/image/Applications"
 hdiutil create -quiet -volname "$NAME" -srcfolder "$dist/image" -format UDZO -fs HFS+ "$image"
-if [[ $identity != - ]]; then
-  codesign --force --timestamp --sign "$identity" "$image"
-fi
+codesign --force --timestamp --sign "$identity" "$image"
 login=()
 if [[ -n ${NOTARY_PROFILE:-} ]]; then
   login=(--keychain-profile "$NOTARY_PROFILE")
 elif [[ -n ${NOTARY_KEY:-} && -n ${NOTARY_KEY_ID:-} && -n ${NOTARY_ISSUER:-} ]]; then
   login=(--key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
 fi
-if [[ $identity != - && ${#login[@]} -gt 0 ]]; then
+if [[ ${#login[@]} -gt 0 ]]; then
   xcrun notarytool submit "$image" --wait --timeout 1h "${login[@]}"
   xcrun stapler staple "$image"
   spctl --assess --type open --context context:primary-signature --verbose "$image"

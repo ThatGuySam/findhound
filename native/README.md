@@ -30,7 +30,7 @@ Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./
 
 ## Packaged app and releases
 
-`./package.sh` builds `dist/Findhound-0.1.0-arm64.dmg`, one app with the Rune
+`./package.sh` builds `dist/findhound-app-0.1.0.tar.gz`, one app with the Rune
 interface, the finder, the helper scripts and Python. People who install it need
 nothing else. It needs Xcode, Rust, [uv](https://docs.astral.sh/uv/) and an Apple
 silicon Mac. The app's name, ID and lowest macOS version are at the top of that
@@ -43,31 +43,38 @@ Search by meaning is not included.
 The build stops if a file still holds a path from your Mac, so a disk image from
 your own Mac is fine to share.
 
-### Command line only
+### Homebrew, without an Apple developer account
 
-The command line version needs no Apple signing, because Homebrew doesn't have
-macOS check the files of a formula the way it does for an app. The
-[CLI workflow](../.github/workflows/cli.yml) runs when `Cargo.toml` changes.
-On a clean Mac it builds the download with `cli.sh`, installs it with Homebrew and
-runs a search. The run keeps the download and its formula.
+macOS checks an app's signature with Apple when a browser or a Homebrew cask marks
+it as a download. A Homebrew formula doesn't mark its files, so it can carry an app
+that is only signed locally. The same app from a download link is blocked.
 
-To publish them, make a release in the tap named like the download, such as
-`findhound-cli-0.1.0`, attach the download, and save the formula as
-`Formula/findhound.rb`. People then run `brew install thatguysam/tap/findhound`.
+One formula installs both, so the app and the command are always the same version:
 
-### One command for both
+- Apple silicon gets the app, which contains the command and Python.
+- Intel gets the command alone, built by `cli.sh`.
 
-The app contains the command, as VS Code's does, so both are the same program at
-the version in `Cargo.toml` and share one index. The Homebrew cask links it as
-`findhound`. The command line formula is for the time before the first signed app.
-`publish.sh` removes it when it adds the cask and records the move in the tap's
-`tap_migrations.json`. At their next `brew update`, Homebrew then unlinks the
-formula and installs the app with its command.
+A formula can't write to Applications, and Spotlight doesn't list apps in
+Homebrew's folder. `findhound app` copies the app to Applications, replaces an
+older copy after an upgrade, and opens it.
 
-Don't offer both at once. If the formula is installed, Homebrew installs the
-cask without linking its command, and the two could drift apart.
+A local signature changes with every build. macOS ties permissions to it, so
+expect it to ask again after an upgrade before Findhound may control a terminal.
 
-### The app
+The [CLI workflow](../.github/workflows/cli.yml) runs when `Cargo.toml` changes. It
+builds both downloads, then installs and opens them on clean Macs. Its `homebrew`
+artifact holds the downloads and `findhound.rb`. To publish them, make a release in
+the tap named like `findhound-0.1.0`, attach both downloads, and save the formula
+as `Formula/findhound.rb`. People then run `brew install thatguysam/tap/findhound`.
+
+### Moving to a signed app
+
+With a Developer ID, a cask installs the app in Applications directly and links the
+command. `publish.sh` then removes the formula, adds the cask and records the move
+in the tap's `tap_migrations.json`, so people switch over at their next update.
+Don't offer both at once. If the formula is installed, Homebrew installs the cask
+without linking its command, and the two could drift apart. Intel Macs would lose
+the command at that point.
 
 On a Mac whose keychain has a Developer ID Application certificate, which Xcode
 can make under Settings, Accounts, Manage Certificates:
@@ -76,7 +83,7 @@ can make under Settings, Accounts, Manage Certificates:
 SIGN_IDENTITY="Developer ID Application" NOTARY_PROFILE=findhound native/package.sh
 ```
 
-`xcrun notarytool store-credentials findhound` saves that profile once. Then try
+This makes a disk image instead of the archive. `xcrun notarytool store-credentials findhound` saves that profile once. Then try
 the disk image in `dist/` and run `native/publish.sh 0.1.0`.
 
 GitHub can build it instead:

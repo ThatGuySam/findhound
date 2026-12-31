@@ -170,6 +170,12 @@ class Settings(unittest.TestCase):
                 settings.change(key, "")
             self.assertEqual(other.read_text(), "other")
             other.unlink()
+        kept = self.root / "Cellar/find-that/1/finder"
+        kept.parent.mkdir(parents=True)
+        kept.write_text("")
+        (brew / "find-that").symlink_to(kept)
+        self.assertIn(f"works in a terminal, from {brew}", self.row("link")[2])
+        (brew / "find-that").unlink()
         (brew / "find-that").symlink_to(program)
         self.assertIn(f"works in a terminal, from {brew}", self.row("link")[2])
         settings.change("unlink", "")

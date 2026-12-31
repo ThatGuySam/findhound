@@ -1,8 +1,9 @@
-"""Print the Homebrew formula for the command line version.
+"""Print the Homebrew formula for the app and its command.
 
-    python3 native/formula.py VERSION SHA256 [URL]
+    python3 native/formula.py VERSION APP_SHA256 CLI_SHA256 [FOLDER_URL]
 
-native/cli.sh builds the download. Homebrew supplies Python.
+native/package.sh builds the app for Apple silicon, which brings the command and
+Python. native/cli.sh builds the command alone, for Intel Macs.
 """
 
 from pathlib import Path
@@ -12,19 +13,33 @@ import tomllib
 
 # To rename the command, change this and the file name in the tap.
 NAME = "findhound"
+BUNDLE = "Findhound"
 TAP = "ThatGuySam/homebrew-tap"
 
 FORMULA = """\
 class {name} < Formula
   desc "Search AI conversations from every app and jump back into them"
   homepage "https://github.com/{tap}"
-  url "{url}"
-  sha256 "{sha}"
+  version "{version}"
 
-  depends_on :macos
-  depends_on "python@{python}"
+  depends_on macos: :sonoma
+
+  on_arm do
+    url "{url}/{file}-app-{version}.tar.gz"
+    sha256 "{app}"
+  end
+  on_intel do
+    url "{url}/{file}-cli-{version}.tar.gz"
+    sha256 "{cli}"
+    depends_on "python@{python}"
+  end
 
   def install
+    if Hardware::CPU.arm?
+      prefix.install "{bundle}.app"
+      bin.install_symlink prefix/"{bundle}.app/Contents/MacOS/finder" => "{command}"
+      return
+    end
     libexec.install "bin", "Resources"
     python = formula_opt_bin("python@{python}")/"python{python}"
     # Not install_symlink, which would pin the link to today's Python version.
@@ -34,14 +49,19 @@ class {name} < Formula
   end
 
   def caveats
-    <<~EOS
-      Build the index first, then search it:
+    start = <<~EOS
+      Open the app and put it in Applications. Do this after an upgrade too:
+        {command} app
+    EOS
+    rest = <<~EOS
+      Or search from the terminal:
         {command} refresh
         {command} search calendar import
       After an upgrade, refresh once more to keep searches fast.
       The index stays on this Mac, in ~/Library/Application Support/Findhound.
-      Uninstalling leaves it there.
+      Uninstalling leaves the index and the copy in Applications.
     EOS
+    Hardware::CPU.arm? ? start + rest : rest
   end
 
   test do
@@ -59,18 +79,21 @@ end
 """
 
 
-def formula(version, sha, url=None, name=NAME, python="3.14"):
+def formula(version, app, cli, url=None, name=NAME, bundle=BUNDLE, python="3.14"):
     if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", version):
         raise ValueError("Unexpected version " + version)
-    if not re.fullmatch("[0-9a-f]{64}", sha):
+    if not all(re.fullmatch("[0-9a-f]{64}", sha) for sha in (app, cli)):
         raise ValueError("Unexpected checksum")
-    file = f"{name}-cli-{version}"
     return FORMULA.format(
         name="".join(part.capitalize() for part in name.split("-")),
         command=name,
+        file=name,
+        bundle=bundle,
+        version=version,
         tap=TAP,
-        url=url or f"https://github.com/{TAP}/releases/download/{file}/{file}.tar.gz",
-        sha=sha,
+        url=url or f"https://github.com/{TAP}/releases/download/{name}-{version}",
+        app=app,
+        cli=cli,
         python=python,
     )
 
