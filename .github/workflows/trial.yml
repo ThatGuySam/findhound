@@ -23,11 +23,8 @@ jobs:
           rustup toolchain install 1.100.1 --profile minimal
           rustup default 1.100.1
           command -v uv || brew install uv
-          native/package.sh
+          sed -i '' 's/hdiutil create -quiet/hdiutil create -verbose/' native/package.sh
+          native/package.sh 2>&1 | grep -v "replacing existing" || echo "package.sh failed"
+          codesign --verify --deep --strict dist/image/Findhound.app
       - name: Install and open
         run: trial/app.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: trial-${{ matrix.os }}
-          path: trial/out

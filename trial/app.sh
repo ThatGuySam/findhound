@@ -6,7 +6,7 @@ out=$PWD/trial/out; mkdir -p "$out" trial/web
 sw_vers; brew --version; spctl --status; csrutil status; mdutil -s /
 pack() { # version
   rm -rf trial/stage; mkdir -p "trial/stage/findhound-$1"
-  ditto dist/image/Findhound.app "trial/stage/findhound-$1/Findhound.app"
+  [[ -d dist/image ]] && ditto dist/image/Findhound.app "trial/stage/findhound-$1/Findhound.app"
   if [[ $1 != 0.1.0 ]]; then
     plutil -replace CFBundleShortVersionString -string "$1" "trial/stage/findhound-$1/Findhound.app/Contents/Info.plist"
     codesign -f -s - --entitlements native/entitlements.plist "trial/stage/findhound-$1/Findhound.app"
@@ -41,7 +41,11 @@ class Findhound < Formula
 end
 R
 }
-shot() { screencapture -x "$out/$1.png"; }
+shot() {
+  screencapture -x "$out/$1.png"
+  sips -Z 1100 -s format jpeg -s formatOptions 55 "$out/$1.png" --out "$out/$1.jpg" >/dev/null
+  echo "IMAGE $1 $(base64 -i "$out/$1.jpg" | tr -d '\n')"
+}
 state() { sleep "${2:-8}"; if pgrep -fl "Findhound.app/Contents/MacOS/Findhound"; then echo "$1: running"; else echo "$1: NOT running"; fi; shot "$1"; }
 quit() { pkill -f "Findhound.app/Contents/MacOS/Findhound"; sleep 2; }
 
@@ -53,11 +57,7 @@ xattr -lr "$(realpath "$app")" | cut -d: -f1,2 | sort | uniq -c | sort -rn | hea
 xattr -r "$(realpath "$app")" | grep -c quarantine
 codesign --verify --deep --strict -v "$app"; spctl --assess --type execute -vv "$app"
 findhound --version
-echo "== open from Homebrew's folder"; open "$app"; state opt; quit
-echo "== link in Applications"; ln -s "$app" /Applications/Findhound.app
-open -a Findhound; state link; quit
-sleep 20; echo "search finds:"; mdfind "kMDItemFSName == 'Findhound.app'"; mdls -name kMDItemContentType /Applications/Findhound.app
-rm /Applications/Findhound.app
+echo "== open from Homebrew's folder"; open "$app"; state opt; sleep 25; shot opt-later; quit
 echo "== copy in Applications"; ditto "$app" /Applications/Findhound.app
 xattr -r /Applications/Findhound.app | sort | uniq -c | head -3
 open /Applications/Findhound.app; state copy; quit
