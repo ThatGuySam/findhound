@@ -19,6 +19,14 @@ for name in "$@"; do
    bin=./recall-blood
    RECALL_TEST=1 "$bin"
    ;;
+ Swift)
+   variant=swift
+   bin=swift/.build/release/Findhound
+   finder="$PWD/../target/release/finder"
+   scratch=$(mktemp -d)
+   RECALL_HOME="$scratch" RECALL_DEMO=1 RECALL_LIVE=0 RECALL_FINDER="$finder" swift test --package-path swift
+   RECALL_HOME="$scratch" RECALL_DEMO=1 RECALL_LIVE=0 RECALL_FINDER="$finder" RECALL_SLOW=400 swift test --package-path swift --filter testWaitingForOtherComputers
+   ;;
  *) exit 2;;
  esac
  app="$HOME/Applications/Findhound $name.app"

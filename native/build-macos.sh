@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-# Name the apps to build, such as `./build-macos.sh Rune`. The default is all three.
-wanted=" $(echo "${*:-Rune GPUI Blood}" | tr '[:upper:]' '[:lower:]') "
+# Name the apps to build, such as `./build-macos.sh Rune`. The default is all four.
+wanted=" $(echo "${*:-Rune GPUI Blood Swift}" | tr '[:upper:]' '[:lower:]') "
 cd "$(dirname "$0")"
 umask 077
 export CARGO_PROFILE_DEV_DEBUG=0
@@ -19,3 +19,6 @@ for variant in rune gpui; do
  [[ $wanted == *" $variant "* ]] || continue
  cargo build --locked -j3 --manifest-path "$variant/Cargo.toml" > "$variant.log" 2>&1 || { tail -30 "$variant.log"; exit 1; }
 done
+if [[ $wanted == *" swift "* ]]; then
+ swift build -c release --package-path swift > swift.log 2>&1 || { tail -30 swift.log; exit 1; }
+fi
