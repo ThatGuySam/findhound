@@ -59,7 +59,7 @@ def main():
         home = Path(tmp)
         support = home / "Library/Application Support"
         support.mkdir(parents=True)
-        (support / "Findhound").symlink_to(APP)
+        (support / "Recall").symlink_to(APP)  # Where search.rs looks for the finder.
         env = {k: v for k, v in os.environ.items() if not k.startswith("RECALL_")}
         env.update(HOME=tmp, RECALL_HOME=str(home / "store"))
         rows = []
