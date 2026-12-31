@@ -1,6 +1,8 @@
 """One store, every client. Synthetic records only."""
 
+import contextlib
 import http.client
+import io
 import json
 import os
 from pathlib import Path
@@ -114,13 +116,53 @@ class Store(unittest.TestCase):
                     db, "peer:x:Codex", [row("a", "Other host", 5, host="linux")]
                 )
                 store.replace(
-                    db, "athena:Exports", [row("c", "Web", 1, "ChatGPT", host="linux")]
+                    db, "copy:x:Exports", [row("c", "Web", 1, "ChatGPT", host="linux")]
                 )
                 store.replace(db, "bucket:e", [row("c", "Web 2", 2, "ChatGPT")])
             found = {r["title"]: r for r in store.catalog(db)}
             self.assertEqual(sorted(found), ["New", "Other host", "Web 2"])
             self.assertEqual(found["New"]["text"], "late words early words")
             self.assertEqual(found["New"]["tags"], {"project": "p", "status": "open"})
+
+    def test_an_old_copy_from_another_computer_stays_apart(self):
+        """Its missing files and apps say nothing about this computer."""
+        old = self.home / "checkout/index.rows"
+        old.parent.mkdir()
+        rows = [
+            row("a", "Elsewhere", 1, "T3", host="desk"),
+            row("b", "Here", 1, "T3", host=store.HOST),
+        ]
+        old.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        names = {"copy:desk:T3", "earlier:T3"}
+        with store.opened() as db:
+            found = {n for (n,) in db.execute("SELECT name FROM snapshots")}
+            self.assertEqual(found, names)
+            self.assertEqual(store.known("T3"), {"b"})
+            # A refresh connects to every peer, which this copy never asked for.
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                store.peers(db)
+            self.assertEqual(out.getvalue(), "")
+            # A store that an earlier version filled is put right too.
+            with store.change(db):
+                for table, column in ("records", "snapshot"), ("snapshots", "name"):
+                    db.execute(f"DELETE FROM {table} WHERE {column} LIKE 'earlier:%'")
+                    db.execute(f"UPDATE {table} SET {column}='before:T3'")
+                store.insert(db, "before:T3", rows[1])
+        with store.opened() as db:
+            found = {n for (n,) in db.execute("SELECT name FROM snapshots")}
+            self.assertEqual(found, names)
+            self.assertEqual(self.titles(db), ["Elsewhere", "Here"])
+            self.assertEqual(store.known("T3"), {"b"})
+
+    def test_chats_without_a_typed_message_are_not_unreadable(self):
+        with store.opened() as db:
+            store.ingest(db, "local", scan("Claude Code", row("u", "U"), row("v", "V")))
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                lines = scan("Claude Code", {"blank": "u"}, row("v", "V"))
+                store.ingest(db, "local", lines)
+            self.assertEqual(self.titles(db), ["U", "V"])
+            self.assertIn("without a typed message", err.getvalue())
+            self.assertNotIn("unreadable", err.getvalue())
 
     def test_rollback(self):
         with store.opened() as db:

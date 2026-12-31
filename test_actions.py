@@ -1,5 +1,6 @@
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import shlex
 import sqlite3
@@ -22,7 +23,12 @@ class Actions(unittest.TestCase):
         )
 
     def open(self, home, source, value, terminal="Rex"):
-        with patch.object(actions.Path, "home", return_value=Path(home)):
+        # This computer's own settings must not lead to its real data.
+        env = {"PATH": os.environ["PATH"]}
+        with (
+            patch.object(actions.Path, "home", return_value=Path(home)),
+            patch.dict("os.environ", env, clear=True),
+        ):
             return actions.command(source, "Terminal", value, {"terminal": terminal})
 
     def transcript(self, home, name, cwd):

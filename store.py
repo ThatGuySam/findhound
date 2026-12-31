@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import sys
 import time
@@ -45,6 +46,7 @@ def overrides():
 
 CLOUD = ("ChatGPT", "Claude Cloud", "Codex Cloud")
 # Which copy of a conversation supplies the text when several snapshots have it.
+HOST = socket.gethostname().split(".")[0]
 RANKS = {"bucket": 0, "depth": 1, "cloud": 2, "local": 3}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshots(
@@ -132,7 +134,8 @@ def known(source):
             return {
                 uid
                 for (uid,) in db.execute(
-                    "SELECT uid FROM records WHERE source=? AND snapshot NOT LIKE 'peer:%'",
+                    "SELECT uid FROM records WHERE source=? AND snapshot NOT LIKE 'peer:%'"
+                    " AND snapshot NOT LIKE 'copy:%'",
                     (source,),
                 )
             }
@@ -358,6 +361,7 @@ def catalog(db):
 
 # A scan is a stream of records split by {"begin": part} and {"end": part}.
 # {"failed": uid} and {"missing": folder} ask for previous copies to stay.
+# {"blank": uid} does too, for a chat that was read but holds no typed message.
 # {"keep": true} asks that for every one, when a scan knows it is incomplete.
 # {"problem": text} says what went wrong, in words for a person. See locate.explain.
 def ingest(db, name, lines):
@@ -371,7 +375,7 @@ def ingest(db, name, lines):
             break  # An interrupted transfer. Its unfinished part is kept below.
         if "begin" in row:
             part = row["begin"]
-            parts[part] = [[], [], False, None]
+            parts[part] = [[], [], False, None, []]
         elif "end" in row:
             parts[row["end"]][2] = True
             part = None
@@ -381,6 +385,8 @@ def ingest(db, name, lines):
             parts[part][3] = row["problem"]
         elif "failed" in row:
             parts[part][1].append(row["failed"])
+        elif "blank" in row:
+            parts[part][4].append(row["blank"])
         elif "missing" in row:
             parts[part][1].append(row["missing"].rstrip("/") + "/")
         else:
@@ -388,13 +394,14 @@ def ingest(db, name, lines):
     if not parts:
         raise ValueError("No scan received")
     with change(db):
-        for part, (found, failed, complete, problem) in parts.items():
+        for part, (found, failed, complete, problem, blank) in parts.items():
             snapshot = name + ":" + part
             had = db.execute(
                 "SELECT count(*) FROM records WHERE snapshot=?", (snapshot,)
             ).fetchone()[0]
             if complete and (found or not had):
-                replace(db, snapshot, found, retain=failed, guard=True, error=problem)
+                kept = [*failed, *blank]
+                replace(db, snapshot, found, retain=kept, guard=True, error=problem)
                 if problem:
                     bad.append(snapshot)
                     print(snapshot, problem.split("\n")[0], file=sys.stderr)
@@ -403,6 +410,13 @@ def ingest(db, name, lines):
                         snapshot,
                         len(failed),
                         "unreadable, old copies kept",
+                        file=sys.stderr,
+                    )
+                if blank:
+                    print(
+                        snapshot,
+                        len(blank),
+                        "without a typed message, skipped",
                         file=sys.stderr,
                     )
             else:
@@ -438,8 +452,8 @@ def old_name(path):
         return "local"
     if path.suffix == ".bucket":
         return "bucket:" + stem
-    if stem == "index":
-        return "athena"
+    if stem == "index":  # Each record names the computer it came from.
+        return "copy"
     for prefix in ("depth", "assisted", "peer"):
         if stem.startswith(prefix + "-"):
             return prefix + ":" + stem[len(prefix) + 1 :]
@@ -448,9 +462,44 @@ def old_name(path):
     )
 
 
+def copied(host):
+    """Where records from index.rows go. Unlike a peer, nothing refreshes them."""
+    return "earlier" if host == HOST else "copy:" + host
+
+
+# The first part of every snapshot name. Earlier versions used one more, for index.rows.
+NAMES = "bucket depth cloud local peer assisted relay import file copy earlier".split()
+
+
+def rename_copies(db):
+    """Move records an earlier version took for this computer's own."""
+    for (name,) in db.execute("SELECT name FROM snapshots").fetchall():
+        prefix, _, part = name.partition(":")
+        if prefix in NAMES or not part:
+            continue
+        with change(db):
+            for (host,) in db.execute(
+                "SELECT DISTINCT host FROM records WHERE snapshot=?", (name,)
+            ).fetchall():
+                new = f"{copied(host)}:{part}"
+                db.execute(
+                    "UPDATE OR IGNORE records SET snapshot=? WHERE snapshot=? AND host=?",
+                    (new, name, host),
+                )
+                db.execute(
+                    """INSERT OR IGNORE INTO snapshots
+                        SELECT ?,rank,config,synced,error FROM snapshots WHERE name=?""",
+                    (new, name),
+                )
+            db.execute("DELETE FROM records WHERE snapshot=?", (name,))
+            db.execute("DELETE FROM snapshots WHERE name=?", (name,))
+
+
 def old_part(name, row):
     """Match a pre-SQLite record to the collector that will refresh it."""
-    if name not in ("local", "athena") and not name.startswith("peer:"):
+    if name == "copy":
+        name = copied(row["host"])
+    elif name != "local" and not name.startswith("peer:"):
         return name
     source, links = row["source"], row["links"]
     if source == "Codex Cloud" or (source == "Claude Cloud" and "Original" in links):
@@ -466,6 +515,7 @@ def old_part(name, row):
 
 def adopt(db):
     """Import each old file once, or again if an old build rewrites it."""
+    rename_copies(db)
     pending = []
     for folder in sorted({ROOT.resolve(), CHECKOUT.resolve()}):
         for path in old_files(folder):
