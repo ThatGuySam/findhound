@@ -1029,6 +1029,11 @@ def files(roots=None):
         if not root or private(root):
             continue
         if not Path(root).is_dir():
+            # Many people have no ~/Code. That only matters if its files were here before.
+            if root == str(HOME / "Code") and not any(
+                uid.startswith(root + "/") for uid in store.known("Files")
+            ):
+                continue
             print("Missing folder", root, file=sys.stderr)
             mark(missing=str(root))
             continue

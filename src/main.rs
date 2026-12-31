@@ -1,5 +1,6 @@
 mod compare;
 mod fast;
+mod list;
 mod live;
 mod missing;
 mod palette;
@@ -12,7 +13,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     env,
     fs::{self, File},
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader, IsTerminal, Read, Write},
     process::Command,
     time::Instant,
 };
@@ -459,7 +460,38 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn main() -> io::Result<()> {
+const HELP: &str = "\
+Find your AI conversations and jump back into them.
+
+  recall refresh             Read your conversations. Run this first
+  recall search WORDS        List the best matches, newest first without words
+  recall resume ID           Reopen a conversation in this terminal
+  recall gui [PORT]          Search in your browser, on this computer only
+  recall store               Show where the index is and what is in it
+  recall config --help       Add ChatGPT and Claude exports, and other settings
+
+Search lists 10 results. Before the words, add --all for up to 80 or --json for
+programs.
+Filter with tags, such as: recall search status:active repo:planner calendar
+
+More: https://github.com/ThatGuySam/sams-thread-search
+";
+const COMMANDS: [&str; 12] = [
+    "refresh", "search", "gui", "palette", "sources", "index", "same", "eval", "embed", "semantic",
+    "sync", "remote",
+];
+
+fn main() {
+    if let Err(err) = run() {
+        // The reader of a pipe, such as head, may stop early.
+        if err.kind() != io::ErrorKind::BrokenPipe {
+            eprintln!("{err}");
+            std::process::exit(1)
+        }
+    }
+}
+
+fn run() -> io::Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     // Every helper started from here uses the same store.
@@ -468,11 +500,19 @@ fn main() -> io::Result<()> {
         // Writing into the app would break its signature.
         env::set_var("PYTHONDONTWRITEBYTECODE", "1");
     }
-    if matches!(cmd, "config" | "store") {
-        let script = if cmd == "config" {
-            "configure.py"
-        } else {
-            "store.py"
+    if matches!(cmd, "help" | "--help" | "-h") {
+        print!("{HELP}");
+        return Ok(());
+    }
+    if matches!(cmd, "version" | "--version" | "-V") {
+        println!("recall {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if matches!(cmd, "config" | "store" | "resume") {
+        let script = match cmd {
+            "config" => "configure.py",
+            "store" => "store.py",
+            _ => "resume.py",
         };
         let status = Command::new(store::python())
             .arg(store::root().join(script))
@@ -481,9 +521,11 @@ fn main() -> io::Result<()> {
         std::process::exit(status.code().unwrap_or(1))
     }
     env::set_current_dir(store::root())?;
-    if cmd == "help" || cmd == "--help" {
-        println!("recall config --help | store | refresh [--rollouts] | search WORDS | palette | gui [PORT] | sources | index | same [COUNT] | embed [COUNT] | semantic WORDS | sync | remote WORDS | eval");
-        return Ok(());
+    if !COMMANDS.contains(&cmd) {
+        return Err(io::Error::other(format!(
+            "There is no command {cmd}. Try: recall search {}",
+            args.join(" ")
+        )));
     }
     if matches!(cmd, "refresh" | "embed" | "semantic" | "sync" | "remote") {
         if store::packaged().is_some() {
@@ -498,6 +540,10 @@ fn main() -> io::Result<()> {
         }
         // The refresh script saves the search index with this program.
         env::set_var("RECALL_FINDER", env::current_exe()?);
+        let person = cmd == "refresh" && io::stderr().is_terminal();
+        if person {
+            eprintln!("Reading your conversations. The first time can take a few minutes.");
+        }
         let status = if cmd == "refresh" {
             Command::new("./refresh").args(&args[1..]).status()?
         } else {
@@ -506,6 +552,9 @@ fn main() -> io::Result<()> {
                 .args(&args)
                 .status()?
         };
+        if person && status.success() {
+            eprintln!("Done. Try: recall search WORDS");
+        }
         std::process::exit(status.code().unwrap_or(1))
     }
     if cmd == "palette" && env::var("RECALL_DEMO").as_deref() == Ok("1") {
@@ -582,7 +631,9 @@ fn main() -> io::Result<()> {
     let live = store::Live::load(cmd == "gui")?;
     let index = live.loaded();
     if index.docs.is_empty() {
-        return Err(io::Error::other("Run recall refresh first"));
+        return Err(io::Error::other(
+            "Nothing is indexed yet. Run: recall refresh\nIf you just did, it found no conversations from the apps it knows on this computer.",
+        ));
     }
     match cmd {
         "gui" => serve(live, args.get(1).map(String::as_str).unwrap_or("9473"))?,
@@ -615,10 +666,31 @@ fn main() -> io::Result<()> {
             );
         }
         "search" => {
-            let query = args[1..].join(" ");
+            let (mut json, mut limit, mut from) = (!io::stdout().is_terminal(), 10, 1);
+            while let Some(flag) = args.get(from) {
+                match flag.as_str() {
+                    "--json" => json = true,
+                    "--all" => limit = 80,
+                    _ => break,
+                }
+                from += 1;
+            }
+            let query = args[from..].join(" ");
             let hits = index.search(&query, "", 80);
-            let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &query)).collect();
-            println!("{}", json!(hits))
+            let mut out = io::stdout().lock();
+            if json {
+                let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &query)).collect();
+                return writeln!(out, "{}", json!(hits));
+            }
+            if hits.is_empty() {
+                return writeln!(out, "Nothing found. Try fewer words.");
+            }
+            let shown: Vec<_> = hits.iter().take(limit).map(|d| (*d).clone()).collect();
+            let color = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
+            write!(out, "{}", list::show(&shown, &query, color))?;
+            if hits.len() > shown.len() {
+                writeln!(out, "More matches: recall search --all {query}")?;
+            }
         }
         _ => return Err(io::Error::other("Unknown command, see recall help")),
     }

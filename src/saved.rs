@@ -13,6 +13,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
+    panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -91,7 +92,10 @@ pub fn write(db: &Connection) -> io::Result<bool> {
         Err(fs::TryLockError::WouldBlock) => return Ok(false),
         Err(fs::TryLockError::Error(e)) => return Err(e),
     }
-    if current(db).is_ok_and(|file| changes(db, &file).is_ok_and(|n| n <= MANY)) {
+    let fine = |file: Fast| {
+        changes(db, &file).is_ok_and(|n| n <= MANY) && file.intact().is_ok_and(|same| same)
+    };
+    if current(db).is_ok_and(fine) {
         return Ok(true);
     }
     let made = || {
@@ -107,7 +111,7 @@ pub fn write(db: &Connection) -> io::Result<bool> {
         File::open(store::home())?.sync_all()
     };
     // A mistake in here must not end the thread that keeps the results current.
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(made))
+    let result = catch_unwind(AssertUnwindSafe(made))
         .unwrap_or_else(|_| Err(io::Error::other("The index could not be built")));
     if result.is_err() {
         let _ = fs::remove_file(path("tmp"));
@@ -151,14 +155,10 @@ impl Saved {
             return None;
         }
         let reader = store::open().ok()?;
-        let new = Self::new(
-            db,
-            Arc::new(file),
-            Default::default(),
-            Arc::new(Mutex::new(reader)),
-            false,
-        );
-        new.ok()
+        let reader = Arc::new(Mutex::new(reader));
+        let new = || Self::new(db, Arc::new(file), Default::default(), reader, false).ok();
+        // A damaged file can name records that it doesn't have.
+        catch_unwind(AssertUnwindSafe(new)).ok()?
     }
     /// The same with files that went missing or came back.
     pub fn marked(&self, db: &Connection) -> rusqlite::Result<Self> {
@@ -278,6 +278,10 @@ impl Saved {
             scratch,
             db: reader,
         })
+    }
+    /// Whether the file still holds what was written.
+    pub fn intact(&self) -> bool {
+        self.file.intact().unwrap_or(false)
     }
     /// Whether a new file is worth writing.
     pub fn worn(&self) -> bool {

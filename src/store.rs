@@ -701,7 +701,9 @@ impl Live {
                 };
                 // The packaged app scans when it opens, so it may start with nothing.
                 if target.get().is_empty() && packaged().is_none() {
-                    return Err(io::Error::other("Run recall refresh first"));
+                    return Err(io::Error::other(
+                        "Nothing is indexed yet. Run: recall refresh\nIf you just did, it found no conversations from the apps it knows on this computer.",
+                    ));
                 }
                 Ok((db, version, saved))
             };
@@ -728,13 +730,18 @@ impl Live {
     /// Follow the store with the saved index. An error leaves things as they are until
     /// the store changes again.
     fn keep(&self, db: &Connection, mut version: i64, mut saved: Option<Arc<Saved>>) {
-        // Look once at what the file can't know: whether other apps still have their
-        // files, and whether the store changed without a note of it.
+        // Look once at what opening the file doesn't show: whether it is damaged, whether
+        // other apps still have their files, and whether the store changed without a note.
         let mut look = saved.is_some();
         let mut tried = None;
         loop {
             if let (true, Some(old)) = (std::mem::take(&mut look), &saved) {
-                match old.agrees(db) {
+                let agrees = if old.intact() {
+                    old.agrees(db)
+                } else {
+                    Ok(Some(false))
+                };
+                match agrees {
                     Ok(Some(true)) => {
                         if let Ok(new) = old.marked(db) {
                             version = new.version;
@@ -742,8 +749,10 @@ impl Live {
                         }
                     }
                     Ok(Some(false)) => {
-                        saved::discard();
+                        self.give_up();
+                        self.pause();
                         saved = None;
+                        version = self.reload(db);
                     }
                     _ => look = true,
                 }
@@ -765,16 +774,8 @@ impl Live {
                 }
             }
             if self.pause() {
-                // Load everything as if there had been no file.
-                saved::discard();
                 saved = None;
-                match self.read(db) {
-                    Ok(now) => version = now,
-                    Err(e) => {
-                        eprintln!("{e}");
-                        std::process::exit(1)
-                    }
-                }
+                version = self.reload(db);
                 continue;
             }
             let Some(now) = generation(db).ok().filter(|now| *now != version) else {
@@ -796,6 +797,14 @@ impl Live {
                 }
             }
         }
+    }
+    /// Load everything as if there had been no file.
+    fn reload(&self, db: &Connection) -> i64 {
+        saved::discard();
+        self.read(db).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1)
+        })
     }
     fn follow(&self, saved: Saved) -> Arc<Saved> {
         let saved = Arc::new(saved);

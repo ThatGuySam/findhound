@@ -27,8 +27,10 @@ stay in the checkout.
   the search index, ready to use, so a window doesn't load every record first.
   Records that changed since it was written are kept in memory on top of it, and
   after 1,000 changes a new file is written. It can always be deleted. A file
-  that is missing, damaged or made by another version is not used: the window
-  loads everything once and writes a new one. It takes about as much room as the
+  that is missing, cut off or made by another version is not used: the window
+  loads everything once and writes a new one. Changed contents are noticed by a
+  checksum just after the window opens, because reading the whole file first
+  would take longer than the search. Until then, results can be wrong. It takes about as much room as the
   store and holds the same private text, readable only by you. `recall index`
   writes it now, `recall same` checks that it gives the same results, and
   `RECALL_SAVED=0` does without it. See [src/saved.rs](../src/saved.rs).
@@ -147,6 +149,9 @@ exclude. The browser also has an Add tag menu.
 recall search status:settled repo:planner
 recall search 'project:"Autumn conference" -status:archived calendar'
 ```
+
+In a terminal, search lists 10 results, or up to 80 with `--all`. A pipe or
+`--json` gets JSON with every field. Options go before the words.
 
 Filters match part of a value, and status matches from its start. Every filter
 must match. Project, repo, section and label also count as ordinary search words.

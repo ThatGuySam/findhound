@@ -51,6 +51,48 @@ fn loading(others: bool) -> String {
 /// Where the Claude app shows one of its Claude Code sessions. See native/live.py.
 const CLAUDE: &str = "claude://claude.ai/epitaxy/";
 
+/// The second line of a result: where it is from, how old it is and its tags.
+pub(super) fn detail(doc: &Value) -> String {
+    let get = |k: &str| doc[k].as_str().unwrap_or("");
+    let age = super::age_days(doc["updated"].as_i64().unwrap_or(0));
+    let date = match age {
+        0 => "today".into(),
+        1 => "yesterday".into(),
+        2..=29 => format!("{age}d"),
+        30..=364 => format!("{}mo", age / 30),
+        365..=36500 => format!("{}y", age / 365),
+        _ => "".into(),
+    };
+    let source = clean(get("source"));
+    let mut detail = match source.as_str() {
+        "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
+        _ => source,
+    };
+    if let Some(target) = doc["open"].as_str() {
+        let place = match target {
+            t if t.starts_with(CLAUDE) => "Claude",
+            "codex-app" => "Codex",
+            _ => "Rex",
+        };
+        if detail == "Rex" {
+            detail = "Open in Rex".into()
+        } else {
+            detail = format!("Open in {place}  ·  {detail}")
+        }
+    }
+    for part in [
+        missing::label(doc).into(),
+        date,
+        clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
+    ] {
+        if !part.is_empty() {
+            detail.push_str("  ·  ");
+            detail.push_str(&part);
+        }
+    }
+    detail
+}
+
 fn row(doc: &Value, query: &str) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
     // Byte ranges of the matched words. They follow the icons, where older clients skip them.
@@ -84,43 +126,8 @@ fn row(doc: &Value, query: &str) -> String {
                     .unwrap_or_default()
         })
         .collect();
-    let age = super::age_days(doc["updated"].as_i64().unwrap_or(0));
-    let date = match age {
-        0 => "today".into(),
-        1 => "yesterday".into(),
-        2..=29 => format!("{age}d"),
-        30..=364 => format!("{}mo", age / 30),
-        365..=36500 => format!("{}y", age / 365),
-        _ => "".into(),
-    };
-    let source = clean(get("source"));
-    let mut detail = match source.as_str() {
-        "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
-        _ => source,
-    };
+    let detail = detail(doc);
     let missing = clean(missing::reason(doc));
-    if let Some(target) = doc["open"].as_str() {
-        let place = match target {
-            t if t.starts_with(CLAUDE) => "Claude",
-            "codex-app" => "Codex",
-            _ => "Rex",
-        };
-        if detail == "Rex" {
-            detail = "Open in Rex".into()
-        } else {
-            detail = format!("Open in {place}  ·  {detail}")
-        }
-    }
-    for part in [
-        missing::label(doc).into(),
-        date,
-        clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
-    ] {
-        if !part.is_empty() {
-            detail.push_str("  ·  ");
-            detail.push_str(&part);
-        }
-    }
     format!(
         "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}{marks}{hints}\t{missing}\n",
         label(0),
@@ -196,7 +203,7 @@ fn hint(doc: &Value, label: &str, value: &str) -> String {
     }
 }
 
-fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
+pub(super) fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     let missing = missing::reason(doc);
     let mut links = vec![];
     // Already open somewhere, so going there comes before opening it again.
@@ -511,7 +518,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 newest = Some(store::newest().map(|index| Catalog::Loaded(Arc::new(index))));
             }
             let first = newest.as_ref().and_then(Option::as_ref);
-            if ready < wanted && !(blank && first.is_some()) && !blinked {
+            if ready < wanted && !(blank && first.is_some()) && !(blinked && retries) {
                 blinked = true;
                 ready = live.wait(wanted, if retries { BLINK } else { HOUR });
             }
