@@ -44,9 +44,9 @@ class Start(unittest.TestCase):
             for name, rows in snapshots.items():
                 store.replace(db, name.replace("_", ":"), rows)
 
-    def palette(self, **env):
+    def palette(self, *flags, **env):
         child = subprocess.Popen(
-            [FINDER, "palette"],
+            [FINDER, "palette", *flags],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             env={
@@ -121,12 +121,17 @@ class Start(unittest.TestCase):
         self.assertEqual(titles("calendar -device:this"), ["Calendar 2"])
 
     def test_loading_says_when_other_computers_are_the_reason(self):
-        child = self.palette(RECALL_DEMO="1", RECALL_SLOW="600")
+        child = self.palette("--retry", RECALL_DEMO="1", RECALL_SLOW="600")
         self.assertEqual(self.ask(child, "conference"), ["\tloading\t1"])
         self.assertEqual(self.ask(child, "conference device:this"), ["\tloading\t0"])
         self.assertTrue(self.loaded(child, "conference device:this"))
         self.assertEqual(self.ask(child, "conference"), ["\tloading\t1"])
         self.assertTrue(self.loaded(child, "conference"))
+
+    def test_clients_without_placeholders_get_whole_replies(self):
+        child = self.palette(RECALL_DEMO="1", RECALL_SLOW="200")
+        rows = self.ask(child, "conference")
+        self.assertTrue(rows and len(rows[0].split("\t")) == 9)
 
     def test_settings_do_not_wait(self):
         child = self.palette(RECALL_DEMO="1", RECALL_SLOW="60000")

@@ -149,7 +149,11 @@ The first list does not mark what is open yet, because that check takes about
 half a second and would reorder the rows. They lead the list once you type
 something and clear it.
 
-A search that has to wait gets one row, an empty column, `loading` and 1 if other
+The rows, buttons and late clicks above work in Rune and GPUI. Blood opens as fast,
+but typing before the index is ready still waits, because it does not have placeholders yet.
+
+A client that starts `finder palette --retry` can show placeholders. A search
+that has to wait then gets one row, an empty column, `loading` and 1 if other
 computers are the reason. The client then asks again every 50 ms. An action
 names the list it came from as well as the row, as in `3/0:1` for the second
 action of the first row in the third reply. [search.rs](search.rs) holds these

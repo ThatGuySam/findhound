@@ -117,7 +117,7 @@ impl Search {
         let path = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
             .join("Library/Application Support/Recall/target/release/finder");
         let mut process = Command::new(path)
-            .arg("palette")
+            .args(["palette", "--retry"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -644,7 +644,11 @@ fn waiting_for_other_computers() {
     std::thread::sleep(Duration::from_millis(1000));
     s.retry();
     assert!(s.loading.is_some());
+    // Nor before the click that follows its release has arrived.
     s.press_changed(false);
+    s.retry();
+    assert!(s.loading.is_some());
+    std::thread::sleep(2 * RETRY);
     s.retry();
     assert!(s.loading.is_none() && !s.hits.is_empty());
     let mut s = Search::load();

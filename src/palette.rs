@@ -15,6 +15,7 @@ use std::{
 
 /// Loading that ends within this time is not worth showing.
 const BLINK: Duration = Duration::from_millis(100);
+const HOUR: Duration = Duration::from_secs(3600);
 /// Lists that a late click can still refer to.
 const KEPT: usize = 16;
 
@@ -329,12 +330,14 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let mut newest: Option<Option<Index>> = None;
     let mut copies: Option<bool> = None;
     let mut blinked = false;
+    // Clients that show placeholders say so. Others get their reply once it is complete.
+    let retries = std::env::args().any(|a| a == "--retry");
     // Tests and comparisons need the full results from the start.
     let whole = ["RECALL_WAIT", "RECALL_PROBE", "RECALL_TEST"]
         .iter()
         .any(|key| std::env::var_os(key).is_some());
     if whole {
-        live.wait(Ready::All, Duration::MAX);
+        live.wait(Ready::All, HOUR);
     }
     let mut jobs: Vec<std::process::Child> = vec![];
     let open = Open::default();
@@ -420,7 +423,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         let first = newest.as_ref().and_then(Option::as_ref);
         if ready < wanted && !(blank && first.is_some()) && !blinked {
             blinked = true;
-            ready = live.wait(wanted, BLINK);
+            ready = live.wait(wanted, if retries { BLINK } else { HOUR });
         }
         // These are copies, so an action still matches the list on screen after a reload.
         let docs = if ready >= wanted {
