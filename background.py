@@ -403,7 +403,7 @@ def update(db, kind, batch, since=0):
 def main(args):
     parser = argparse.ArgumentParser(prog="recall config background")
     parser.add_argument(
-        "action", choices=["run", "auto", "enable", "stop", "status", "clear"]
+        "action", choices=["run", "auto", "refresh", "enable", "stop", "status", "clear"]
     )
     parser.add_argument("sources", nargs="*", metavar="SOURCE", help=", ".join(KINDS))
     parser.add_argument("--batch", type=int, default=12)
@@ -474,6 +474,18 @@ def main(args):
             except BlockingIOError:
                 return  # Another open app is already on it.
             auto()
+    elif a.action == "refresh":
+        # What sources.py has no reader for. The refresh script runs this.
+        chosen = s.read_json(store.ROOT / "preferences.json").get("index", {})
+        with (store.ROOT / ".depth-lock").open("a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            for kind in KINDS:
+                if kind in PARTS or not chosen.get(kind, True):
+                    continue
+                try:
+                    tick(kind, LIMIT)
+                except FileNotFoundError:
+                    pass  # Not used on this computer, or tick saved the problem.
     elif a.action in ("run", "clear"):
         store.ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
         with (store.ROOT / ".depth-lock").open("a") as f:

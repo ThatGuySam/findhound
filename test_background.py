@@ -140,6 +140,40 @@ class Background(unittest.TestCase):
             )
             self.assertEqual(errors.fetchall(), [])
 
+    def test_a_refresh_reads_every_opencode_session(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = home / "store"
+        root.mkdir()
+        self.enterContext(patch.object(store, "ROOT", root))
+        self.enterContext(patch.object(sources, "HOME", home))
+        self.enterContext(patch.object(sources, "body_limit", 6000))
+        self.enterContext(patch.object(sources, "configured", False))
+        self.enterContext(patch.dict("os.environ", XDG_DATA_HOME=str(home / "data")))
+        bg.main(["refresh"])  # Without OpenCode there is nothing to say.
+        path = home / "data/opencode/opencode.db"
+        path.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(
+                "CREATE TABLE session (id,title,time_updated,directory,time_archived)"
+            )
+            db.execute("CREATE TABLE message (id,data)")
+            db.execute("CREATE TABLE part (session_id,message_id,data,time_created)")
+            db.executemany(
+                "INSERT INTO session VALUES (?,?,?,'/x',NULL)",
+                [(f"ses_{i:08}", f"Chat {i}", 1_790_000_000_000 + i) for i in range(70)],
+            )
+
+        def count():
+            with store.opened() as db:
+                return len(list(store.rows(db, "depth:opencode")))
+
+        (root / "preferences.json").write_text('{"index": {"opencode": false}}')
+        bg.main(["refresh"])
+        self.assertEqual(count(), 0)
+        (root / "preferences.json").unlink()
+        bg.main(["refresh"])
+        self.assertEqual(count(), 70)
+
     def test_one_failed_source_does_not_stop_the_rest(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(store, "ROOT", home / "store"))
