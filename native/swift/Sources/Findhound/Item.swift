@@ -67,7 +67,7 @@ struct Item: Equatable {
         case "": return "Other"
         default:
             guard age.hasSuffix("d"), let days = Int(age.dropLast()) else { return "Older" }
-            return days < 7 ? "Past week" : "Past month"
+            return days <= 7 ? "Past week" : "Past month"
         }
     }
 

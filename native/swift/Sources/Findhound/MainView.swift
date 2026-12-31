@@ -153,7 +153,7 @@ struct Results: View {
     private func header(_ name: String) -> some View {
         Text(name)
             .font(Look.label)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Look.quiet)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
             .padding(.bottom, 5)
@@ -217,7 +217,7 @@ struct Row: View {
             }
             Text(([item.source] + item.tags).joined(separator: "  ·  "))
                 .font(Look.detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Look.quiet)
                 .lineLimit(1)
         }
         // As tall as a badge, so titles sit at the same height with and without one.
@@ -242,7 +242,7 @@ struct Row: View {
             Text(model.now.layout.grouped && item.age.hasSuffix("day") && item.open == nil
                 ? "" : Self.when(item.age))
                 .font(Look.detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Look.quiet)
                 .monospacedDigit()
         }
     }
@@ -285,7 +285,7 @@ struct Footer: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(count).fontWeight(.regular).foregroundStyle(.secondary).monospacedDigit()
+            Text(count).fontWeight(.regular).foregroundStyle(Look.quiet).monospacedDigit()
             Spacer()
             if model.phase == .results, let item = model.current {
                 ForEach(Array(item.actions.prefix(2).enumerated()), id: \.offset) { i, action in
@@ -316,7 +316,7 @@ struct Footer: View {
     private func hint(_ text: String, keys: [String], run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 4) {
-                Text(text).foregroundStyle(.secondary).padding(.trailing, 3)
+                Text(text).foregroundStyle(Look.quiet).padding(.trailing, 3)
                 ForEach(keys, id: \.self) { KeyCap($0) }
             }
             .padding(.horizontal, 6)

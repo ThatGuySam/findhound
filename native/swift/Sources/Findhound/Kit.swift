@@ -13,6 +13,8 @@ enum Look {
     /// Fast and without bounce. Selection and new results do not animate at all.
     static let fade = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
 
+    /// Small text. The system's secondary grey is too light for it in light mode.
+    static let quiet = Color.primary.opacity(0.68)
     static let hover = Color.primary.opacity(0.05)
     static let picked = Color.primary.opacity(0.1)
     static let control = Color.primary.opacity(0.09)
