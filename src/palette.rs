@@ -9,6 +9,9 @@ use super::{
 };
 use std::io::{self, BufRead, Write};
 
+/// Where the Claude app shows one of its Claude Code sessions. See native/live.py.
+const CLAUDE: &str = "claude://claude.ai/epitaxy/";
+
 fn row(doc: &Value, query: &str) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
     // Byte ranges of the matched words. They follow the icons, where older clients skip them.
@@ -49,7 +52,7 @@ fn row(doc: &Value, query: &str) -> String {
     let missing = clean(missing::reason(doc));
     if let Some(target) = doc["open"].as_str() {
         let place = match target {
-            "claude-app" => "Claude",
+            t if t.starts_with(CLAUDE) => "Claude",
             "codex-app" => "Codex",
             _ => "Rex",
         };
@@ -114,6 +117,7 @@ fn icon(source: &str, label: &str, value: &str) -> String {
             };
             format!("web-{site}")
         }
+        "Go to" if value.starts_with(CLAUDE) => "app-claude".into(),
         "Go to" => match source {
             "Rex" => "app-rex".into(),
             _ => format!("cli-{app}"),
@@ -131,11 +135,9 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     let missing = missing::reason(doc);
     let mut links = vec![];
     // Already open somewhere, so going there comes before opening it again.
-    // The Claude app has no link to an existing session, so Launch only shows the app.
     // An open Codex conversation needs nothing extra, because App already goes to it.
     match doc["open"].as_str() {
-        Some("claude-app") => links.push(("Launch", "")),
-        Some(v) if v.starts_with("rex:") => links.push(("Go to", v)),
+        Some(v) if v.starts_with("rex:") || v.starts_with(CLAUDE) => links.push(("Go to", v)),
         _ => {}
     }
     let source = doc["source"].as_str().unwrap_or("");
@@ -161,6 +163,11 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     }
     if let Some(v) = get("Codex").filter(|s| s.starts_with("codex://threads/")) {
         links.push(("App", v))
+    }
+    if let Some(v) = get("Claude app").filter(|s| s.starts_with(CLAUDE)) {
+        if doc["open"].as_str() != Some(v) {
+            links.push(("App", v))
+        }
     }
     if let Some(v) = ["Original", "ChatGPT web", "Claude web", "Codex Cloud"]
         .iter()
@@ -492,6 +499,13 @@ fn open_results_go_there_first() {
     let tab = serde_json::json!({"source":"Rex","uid":"window:1","title":"Server","open":"rex:s/w","links":{}});
     assert_eq!(actions(&tab), [("Go to", "rex:s/w")]);
     assert_eq!(row(&tab, "").split('\t').nth(1), Some("Open in Rex"));
-    let app = serde_json::json!({"source":"Claude Code","uid":"123456","open":"claude-app"});
-    assert_eq!(actions(&app)[0], ("Launch", ""));
+    // The Claude app shows the exact session, whether or not it is running.
+    let link = "claude://claude.ai/epitaxy/local_1";
+    let mut app =
+        serde_json::json!({"source":"Claude Code","uid":"123456","links":{"Claude app":link}});
+    assert_eq!(actions(&app), [("App", link), ("Terminal", "123456")]);
+    app["open"] = link.into();
+    assert_eq!(actions(&app), [("Go to", link), ("Terminal", "123456")]);
+    assert!(row(&app, "").contains("Open in Claude  ·  Claude Code"));
+    assert!(row(&app, "").contains("app-claude,cli-claude,"));
 }
