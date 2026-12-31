@@ -404,11 +404,7 @@ impl Render for Model {
                     .h(px(53.))
                     .px_3()
                     .rounded_lg()
-                    .bg(rgb(if i == s.pos {
-                        search::PICKED
-                    } else {
-                        search::ROW
-                    }))
+                    .bg(rgb(if i == s.pos { search::PICKED } else { 0x1c1c20 }))
                     .hover(move |el| {
                         el.bg(rgb(if picked {
                             search::PICKED_HOVER
