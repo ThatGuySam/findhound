@@ -113,12 +113,14 @@ class Start(unittest.TestCase):
         self.fill(
             local_Files=[record(1, "Files")],
             peer_server_Files=[record(2, "Files", host="server")],
+            copy_desk_Files=[record(3, "Files", host="desk")],
         )
         child = self.palette()
         titles = lambda q: [r.split("\t")[0] for r in self.loaded(child, q)]
         self.assertEqual(titles("calendar device:this"), ["Calendar 1"])
-        self.assertEqual(len(titles("calendar")), 2)
-        self.assertEqual(titles("calendar -device:this"), ["Calendar 2"])
+        self.assertEqual(len(titles("calendar")), 3)
+        others = ["Calendar 2", "Calendar 3"]
+        self.assertEqual(sorted(titles("calendar -device:this")), others)
 
     def test_loading_says_when_other_computers_are_the_reason(self):
         child = self.palette("--retry", RECALL_DEMO="1", RECALL_SLOW="600")

@@ -67,6 +67,11 @@ fn other_computer(snapshot: &str) -> Option<&str> {
     matches!(parts.next()?, "peer" | "copy").then(|| parts.next())?
 }
 
+/// The same question in SQL, for a column that names the snapshot.
+fn away(column: &str) -> String {
+    format!("({column} LIKE 'peer:%' OR {column} LIKE 'copy:%')")
+}
+
 /// Add an editor link for a path. A path on another computer opens over SSH, because
 /// the same path here would be missing or a different file.
 fn open_locally(links: &mut Value, away: Option<&str>) {
@@ -181,16 +186,18 @@ fn read(
     let lost = lost(&db);
     let notices = missing::notices(&problems(&db));
     let mut all = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM catalog ORDER BY snapshot LIKE 'peer:%',rank,snapshot,id"
+        "SELECT {COLUMNS} FROM catalog ORDER BY {},rank,snapshot,id",
+        away("snapshot")
     ))?;
     let mut rows = all.query([])?;
     // One large part per thread, because joining many small ones costs more than it saves.
     let count = |kind: &str| -> rusqlite::Result<usize> {
-        let sql = format!("SELECT count(*) FROM records WHERE snapshot {kind} 'peer:%'");
+        let which = away("snapshot");
+        let sql = format!("SELECT count(*) FROM records WHERE {kind} {which}");
         let n: i64 = db.query_row(&sql, [], |r| r.get(0))?;
         Ok((n as usize / threads + 1).clamp(1024, 16384))
     };
-    let (part_here, part_away) = (count("NOT LIKE")?, count("LIKE")?);
+    let (part_here, part_away) = (count("NOT")?, count("")?);
     let words = aliases();
     let empty = || Index {
         aliases: words.clone(),
@@ -331,13 +338,14 @@ pub fn newest() -> Option<Index> {
     let db = open().ok()?;
     let lost = lost(&db);
     let places = super::PLACES.map(|p| format!("'{p}'")).join(",");
+    let copied = away("r.snapshot");
     // Copies of one conversation merge as they do in the catalog view in store.py.
     let sql = format!(
         "WITH pool AS (SELECT id,identity,updated,rank,snapshot FROM records INDEXED BY by_updated
             WHERE source NOT IN ({places}) ORDER BY updated DESC LIMIT 400),
         best AS (SELECT id, row_number() OVER
             (PARTITION BY identity ORDER BY updated DESC,rank,snapshot,id) AS place FROM pool),
-        top AS (SELECT r.*, r.snapshot LIKE 'peer:%' AS away FROM best JOIN records r USING(id)
+        top AS (SELECT r.*, {copied} AS away FROM best JOIN records r USING(id)
             WHERE place=1 ORDER BY updated DESC,away DESC,rank DESC,snapshot DESC,id DESC LIMIT 80)
         SELECT key,host,source,uid,title,updated,links,json_patch(
             (SELECT c.tags FROM records c WHERE c.identity=top.identity
@@ -363,11 +371,8 @@ pub fn newest() -> Option<Index> {
 /// Whether records were copied here from other computers.
 fn has_copies() -> bool {
     let found = |db: Connection| {
-        db.query_row(
-            "SELECT 1 FROM snapshots WHERE name LIKE 'peer:%' LIMIT 1",
-            [],
-            |_| Ok(()),
-        )
+        let sql = format!("SELECT 1 FROM snapshots WHERE {} LIMIT 1", away("name"));
+        db.query_row(&sql, [], |_| Ok(()))
     };
     open().and_then(found).is_ok()
 }
