@@ -1,13 +1,34 @@
 // recall-apps FRAMES OUT
 // Draws one icon per destination into OUT. The app comes from this Mac's installed
 // icon and the shape around it says where the action opens:
-// bare icon = native app, browser window = website, terminal = CLI, page = file.
+// bare icon = native app, browser window = website, terminal = CLI, page = file,
+// terminal with an arrow = a tab that is already open. Actions that stay in Recall
+// or copy something have a plain symbol.
 //
 // recall-apps list OUT [BROWSER.app ...]
 // Prints the browsers, terminals and AI apps on this Mac as JSON for settings.py,
 // with the time each was last opened, and draws their icons into OUT.
+//
+// recall-apps pick
+// Shows the macOS app picker and prints the chosen path. Cancel exits with 1.
 import AppKit
 import UniformTypeIdentifiers
+
+if CommandLine.arguments.dropFirst().first == "pick" {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let panel = NSOpenPanel()
+    panel.message = "Choose a browser"
+    panel.allowedContentTypes = [.applicationBundle]
+    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    // macOS may refuse to bring this process forward, so float above Recall instead.
+    app.activate(ignoringOtherApps: true)
+    panel.level = .modalPanel
+    panel.orderFrontRegardless()
+    guard panel.runModal() == .OK, let picked = panel.url else { exit(1) }
+    print(picked.path)
+    exit(0)
+}
 
 let size = NSSize(width: 24, height: 20)
 let scale = 3
@@ -21,6 +42,7 @@ struct Mark {
     var letter = ""
     var color = NSColor.gray
     var symbol = ""
+    var tint = 0x59636f
 }
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -48,7 +70,7 @@ func draw(_ mark: Mark, _ box: NSRect) {
         icon.draw(in: box.insetBy(dx: -grow, dy: -grow))
     } else if !mark.symbol.isEmpty {
         let style = NSImage.SymbolConfiguration(pointSize: box.height, weight: .medium)
-            .applying(.init(paletteColors: [hex(0x59636f)]))
+            .applying(.init(paletteColors: [hex(mark.tint)]))
         guard
             let image = NSImage(systemSymbolName: mark.symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(style)
@@ -77,15 +99,20 @@ let boxes: [String: NSRect] = [
     "app": NSRect(x: 2, y: 0, width: 20, height: 20),
     "web": NSRect(x: 6.25, y: 1.75, width: 11.5, height: 11.5),
     "cli": NSRect(x: 8.75, y: 3.5, width: 13, height: 13),
+    "go": NSRect(x: 8.75, y: 3.5, width: 13, height: 13),
+    "act": NSRect(x: 4, y: 2, width: 16, height: 16),
     "file": NSRect(x: 6.75, y: 1.75, width: 10.5, height: 10.5),
 ]
+
+func web() -> [URL] {
+    space.urlsForApplications(toOpen: URL(string: "https://example.org")!).map(\.standardizedFileURL)
+}
 
 /// Browsers claim both web links and web pages. Editors and mail apps claim one.
 /// Tools such as Hammerspoon claim both, but say they are developer tools.
 func browsers() -> [URL] {
     let pages = Set(space.urlsForApplications(toOpen: UTType.html).map(\.standardizedFileURL))
-    return space.urlsForApplications(toOpen: URL(string: "https://example.org")!)
-        .map(\.standardizedFileURL).filter(pages.contains)
+    return web().filter(pages.contains)
         .filter {
             Bundle(url: $0)?.infoDictionary?["LSApplicationCategoryType"] as? String
                 != "public.app-category.developer-tools"
@@ -125,7 +152,7 @@ func render(_ kind: String, _ mark: Mark) -> NSBitmapImageRep {
     let context = NSGraphicsContext(bitmapImageRep: rep)!
     context.imageInterpolation = .high
     NSGraphicsContext.current = context
-    if kind != "app" {
+    if kind != "app" && kind != "act" {
         guard let frame = NSImage(contentsOf: frames.appendingPathComponent(kind + ".svg")) else {
             fatalError("Missing frame \(kind)")
         }
@@ -151,17 +178,17 @@ let vscode = Mark(app: handler("vscode://file/x"), letter: "V", color: hex(0x247
 var icons: [(String, Mark)] = []
 var found: [[String: Any]] = []
 if listing {
-    func add(_ kind: String, _ app: URL) {
-        let name = app.deletingPathExtension().lastPathComponent
+    func add(_ kind: String, _ app: URL, _ known: String? = nil) {
+        let name = known ?? app.deletingPathExtension().lastPathComponent
         let id = Bundle(url: app)?.bundleIdentifier ?? name
         let safe = id.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") ? $0 : "-" }
         let icon = "pick-" + String(safe)
         // One row per app. The first is the copy macOS prefers.
-        let known = found.contains {
-            $0["kind"] as? String == kind
+        let repeated = found.contains {
+            ($0["kind"] as? String == "terminal") == (kind == "terminal")
                 && ($0["icon"] as? String == icon || $0["name"] as? String == name)
         }
-        if known || name.rangeOfCharacter(from: .controlCharacters) != nil { return }
+        if repeated || name.rangeOfCharacter(from: .controlCharacters) != nil { return }
         found.append([
             "kind": kind, "name": name, "path": app.path, "icon": icon,
             "running": running(app), "used": opened(app),
@@ -171,9 +198,20 @@ if listing {
     // Apps someone added by hand come first, so the filters do not apply to them.
     for path in CommandLine.arguments.dropFirst(3) { add("browser", URL(fileURLWithPath: path)) }
     for app in browsers() where installed(app) { add("browser", app) }
-    for id in ["com.superlogical.rex", "com.mitchellh.ghostty", "com.apple.Terminal"] {
+    // Less likely ones that More… shows: they open links, but are not plainly browsers.
+    for app in web() where !["/Volumes/", "/.Trash/", "/Library/Caches/"].contains(where: app.path.contains) {
+        add("maybe", app)
+    }
+    // Keep in step with TERMINALS in actions.py.
+    for (id, name) in [
+        ("com.superlogical.rex", "Rex"), ("com.mitchellh.ghostty", "Ghostty"),
+        ("com.googlecode.iterm2", "iTerm"), ("dev.warp.Warp-Stable", "Warp"),
+        ("com.github.wez.wezterm", "WezTerm"), ("net.kovidgoyal.kitty", "kitty"),
+        ("org.alacritty", "Alacritty"), ("com.raphaelamorim.rio", "Rio"),
+        ("com.apple.Terminal", "Terminal"),
+    ] {
         if let app = space.urlsForApplications(withBundleIdentifier: id).first(where: installed) {
-            add("terminal", app)
+            add("terminal", app, name)
         }
     }
     // Drawn again here, because these can be installed after the build.
@@ -195,6 +233,13 @@ if listing {
         ("web-other", Mark(symbol: "globe")),
         ("cli-codex", codex), ("cli-claude", claude), ("cli-antigravity", antigravity),
         ("cli-opencode", opencode),
+        ("cli-other", Mark(symbol: "network", tint: 0xe6e9ef)),
+        ("go-codex", codex), ("go-claude", claude), ("go-antigravity", antigravity),
+        ("go-opencode", opencode), ("go-rex", rex),
+        ("app-finder", Mark(app: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))),
+        ("act-details", Mark(symbol: "info.circle", tint: 0xe6e9ef)),
+        ("act-copy", Mark(symbol: "doc.on.doc", tint: 0xe6e9ef)),
+        ("act-show", Mark(symbol: "list.bullet", tint: 0xe6e9ef)),
         ("file-other", Mark(symbol: "text.alignleft")),
     ]
     for ext in ["md", "txt", "json", "jsonl"] {

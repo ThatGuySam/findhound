@@ -4,10 +4,46 @@ use super::{
     missing,
     preview::{self, clean},
     store,
-    store::Live,
-    Index, Value,
+    store::{Live, Ready},
+    tags, Index, Value,
 };
-use std::io::{self, BufRead, Write};
+use std::{
+    collections::VecDeque,
+    io::{self, BufRead, Write},
+    time::{Duration, Instant},
+};
+
+/// Loading that ends within this time is not worth showing.
+const BLINK: Duration = Duration::from_millis(100);
+const HOUR: Duration = Duration::from_secs(3600);
+/// Lists that a late click can still refer to.
+const KEPT: usize = 16;
+
+/// A list as it was sent. Its number counts the replies to searches, from 1.
+struct Sent {
+    number: usize,
+    query: String,
+    docs: Vec<Value>,
+}
+
+/// Find a row by what the client saw: "3/0" is the first row of the third list. A row
+/// without a list is one of the latest.
+fn seen<'a>(sent: &'a VecDeque<Sent>, row: &str) -> Option<(&'a Sent, &'a Value)> {
+    let (list, row) = match row.split_once('/') {
+        Some((number, row)) => {
+            let number: usize = number.parse().ok()?;
+            (sent.iter().find(|s| s.number == number)?, row)
+        }
+        None => (sent.back()?, row),
+    };
+    Some((list, list.docs.get(row.parse::<usize>().ok()?)?))
+}
+
+/// The reply to a search that has to wait. The client shows placeholders and asks again.
+/// The last column is 1 when leaving out other computers would help.
+fn loading(others: bool) -> String {
+    format!("\tloading\t{}\n", u8::from(others))
+}
 
 /// Where the Claude app shows one of its Claude Code sessions. See native/live.py.
 const CLAUDE: &str = "claude://claude.ai/epitaxy/";
@@ -33,6 +69,16 @@ fn row(doc: &Value, query: &str) -> String {
                 .map(|(label, value)| icon(get("source"), label, value))
                 .unwrap_or_default()
                 + ","
+        })
+        .collect();
+    // What each button says when pointed at. Older clients stop reading before these.
+    let hints: String = (0..4)
+        .map(|i| {
+            let link = links.get(i);
+            ",".to_owned()
+                + &link
+                    .map(|(label, value)| hint(doc, label, value))
+                    .unwrap_or_default()
         })
         .collect();
     let age = super::age_days(doc["updated"].as_i64().unwrap_or(0));
@@ -73,7 +119,7 @@ fn row(doc: &Value, query: &str) -> String {
         }
     }
     format!(
-        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}{marks}\t{missing}\n",
+        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}{marks}{hints}\t{missing}\n",
         label(0),
         label(1),
         label(2),
@@ -83,7 +129,9 @@ fn row(doc: &Value, query: &str) -> String {
 }
 
 // Names a file drawn by native/icons.swift. The prefix is where the action opens
-// (app, web, cli or file) and the rest is which app. Empty when nothing opens.
+// (app, web, cli, file, or go for a tab that is already open) and the rest is which
+// app. The act icons are for actions that open nothing. Clients show only the icon, so
+// every action needs one. They fall back to the label.
 fn icon(source: &str, label: &str, value: &str) -> String {
     let app = match source {
         "Codex" | "Codex Cloud" => "codex",
@@ -96,8 +144,11 @@ fn icon(source: &str, label: &str, value: &str) -> String {
     };
     match label {
         "App" | "Launch" => format!("app-{app}"),
-        "Terminal" if app != "other" => format!("cli-{app}"),
-        "Folder" => "file-other".into(),
+        "Terminal" => format!("cli-{app}"),
+        "Folder" => "app-finder".into(),
+        "Details" => "act-details".into(),
+        "Copy ID" | "Copy IP" => "act-copy".into(),
+        "Show all" => "act-show".into(),
         "Editor" => "app-vscode".into(),
         "Web" => {
             let site = value.strip_prefix("https://").unwrap_or("");
@@ -114,8 +165,8 @@ fn icon(source: &str, label: &str, value: &str) -> String {
         }
         "Go to" if value.starts_with(CLAUDE) => "app-claude".into(),
         "Go to" => match source {
-            "Rex" => "app-rex".into(),
-            _ => format!("cli-{app}"),
+            "Rex" => "go-rex".into(),
+            _ => format!("go-{app}"),
         },
         "File" => {
             let kind = value.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -123,6 +174,21 @@ fn icon(source: &str, label: &str, value: &str) -> String {
             format!("file-{}", if known { &kind } else { "other" })
         }
         _ => String::new(),
+    }
+}
+
+/// The label, plus what an icon can't say: which open thing Go to means, and that
+/// Launch does not reach the conversation. Must not contain commas or tabs.
+fn hint(doc: &Value, label: &str, value: &str) -> String {
+    let source = doc["source"].as_str().unwrap_or("");
+    let in_tab = doc["open"].as_str().is_some_and(|v| v.starts_with("rex:"));
+    match label {
+        "Go to" if value.starts_with(CLAUDE) => "Go to this session in Claude".into(),
+        "Go to" => "Go to its open tab in Rex".into(),
+        // Rex would only open the same session twice, so actions.py shows the tab.
+        "Terminal" if in_tab => "Terminal (goes to the open tab)".into(),
+        "Launch" => format!("Launch {source} (only opens the app)"),
+        _ => label.into(),
     }
 }
 
@@ -243,14 +309,17 @@ fn recent(index: &Index, history: &[String]) -> Vec<(String, String)> {
     list
 }
 
+fn like_id(query: &str) -> bool {
+    query.len() >= 16
+        && query
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+}
+
 // The named conversation whose ID was searched for. Short IDs could be ordinary words.
 fn conversation<'a>(index: &'a Index, query: &str) -> Option<&'a Value> {
     let id = query.trim();
-    if id.len() < 16
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-    {
+    if !like_id(id) {
         return None;
     }
     index.docs.iter().map(|d| &d.meta).find(|m| {
@@ -273,12 +342,15 @@ const FIRST: &str = "Reading your conversations for the first time\t\
     Type again in a moment to search them\t\t\t\t\t\t,,,,\t\n";
 
 /// The packaged app has no build step, so it draws its icons and scans for new
-/// conversations when it opens. Returns the scan if there is nothing to show yet.
-fn catch_up(empty: bool) -> io::Result<Option<std::process::Child>> {
+/// conversations when it opens. Returns the scan.
+fn catch_up() -> io::Result<Option<std::process::Child>> {
     use std::process::{Command, Stdio};
     let Some(resources) = store::packaged() else {
         return Ok(None);
     };
+    if std::env::var_os("RECALL_DEMO").is_some() {
+        return Ok(None);
+    }
     // The reply to the app goes to standard output, so helpers must not write there.
     let quiet = |mut c: Command| {
         c.stdin(Stdio::null())
@@ -296,17 +368,54 @@ fn catch_up(empty: bool) -> io::Result<Option<std::process::Child>> {
     }
     let mut scan = Command::new(std::env::current_exe()?);
     scan.arg("refresh");
-    let scan = quiet(scan)?;
-    Ok(empty.then_some(scan))
+    quiet(scan).map(Some)
+}
+
+/// Add new conversations while an app is open. The reload in store.rs picks them up.
+fn keep_current() {
+    let set = |key: &str| std::env::var_os(key).is_some();
+    if set("RECALL_DEMO") || set("RECALL_PROBE") {
+        return;
+    }
+    std::thread::spawn(|| {
+        use std::process::{Command, Stdio};
+        // Leave the first searches alone.
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        loop {
+            // Standard output belongs to the app, so nothing else may write there.
+            let _ = Command::new(store::python())
+                .args(["background.py", "auto"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            std::thread::sleep(std::time::Duration::from_secs(15 * 60));
+        }
+    });
 }
 
 pub(super) fn run(live: Live) -> io::Result<()> {
+    keep_current();
     use std::process::{Command, Stdio};
     let mut out = io::BufWriter::new(io::stdout().lock());
-    let mut last: Vec<Value> = Vec::new();
-    let mut previous = String::new();
+    let mut sent: VecDeque<Sent> = VecDeque::new();
+    let mut number = 0;
+    // Rows to open with while the index loads, and whether other computers have records.
+    let mut newest: Option<Option<Index>> = None;
+    let mut copies: Option<bool> = None;
+    let mut blinked = false;
+    // Clients that show placeholders say so. Others get their reply once it is complete.
+    let retries = std::env::args().any(|a| a == "--retry");
+    // Tests and comparisons need the full results from the start.
+    let whole = ["RECALL_WAIT", "RECALL_PROBE", "RECALL_TEST"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some());
+    if whole {
+        live.wait(Ready::All, HOUR);
+    }
     let mut jobs: Vec<std::process::Child> = vec![];
-    let mut first = catch_up(live.get().docs.is_empty())?;
+    let mut scan = catch_up()?;
+    let mut scanned = Instant::now();
     let open = Open::default();
     open.refresh(false);
     for line in io::stdin().lock().lines() {
@@ -329,7 +438,12 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 continue;
             }
             if control == "recent" {
-                let list = recent(&live.get(), &history());
+                let past = history();
+                // Searches for an ID are listed by name, which takes the index.
+                if past.iter().any(|q| like_id(q.trim())) {
+                    live.wait(Ready::All, Duration::from_secs(20));
+                }
+                let list = recent(&live.get(), &past);
                 let labels: Vec<_> = list.iter().map(|(label, _)| label).collect();
                 let r = adapter
                     .args(["recent", &serde_json::json!(labels).to_string()])
@@ -348,56 +462,79 @@ pub(super) fn run(live: Live) -> io::Result<()> {
             }
             // The client asks for the search behind Show all, then runs it.
             if let Some(i) = control.strip_prefix("show:") {
-                let doc = i.parse::<usize>().ok().and_then(|i| last.get(i));
+                let doc = seen(&sent, i).map(|(_, doc)| doc);
                 let show = doc.and_then(|d| d["links"]["Show"].as_str()).unwrap_or("");
                 writeln!(out, "{}", clean(show))?;
                 out.write_all(&[0])?;
                 out.flush()?;
                 continue;
             }
-            if let Some((a, b)) = control.split_once(':') {
-                if let (Ok(i), Ok(j)) = (a.parse::<usize>(), b.parse::<usize>()) {
-                    if let Some(doc) = last.get(i) {
-                        if let Some((label, value)) = actions(doc).get(j) {
-                            let mut child = adapter
-                                .arg("open")
-                                .stdin(Stdio::piped())
-                                .stdout(Stdio::null())
-                                .spawn()?;
-                            let _ = serde_json::to_writer(
-                                child.stdin.take().unwrap(),
-                                &serde_json::json!([
-                                    doc["source"],
-                                    label,
-                                    value,
-                                    previous,
-                                    doc["uid"]
-                                ]),
-                            );
-                            jobs.push(child);
-                        }
-                    }
-                }
+            let picked = control.split_once(':').and_then(|(row, action)| {
+                let (list, doc) = seen(&sent, row)?;
+                let (label, value) = *actions(doc).get(action.parse::<usize>().ok()?)?;
+                Some((list, doc, label, value))
+            });
+            if let Some((list, doc, label, value)) = picked {
+                let mut child = adapter
+                    .arg("open")
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .spawn()?;
+                let _ = serde_json::to_writer(
+                    child.stdin.take().unwrap(),
+                    &serde_json::json!([doc["source"], label, value, list.query, doc["uid"]]),
+                );
+                jobs.push(child);
             }
             continue;
         }
+        let (words, filters) = tags::parse(&query);
+        let blank = words.is_empty() && filters.is_empty();
+        let here = filters.iter().any(|f| f.stays_here());
+        let wanted = if here { Ready::Here } else { Ready::All };
+        let mut ready = live.wait(wanted, Duration::ZERO);
+        if ready < wanted && blank && newest.is_none() {
+            newest = Some(store::newest());
+        }
+        let first = newest.as_ref().and_then(Option::as_ref);
+        if ready < wanted && !(blank && first.is_some()) && !blinked {
+            blinked = true;
+            ready = live.wait(wanted, if retries { BLINK } else { HOUR });
+        }
         // These are copies, so an action still matches the list on screen after a reload.
-        open.refresh(true);
-        last = open.search(&live.get(), &query, 80);
-        for m in &last {
+        let docs = if ready >= wanted {
+            // What is open leads the list before typing, so only that list waits for it.
+            open.refresh(blank);
+            open.search(&live.get(), &query, 80)
+        } else if let (true, Some(first)) = (blank, first) {
+            open.search(first, "", 80)
+        } else {
+            let others = !here && *copies.get_or_insert_with(|| live.has_copies());
+            out.write_all(loading(others).as_bytes())?;
+            vec![]
+        };
+        for m in &docs {
             out.write_all(row(m, &query).as_bytes())?;
         }
         // The first scan can take a while, and an empty list would look broken.
-        if let Some(scan) = first.as_mut() {
-            if matches!(scan.try_wait(), Ok(None)) {
-                if last.is_empty() {
-                    out.write_all(FIRST.as_bytes())?;
-                }
-            } else {
-                first = None;
+        if ready >= wanted && live.get().docs.is_empty() {
+            if let Some(Ok(None)) = scan.as_mut().map(|s| s.try_wait()) {
+                scanned = Instant::now();
+            }
+            // The index follows the finished scan within about a second.
+            if scan.is_some() && scanned.elapsed() < Duration::from_secs(2) {
+                out.write_all(FIRST.as_bytes())?;
             }
         }
-        previous = query;
+        number += 1;
+        if sent.len() == KEPT {
+            sent.pop_front();
+        }
+        sent.push_back(Sent {
+            number,
+            query,
+            docs,
+        });
         out.write_all(&[0])?;
         out.flush()?;
     }
@@ -413,11 +550,28 @@ fn first_scan_row_matches_the_others() {
 }
 
 #[test]
+fn a_late_click_finds_the_row_it_was_aimed_at() {
+    let list = |number: usize, title: &str| Sent {
+        number,
+        query: title.into(),
+        docs: vec![serde_json::json!({"title": title})],
+    };
+    let sent = VecDeque::from([list(3, "before"), list(4, "after")]);
+    let title = |row: &str| seen(&sent, row).map(|(_, doc)| doc["title"].as_str().unwrap());
+    assert_eq!(title("3/0"), Some("before"));
+    assert_eq!(title("4/0"), Some("after"));
+    assert_eq!(title("0"), Some("after"));
+    for gone in ["2/0", "3/1", "x", "3/", "/0"] {
+        assert_eq!(title(gone), None);
+    }
+}
+
+#[test]
 fn safe_protocol() {
     let m = serde_json::json!({"source":"Demo","title":format!("{} Dana\tNotes","x".repeat(190)),"links":{"Original":"https://example.org/\ninvalid"},"uid":"example","key":"k"});
     let out = row(&m, "dana");
     assert!(out.contains("Dana Notes"));
-    let range = out.trim_end().rsplit(',').next().unwrap();
+    let range = out.split('\t').nth(7).unwrap().split(',').nth(4).unwrap();
     let (a, b) = range.split_once('-').unwrap();
     assert_eq!(&out[a.parse().unwrap()..b.parse().unwrap()], "Dana");
     assert_eq!(out.lines().count(), 1);
@@ -443,14 +597,16 @@ fn icons_follow_the_destination() {
             .split('\t')
             .nth(7)
             .unwrap()
-            .to_string()
+            .split_inclusive(',')
+            .take(4)
+            .collect::<String>()
     };
     let m = serde_json::json!({"source":"Claude Cloud","uid":"123456","links":{"File":"file:///a.MD","Claude web":"https://claude.ai/chat/123456"}});
     assert_eq!(icons(&m), "app-claude,web-claude,file-md,,");
     let m = serde_json::json!({"source":"Codex","uid":"123456","links":{"Codex":"codex://threads/123456","Codex Cloud":"https://chatgpt.com/codex/x"}});
     assert_eq!(icons(&m), "app-codex,web-codex,cli-codex,,");
     let m = serde_json::json!({"source":"Antigravity","uid":"123456"});
-    assert_eq!(icons(&m), "cli-antigravity,app-antigravity,,,");
+    assert_eq!(icons(&m), "cli-antigravity,app-antigravity,act-copy,,");
 }
 
 #[test]
@@ -532,7 +688,9 @@ fn open_results_go_there_first() {
         .nth(1)
         .unwrap()
         .starts_with("Open in Rex  ·  Codex"));
-    assert!(line.trim_end().ends_with("cli-codex,app-codex,cli-codex,,"));
+    assert!(line.trim_end().ends_with(
+        "go-codex,app-codex,cli-codex,,,Go to its open tab in Rex,App,Terminal (goes to the open tab),"
+    ));
     let tab = serde_json::json!({"source":"Rex","uid":"window:1","title":"Server","open":"rex:s/w","links":{}});
     assert_eq!(actions(&tab), [("Go to", "rex:s/w")]);
     assert_eq!(row(&tab, "").split('\t').nth(1), Some("Open in Rex"));
@@ -544,5 +702,52 @@ fn open_results_go_there_first() {
     app["open"] = link.into();
     assert_eq!(actions(&app), [("Go to", link), ("Terminal", "123456")]);
     assert!(row(&app, "").contains("Open in Claude  ·  Claude Code"));
-    assert!(row(&app, "").contains("app-claude,cli-claude,"));
+    assert!(
+        row(&app, "").contains("app-claude,cli-claude,,,,Go to this session in Claude,Terminal,")
+    );
+    let t3 = serde_json::json!({"source":"T3","uid":"123456"});
+    assert!(row(&t3, "").contains(",Launch T3 (only opens the app),Copy ID,"));
+}
+
+#[test]
+fn every_action_has_an_icon() {
+    let drawn = include_str!("../native/icons.swift");
+    let all = ["Codex", "Claude Code", "Antigravity", "OpenCode"];
+    let mut seen = vec![];
+    for (source, label) in all
+        .iter()
+        .flat_map(|s| [(*s, "Go to"), (*s, "Terminal"), (*s, "Launch")])
+        .chain([
+            ("Rex", "Go to"),
+            ("Devices", "Terminal"),
+            ("Devices", "Copy IP"),
+            ("T3", "Launch"),
+            ("T3", "Copy ID"),
+            ("Projects", "Show all"),
+            ("Projects", "Folder"),
+            ("Projects", "Editor"),
+            ("Codex", "Details"),
+            ("Codex", "App"),
+            ("ChatGPT", "App"),
+            ("Sites", "Web"),
+            ("Files", "File"),
+        ])
+    {
+        let name = icon(source, label, "");
+        assert!(
+            drawn.contains(&format!("(\"{name}\", ")),
+            "{source} {label} {name}"
+        );
+        seen.push((source, name));
+    }
+    // Going to an open tab and resuming in a new one sit side by side.
+    let count = seen.len();
+    seen.retain(|(s, _)| *s == "Codex");
+    let codex = seen.len();
+    seen.sort();
+    seen.dedup();
+    assert!(
+        count > codex && seen.len() == codex - 1,
+        "only App and Launch match"
+    );
 }

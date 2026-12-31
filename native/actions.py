@@ -25,12 +25,34 @@ except ImportError:  # Run as a script, the folder on the path is this one.
 # The finder binary passes the shared data folder. See home() in store.py.
 ROOT = Path(os.environ.get("RECALL_HOME") or APP / "local")
 PREFS = ROOT / "preferences.json"
-TERMINALS = ["Rex", "Ghostty", "Terminal"]
-if not any(
+# Terminals that can run a command when asked from outside, with their bundle IDs.
+# Keep in step with icons.swift.
+TERMINALS = {
+    "Rex": "com.superlogical.rex",
+    "Ghostty": "com.mitchellh.ghostty",
+    "iTerm": "com.googlecode.iterm2",
+    "Warp": "dev.warp.Warp-Stable",
+    "WezTerm": "com.github.wez.wezterm",
+    "kitty": "net.kovidgoyal.kitty",
+    "Alacritty": "org.alacritty",
+    "Rio": "com.raphaelamorim.rio",
+    "Terminal": "com.apple.Terminal",
+}
+# What goes before the command. All of them take the command as separate words.
+ARGUMENTS = {
+    "Ghostty": ["-e"],
+    "WezTerm": ["start", "--"],
+    "kitty": [],
+    "Alacritty": ["-e"],
+    "Rio": ["-e"],
+}
+# Every Mac has Terminal.
+TERMINAL_DEFAULT = "Terminal"
+if any(
     (d / "Rex.app").exists()
     for d in (Path("/Applications"), Path.home() / "Applications")
 ):
-    TERMINALS.reverse()  # The first one is the default. Every Mac has Terminal.
+    TERMINAL_DEFAULT = "Rex"
 DEFAULT = "System default"
 RESUME = {
     "Codex": ["codex", "resume"],
@@ -64,6 +86,18 @@ TERMINAL = """on run argv
     tell application id "com.apple.Terminal"
         activate
         do script (item 1 of argv)
+    end tell
+end run"""
+# Typed into the login shell, so its PATH and aliases apply and the tab stays open.
+ITERM = """on run argv
+    tell application id "com.googlecode.iterm2"
+        activate
+        if (count of windows) is 0 then
+            create window with default profile
+        else
+            tell current window to create tab with default profile
+        end if
+        tell current session of current window to write text (item 1 of argv)
     end tell
 end run"""
 ALERT = """on run argv
@@ -188,6 +222,24 @@ def session(source, value):
     return value, folder
 
 
+def warp(line):
+    """Save the command where Warp looks for tabs, and return the link that opens it.
+
+    Warp has no other way to run a command from outside. The file is replaced each time.
+    """
+    path = Path.home() / ".warp/tab_configs/recall.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Warp fills in {{names}}, and a folder can hold those characters too.
+    if "{{" in line:
+        raise ValueError("Warp cannot open a folder with {{ in its name.")
+    text = json.dumps(line, ensure_ascii=False)
+    path.write_text(
+        'name = "Recall"\n\n[[panes]]\nid = "main"\ntype = "terminal"\n'
+        f"commands = [{text}]\n"
+    )
+    return "warp://tab_config/recall"
+
+
 def installed(name):
     """The app, or another edition of it, such as T3 Code (Beta) for (Nightly)."""
     folders = [Path("/Applications"), Path.home() / "Applications"]
@@ -205,11 +257,16 @@ def terminal(run, folder, p):
     """Run one command line in the chosen terminal."""
     # Apps start with a bare PATH. An interactive login shell finds the CLIs.
     shell = ["/bin/zsh", "-lic", f"cd {shlex.quote(folder)} && {run}"]
-    name = p.get("terminal", TERMINALS[0])
+    name = p.get("terminal", TERMINAL_DEFAULT)
     if name == "Rex":
         return ["/usr/bin/osascript", "-e", REX, "--", shlex.join(shell), folder]
-    if name == "Ghostty":
-        return ["/usr/bin/open", "-na", "Ghostty", "--args", "-e", *shell]
+    if name in ARGUMENTS:
+        app = ["/usr/bin/open", "-n", "-b", TERMINALS[name], "--args"]
+        return [*app, *ARGUMENTS[name], *shell]
+    if name == "iTerm":
+        return ["/usr/bin/osascript", "-e", ITERM, "--", shell[-1]]
+    if name == "Warp":
+        return ["/usr/bin/open", warp(shell[-1])]
     return ["/usr/bin/osascript", "-e", TERMINAL, "--", shell[-1]]
 
 

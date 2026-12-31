@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 [dependencies]
 gpui = "=0.3.0"
-gpui_platform = {version="=0.3.0",default-features=false,features=["font-kit"]}
+gpui_platform = {version="=0.3.0",default-features=false,features=["font-kit","wayland","x11"]}
 
 [features]
 snap = ["gpui/test-support", "gpui_platform/test-support"]

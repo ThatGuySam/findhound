@@ -88,7 +88,8 @@ way, add that case there first.
 
 These are results of their own, beside chats and files. They must match every
 word you type, and they stay out of the Recent list. `source:sites` lists one
-kind, and `device:server` lists what was copied from one computer.
+kind, and `device:server` lists what was copied from one computer. `device:this`
+leaves out everything copied from others.
 
 | Result | Where it comes from | Opens |
 | --- | --- | --- |
@@ -202,8 +203,14 @@ The store contains private paths, settings and excerpts.
 
 ## Incremental indexing on macOS
 
-Choose the local histories to include: codex, claude-code, opencode, t3 or
-antigravity. The schedule is off until enabled. Omit any unwanted source.
+While a Mac app is open it runs `background.py auto` at low priority, a few
+seconds after launch and then every 15 minutes. That adds conversations that
+changed since the last full refresh, except from apps turned off in Settings.
+
+A schedule also covers the time when no app is open. Choose the local histories
+to include: codex, claude-code, opencode, t3 or antigravity. The schedule is off
+until enabled. Omit any unwanted source. Turning an app off in Settings also
+takes it out of the schedule.
 
 ```sh
 recall config background run codex --batch 12

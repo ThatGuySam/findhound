@@ -1,10 +1,12 @@
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import shlex
 import sqlite3
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 from native import actions
@@ -22,8 +24,27 @@ class Actions(unittest.TestCase):
         )
 
     def open(self, home, source, value, terminal="Rex"):
-        with patch.object(actions.Path, "home", return_value=Path(home)):
+        # This computer's own settings must not lead to its real data.
+        env = {"PATH": os.environ["PATH"]}
+        with (
+            patch.object(actions.Path, "home", return_value=Path(home)),
+            patch.dict("os.environ", env, clear=True),
+        ):
             return actions.command(source, "Terminal", value, {"terminal": terminal})
+
+    def test_terminals_get_the_command_as_separate_words(self):
+        with tempfile.TemporaryDirectory() as home:
+            self.transcript(home, "session1.jsonl", home)
+            cmd = self.open(home, "Claude Code", "session1", "WezTerm")
+            shell = ["/bin/zsh", "-lic", f"cd {home} && claude --resume session1"]
+            app = ["/usr/bin/open", "-n", "-b", "com.github.wez.wezterm", "--args"]
+            self.assertEqual(cmd, [*app, "start", "--", *shell])
+            cmd = self.open(home, "Claude Code", "session1", "Warp")
+            self.assertEqual(cmd, ["/usr/bin/open", "warp://tab_config/recall"])
+            saved = tomllib.loads(
+                (Path(home) / ".warp/tab_configs/recall.toml").read_text()
+            )
+            self.assertEqual(saved["panes"][0]["commands"], [shell[-1]])
 
     def transcript(self, home, name, cwd):
         path = Path(home) / ".claude/projects/-x" / name
@@ -42,7 +63,15 @@ class Actions(unittest.TestCase):
                 ["/bin/zsh", "-lic", f"cd '{folder}' && claude --resume session1"],
             )
             self.assertNotIn("rex", cmd)
-            for terminal in ("Ghostty", "Terminal"):
+            for terminal in (
+                "Ghostty",
+                "iTerm",
+                "WezTerm",
+                "kitty",
+                "Alacritty",
+                "Rio",
+                "Terminal",
+            ):
                 self.assertEqual(
                     self.open(home, "Claude Code", "session1", terminal)[-1],
                     f"cd '{folder}' && claude --resume session1",

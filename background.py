@@ -10,6 +10,7 @@ from pathlib import Path
 import plistlib
 import subprocess
 import sys
+import time
 
 import locate
 import sources as s
@@ -221,11 +222,29 @@ def antigravity():
         yield uid, when, load, lambda _: tags
 
 
-def tick(kind, batch):
+# The part of a full refresh that covers each source.
+# A full refresh does not read OpenCode.
+PARTS = {
+    "codex": "local:Codex",
+    "claude-code": "local:Claude Code",
+    "t3": "local:T3",
+    "antigravity": "local:Antigravity",
+}
+EVERY = 14 * 60
+
+
+def tick(kind, batch, recent=False):
     """Update one source. A problem is saved, so the apps can show it."""
     with store.opened() as db:
+        since = 0
+        if recent and kind in PARTS:
+            row = db.execute(
+                "SELECT synced FROM snapshots WHERE name=?", (PARTS[kind],)
+            ).fetchone()
+            # Allow for conversations that changed while that scan was running.
+            since = max(0, row[0] - 3600) if row else 0
         try:
-            update(db, kind, batch)
+            update(db, kind, batch, since)
         except locate.FAILURES as err:
             name = "depth:" + kind
             used = db.execute(
@@ -253,7 +272,30 @@ def silent(kind, origin, found):
     return bool(found.get("bare")) and (kind != "codex" or "File" in found["links"])
 
 
-def update(db, kind, batch):
+def auto():
+    """Add conversations that changed since the last full refresh.
+
+    The palette runs this while an app is open. Only the changed ones are kept
+    here, so the index stays small. Failures stay quiet, because most computers
+    have only some of these apps.
+    """
+    last = store.ROOT / ".auto"
+    if last.exists() and 0 <= time.time() - last.stat().st_mtime < EVERY:
+        return
+    last.touch()
+    chosen = s.read_json(store.ROOT / "preferences.json").get("index", {})
+    scheduled = (
+        plistlib.loads(PLIST.read_bytes())["ProgramArguments"] if PLIST.exists() else []
+    )
+    for kind in KINDS:
+        if chosen.get(kind, True) and kind not in scheduled:
+            try:
+                tick(kind, 50, recent=True)
+            except locate.FAILURES as err:
+                print(kind, "unavailable:", type(err).__name__, file=sys.stderr)
+
+
+def update(db, kind, batch, since=0):
     name = "depth:" + kind
     old = {r["origin"]: r for r in store.rows(db, name)}
     empty = dict(
@@ -273,6 +315,12 @@ def update(db, kind, batch):
         "t3": t3,
         "antigravity": antigravity,
     }[kind]():
+        if since and s.stamp(version) < since:
+            # A full refresh has this one. Keep a copy made here before, because
+            # leaving it out would look like the app lost it.
+            if row := old.get(origin):
+                new[origin] = row
+            continue
         if empty.get(origin) == version:
             if row := old.get(origin):
                 new[origin] = row
@@ -348,7 +396,9 @@ def update(db, kind, batch):
 
 def main(args):
     parser = argparse.ArgumentParser(prog="recall config background")
-    parser.add_argument("action", choices=["run", "enable", "stop", "status", "clear"])
+    parser.add_argument(
+        "action", choices=["run", "auto", "enable", "stop", "status", "clear"]
+    )
     parser.add_argument("sources", nargs="*", metavar="SOURCE", help=", ".join(KINDS))
     parser.add_argument("--batch", type=int, default=12)
     a = parser.parse_args(args)
@@ -369,6 +419,9 @@ def main(args):
     elif a.action == "enable":
         if sys.platform != "darwin" or PLIST.exists():
             parser.error("Requires macOS. Stop any existing schedule before enabling.")
+        if "/AppTranslocation/" in __file__:
+            # macOS runs a download from a temporary copy until it is moved.
+            parser.error("Move the app to your Applications folder, then open it again.")
         PLIST.parent.mkdir(parents=True, exist_ok=True)
         with PLIST.open("xb") as f:
             plistlib.dump(
@@ -406,6 +459,15 @@ def main(args):
     elif a.action == "stop" and PLIST.exists():
         subprocess.run(["launchctl", "bootout", service + "/" + LABEL], check=True)
         PLIST.unlink()
+    elif a.action == "auto":
+        store.ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.nice(15)
+        with (store.ROOT / ".depth-lock").open("a") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return  # Another open app is already on it.
+            auto()
     elif a.action in ("run", "clear"):
         store.ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
         with (store.ROOT / ".depth-lock").open("a") as f:

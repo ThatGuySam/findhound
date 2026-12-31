@@ -1129,7 +1129,7 @@ def claude_code():
         elif path.stat().st_size > EMPTY:
             total += 1
             blank += 1
-            mark(failed=session_id(path))
+            mark(blank=session_id(path))
     unreadable(blank, total)
 
 

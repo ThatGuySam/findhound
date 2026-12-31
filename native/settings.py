@@ -12,6 +12,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import time
 
 if __package__:
     from . import actions
@@ -73,11 +74,7 @@ FINDER = next(
 SCHEDULE = Path.home() / "Library/LaunchAgents/lc.sam.recall.index.plist"
 DEMO = os.getenv("RECALL_DEMO") == "1"
 MORE = "More…"
-PICK = """on run
-    activate
-    set picked to choose file of type {"com.apple.application-bundle"} with prompt "Choose a browser" default location (path to applications folder)
-    return POSIX path of picked
-end run"""
+OTHER = "Other app…"
 
 
 def app(kind, name, icon="", path="", used=0, running=False):
@@ -90,6 +87,7 @@ def apps(p):
         return [
             app("browser", "Safari", "pick-com.apple.Safari"),
             app("browser", "Arc", "pick-company.thebrowser.Browser"),
+            app("maybe", "Chromium", "pick-org.chromium.Chromium"),
             app("terminal", "Rex", "app-rex"),
             app("terminal", "Terminal", "pick-com.apple.Terminal"),
         ]
@@ -110,13 +108,12 @@ def apps(p):
     return sorted(found, key=lambda a: (a["running"], a["used"]), reverse=True)
 
 
-def choice(key, label, value, first, found):
+def choice(key, label, value, first, found, last=None):
     """One choice row. The current choice stays listed when its app is not found."""
-    names = {a["name"]: a["icon"] for a in found}
-    options = {**first, **names}
+    options = {**first, **{a["name"]: a["icon"] for a in found}}
     options.setdefault(value, "")
-    if key == "browser":
-        options[MORE] = ""
+    if last:
+        options[last] = ""
     return ("choice", key, label, "", value, *options), [*options.values()]
 
 
@@ -146,21 +143,27 @@ def used(key, found):
 
 def scheduled():
     if DEMO or not SCHEDULE.exists():
-        return ["codex"] if DEMO else []
+        return []
     args = plistlib.loads(SCHEDULE.read_bytes())["ProgramArguments"]
     return [a for a in args if a in SOURCES]
 
 
-def rows(p, indexed, error=None, more=False):
-    """Return (row, icons) pairs. With more, AI apps that were not found follow."""
+def rows(p, error=None, opened=""):
+    """Return (row, icons) pairs. Opened holds b for all browsers, a for all AI apps."""
+    more = "a" in opened
     found = apps(p)
     count = len(p.get("recent", []))
     saved = f"{count} saved search{'' if count == 1 else 'es'}"
     when = {key: used(key, found) for key in SOURCES}
     here = sorted((k for k in SOURCES if when[k] is not None), key=lambda k: -when[k])
+    # Recall adds conversations from any app it finds, until someone turns one off.
+    chosen = p.get("index", {})
+    on = {k: chosen.get(k, k in here) for k in SOURCES}
     # Turning on an app that was not found keeps it in the short list.
     rest = [k for k in SOURCES if k not in here]
-    shown = here + [k for k in rest if more or k in indexed]
+    shown = here + [k for k in rest if more or on[k]]
+    maybe = [a for a in found if a["kind"] == "maybe"]
+    wide = "b" in opened or not maybe
     out = [
         (("section", "open", "Opening", "", ""), []),
         choice(
@@ -168,12 +171,13 @@ def rows(p, indexed, error=None, more=False):
             "Open links in",
             p.get("browser", actions.DEFAULT),
             {actions.DEFAULT: "web-other"},
-            [a for a in found if a["kind"] == "browser"],
+            [a for a in found if a["kind"] == "browser"] + (maybe if wide else []),
+            OTHER if wide else MORE,
         ),
         choice(
             "terminal",
             "Open sessions in",
-            p.get("terminal", actions.TERMINALS[0]),
+            p.get("terminal", actions.TERMINAL_DEFAULT),
             {},
             [a for a in found if a["kind"] == "terminal"],
         ),
@@ -198,14 +202,15 @@ def rows(p, indexed, error=None, more=False):
                 "section",
                 "index",
                 "AI apps",
-                "Adds new prompts from the apps you turn on every 15 minutes. Nothing is uploaded.",
+                "Recall adds new conversations from these apps while it is open. "
+                "Turn one off to stop. Nothing leaves this Mac.",
                 "",
             ),
             [],
         ),
         *(
             (
-                ("switch", key, SOURCES[key], "", "on" if key in indexed else "off"),
+                ("switch", key, SOURCES[key], "", "on" if on[key] else "off"),
                 ["app-" + ICONS.get(key, key)],
             )
             for key in shown
@@ -215,7 +220,7 @@ def rows(p, indexed, error=None, more=False):
         out.append(
             (("button", "less", "Apps not found on this Mac", "", "", "Hide"), [])
         )
-    elif left := len(rest) - len([k for k in rest if k in indexed]):
+    elif left := len([k for k in rest if not on[k]]):
         label = f"{left} more app{'' if left == 1 else 's'} not found on this Mac"
         out.append((("button", "more", label, "", "", "Show"), []))
     if error:
@@ -229,10 +234,15 @@ def rows(p, indexed, error=None, more=False):
 
 def pick_browser():
     """Let someone choose a browser that was not found. Cancel changes nothing."""
-    run = ["/usr/bin/osascript", "-e", PICK]
-    done = subprocess.run(run, capture_output=True, text=True)
+    closed = actions.ROOT / ".picked"
+    # A second click made while the picker was open arrives once it has closed.
+    if closed.exists() and 0 <= time.time() - closed.stat().st_mtime < 1:
+        return None
+    # AppleScript's picker waits two seconds before it opens. This one does not.
+    done = subprocess.run([str(FINDER), "pick"], capture_output=True, text=True)
+    closed.touch()
     if done.returncode:
-        return None if "-128" in done.stderr else "Recall could not show your apps."
+        return None if done.returncode == 1 else "Recall could not show your apps."
     path = done.stdout.strip().rstrip("/")
     name = Path(path).stem
     if not (path.endswith(".app") and os.path.isdir(path) and name.isprintable()):
@@ -241,18 +251,37 @@ def pick_browser():
     actions.prefs(browser=name, browser_app=path, added_browsers=[*added, path])
 
 
+def unschedule(key, before):
+    """Take one app out of the schedule that `recall config background` sets up."""
+    after = [k for k in before if k != key]
+    run = [sys.executable, str(actions.APP / "background.py")]
+    try:
+        subprocess.run([*run, "stop"], check=True, capture_output=True)
+        if after:
+            subprocess.run([*run, "enable", *after], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError):
+        left = [SOURCES[k] for k in scheduled()]
+        state = "covers " + ", ".join(left) + "." if left else "is off."
+        return "index", f"{SOURCES[key]} did not change. The schedule {state}"
+
+
 def change(key, value):
     """Apply one change. Returns its section and a message when it did not take effect."""
-    if (key, value) == ("browser", MORE):
+    if (key, value) == ("browser", OTHER):
         message = pick_browser()
         return ("open", message) if message else None
     if key == "browser":
         p = actions.prefs()
         paths = {actions.DEFAULT: "", p.get("browser"): p.get("browser_app", "")}
-        paths |= {a["name"]: a["path"] for a in apps(p) if a["kind"] == key}
+        found = apps(p)
+        maybe = {a["name"]: a["path"] for a in found if a["kind"] == "maybe"}
+        paths |= {a["name"]: a["path"] for a in found if a["kind"] == key} | maybe
         if value not in paths:
             raise ValueError("Unknown browser")
-        actions.prefs(browser=value, browser_app=paths[value])
+        added = p.get("added_browsers", [])
+        if value in maybe:  # Choosing one keeps it in the short list.
+            added = [*added, maybe[value]]
+        actions.prefs(browser=value, browser_app=paths[value], added_browsers=added)
     elif key == "terminal" and value in actions.TERMINALS:
         actions.prefs(terminal=value)
     elif key == "remember" and value in ("on", "off"):
@@ -261,57 +290,47 @@ def change(key, value):
         actions.prefs(recent=[])
     elif key in SOURCES and value in ("on", "off"):
         before = scheduled()
-        after = [k for k in SOURCES if (value == "on" if k == key else k in before)]
-        if after == before:
-            return
-        if value == "on" and "/AppTranslocation/" in str(actions.APP):
-            # macOS runs a download from a temporary copy until it is moved.
-            return "index", "Move the app to your Applications folder, then open it again."
-        run = [sys.executable, str(actions.APP / "background.py")]
-        try:
-            if SCHEDULE.exists():
-                subprocess.run([*run, "stop"], check=True, capture_output=True)
-            if after:
-                subprocess.run(
-                    [*run, "enable", *after], check=True, capture_output=True
-                )
-        except (OSError, subprocess.CalledProcessError):
-            left = [SOURCES[k] for k in scheduled()]
-            state = "on for " + ", ".join(left) + "." if left else "off."
-            return "index", f"{SOURCES[key]} did not change. Indexing is {state}"
+        if value == "off" and key in before:
+            if error := unschedule(key, before):
+                return error
+        index = actions.prefs().get("index", {})
+        actions.prefs(index={**index, key: value == "on"})
     else:
         raise ValueError("Unknown setting")
 
 
-def demo(key, value, more):
-    p, indexed = {"recent": ["query"] * 12}, scheduled()
-    if key in ("browser", "terminal") and value != MORE:
+def demo(key, value, opened):
+    p = {"recent": ["query"] * 12, "index": {"opencode": False}}
+    if key in ("browser", "terminal"):
         p[key] = value
     elif key == "remember":
         p[key] = value == "on"
     elif key == "clear":
         p["recent"] = []
     elif key in SOURCES:
-        indexed = [k for k in SOURCES if (value == "on" if k == key else k in indexed)]
-    return rows(p, indexed, more=more)
+        p["index"][key] = value == "on"
+    return rows(p, opened=opened)
 
 
 def main(args):
     os.umask(0o077)
     key, value = args or ("", "")
-    # The page has no memory between changes, so an open list marks its own IDs.
-    more = key.startswith("more")
-    key = key.removeprefix("more").removeprefix(":")
-    if key == "less" or not key:
-        key, more = "", more and not key
+    # The page has no memory between changes, so IDs carry which lists are open.
+    opened, _, key = key.rpartition(":")
+    if key == "more":
+        key, opened = "", opened + "a"
+    elif key == "less":
+        key, opened = "", opened.replace("a", "")
+    elif (key, value) == ("browser", MORE):
+        key, opened = "", opened + "b"
     if DEMO:
-        out = demo(key, value, more)
+        out = demo("" if value == OTHER else key, value, opened)
     else:
         error = change(key, value) if key else None
-        out = rows(actions.prefs(), scheduled(), error, more)
+        out = rows(actions.prefs(), error, opened)
     for row, icons in out:
-        if more and row[1] != "less":
-            row = (row[0], "more:" + row[1], *row[2:])
+        if opened:
+            row = (row[0], f"{opened}:{row[1]}", *row[2:])
         print("\t".join(row) + "\t\t" + ",".join(icons) + "\t")
 
 

@@ -1,7 +1,9 @@
 from contextlib import closing
 import json
+import os
 import sqlite3
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -86,6 +88,50 @@ class Background(unittest.TestCase):
         self.assertEqual(rows("t3")["thread1"], "prompt 1")
         bg.tick("antigravity", 2)
         self.assertEqual(rows("antigravity"), {"chat1": "a preview"})
+
+    def test_auto_adds_only_what_changed_since_the_last_refresh(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(store, "ROOT", home / "store"))
+        self.enterContext(patch.object(sources, "HOME", home))
+        self.enterContext(patch.object(sources, "DB", home / ".codex"))
+        self.enterContext(patch.object(bg, "PLIST", home / "none"))
+        folder = home / ".claude/projects/demo"
+        folder.mkdir(parents=True)
+        now = int(time.time())
+        for name, age in [("new", 60), ("old", 9 * 3600)]:
+            line = dict(type="user", message=dict(content=name))
+            path = folder / f"{name}.jsonl"
+            path.write_text(json.dumps(line) + "\n")
+            os.utime(path, (now - age, now - age))
+        with store.opened() as db, store.change(db):
+            store.note(db, "local:Claude Code", synced=now - 2 * 3600)
+
+        def added():
+            with store.opened() as db:
+                return [r["uid"] for r in store.rows(db, "depth:claude-code")]
+
+        settings = store.ROOT / "preferences.json"
+        settings.write_text(json.dumps({"index": {"claude-code": False}}))
+        bg.auto()
+        self.assertEqual(added(), [])
+        settings.unlink()
+        bg.auto()  # Too soon after the last run.
+        self.assertEqual(added(), [])
+        (store.ROOT / ".auto").unlink()
+        bg.auto()
+        self.assertEqual(added(), ["new"])
+        # A later full refresh covers it. That is not a loss, or an app problem.
+        with store.opened() as db, store.change(db):
+            store.note(db, "local:Claude Code", synced=now + 9 * 3600)
+        (store.ROOT / ".auto").unlink()
+        bg.auto()
+        self.assertEqual(added(), ["new"])
+        with store.opened() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM lost").fetchone()[0], 0)
+            errors = db.execute(
+                "SELECT name,error FROM snapshots WHERE error IS NOT NULL"
+            )
+            self.assertEqual(errors.fetchall(), [])
 
     def test_one_failed_source_does_not_stop_the_rest(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))

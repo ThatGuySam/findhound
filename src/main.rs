@@ -194,6 +194,36 @@ impl Index {
             body,
         })
     }
+    /// Join an index of the records that follow. The result is the same as adding them here.
+    fn append(&mut self, other: Index) {
+        let start = self.docs.len();
+        if start == 0 {
+            let aliases = std::mem::take(&mut self.aliases);
+            *self = Index { aliases, ..other };
+            return;
+        }
+        for (key, list) in other.postings {
+            let list = list.into_iter().map(|i| i + start);
+            self.postings.entry(key).or_default().extend(list);
+        }
+        for (source, n) in other.counts {
+            *self.counts.entry(source).or_default() += n;
+        }
+        for (lower, name) in other.spellings {
+            self.spellings.entry(lower).or_insert(name);
+        }
+        for (key, names) in other.facets {
+            let all = self.facets.entry(key).or_default();
+            for (name, n) in names {
+                let name = self.spellings[&name.to_lowercase()].clone();
+                *all.entry(name).or_default() += n;
+            }
+        }
+        for (id, i) in other.ids {
+            self.ids.entry(id).or_insert(i + start);
+        }
+        self.docs.extend(other.docs);
+    }
     fn find(&self, source: &str, uid: &str) -> Option<&Value> {
         let i = self.ids.get(&(source.to_owned(), uid.to_owned()))?;
         Some(&self.docs[*i].meta)
@@ -520,16 +550,22 @@ fn main() -> io::Result<()> {
             }
             index.add(doc);
         }
-        return palette::run(store::Live::fixed(index));
+        // RECALL_SLOW is how many milliseconds each part of the sample data takes to load.
+        let slow = env::var("RECALL_SLOW").ok().and_then(|v| v.parse().ok());
+        return palette::run(match slow {
+            Some(ms) => store::Live::slow(index, std::time::Duration::from_millis(ms)),
+            None => store::Live::fixed(index),
+        });
     }
-    let live = store::Live::load(matches!(cmd, "palette" | "gui"))?;
+    if cmd == "palette" {
+        return palette::run(store::Live::start());
+    }
+    let live = store::Live::load(cmd == "gui")?;
     let index = live.get();
-    // The packaged app scans when it opens, so it may start with nothing.
-    if index.docs.is_empty() && !(cmd == "palette" && store::packaged().is_some()) {
+    if index.docs.is_empty() {
         return Err(io::Error::other("Run recall refresh first"));
     }
     match cmd {
-        "palette" => palette::run(live)?,
         "gui" => serve(live, args.get(1).map(String::as_str).unwrap_or("9473"))?,
         "sources" => println!("{}", json!(index.counts)),
         "eval" => {
@@ -704,4 +740,33 @@ fn places_need_every_word() {
     assert!(!sources("storefront").contains(&"Sites"));
     assert_eq!(sources("source:sites"), ["Sites"]);
     assert_eq!(sources("device:desk -source:t3").len(), 2);
+}
+
+#[test]
+fn joined_parts_match_one_index() {
+    let docs: Vec<_> = (0..12)
+        .map(|n| {
+            json!({"source":if n % 4 == 0 {"Projects"} else {"Codex"},"uid":format!("id{}", n % 7),
+                "title":format!("Calendar {n}"),"text":if n % 2 == 0 {"venue"} else {"budget"},
+                "updated":n % 3,"tags":{"project":if n % 5 == 0 {"SHOP"} else {"Shop"},"repo":format!("demo/r{n}")}})
+        })
+        .collect();
+    let build = |docs: &[Value]| {
+        let mut index = Index::default();
+        docs.iter().for_each(|d| index.add(d.clone()));
+        index
+    };
+    let whole = build(&docs);
+    let mut joined = Index::default();
+    for part in docs.chunks(5) {
+        joined.append(build(part));
+    }
+    assert_eq!(joined.postings, whole.postings);
+    assert_eq!(joined.counts, whole.counts);
+    assert_eq!(joined.facets, whole.facets);
+    assert_eq!(joined.spellings, whole.spellings);
+    assert_eq!(joined.ids, whole.ids);
+    for q in ["calendar", "venue shop", "", "cal", "project:shop budget"] {
+        assert_eq!(joined.search(q, "", 9), whole.search(q, "", 9), "{q}");
+    }
 }

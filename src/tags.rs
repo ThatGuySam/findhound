@@ -22,8 +22,19 @@ pub(super) fn values<'a>(doc: &'a Value, key: &str) -> Vec<&'a str> {
 const FIELDS: [(&str, &str); 2] = [("source", "source"), ("device", "host")];
 
 impl Filter {
+    /// device:this is this computer, whatever its name.
+    fn this_device(&self) -> bool {
+        self.key == "device" && self.value == "this"
+    }
+    /// Leaves out everything copied from other computers.
+    pub(super) fn stays_here(&self) -> bool {
+        self.this_device() && !self.exclude
+    }
     pub(super) fn accepts(&self, doc: &Value) -> bool {
         if let Some((_, field)) = FIELDS.iter().find(|(key, _)| *key == self.key) {
+            if self.this_device() {
+                return (doc["away"] != true) != self.exclude;
+            }
             let value = doc[field].as_str().unwrap_or("").to_lowercase();
             return value.starts_with(&self.value) != self.exclude;
         }
@@ -156,4 +167,12 @@ fn filters_match_metadata() {
     let long = serde_json::json!({"tags":{"project":"é".repeat(80),"status":"settled"}});
     assert_eq!(summary(&long), format!("settled  ·  {}…", "é".repeat(23)));
     assert!(!parse("status:settled").1[0].accepts(&serde_json::json!({})));
+    let (here, away) = (
+        serde_json::json!({"host":"desk"}),
+        serde_json::json!({"host":"thistle","away":true}),
+    );
+    let this = &parse("device:this").1[0];
+    assert!(this.stays_here() && this.accepts(&here) && !this.accepts(&away));
+    let other = &parse("-device:this").1[0];
+    assert!(!other.stays_here() && !other.accepts(&here) && other.accepts(&away));
 }

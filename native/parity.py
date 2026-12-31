@@ -22,6 +22,8 @@ apps = {
 rounds = 10
 # Open tabs are only in the palette and can change between runs.
 os.environ["RECALL_LIVE"] = "0"
+# Compare full results, not the rows a window opens with.
+os.environ["RECALL_WAIT"] = "1"
 payload = ("\n".join(queries) + "\n") * rounds
 start = time.perf_counter()
 with subprocess.Popen(

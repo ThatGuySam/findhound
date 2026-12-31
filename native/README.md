@@ -79,28 +79,39 @@ on the line below.
 
 ## Destination icons
 
-Each action shows the app it opens. The shape around the app icon says where.
+Each action is a button with only an icon: the app it opens, inside a shape that
+says where. Point at a button to see its name. Blood writes the name in the row,
+beside the buttons. In Rune and Blood, Tab reaches the buttons too. Screen
+readers get the same name. Go to says whether it shows a Rex tab or a Claude
+session, and Launch says that it only opens the app. The selected row, or the
+footer in Blood, names the actions for Return and Option-Return. Pointing
+anywhere on a row lights up the whole row, buttons included.
 
-| Shape | Opens |
+| Icon | Opens |
 | --- | --- |
 | App icon alone | Native app |
-| Browser window | Website |
-| Terminal with a prompt | CLI session |
-| Page with a folded corner | File, with its default app |
+| App in a browser window | Website |
+| App in a terminal with a prompt | New CLI session |
+| App in a blue terminal with an arrow | A tab that is already open |
+| App on a page with a folded corner | File, with its default app |
+| Finder icon | Folder |
+| Plain symbol | Nothing outside Recall: details, copy, or show all |
 
 `build-macos.sh` runs [icons.swift](icons.swift), which combines the icons of
 the apps installed on this Mac with the [shapes](icons/) and saves the result
-in local/icons. It is compiled to target/release/recall-apps. No app artwork is stored in Git. Run the build again after
-changing a default app. An app that is missing gets a colored letter. Without
-local/icons the buttons show text only. [The palette](../src/palette.rs) picks
-the icon for each action. Copy ID opens nothing and has no icon.
+in local/icons. It is compiled to target/release/recall-apps. No app artwork is
+stored in Git. Run the build again after changing a default app or updating
+Recall. An app that is missing gets a colored letter. A button whose icon is not
+in local/icons shows its name instead. [The palette](../src/palette.rs) picks
+the icon for each action, and a test checks that every action has one.
 
 ## What is open now
 
 Results that are open on this Mac start their second line with where, such as
 Open in Rex. They come first until you type. [live.py](live.py) checks while the
-palette is in use, at most every two seconds, and nothing is stored. The first
+palette is in use, at most every two seconds, and nothing is stored. Clearing the
 search after a pause waits for that check, about half a second and at most 1.5.
+Typing does not wait, so the first results after a pause can be missing the marks.
 
 | Open in | Found through | First action |
 | --- | --- | --- |
@@ -171,6 +182,46 @@ remains available as a fallback. Claude links follow the [documented chat
 format](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link).
 ChatGPT receives its web URL through macOS Open With.
 
+## Opening and loading
+
+The window opens with your newest items, which the palette reads straight from
+the store in a few milliseconds. The full index loads behind it. Typing before
+that is done shows gray placeholder rows. If the wait is for records copied from
+other computers, **Search this device only** below them adds `device:this` to the
+search and shows what is here. The records are already on this Mac, so this
+works while the other computers are asleep.
+
+What is on screen stays put:
+
+- A list changes only when you type, clear the search or press a button. A new
+  index, a finished background scan or a newly opened tab waits for the next
+  search. The one exception is placeholders, which turn into results once.
+- Placeholders, their button and results use the same slots, so nothing slides.
+- Results never replace placeholders while the mouse button is down.
+- A press within 200 ms of a change counts for what was there before it. This is
+  what games call coyote time. A press aimed at a placeholder does nothing.
+- Return means the latest search. If its results are still loading, it opens the
+  first one when they arrive. Typing again cancels that.
+
+The first list does not mark what is open yet, because that check takes about
+half a second and would reorder the rows. They lead the list once you type
+something and clear it.
+
+A client that starts `finder palette --retry` can show placeholders. A search
+that has to wait then gets one row, an empty column, `loading` and 1 if other
+computers are the reason. The client then asks again every 50 ms. An action
+names the list it came from as well as the row, as in `3/0:1` for the second
+action of the first row in the third reply. [search.rs](search.rs) holds these
+rules for Rune and GPUI, and [main.blood](blood/main.blood) repeats them in Blood.
+
+To see it with sample data, add `RECALL_SLOW=2000 RECALL_QUERY=conference` to the
+demo commands above. Each half of the data then takes that many milliseconds.
+`RECALL_DEMO=1 RECALL_SLOW=400 cargo test -- --test-threads=1` in `rune` presses
+real buttons while it loads. `RECALL_DEMO=1 RECALL_SLOW=400 RECALL_LOADS=1 ./recall-blood`
+checks without a window that a waiting search gets its results, but not under a
+pressed button. It exits with 0 if that works. `RECALL_WAIT=1` makes the palette
+load everything before its first reply.
+
 ## Settings page
 
 Settings opens inside the window, from the button or Command-comma. Escape or
@@ -181,11 +232,15 @@ The lists show only what is on this Mac, last opened first.
 
 - **Browsers.** Any app that registers for both web links and web pages, so new
   browsers need no change here. Apps that call themselves developer tools are
-  left out. More picks one that was missed.
-- **Terminals.** The ones Recall can control: Rex, Ghostty and Terminal.
+  left out. More shows those, and Other app picks anything else.
+- **Terminals.** The ones that can be told to run a command: Rex, Ghostty, iTerm,
+  Warp, WezTerm, kitty, Alacritty, Rio and Terminal. Warp needs the command in a
+  file, so Recall keeps one at ~/.warp/tab_configs/recall.toml. Hyper and cmux
+  do not accept commands from other apps. Add a terminal in
+  [actions.py](actions.py) and [icons.swift](icons.swift).
 - **AI apps.** The ones Recall can read, found by their history, app or command.
-  Show reveals the rest, and turning one on keeps it in the list. Each switch
-  is background indexing for that app. It starts only when one is turned on.
+  Show reveals the rest, and turning one on keeps it in the list. New
+  conversations are added from every app that is on. Apps start on once found.
 
 `recall-apps` finds the browsers and terminals and draws their icons each time
 the page opens. The times come from Spotlight and from the history files, stay

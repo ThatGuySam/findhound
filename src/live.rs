@@ -12,7 +12,8 @@ use std::{
 };
 
 const FRESH: Duration = Duration::from_secs(2);
-// After a pause the marks on hand are old, so the next search waits this long for new ones.
+// After a pause the marks on hand are old. A search that lists what is open first waits
+// this long for new ones, and any other goes without.
 const OLD: Duration = Duration::from_secs(10);
 const WAIT: Duration = Duration::from_millis(1500);
 
@@ -67,7 +68,14 @@ impl Open {
     }
     /// Search the store and open tabs together. Open results carry an `open` target.
     pub fn search(&self, index: &Index, query: &str, limit: usize) -> Vec<Value> {
-        let items = self.0 .0.lock().unwrap().items.clone();
+        let items = {
+            let state = self.0 .0.lock().unwrap();
+            // Old marks could be wrong. The next search has new ones.
+            match state.checked {
+                Some(t) if t.elapsed() > OLD => Arc::default(),
+                _ => state.items.clone(),
+            }
+        };
         let mut targets = HashMap::new();
         let mut tabs = Index::default();
         for item in items.iter() {
