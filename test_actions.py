@@ -131,6 +131,10 @@ class Actions(unittest.TestCase):
                 other = "codex://threads/session2"
                 self.assertEqual(actions.command("Codex", "App", other, {})[-1], other)
 
+    def test_details_explains_without_opening(self):
+        cmd = actions.command("Codex", "Details", "It was moved.", {})
+        self.assertEqual(cmd[-2:], [actions.DETAILS, "It was moved."])
+
     def test_rejects_unsafe_ids(self):
         for source in actions.RESUME:
             with self.assertRaises(ValueError):

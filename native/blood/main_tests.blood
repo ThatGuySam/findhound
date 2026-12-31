@@ -80,13 +80,21 @@ fn fresh(mut s: State) -> ui.Scene<Msg> {
     ui.dispatch_with(mut w, mut s, .Focus, draw, on)
     w
 }
-test "clicking a result opens it" {
-    let s = found(3)
+test "clicking a result opens it, also on a highlighted word" {
+    let s = State { hits: [0], data: "one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n" }
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Up)
-    let assert .Some(item) = w.control(results_list().child("row0").child("item0"))
-    w.dispatch_pick_with(mut s, item, draw, on)
-    assert s.target == "0:0"
+    let item = results_list().child("row0").child("item0")
+    let assert .Some(whole) = w.rect_of(item)
+    let assert .Some(word) = w.rect_of(item.child("title").child("mark4"))
+    let spots = [(word.x + 2.0, word.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
+    for i in 0..spots.len() {
+        let (x, y) = spots[i]
+        s.target = ""
+        w.input_with(mut s, ui.Input.Down { x: x, y: y }, draw, on)
+        w.input_with(mut s, ui.Input.Up { x: x, y: y }, draw, on)
+        assert s.target == "0:0"
+    }
 }
 test "typing, Backspace and the caret work in a fresh window" {
     let s = found(3)

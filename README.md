@@ -36,8 +36,9 @@ Two optional commands do send data, and only after you approve the content:
 ## Install on a Mac
 
 You need Xcode, [Rust](https://rustup.rs) 1.100 or later and Python 3.12 or
-later from [Homebrew](https://brew.sh). The apps look for Recall in this
-folder, so clone it there.
+later from [Homebrew](https://brew.sh). While this repository is private, you
+also need an invitation to it and Git signed in to your GitHub account. The apps
+look for Recall in this folder, so clone it there.
 
 ```sh
 git clone https://github.com/ThatGuySam/sams-thread-search "$HOME/Library/Application Support/Recall"
@@ -46,8 +47,9 @@ cargo build --locked --release
 ./refresh
 ```
 
-`./refresh` builds the index. Set `FINDER_ROOTS` first to index a folder other
-than ~/Code, or set it to nothing to leave files out:
+`./refresh` builds the index. It includes files under ~/Code, and prints
+"Missing folder" if you don't have one, which is fine. Set `FINDER_ROOTS` to use a
+different folder, or set it to nothing to leave files out:
 
 ```sh
 FINDER_ROOTS= ./refresh

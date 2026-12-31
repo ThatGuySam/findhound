@@ -297,6 +297,11 @@ impl Render for Model {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .on_click(cx.listener(move |this, _, _, _| this.data.open(i, 0)))
+                .when(!r.missing.is_empty(), |el| {
+                    let why = r.missing.clone();
+                    el.text_color(rgb(MUTED))
+                        .tooltip(move |_, cx| cx.new(|_| Hint(why.clone())).into())
+                })
                 .child(div().truncate().child(
                     gpui::StyledText::new(r.title.clone()).with_highlights(r.marks.iter().map(
                         |m| {
@@ -317,7 +322,11 @@ impl Render for Model {
                 );
             let mut buttons = div().flex().gap_1();
             for (j, label) in r.actions.iter().enumerate() {
-                let hint = format!("{} · {}", label, r.source);
+                let hint = if label == "Details" {
+                    r.missing.clone()
+                } else {
+                    format!("{} · {}", label, r.source)
+                };
                 let icon = self.icons.join(format!("{}.png", r.icons[j]));
                 buttons = buttons.child(
                     div()
@@ -367,6 +376,8 @@ struct Hint(String);
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
+            .max_w(px(360.))
+            .text_sm()
             .bg(rgb(0x303035))
             .text_color(rgb(0xffffff))
             .p_2()
