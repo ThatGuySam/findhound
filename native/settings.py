@@ -12,6 +12,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import time
 
 if __package__:
     from . import actions
@@ -67,11 +68,6 @@ SCHEDULE = Path.home() / "Library/LaunchAgents/lc.sam.recall.index.plist"
 DEMO = os.getenv("RECALL_DEMO") == "1"
 MORE = "More…"
 OTHER = "Other app…"
-PICK = """on run
-    activate
-    set picked to choose file of type {"com.apple.application-bundle"} with prompt "Choose a browser" default location (path to applications folder)
-    return POSIX path of picked
-end run"""
 
 
 def app(kind, name, icon="", path="", used=0, running=False):
@@ -231,10 +227,15 @@ def rows(p, error=None, opened=""):
 
 def pick_browser():
     """Let someone choose a browser that was not found. Cancel changes nothing."""
-    run = ["/usr/bin/osascript", "-e", PICK]
-    done = subprocess.run(run, capture_output=True, text=True)
+    closed = actions.ROOT / ".picked"
+    # A second click made while the picker was open arrives once it has closed.
+    if closed.exists() and 0 <= time.time() - closed.stat().st_mtime < 1:
+        return None
+    # AppleScript's picker waits two seconds before it opens. This one does not.
+    done = subprocess.run([str(FINDER), "pick"], capture_output=True, text=True)
+    closed.touch()
     if done.returncode:
-        return None if "-128" in done.stderr else "Recall could not show your apps."
+        return None if done.returncode == 1 else "Recall could not show your apps."
     path = done.stdout.strip().rstrip("/")
     name = Path(path).stem
     if not (path.endswith(".app") and os.path.isdir(path) and name.isprintable()):

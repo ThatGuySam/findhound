@@ -6,8 +6,27 @@
 // recall-apps list OUT [BROWSER.app ...]
 // Prints the browsers, terminals and AI apps on this Mac as JSON for settings.py,
 // with the time each was last opened, and draws their icons into OUT.
+//
+// recall-apps pick
+// Shows the macOS app picker and prints the chosen path. Cancel exits with 1.
 import AppKit
 import UniformTypeIdentifiers
+
+if CommandLine.arguments.dropFirst().first == "pick" {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let panel = NSOpenPanel()
+    panel.message = "Choose a browser"
+    panel.allowedContentTypes = [.applicationBundle]
+    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    // macOS may refuse to bring this process forward, so float above Recall instead.
+    app.activate(ignoringOtherApps: true)
+    panel.level = .modalPanel
+    panel.orderFrontRegardless()
+    guard panel.runModal() == .OK, let picked = panel.url else { exit(1) }
+    print(picked.path)
+    exit(0)
+}
 
 let size = NSSize(width: 24, height: 20)
 let scale = 3

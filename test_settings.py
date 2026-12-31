@@ -103,10 +103,13 @@ class Settings(unittest.TestCase):
         self.assertIn("New Browser", self.row("browser"))
 
     def test_cancelling_other_app_changes_nothing(self):
-        done = subprocess.CompletedProcess([], 1, "", "User canceled. (-128)")
+        done = subprocess.CompletedProcess([], 1, "", "")
         with patch.object(settings.subprocess, "run", return_value=done):
             self.assertIsNone(settings.change("browser", "Other app…"))
         self.assertEqual(actions.prefs(), {})
+        with patch.object(settings.subprocess, "run") as run:
+            settings.change("browser", "Other app…")  # A click that was waiting.
+        run.assert_not_called()
 
     def test_ai_apps_are_found_and_sorted_by_use(self):
         self.assertEqual(self.listed(), [])
