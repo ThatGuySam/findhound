@@ -22,11 +22,10 @@ jobs:
           command -v uv || brew install uv
           cargo test --locked --release app::
           native/package.sh
-          native/cli.sh
           version=$(python3 native/formula.py version)
           name=$(python3 native/formula.py name)
-          sum() { shasum -a 256 "dist/$name-$1-$version.tar.gz" | cut -d' ' -f1; }
-          python3 native/formula.py "$version" "$(sum app)" "$(sum cli)" > "dist/$name.rb"
+          sha=$(shasum -a 256 "dist/$name-$version.tar.gz" | cut -d' ' -f1)
+          python3 native/formula.py "$version" "$sha" > "dist/$name.rb"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: homebrew

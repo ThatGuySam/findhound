@@ -30,7 +30,7 @@ Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./
 
 ## Packaged app and releases
 
-`./package.sh` builds `dist/findhound-app-0.1.0.tar.gz`, one app with the Rune
+`./package.sh` builds `dist/findhound-0.1.0.tar.gz`, one app with the Rune
 interface, the finder, the helper scripts and Python. People who install it need
 nothing else. It needs Xcode, Rust, [uv](https://docs.astral.sh/uv/) and an Apple
 silicon Mac. The app's name, ID and lowest macOS version are at the top of that
@@ -40,8 +40,8 @@ The packaged app uses the same store as a checkout. It has no build or refresh
 step, so it draws its icons and scans for new conversations each time it opens.
 Search by meaning is not included.
 
-The build stops if a file still holds a path from your Mac, so a disk image from
-your own Mac is fine to share.
+The build stops if a file still holds a path from your Mac, so a build from your
+own Mac is fine to share.
 
 ### Homebrew, without an Apple developer account
 
@@ -52,7 +52,7 @@ that is only signed locally. The same app from a download link is blocked.
 One formula installs both, so the app and the command are always the same version:
 
 - Apple silicon gets the app, which contains the command and Python.
-- Intel gets the command alone, built by `cli.sh`.
+- Intel gets the command from the same download, with Homebrew's Python.
 
 A formula can't write to Applications, and Spotlight doesn't list apps in
 Homebrew's folder. `findhound app` copies the app to Applications, replaces an
@@ -62,9 +62,9 @@ A local signature changes with every build. macOS ties permissions to it, so
 expect it to ask again after an upgrade before Findhound may control a terminal.
 
 The [CLI workflow](../.github/workflows/cli.yml) runs when `Cargo.toml` changes. It
-builds both downloads, then installs and opens them on clean Macs. Its `homebrew`
-artifact holds the downloads and `findhound.rb`. To publish them, make a release in
-the tap named like `findhound-0.1.0`, attach both downloads, and save the formula
+builds the download, then installs and opens it on clean Macs. Its `homebrew`
+artifact holds the download and `findhound.rb`. To publish them, make a release in
+the tap named like `findhound-0.1.0`, attach the download, and save the formula
 as `Formula/findhound.rb`. People then run `brew install thatguysam/tap/findhound`.
 
 ### Moving to a signed app

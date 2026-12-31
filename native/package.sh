@@ -37,9 +37,14 @@ app=$dist/image/$NAME.app
 contents=$app/Contents
 mkdir -p "$contents/MacOS" "$contents/Resources/app/native/icons"
 
-cargo build --locked --release
+# The command also runs on Intel, where Homebrew installs it without the app.
+built=()
+for target in aarch64-apple-darwin x86_64-apple-darwin; do
+  cargo build --locked --release --target "$target"
+  built+=("target/$target/release/finder")
+done
 cargo build --locked --release --manifest-path native/rune/Cargo.toml
-install -m 755 target/release/finder "$contents/MacOS/finder"
+lipo -create "${built[@]}" -output "$contents/MacOS/finder"
 install -m 755 native/rune/target/release/recall-rune "$contents/MacOS/$NAME"
 # Icons come from each person's own apps, so the packaged app draws them itself.
 xcrun swiftc -O -file-prefix-map "$here=/build/src" -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
@@ -111,7 +116,7 @@ codesign --verify --deep --strict "$app"
 token=$(python3 native/cask.py token "$NAME")
 if [[ $identity == - ]]; then
   # In a folder of its own, because Homebrew steps into an archive's only folder.
-  folder=$token-app-$version
+  folder=$token-$version
   mv "$dist/image" "$dist/$folder"
   tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel \
     -czf "$dist/$folder.tar.gz" -C "$dist" "$folder"

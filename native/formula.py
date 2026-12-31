@@ -1,9 +1,9 @@
 """Print the Homebrew formula for the app and its command.
 
-    python3 native/formula.py VERSION APP_SHA256 CLI_SHA256 [FOLDER_URL]
+    python3 native/formula.py VERSION SHA256 [URL]
 
-native/package.sh builds the app for Apple silicon, which brings the command and
-Python. native/cli.sh builds the command alone, for Intel Macs.
+native/package.sh builds the download. Apple silicon gets the whole app, which
+brings the command and Python. Intel gets the command, with Homebrew's Python.
 """
 
 from pathlib import Path
@@ -20,17 +20,12 @@ FORMULA = """\
 class {name} < Formula
   desc "Search AI conversations from every app and jump back into them"
   homepage "https://github.com/{tap}"
-  version "{version}"
+  url "{url}"
+  sha256 "{sha}"
 
   depends_on macos: :sonoma
 
-  on_arm do
-    url "{url}/{file}-app-{version}.tar.gz"
-    sha256 "{app}"
-  end
   on_intel do
-    url "{url}/{file}-cli-{version}.tar.gz"
-    sha256 "{cli}"
     depends_on "python@{python}"
   end
 
@@ -40,7 +35,8 @@ class {name} < Formula
       bin.install_symlink prefix/"{bundle}.app/Contents/MacOS/finder" => "{command}"
       return
     end
-    libexec.install "bin", "Resources"
+    (libexec/"bin").install "{bundle}.app/Contents/MacOS/finder"
+    (libexec/"Resources").install "{bundle}.app/Contents/Resources/app"
     python = formula_opt_bin("python@{python}")/"python{python}"
     # Not install_symlink, which would pin the link to today's Python version.
     (libexec/"Resources/python/bin").mkpath
@@ -61,7 +57,9 @@ class {name} < Formula
       The index stays on this Mac, in ~/Library/Application Support/Findhound.
       Uninstalling leaves the index and the copy in Applications.
     EOS
-    Hardware::CPU.arm? ? start + rest : rest
+    return rest if Hardware::CPU.intel?
+
+    start + rest
   end
 
   test do
@@ -79,21 +77,19 @@ end
 """
 
 
-def formula(version, app, cli, url=None, name=NAME, bundle=BUNDLE, python="3.14"):
+def formula(version, sha, url=None, name=NAME, bundle=BUNDLE, python="3.14"):
     if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", version):
         raise ValueError("Unexpected version " + version)
-    if not all(re.fullmatch("[0-9a-f]{64}", sha) for sha in (app, cli)):
+    if not re.fullmatch("[0-9a-f]{64}", sha):
         raise ValueError("Unexpected checksum")
+    file = f"{name}-{version}"
     return FORMULA.format(
         name="".join(part.capitalize() for part in name.split("-")),
         command=name,
-        file=name,
         bundle=bundle,
-        version=version,
         tap=TAP,
-        url=url or f"https://github.com/{TAP}/releases/download/{name}-{version}",
-        app=app,
-        cli=cli,
+        url=url or f"https://github.com/{TAP}/releases/download/{file}/{file}.tar.gz",
+        sha=sha,
         python=python,
     )
 

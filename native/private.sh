@@ -1,4 +1,4 @@
-# Sourced by package.sh and cli.sh, from the repository's folder.
+# Sourced by package.sh, from the repository's folder.
 # Programs hold build paths. Keep this computer's user name and folders out.
 here=$(pwd -P)
 export RECALL_CHECKOUT=/build/src
