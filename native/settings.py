@@ -223,6 +223,9 @@ def command():
     name = re.sub("[^a-z0-9]+", "-", name).strip("-")
     links = [link for folder in PATHS if (link := folder / name).exists()]
     for link in links:
+        # Homebrew's own copy, which `findhound app` copied this one from.
+        if "/Cellar/" in str(link.resolve()):
+            continue
         if link.resolve() != program.resolve():
             return link, program, "other"
     for link in links:

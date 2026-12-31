@@ -54,7 +54,9 @@ const CLAUDE: &str = "claude://claude.ai/epitaxy/";
 /// The second line of a result: where it is from, how old it is and its tags.
 pub(super) fn detail(doc: &Value) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
-    if get("source") == "Shortcut" { return clean(get("host")); }
+    if get("source") == "Shortcut" {
+        return clean(get("host"));
+    }
     let age = super::age_days(doc["updated"].as_i64().unwrap_or(0));
     let date = match age {
         0 => "today".into(),

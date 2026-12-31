@@ -1,5 +1,6 @@
-mod completion;
+mod app;
 mod compare;
+mod completion;
 mod fast;
 mod list;
 mod live;
@@ -475,15 +476,16 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
 const HELP: &str = "\
 Find your AI conversations and jump back into them.
 
-  findhound completions SHELL   Print Bash or Zsh completion definitions
-  findhound audit --scan         Check local Claude Code transcripts
-  findhound search audit:claude  Review flagged replies and edits
   findhound refresh             Read your conversations. Run this first
   findhound search WORDS        List the best matches, newest first without words
   findhound resume ID           Reopen a conversation in this terminal
+  findhound app                 Open the Mac app, and put it in Applications
   findhound gui [PORT]          Search in your browser, on this computer only
   findhound store               Show where the index is and what is in it
   findhound config --help       Add ChatGPT and Claude exports, and other settings
+  findhound completions SHELL   Print Bash or Zsh completion definitions
+  findhound audit --scan        Check local Claude Code transcripts
+  findhound search audit:claude  Review flagged replies and edits
 
 Search lists 10 results. These options go before the words:
   --limit N                  List up to N results, at most 80. --all is 80
@@ -589,6 +591,9 @@ fn run() -> io::Result<()> {
     if matches!(cmd, "version" | "--version" | "-V") {
         println!("findhound {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
+    }
+    if cmd == "app" {
+        return app::open();
     }
     if matches!(cmd, "config" | "store" | "resume" | "audit") {
         let script = match cmd {
