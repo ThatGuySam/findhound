@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -78,6 +79,25 @@ FINDER = next(
 )
 SCHEDULE = Path.home() / "Library/LaunchAgents/lc.sam.recall.index.plist"
 DEMO = os.getenv("RECALL_DEMO") == "1"
+# The packaged app holds the command too. It works in a terminal once it is linked in
+# one of these folders. Homebrew uses the first and takes care of its own links.
+CONTENTS = actions.APP.parents[1]
+PATHS = [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+# The folder usually belongs to macOS, so these run with the person's password.
+LINK = """
+[ -L "$1" ] && [ ! -e "$1" ] && rm "$1"
+[ ! -e "$1" ] && mkdir -p "${1%/*}" && ln -s "$2" "$1"
+"""
+UNLINK = '[ "$(readlink "$1")" = "$2" ] && rm "$1"'
+ASK = """
+on run argv
+    set cmd to "/bin/sh -c " & quoted form of item 1 of argv & " sh"
+    repeat with i from 3 to (count of argv)
+        set cmd to cmd & " " & quoted form of item i of argv
+    end repeat
+    do shell script cmd with prompt (item 2 of argv) with administrator privileges
+end run
+"""
 MORE = "More…"
 OTHER = "Other app…"
 FOLDER = "Choose folder"
@@ -181,6 +201,69 @@ def scheduled():
     return [a for a in args if a in SOURCES]
 
 
+def command():
+    """The command's link, the program it should open, and its state.
+
+    None outside the packaged app, where there is no command to link.
+    """
+    program = CONTENTS / "MacOS/finder"
+    try:
+        info = plistlib.loads((CONTENTS / "Info.plist").read_bytes())
+    except (OSError, ValueError):
+        return None
+    if DEMO or not program.is_file():
+        return None
+    # The same as token() in cask.py, so Homebrew and this page agree on the name.
+    name = info["CFBundleName"].lower().replace("'", "")
+    name = re.sub("[^a-z0-9]+", "-", name).strip("-")
+    for link in (folder / name for folder in PATHS):
+        if link.exists():
+            if link.resolve() != program.resolve():
+                return link, program, "other"
+            return link, program, "ours" if link.parent == PATHS[-1] else "homebrew"
+    # A link from here would break when the disk image or the app's temporary copy goes.
+    if str(CONTENTS).startswith("/Volumes/") or "/AppTranslocation/" in str(CONTENTS):
+        return PATHS[-1] / name, program, "away"
+    return PATHS[-1] / name, program, "none"
+
+
+def command_rows():
+    if not (found := command()):
+        return []
+    link, _, state = found
+    key, label, *button = {
+        "none": ("link", f"Use {link.name} in a terminal", "Install"),
+        "ours": ("unlink", f"{link.name} works in a terminal", "Remove"),
+        "homebrew": ("link", f"{link.name} works in a terminal, set up by Homebrew"),
+        "other": ("link", f"{link.name} in {link.parent} belongs to another copy"),
+        "away": ("link", "Move this app to Applications to use it in a terminal"),
+    }[state]
+    return [
+        (("section", "command", "Terminal command", "", ""), []),
+        (("button", key, label, "", "", *button), []),
+    ]
+
+
+def change_command(key):
+    """Add or remove the command. Returns a message if that failed."""
+    found = command()
+    if not found or found[2] != {"link": "none", "unlink": "ours"}[key] or late():
+        return None  # Already done, or a click from before it was.
+    link, program, _ = found
+    script = LINK if key == "link" else UNLINK
+    paths = [str(link), str(program)]
+    # Output of the script would end up in the reply to the app.
+    quiet = dict(stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    done = subprocess.run(["/bin/sh", "-c", script, "sh", *paths], **quiet)
+    if done.returncode:
+        verb = "add" if key == "link" else "remove"
+        run = ["osascript", "-e", ASK, script, f"This will {verb} {link}."]
+        done = subprocess.run([*run, *paths], **quiet)
+        (actions.ROOT / ".picked").touch()
+        if done.returncode and "(-128)" not in done.stderr:  # That is Cancel.
+            return f"Recall could not {verb} {link}."
+
+
 def rows(p, error=None, opened=""):
     """Return (row, icons) pairs. Opened holds b for all browsers, a for all AI apps."""
     more = "a" in opened
@@ -255,6 +338,7 @@ def rows(p, error=None, opened=""):
     elif left := len([k for k in rest if k not in shown]):
         label = f"{left} more app{'' if left == 1 else 's'} not found on this Mac"
         out.append((("button", "more", label, "", "", "Show"), []))
+    out += command_rows()
     if error:
         # The section a change failed in says so, close to what was clicked.
         section, message = error
@@ -264,15 +348,19 @@ def rows(p, error=None, opened=""):
     return out
 
 
+def late():
+    """A second click made while a dialog was open arrives once it has closed."""
+    closed = actions.ROOT / ".picked"
+    return closed.exists() and 0 <= time.time() - closed.stat().st_mtime < 1
+
+
 def pick(*what):
     """Show a macOS picker. Returns a path, or None after Cancel."""
-    closed = actions.ROOT / ".picked"
-    # A second click made while the picker was open arrives once it has closed.
-    if closed.exists() and 0 <= time.time() - closed.stat().st_mtime < 1:
+    if late():
         return None
     # AppleScript's picker waits two seconds before it opens. This one does not.
     done = subprocess.run([str(FINDER), "pick", *what], capture_output=True, text=True)
-    closed.touch()
+    (actions.ROOT / ".picked").touch()
     if done.returncode == 1:
         return None
     done.check_returncode()
@@ -341,6 +429,9 @@ def change(key, value):
     if kind != key and kind in SOURCES:
         message = pick_folder(kind)
         return ("index", message) if message else None
+    if key in ("link", "unlink"):
+        message = change_command(key)
+        return ("command", message) if message else None
     if key == "browser":
         p = actions.prefs()
         paths = {actions.DEFAULT: "", p.get("browser"): p.get("browser_app", "")}

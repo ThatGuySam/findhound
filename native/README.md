@@ -244,6 +244,10 @@ The lists show only what is on this Mac, last opened first.
   Show reveals the rest, and turning one on keeps it in the list. New
   conversations are added from every app that is on. Apps start on once found.
 
+- **Terminal command.** Only in the packaged app, which holds the command too.
+  Install links it in /usr/local/bin and asks for a password if that folder needs
+  one. A command from Homebrew or another copy stays as it is.
+
 `recall-apps` finds the browsers and terminals and draws their icons each time
 the page opens. The times come from Spotlight and from the history files, stay
 on this Mac and are not saved. Without `recall-apps` the page lists a few common
