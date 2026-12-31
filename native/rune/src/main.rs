@@ -241,6 +241,8 @@ fn browse(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Up => s.search.get_mut().shift(-1),
         Key::Down => s.search.get_mut().shift(1),
         Key::Escape => tx.close_window(),
+        // Return alone is the search box's submit, or a press of the focused button.
+        Key::Enter if e.mods.alt => open(s, |data| data.enter(1)),
         _ => return false,
     }
     true
