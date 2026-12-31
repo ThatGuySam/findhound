@@ -55,6 +55,15 @@ fn icon(s: State, start: u64, n: u64) -> ui.ImageId {
     let name = std.text.from_utf8_lossy(data[a..b])
     named_icon(s, name)
 }
+// What a button says when pointed at. Four of these follow the icons and matched ranges.
+fn button_name(data: [u8], start: u64, n: u64) -> str {
+    let a = start
+    for _ in 0..7 { a = std.bytes.find_byte(data, a, data.len(), '\t') + 1 }
+    for _ in 0..n+5 { a = std.bytes.find_byte(data, a, data.len(), ',') + 1 }
+    let b = a
+    while b < data.len() && data[b] != ',' && data[b] != '\t' { b += 1 }
+    std.text.from_utf8_lossy(data[a..b])
+}
 fn named_icon(s: State, name: str) -> ui.ImageId {
     for i in 0..s.icon_names.len() {
         if s.icon_names[i] == name { return s.icon_images[i] }
@@ -420,7 +429,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                             // The buttons fill the row's height and touch, so there is no gap to miss.
                             v.row(key, ui.Box { w: .Fixed(wide), h: .Fill, align: .Center, justify: .Center }) { mut v =>
                                 v.on_click(.Go(i, j))
-                                v.describe_label(action)
+                                v.describe_label(button_name(std.bytes.of_str(s.data), a, j))
                                 v.row("chip", ui.Box { w: .Fixed(wide - 4.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: chip }) { mut v =>
                                     if image.is_none() {
                                         v.text("label", action, ui.StyleId.none())
@@ -432,7 +441,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                             }
                             // The label belongs to the last button found, so keep the space to its right.
                             if v.hover_within(id) || s.focus == id {
-                                tip = action.clone()
+                                tip = button_name(std.bytes.of_str(s.data), a, j)
                                 tip_right = 6.0
                                 if action == "Details" { hint = why.clone() }
                             } else if !tip.is_empty() {

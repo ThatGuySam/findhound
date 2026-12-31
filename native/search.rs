@@ -9,6 +9,8 @@ pub struct Item {
     pub source: String,
     pub actions: Vec<String>,
     pub icons: Vec<String>,
+    /// What each button says to screen readers. Usually the same as the action.
+    pub names: Vec<String>,
     /// Why nothing can open this conversation. Empty when it can be opened.
     pub missing: String,
     key: String,
@@ -58,12 +60,12 @@ pub fn icon_dir() -> std::path::PathBuf {
         .join("Library/Application Support/Recall/local/icons")
 }
 impl Item {
-    /// What the icon at this place does, for its hover label.
+    /// What the button at this place says when pointed at.
     pub fn hint(&self, i: usize) -> &str {
-        match self.actions[i].as_str() {
-            "Details" if !self.missing.is_empty() => &self.missing,
-            label => label,
+        if self.actions[i] == "Details" && !self.missing.is_empty() {
+            return &self.missing;
         }
+        &self.names[i]
     }
     /// The actions that keys reach. The selected row names them, since its buttons are icons.
     pub fn keys(&self) -> String {
@@ -146,24 +148,28 @@ impl Search {
                 self.hits.clear();
                 return;
             }
-            // Four icon names, then the matched ranges, such as 3-7 12-15.
+            // Four icon names, then the matched ranges, such as 3-7 12-15, then four names.
             let mut icons = v[7].split(',');
-            let names = icons.by_ref().take(4).map(String::from).collect();
+            let drawn = icons.by_ref().take(4).map(String::from).collect();
             let marks = icons.next().unwrap_or("").split(' ').filter_map(|m| {
                 let (a, b) = m.split_once('-')?;
                 let range = a.parse().ok()?..b.parse().ok()?;
                 v[0].get(range.clone()).map(|_| range)
             });
+            let marks = marks.collect();
+            let mut names: Vec<_> = icons.map(String::from).collect();
+            names.resize(4, String::new());
             self.hits.push(Item {
                 title: v[0].into(),
-                marks: marks.collect(),
+                marks,
                 source: v[1].into(),
                 actions: [v[2], v[3], v[4], v[6]]
                     .into_iter()
                     .filter(|x| !x.is_empty())
                     .map(String::from)
                     .collect(),
-                icons: names,
+                icons: drawn,
+                names,
                 missing: v[8].into(),
                 key: v[5].into(),
             });

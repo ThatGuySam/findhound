@@ -376,7 +376,7 @@ impl Render for Model {
                         .px(px(5.))
                         .id(("action", 4 * i + j))
                         .role(gpui::Role::Button)
-                        .aria_label(label.clone())
+                        .aria_label(r.names[j].clone())
                         .cursor_pointer()
                         .text_xs()
                         .rounded_md()

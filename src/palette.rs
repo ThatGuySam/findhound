@@ -35,6 +35,16 @@ fn row(doc: &Value, query: &str) -> String {
                 + ","
         })
         .collect();
+    // What each button says when pointed at. Older clients stop reading before these.
+    let hints: String = (0..4)
+        .map(|i| {
+            let link = links.get(i);
+            ",".to_owned()
+                + &link
+                    .map(|(label, value)| hint(doc, label, value))
+                    .unwrap_or_default()
+        })
+        .collect();
     let age = super::age_days(doc["updated"].as_i64().unwrap_or(0));
     let date = match age {
         0 => "today".into(),
@@ -78,7 +88,7 @@ fn row(doc: &Value, query: &str) -> String {
         }
     }
     format!(
-        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}{marks}\t{missing}\n",
+        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}{marks}{hints}\t{missing}\n",
         label(0),
         label(1),
         label(2),
@@ -133,6 +143,21 @@ fn icon(source: &str, label: &str, value: &str) -> String {
             format!("file-{}", if known { &kind } else { "other" })
         }
         _ => String::new(),
+    }
+}
+
+/// The label, plus what an icon can't say: which open thing Go to means, and that
+/// Launch does not reach the conversation. Must not contain commas or tabs.
+fn hint(doc: &Value, label: &str, value: &str) -> String {
+    let source = doc["source"].as_str().unwrap_or("");
+    let in_tab = doc["open"].as_str().is_some_and(|v| v.starts_with("rex:"));
+    match label {
+        "Go to" if value.starts_with(CLAUDE) => "Go to this session in Claude".into(),
+        "Go to" => "Go to its open tab in Rex".into(),
+        // Rex would only open the same session twice, so actions.py shows the tab.
+        "Terminal" if in_tab => "Terminal (goes to the open tab)".into(),
+        "Launch" => format!("Launch {source} (only opens the app)"),
+        _ => label.into(),
     }
 }
 
@@ -385,7 +410,7 @@ fn safe_protocol() {
     let m = serde_json::json!({"source":"Demo","title":format!("{} Dana\tNotes","x".repeat(190)),"links":{"Original":"https://example.org/\ninvalid"},"uid":"example","key":"k"});
     let out = row(&m, "dana");
     assert!(out.contains("Dana Notes"));
-    let range = out.trim_end().rsplit(',').next().unwrap();
+    let range = out.split('\t').nth(7).unwrap().split(',').nth(4).unwrap();
     let (a, b) = range.split_once('-').unwrap();
     assert_eq!(&out[a.parse().unwrap()..b.parse().unwrap()], "Dana");
     assert_eq!(out.lines().count(), 1);
@@ -411,7 +436,9 @@ fn icons_follow_the_destination() {
             .split('\t')
             .nth(7)
             .unwrap()
-            .to_string()
+            .split_inclusive(',')
+            .take(4)
+            .collect::<String>()
     };
     let m = serde_json::json!({"source":"Claude Cloud","uid":"123456","links":{"File":"file:///a.MD","Claude web":"https://claude.ai/chat/123456"}});
     assert_eq!(icons(&m), "app-claude,web-claude,file-md,,");
@@ -500,7 +527,9 @@ fn open_results_go_there_first() {
         .nth(1)
         .unwrap()
         .starts_with("Open in Rex  ·  Codex"));
-    assert!(line.trim_end().ends_with("go-codex,app-codex,cli-codex,,"));
+    assert!(line.trim_end().ends_with(
+        "go-codex,app-codex,cli-codex,,,Go to its open tab in Rex,App,Terminal (goes to the open tab),"
+    ));
     let tab = serde_json::json!({"source":"Rex","uid":"window:1","title":"Server","open":"rex:s/w","links":{}});
     assert_eq!(actions(&tab), [("Go to", "rex:s/w")]);
     assert_eq!(row(&tab, "").split('\t').nth(1), Some("Open in Rex"));
@@ -512,7 +541,11 @@ fn open_results_go_there_first() {
     app["open"] = link.into();
     assert_eq!(actions(&app), [("Go to", link), ("Terminal", "123456")]);
     assert!(row(&app, "").contains("Open in Claude  ·  Claude Code"));
-    assert!(row(&app, "").contains("app-claude,cli-claude,"));
+    assert!(
+        row(&app, "").contains("app-claude,cli-claude,,,,Go to this session in Claude,Terminal,")
+    );
+    let t3 = serde_json::json!({"source":"T3","uid":"123456"});
+    assert!(row(&t3, "").contains(",Launch T3 (only opens the app),Copy ID,"));
 }
 
 #[test]

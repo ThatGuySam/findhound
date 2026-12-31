@@ -33,7 +33,8 @@ on the line below.
 
 Each action is a button with only an icon: the app it opens, inside a shape that
 says where. Point at a button, or reach it with Tab, to see its name. Screen
-readers get the same name. The selected row, or the footer in Blood, names the
+readers get the same name. Go to says whether it shows a Rex tab or a Claude
+session, and Launch says that it only opens the app. The selected row, or the footer in Blood, names the
 actions for Return and Option-Return. Pointing anywhere on a row lights up the
 whole row, buttons included.
 

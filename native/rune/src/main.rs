@@ -426,7 +426,7 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
                     .fill(t.bg)
                     .hover_fill(rune::hex("#52525b").unwrap())
                     .child(face)
-                    .label(action.clone())
+                    .label(r.names[j].clone())
                     .help(r.hint(j).to_string())
                     .on_press(move |s: &mut Model| open(s, i, j)),
             );
