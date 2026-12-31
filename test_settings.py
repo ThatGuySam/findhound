@@ -113,9 +113,11 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.listed(), ["t3", "codex"])
         self.history(".codex/state_5.sqlite-wal", 300)
         self.assertEqual(self.listed(), ["codex", "t3"])
+        self.finder(dict(kind="ai", name="t3", used=400))
+        self.assertEqual(self.listed(), ["t3", "codex"])
         self.history("bin/claude", 1)
         (self.root / "bin/claude").chmod(0o700)
-        self.assertEqual(self.listed(), ["codex", "t3", "claude-code"])
+        self.assertEqual(self.listed(), ["t3", "codex", "claude-code"])
 
     def test_an_app_that_was_not_found_can_be_turned_on(self):
         self.history(".codex/state_5.sqlite", 100)

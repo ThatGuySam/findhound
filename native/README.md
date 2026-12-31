@@ -126,7 +126,8 @@ flips a switch or opens More on the browser row.
 The lists show only what is on this Mac, last opened first.
 
 - **Browsers.** Any app that registers for both web links and web pages, so new
-  browsers need no change here. More picks one that was missed.
+  browsers need no change here. Apps that call themselves developer tools are
+  left out. More picks one that was missed.
 - **Terminals.** The ones Recall can control: Rex, Ghostty and Terminal.
 - **AI apps.** The ones Recall can read, found by their history, app or command.
   Show reveals the rest, and turning one on keeps it in the list. Each switch

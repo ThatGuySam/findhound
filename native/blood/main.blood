@@ -219,14 +219,16 @@ fn draw_setting(s: State, i: u64, mut v: ui.View<Msg>) {
                         let on = r.kind == "choice" && r.options[k] == r.value
                         let look = if on { chosen } else { plain }
                         let image = setting_icon(s, i, k)
-                        if image.is_none() {
-                            v.button_styled("option${k}", r.options[k], look, if r.kind == "choice" { Msg.Set(i, k) } else { Msg.Press(i) })
+                        if r.kind != "choice" {
+                            v.button_styled("option${k}", r.options[k], look, .Press(i))
                         } else {
                             v.row("option${k}", ui.Box { w: .Hug, h: .Fixed(26.0), gap: 4.0, align: .Center, style: look }) { mut v =>
                                 v.on_click(.Set(i, k))
                                 v.describe_label(r.options[k])
-                                v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image)
-                                v.decorative()
+                                if !image.is_none() {
+                                    v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image)
+                                    v.decorative()
+                                }
                                 v.text("label", r.options[k], ui.StyleId.none())
                             }
                         }

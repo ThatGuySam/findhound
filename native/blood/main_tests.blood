@@ -73,7 +73,7 @@ test "an option with an icon can be clicked" {
     let w = ui.Scene.new<Msg>(750.0, 568.0)
     let s = sample()
     s.icon_names.push("b")
-    s.icon_images.push(ui.ImageId { index: 1u32 })
+    s.icon_images.push(ui.ImageId { raw: 1u32 })
     let _ = key(mut w, mut s, .Up)
     let option = ui.key("settings-page").child("rows").child("group1").child("setting1").child("options").child("line0").child("option2")
     let assert .Some(arc) = w.control(option)

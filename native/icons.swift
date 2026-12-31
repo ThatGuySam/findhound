@@ -81,19 +81,25 @@ let boxes: [String: NSRect] = [
 ]
 
 /// Browsers claim both web links and web pages. Editors and mail apps claim one.
+/// Tools such as Hammerspoon claim both, but say they are developer tools.
 func browsers() -> [URL] {
     let pages = Set(space.urlsForApplications(toOpen: UTType.html).map(\.standardizedFileURL))
     return space.urlsForApplications(toOpen: URL(string: "https://example.org")!)
         .map(\.standardizedFileURL).filter(pages.contains)
+        .filter {
+            Bundle(url: $0)?.infoDictionary?["LSApplicationCategoryType"] as? String
+                != "public.app-category.developer-tools"
+        }
 }
 
 /// Leaves out disk images, the Trash and copies that tools download for tests.
 func installed(_ app: URL) -> Bool {
     let away = [
-        "/Volumes/", "/.Trash/", "/Library/Caches/", "/.cache/", "/Library/Developer/",
-        "/node_modules/", "/private/", "/tmp/", " for Testing.app",
+        "/.Trash/", "/Library/Caches/", "/.cache/", "/Library/Developer/",
+        "/node_modules/", "/private/", "/tmp/", "/pw-browsers/", " for Testing.app",
     ]
-    return !away.contains { app.path.contains($0) }
+    // Safari lives under /System/Volumes, so look for disk images only at the start.
+    return !app.path.hasPrefix("/Volumes/") && !away.contains { app.path.contains($0) }
         && FileManager.default.fileExists(atPath: app.path)
 }
 

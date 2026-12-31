@@ -117,6 +117,10 @@ def used(key, found):
     """When someone last used an AI app here. None when there is no sign of it."""
     if DEMO:
         return None if key in ("t3", "antigravity") else 0
+    opened = [a["used"] for a in found if a["kind"] == "ai" and a["name"] == key]
+    # These two write their history in the background, so go by the app itself.
+    if key in ("t3", "antigravity") and any(opened):
+        return opened[0]
     times = []
     for pattern in HISTORY[key]:
         for path in Path.home().glob(pattern):
@@ -126,9 +130,8 @@ def used(key, found):
                 pass  # Removed during the check.
     if times:
         return max(times)
-    for a in found:
-        if a["kind"] == "ai" and a["name"] == key:
-            return a["used"]
+    if opened:
+        return opened[0]
     path = os.pathsep.join([*(str(Path.home() / d) for d in BIN), os.defpath])
     if key in COMMANDS and shutil.which(COMMANDS[key], path=path):
         return 0
