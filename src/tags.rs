@@ -22,6 +22,10 @@ pub(super) fn values<'a>(doc: &'a Value, key: &str) -> Vec<&'a str> {
 const FIELDS: [(&str, &str); 2] = [("source", "source"), ("device", "host")];
 
 impl Filter {
+    pub(super) fn excludes(&self) -> bool { self.exclude }
+    pub(super) fn matches(&self, key: &str, lower: &str) -> bool {
+        key == self.key && if matches!(key, "source" | "device" | "status") { lower.starts_with(&self.value) } else { lower.contains(&self.value) }
+    }
     pub(super) fn accepts(&self, doc: &Value) -> bool {
         if let Some((_, field)) = FIELDS.iter().find(|(key, _)| *key == self.key) {
             let value = doc[field].as_str().unwrap_or("").to_lowercase();

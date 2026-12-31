@@ -1,3 +1,4 @@
+mod fast;
 mod live;
 mod missing;
 mod palette;
@@ -6,6 +7,7 @@ mod store;
 mod tags;
 use serde_json::{json, Value};
 use std::{
+    sync::Arc,
     collections::{BTreeMap, HashMap, HashSet},
     env,
     fs::{self, File},
@@ -499,7 +501,43 @@ fn main() -> io::Result<()> {
         }
         return palette::run(store::Live::fixed(index));
     }
+    let file = store::home().join("index.fast");
+    let gone = |i: usize| i % 53 == 0;
+    if cmd == "build" {
+        let t: usize = args.get(1).and_then(|x| x.parse().ok()).unwrap_or(4);
+        return fast::build(&store::home().join("recall.sqlite"), &file, t, &store::aliases(), &gone);
+    }
+    if cmd == "quick" {
+        // Launch to first ranked list.
+        let t = Instant::now();
+        let mut f = fast::Fast::open(&file)?;
+        let opened = t.elapsed();
+        let hits = f.ranked(&args[1..].join(" "), 80);
+        println!("open {opened:?} first {:?} hits {} of {}", t.elapsed(), hits.len(), f.n);
+        return Ok(());
+    }
+    if cmd == "ahead" {
+        // While someone types: after each letter, prepare the lists for every next letter.
+        let mut f = fast::Fast::open(&file)?;
+        let db = rusqlite::Connection::open(store::home().join("recall.sqlite")).unwrap();
+        let texts: Vec<(String, String)> = db.prepare("SELECT title,substr(text,1,3000) FROM records WHERE id%97=0").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
+        let (mut one, mut fan) = (vec![], vec![]);
+        for q in queries(&texts, 150).iter().filter(|q| q.len() < 40) {
+            let mut p = String::new();
+            for c in q.chars() { p.push(c);
+                let t = Instant::now(); std::hint::black_box(f.ranked(&p, 80)); one.push(t.elapsed().as_nanos());
+                let t = Instant::now();
+                for c in "abcdefghijklmnopqrstuvwxyz0123456789 ".chars() { std::hint::black_box(f.ranked(&format!("{p}{c}"), 80)); }
+                fan.push(t.elapsed().as_nanos());
+            }
+        }
+        println!("keystrokes {} | this list us p50 {:.0} p99 {:.0} | all 37 next lists ms p50 {:.1} p95 {:.1} p99 {:.1} max {:.1}", one.len(), pick(&mut one, 50), pick(&mut one, 99), pick(&mut fan, 50)/1e3, pick(&mut fan, 95)/1e3, pick(&mut fan, 99)/1e3, pick(&mut fan, 100)/1e3);
+        return Ok(());
+    }
+    if cmd == "live" { return live_test(&file); }
+    if cmd == "fbench" { return bench(&file); }
     let live = store::Live::load(matches!(cmd, "palette" | "gui"))?;
+    if cmd == "same" { return same(&file, live); }
     let index = live.get();
     if index.docs.is_empty() {
         return Err(io::Error::other("Run recall refresh first"));
@@ -507,6 +545,12 @@ fn main() -> io::Result<()> {
     match cmd {
         "palette" => palette::run(live)?,
         "gui" => serve(live, args.get(1).map(String::as_str).unwrap_or("9473"))?,
+        "bench" => {
+            for q in ["recall","r","research","claude code","sqlite index performance","how do i make search faster on my mac","zzzzqqq","the","repo:r5 notes"] {
+                let mut t: Vec<_> = (0..15).map(|_| { let s=Instant::now(); std::hint::black_box(index.search(q,"",80)); s.elapsed().as_micros() }).collect();
+                t.sort(); println!("{q:45} p50 {:>7}us max {:>7}us hits {}", t[7], t[14], index.search(q,"",80).len());
+            }
+        }
         "sources" => println!("{}", json!(index.counts)),
         "eval" => {
             let ids: HashSet<_> = index
@@ -680,4 +724,104 @@ fn places_need_every_word() {
     assert!(!sources("storefront").contains(&"Sites"));
     assert_eq!(sources("source:sites"), ["Sites"]);
     assert_eq!(sources("device:desk -source:t3").len(), 2);
+}
+
+fn pick(v: &mut [u128], p: usize) -> f64 { v.sort(); v[(v.len() * p / 100).min(v.len() - 1)] as f64 / 1000.0 }
+/// Real-looking searches: phrases from random records, cut at a random letter as if still typing.
+fn queries(f: &[(String, String)], count: usize) -> Vec<String> {
+    let mut x = 88172645463325252u64 ^ env::var("SEED").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0).wrapping_mul(0x9e3779b97f4a7c15);
+    let mut r = move |n: usize| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x % n.max(1) as u64) as usize };
+    let mut out = vec![];
+    while out.len() < count {
+        let (t, b) = &f[r(f.len())];
+        let s = if r(3) == 0 { t } else { b };
+        let w: Vec<&str> = s.split_whitespace().collect();
+        if w.is_empty() { continue }
+        let (a, n) = (r(w.len()), 1 + r(6));
+        let mut q = match r(8) {
+            0 => (0..n).map(|_| w[r(w.len())]).collect::<Vec<_>>().join(" "), // words out of order
+            1 => words(s).nth(a).unwrap_or("a").to_string(),
+            2 => t.clone(),
+            _ => w[a..(a + n).min(w.len())].join(" "),
+        };
+        let c = q.chars().count();
+        if r(2) == 0 { q = q.chars().take(1 + r(c)).collect() }
+        match r(20) { 0 => q.push_str(" repo:r5"), 1 => q.push_str(" -status:arch"), 2 => q.push_str(" source:files"), 3 => q.insert_str(0, "device:mac "), 4 => q = q.to_uppercase(), 5 => q.push_str(" my"), _ => {} }
+        out.push(q);
+    }
+    out
+}
+fn same(file: &std::path::Path, live: store::Live) -> io::Result<()> {
+    let mut index = Arc::try_unwrap(live.take()).ok().unwrap();
+    // Both sides use the same made-up missing files, whatever this computer has lost.
+    for (i, d) in index.docs.iter_mut().enumerate() { d.meta["missing"] = if i % 53 == 0 { json!("gone") } else { Value::Null } }
+    let mut f = fast::Fast::open(file)?;
+    assert_eq!(index.docs.len(), f.n);
+    let texts: Vec<_> = index.docs.iter().step_by(7).map(|d| (d.title.clone(), d.body.chars().take(3000).collect::<String>())).collect();
+    let at: HashMap<*const Value, usize> = index.docs.iter().enumerate().map(|(i, d)| (&d.meta as *const _, i)).collect();
+    let n: usize = env::var("N").ok().and_then(|x| x.parse().ok()).unwrap_or(1000);
+    let mut qs: Vec<String> = ["", "r", "e", "the", "search my", "my the", "how do i make search faster on my mac", "!!!", "status:active", "status:zzz", "source:files", "-source:files a", "mailbox", "po box", "日本", "é", "a a", "claude code", "repo:r5", "i\u{307}", "ΟΔΟΣ", "claude claude claude code"].iter().map(|s| s.to_string()).collect();
+    qs.extend(queries(&texts, n));
+    let (mut bad, mut old, mut new) = (0, vec![], vec![]);
+    for q in &qs {
+        let t = Instant::now(); let a = index.ranked(q, "", 80); old.push(t.elapsed().as_nanos());
+        let t = Instant::now(); let b = f.ranked(q, 80); let d = t.elapsed().as_nanos(); new.push(d); if d > 2_000_000 && env::var_os("SLOW").is_some() { println!("{}us {:?} words {} long {} chars {}", d / 1000, f.trace, q.split_whitespace().count(), q.split_whitespace().filter(|w| w.len() > 3).count(), q.len()) }
+        let a: Vec<_> = a.into_iter().map(|(s, u, m)| (s, u, at[&(m as *const _)])).collect();
+        if a != b { bad += 1; if bad < 6 { let k = a.iter().zip(&b).position(|(x, y)| x != y); println!("DIFF at {k:?} lens {} {} old {:?} new {:?}", a.len(), b.len(), k.map(|k| a[k]), k.map(|k| b[k])); if env::var_os("SHOW").is_some() { println!("  {q:?}") } } }
+    }
+    println!("queries {} different {bad}\nold us p50 {:.1} p95 {:.1} p99 {:.1} max {:.1}\nnew us p50 {:.1} p95 {:.1} p99 {:.1} max {:.1}", qs.len(), pick(&mut old, 50), pick(&mut old, 95), pick(&mut old, 99), pick(&mut old, 100), pick(&mut new, 50), pick(&mut new, 95), pick(&mut new, 99), pick(&mut new, 100));
+    Ok(())
+}
+fn bench(file: &std::path::Path) -> io::Result<()> {
+    let mut f = fast::Fast::open(file)?;
+    for q in ["recall","r","research","claude code","sqlite index performance","how do i make search faster on my mac","zzzzqqq","the","repo:r5 notes"] {
+        let mut t: Vec<_> = (0..200).map(|_| { let s = Instant::now(); std::hint::black_box(f.ranked(q, 80)); s.elapsed().as_nanos() }).collect();
+        // Every list one more key could ask for: 26 letters, 10 digits, space.
+        let s = Instant::now();
+        for c in "abcdefghijklmnopqrstuvwxyz0123456789 ".chars() { std::hint::black_box(f.ranked(&format!("{q}{c}"), 80)); }
+        let ahead = s.elapsed();
+        println!("{:?} {q:40} p50 {:>7.1}us p99 {:>7.1}us | all 37 next keys {ahead:?}", f.trace, pick(&mut t, 50), pick(&mut t, 99));
+    }
+    Ok(())
+}
+
+/// Change K records without touching the big file: hide the old copies and keep new ones in a small ordinary index.
+fn live_test(file: &std::path::Path) -> io::Result<()> {
+    let db = rusqlite::Connection::open(store::home().join("recall.sqlite")).unwrap();
+    let mut all = Index { aliases: store::aliases(), ..Default::default() };
+    let mut f = fast::Fast::open(file)?;
+    let k: usize = env::var("K").ok().and_then(|x| x.parse().ok()).unwrap_or(500);
+    let mut small = Index { aliases: store::aliases(), ..Default::default() };
+    let (mut pos, mut dead, mut adds) = (vec![], vec![1u8; f.n], vec![]);
+    let mut q = db.prepare("SELECT key,host,source,uid,title,updated,links,tags,text FROM catalog ORDER BY rank,snapshot,id").unwrap();
+    let mut rows = q.query([]).unwrap(); let mut i = 0;
+    while let Some(r) = rows.next().unwrap() {
+        let t = |i: usize| r.get::<_, String>(i).unwrap();
+        // Every record edited: one in n/k gains a new word and today's date.
+        let changed = i % (f.n / k) == 0;
+        let mut text = t(8); let mut updated: i64 = r.get(5).unwrap();
+        if changed { text.push_str(" freshword edited"); updated += 5000; }
+        let doc = json!({"key":t(0),"host":t(1),"source":t(2),"uid":t(3),"title":t(4),"updated":updated,"links":{},"tags":serde_json::from_str::<Value>(&t(7)).unwrap(),"text":text});
+        if changed { dead[i] = 0; pos.push(i); let d = doc.clone(); let s = Instant::now(); small.add(d); adds.push(s.elapsed().as_nanos()); }
+        all.add(doc); i += 1;
+    }
+    for (i, d) in all.docs.iter_mut().enumerate() { if i % 53 == 0 { d.meta["missing"] = json!("gone") } }
+    for (j, d) in small.docs.iter_mut().enumerate() { if pos[j] % 53 == 0 { d.meta["missing"] = json!("gone") } }
+    f.dead = Some(dead);
+    let ptr = |ix: &Index| -> HashMap<*const Value, usize> { ix.docs.iter().enumerate().map(|(i, d)| (&d.meta as *const _, i)).collect() };
+    let (pa, ps) = (ptr(&all), ptr(&small));
+    let texts: Vec<_> = all.docs.iter().step_by(7).map(|d| (d.title.clone(), d.body.chars().take(3000).collect::<String>())).collect();
+    let mut qs = queries(&texts, 1500); qs.extend(["freshword", "edited", "", "r", "freshword the"].map(String::from));
+    let (mut bad, mut times) = (0, vec![]);
+    for q in &qs {
+        let want: Vec<_> = all.ranked(q, "", 80).into_iter().map(|(s, u, m)| (s, u, pa[&(m as *const _)])).collect();
+        let t = Instant::now();
+        let mut got = f.ranked(q, 80);
+        got.extend(small.ranked(q, "", 80).into_iter().map(|(s, u, m)| (s, u, pos[ps[&(m as *const _)]])));
+        got.sort_unstable_by(|a, b| b.cmp(a)); got.truncate(80);
+        times.push(t.elapsed().as_nanos());
+        bad += (want != got) as usize;
+    }
+    println!("changed {} queries {} different {bad} | add one record us p50 {:.0} p95 {:.0} | search us p50 {:.0} p95 {:.0} p99 {:.0}", pos.len(), qs.len(), pick(&mut adds, 50), pick(&mut adds, 95), pick(&mut times, 50), pick(&mut times, 95), pick(&mut times, 99));
+    Ok(())
 }

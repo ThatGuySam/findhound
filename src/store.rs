@@ -39,7 +39,7 @@ pub fn python() -> &'static str {
 }
 
 /// Misheard words and what was meant, from "aliases" in overrides.json.
-fn aliases() -> Vec<(String, String)> {
+pub fn aliases() -> Vec<(String, String)> {
     let raw = fs::read(home().join("overrides.json")).unwrap_or_default();
     let all: Value = serde_json::from_slice(&raw).unwrap_or_default();
     let lower = |s: &str| s.to_lowercase();
@@ -100,6 +100,7 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
         aliases: aliases(),
         ..Default::default()
     };
+    let t0=std::time::Instant::now();
     let mut all = db.prepare(
         "SELECT key,host,source,uid,title,updated,links,tags,text,snapshot FROM catalog ORDER BY rank,snapshot,id",
     )?;
@@ -126,6 +127,7 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
             "tags": tags, "text": text(8)?, "away": away.is_some(),
         }));
     }
+    eprintln!("read+index {:?}", t0.elapsed());
     // A device lists its files only when some were copied from it.
     for doc in &mut index.docs {
         let name = doc.meta["uid"].as_str().unwrap_or("").to_owned();
@@ -135,6 +137,7 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
     }
     let user = env::var_os("HOME").unwrap_or_default();
     missing::mark(&mut index, Path::new(&user));
+    eprintln!("all {:?}", t0.elapsed());
     Ok((version, index))
 }
 
@@ -206,6 +209,7 @@ impl Live {
         }
         Ok(live)
     }
+    pub fn take(self) -> Arc<Index> { let x = self.0.write().unwrap().clone(); drop(self); x }
     pub fn get(&self) -> Arc<Index> {
         self.0.read().unwrap().clone()
     }
