@@ -85,6 +85,61 @@ WHERE c.id IS NULL OR c.place = 1;
 """
 
 
+# Conversations their app stopped listing, which Recall kept. See sudden().
+LOST = """
+CREATE TABLE IF NOT EXISTS lost(id INTEGER PRIMARY KEY, since INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS forget AFTER DELETE ON records
+    BEGIN DELETE FROM lost WHERE id = old.id; END;
+"""
+# When to keep conversations that vanished from their app: "sudden" keeps them only
+# if many go at once, "always" keeps every one, and "never" keeps none.
+KEEP = "sudden"
+PLACES = ("Files", "Projects", "Sections", "Sites", "Devices")
+
+
+def sudden(gone, had):
+    """A person deletes a few chats. A cleanup or a broken update takes many."""
+    if KEEP != "sudden":
+        return KEEP == "always"
+    return gone >= 5 and gone > had * 0.3
+
+
+def prefer(old, new):
+    """The better text and date of two (updated, length of text) readings.
+
+    An app that falls back to an old database, or stops showing messages, must not
+    replace what an earlier scan read. Returns "old", "text" to keep only the old
+    text, or "new".
+    """
+    if new.get("source") in PLACES or not old:
+        return "new"
+    updated, length = old
+    # A date in the future was read wrongly, so any other date is better.
+    if new["updated"] < updated <= time.time() + 86400:
+        return "old"
+    if new.get("bare") and length > len(new.get("text") or ""):
+        return "text"
+    return "new"
+
+
+def known(source):
+    """IDs of this computer's conversations from one app, without creating a store."""
+    path = ROOT / "recall.sqlite"
+    if not path.is_file():
+        return set()
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            return {
+                uid
+                for (uid,) in db.execute(
+                    "SELECT uid FROM records WHERE source=? AND snapshot NOT LIKE 'peer:%'",
+                    (source,),
+                )
+            }
+    except sqlite3.Error:
+        return set()
+
+
 def safe(value):
     """Broken Unicode from a truncated log would otherwise stop the whole scan."""
     if isinstance(value, str):
@@ -107,6 +162,8 @@ def connect():
     db.execute("PRAGMA journal_mode=WAL")
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='catalog'").fetchone():
         db.executescript("BEGIN IMMEDIATE;" + SCHEMA + "COMMIT;")
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='forget'").fetchone():
+        db.executescript("BEGIN IMMEDIATE;" + LOST + "COMMIT;")
     try:
         adopt(db)
     except BaseException:
@@ -183,26 +240,75 @@ def note(db, snapshot, config=None, error=None, synced=None):
     )
 
 
-def replace(db, snapshot, rows, config=None, retain=(), synced=None):
-    """Publish a complete scan. Call inside change()."""
+def replace(
+    db, snapshot, rows, config=None, retain=(), synced=None, guard=False, error=None
+):
+    """Publish a complete scan. Call inside change().
+
+    With guard, a sudden loss of many conversations is not believed. They stay and
+    are marked as lost until the app lists them again. Returns how many are new.
+    """
     kept, seen = set(retain), set()
-    folders = tuple(k for k in kept if k.endswith("/"))
+    folders = tuple(k for k in kept if k.endswith("/") or not k)
+    old = {
+        ident: (rid, uid, source, (updated, length))
+        for rid, uid, ident, source, updated, length in db.execute(
+            "SELECT id,uid,identity,source,updated,length(text) FROM records WHERE snapshot=?",
+            (snapshot,),
+        )
+    }
     for row in rows:
-        if identity(row) not in seen:
-            seen.add(identity(row))
+        ident = identity(row)
+        if ident in seen:
+            continue
+        seen.add(ident)
+        have = old.get(ident)
+        choice = prefer(have and have[3], row) if guard else "new"
+        if choice == "text":
+            key, text = db.execute(
+                "SELECT key,text FROM records WHERE id=?", (have[0],)
+            ).fetchone()
+            row = {**row, "key": key, "text": text}
+        if choice != "old":
             insert(db, snapshot, row)
-    old = db.execute(
-        "SELECT id, uid, identity FROM records WHERE snapshot=?", (snapshot,)
-    ).fetchall()
+    already = {rid for (rid,) in db.execute("SELECT id FROM lost")}
     db.executemany(
-        "DELETE FROM records WHERE id=?",
+        "DELETE FROM lost WHERE id=?",
         [
             (rid,)
-            for rid, uid, ident in old
-            if ident not in seen and uid not in kept and not uid.startswith(folders)
+            for ident, (rid, *_) in old.items()
+            if rid in already and ident in seen
         ],
     )
-    note(db, snapshot, config, synced=synced)
+    chats = {rid for rid, _, source, _ in old.values() if source not in PLACES}
+    gone = [
+        rid
+        for ident, (rid, uid, _, _) in old.items()
+        if ident not in seen
+        and uid not in kept
+        and not uid.startswith(folders)
+        and rid not in already
+    ]
+    lost = [rid for rid in gone if rid in chats] if guard else []
+    if sudden(len(lost), len(chats - already)):
+        when = int(time.time())
+        db.executemany("INSERT INTO lost VALUES (?,?)", [(rid, when) for rid in lost])
+        gone = set(gone) - set(lost)
+        print(snapshot, len(lost), "vanished at once, copies kept", file=sys.stderr)
+    else:
+        lost = []
+    db.executemany("DELETE FROM records WHERE id=?", [(rid,) for rid in gone])
+    note(db, snapshot, config, error, synced=synced)
+    return len(lost)
+
+
+def forget(db, snapshot=None):
+    """Drop conversations that Recall kept after their app lost them."""
+    return db.execute(
+        "DELETE FROM records WHERE id IN (SELECT id FROM lost)"
+        + (" AND snapshot=?" if snapshot else ""),
+        (snapshot,) if snapshot else (),
+    ).rowcount
 
 
 def remove(db, snapshot):
@@ -252,6 +358,8 @@ def catalog(db):
 
 # A scan is a stream of records split by {"begin": part} and {"end": part}.
 # {"failed": uid} and {"missing": folder} ask for previous copies to stay.
+# {"keep": true} asks that for every one, when a scan knows it is incomplete.
+# {"problem": text} says what went wrong, in words for a person. See locate.explain.
 def ingest(db, name, lines):
     parts, part, bad = {}, None, []
     for line in lines:
@@ -263,10 +371,14 @@ def ingest(db, name, lines):
             break  # An interrupted transfer. Its unfinished part is kept below.
         if "begin" in row:
             part = row["begin"]
-            parts[part] = [[], [], False]
+            parts[part] = [[], [], False, None]
         elif "end" in row:
             parts[row["end"]][2] = True
             part = None
+        elif "keep" in row:
+            parts[part][1].append("")
+        elif "problem" in row:
+            parts[part][3] = row["problem"]
         elif "failed" in row:
             parts[part][1].append(row["failed"])
         elif "missing" in row:
@@ -276,14 +388,17 @@ def ingest(db, name, lines):
     if not parts:
         raise ValueError("No scan received")
     with change(db):
-        for part, (found, failed, complete) in parts.items():
+        for part, (found, failed, complete, problem) in parts.items():
             snapshot = name + ":" + part
             had = db.execute(
                 "SELECT count(*) FROM records WHERE snapshot=?", (snapshot,)
             ).fetchone()[0]
             if complete and (found or not had):
-                replace(db, snapshot, found, retain=failed)
-                if failed:
+                replace(db, snapshot, found, retain=failed, guard=True, error=problem)
+                if problem:
+                    bad.append(snapshot)
+                    print(snapshot, problem.split("\n")[0], file=sys.stderr)
+                if any(failed):
                     print(
                         snapshot,
                         len(failed),
@@ -292,7 +407,9 @@ def ingest(db, name, lines):
                     )
             else:
                 why = "came back empty" if complete else "did not finish"
-                note(db, snapshot, error="Last scan " + why)
+                # A part that never had anything is an app nobody uses here.
+                if had or problem:
+                    note(db, snapshot, error=problem or "Last scan " + why)
                 # A first scan that stops early is still better than nothing.
                 if not had:
                     for row in found:
@@ -413,9 +530,10 @@ def status(db):
     total = db.execute("SELECT count(*) FROM catalog").fetchone()[0]
     print(ROOT / "recall.sqlite")
     print("version", generation, "·", total, "searchable records")
-    for name, synced, error, count in db.execute(
+    for name, synced, error, count, newest in db.execute(
         """SELECT name, synced, error,
-            (SELECT count(*) FROM records WHERE snapshot=name)
+            (SELECT count(*) FROM records WHERE snapshot=name),
+            (SELECT max(updated) FROM records WHERE snapshot=name)
             FROM snapshots ORDER BY rank, name"""
     ):
         when = (
@@ -423,7 +541,17 @@ def status(db):
             if synced
             else "never"
         )
-        print(f"{count:>8}  {when}  {name}" + (f"  ({error})" if error else ""))
+        # An export reads fine for years and still says nothing about newer chats.
+        old = newest and newest < time.time() - 30 * 86400
+        until = time.strftime("  (newest %Y-%m-%d)", time.localtime(newest or 0))
+        print(f"{count:>8}  {when}  {name}" + (until if old else ""))
+        for line in (error or "").splitlines():
+            print(" " * 28 + line)
+    kept = db.execute("SELECT count(*) FROM lost").fetchone()[0]
+    if kept:
+        print(
+            kept, "copies kept after their app lost them. Remove: recall store forget"
+        )
 
 
 def peers(db):
@@ -442,7 +570,7 @@ def main():
         "action",
         nargs="?",
         default="status",
-        choices=["status", "ingest", "prepare", "peers"],
+        choices=["status", "ingest", "prepare", "peers", "forget"],
     )
     parser.add_argument("name", nargs="?")
     a = parser.parse_args()
@@ -452,6 +580,9 @@ def main():
             status(db)
         elif a.action == "peers":
             peers(db)
+        elif a.action == "forget":
+            with change(db):
+                print("Removed", forget(db, a.name), "kept copies")
         elif a.action == "ingest":
             if not a.name:
                 parser.error("Name the scan")

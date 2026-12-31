@@ -12,6 +12,8 @@ use std::{
 const CODEX: &str = "Codex's saved file for this conversation is no longer on this computer. It was moved or deleted, for example by a cleanup, so Codex can't open it.";
 const CLAUDE: &str = "Claude Code's saved file for this conversation is not on this computer, so it can't be opened. By default, Claude Code deletes conversations after 30 days. The cleanupPeriodDays setting changes that.";
 
+const LOST: &str = "no longer lists this conversation. It vanished together with many others, for example in a cleanup or a failed update, so Recall kept its own copy. The conversation may not open.";
+
 /// For the sample data in demo mode.
 pub const EXAMPLE: &str = CODEX;
 
@@ -21,6 +23,77 @@ pub const PENALTY: usize = 40;
 
 pub fn reason(doc: &Value) -> &str {
     doc["missing"].as_str().unwrap_or("")
+}
+
+/// The few words a result shows. The reason itself appears on hover.
+pub fn label(doc: &Value) -> &str {
+    match doc["source"].as_str() {
+        _ if reason(doc).is_empty() => "",
+        Some(NOTICE) => "Needs you",
+        _ if doc["lost"].as_i64().unwrap_or(0) > 0 => "Recall's copy only",
+        _ => "File missing",
+    }
+}
+
+/// Source name of a message from Recall itself.
+pub const NOTICE: &str = "Recall";
+
+/// One result per app that needs something from the person, with what to do. A
+/// problem without a next step fixes itself, so only `recall store` lists it.
+pub fn notices(problems: &[(String, i64, String)]) -> Vec<Value> {
+    let mut found: Vec<Value> = vec![];
+    for (snapshot, _, problem) in problems {
+        let mut lines = problem.lines();
+        let (Some(what), Some(next)) = (lines.next(), lines.next()) else {
+            continue;
+        };
+        // The same app can have a scheduled and a full scan. Say it once.
+        let part = snapshot.rsplit(':').next().unwrap_or("");
+        let app = match part {
+            "codex" => "Codex",
+            "claude-code" => "Claude Code",
+            "opencode" => "OpenCode",
+            "t3" | "T3" => "T3 Code",
+            "antigravity" => "Antigravity",
+            other => other,
+        };
+        let place = match snapshot
+            .strip_prefix("peer:")
+            .and_then(|s| s.split(':').next())
+        {
+            Some(host) => format!("{app} on {host}"),
+            None => app.to_owned(),
+        };
+        if found.iter().any(|d| d["uid"] == place.as_str()) {
+            continue;
+        }
+        // The step comes first, because a narrow window cuts the end.
+        let first = |text: &str| {
+            let end = text.find(". ").map_or(text.len(), |i| i + 1);
+            text[..end].to_owned()
+        };
+        let away = match place.split_once(" on ") {
+            Some((_, host)) => format!(" (on {host})"),
+            None => String::new(),
+        };
+        found.push(json!({
+            "key": format!("notice:{place}"), "uid": place, "source": NOTICE, "host": "",
+            "title": format!("{} {}{}", first(next), first(what), away), "text": what, "links": {}, "tags": {},
+            "updated": 0, "missing": format!("{what} {next}"),
+        }));
+    }
+    found
+}
+
+/// Read another app's database. Without a -wal file the app is closed, and then only
+/// immutable mode leaves no files beside it. Keep in step with connect() in locate.py.
+fn open(path: &Path) -> Option<Connection> {
+    let live = Path::new(&format!("{}-wal", path.display())).exists();
+    let name = path.to_str()?.replace('%', "%25");
+    let name = name.replace('?', "%3f").replace('#', "%23");
+    let end = if live { "" } else { "&immutable=1" };
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI;
+    Connection::open_with_flags(format!("file:{name}?mode=ro{end}"), flags).ok()
 }
 
 /// File for each thread Codex lists, or None if its database can't be read.
@@ -34,8 +107,13 @@ fn codex_files(home: &Path) -> Option<HashMap<String, String>> {
             name.starts_with("state_") && name.ends_with(".sqlite")
         })
         .collect();
-    found.sort();
-    let db = Connection::open_with_flags(found.last()?, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    // state_10 is newer than state_9, which sorting names gets wrong.
+    found.sort_by_key(|p| {
+        let name = p.file_stem().unwrap_or_default().to_string_lossy();
+        let number = name.rsplit('_').next().and_then(|n| n.parse::<u32>().ok());
+        (number, name.into_owned())
+    });
+    let db = open(found.last()?)?;
     let mut all = db.prepare("SELECT id,rollout_path FROM threads").ok()?;
     let rows = all
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -81,12 +159,27 @@ pub fn mark(index: &mut Index, home: &Path) {
             continue;
         }
         let id = m["uid"].as_str().unwrap_or("");
+        let here = m["links"]["File"]
+            .as_str()
+            .and_then(|f| f.strip_prefix("file://"))
+            .is_some_and(|f| (f.ends_with(".jsonl") || f.ends_with(".zst")) && exists(f));
         let gone = match m["source"].as_str() {
             // Codex compresses older files itself and can still open those.
+            // The file Recall read is still there, in whichever folder it found it.
+            _ if here => None,
             Some("Codex") => codex
                 .as_ref()
                 .and_then(|all| all.get(id))
-                .is_some_and(|p| !p.is_empty() && !exists(p) && !exists(&format!("{p}.zst")))
+                .is_some_and(|p| {
+                    // Codex can archive a file and keep the old path in its list.
+                    let name = p.rsplit('/').next().unwrap_or("");
+                    let archived = home.join(".codex/archived_sessions").join(name);
+                    let archived = archived.to_string_lossy();
+                    !p.is_empty()
+                        && [p.as_str(), &*archived]
+                            .iter()
+                            .all(|p| !exists(p) && !exists(&format!("{p}.zst")))
+                })
                 .then_some(CODEX),
             Some("Claude Code") => claude
                 .as_ref()
@@ -94,6 +187,12 @@ pub fn mark(index: &mut Index, home: &Path) {
                 .then_some(CLAUDE),
             _ => None,
         };
+        let lost = m["lost"].as_i64().unwrap_or(0) > 0;
+        if let (None, true, false) = (gone, lost, here) {
+            let app = m["source"].as_str().unwrap_or("").to_owned();
+            doc.meta["missing"] = json!(format!("{app} {LOST}"));
+            continue;
+        }
         if let Some(why) = gone {
             // Keep a link to an exported copy, but not to the file that is gone.
             let copy = m["links"]["File"]
@@ -105,6 +204,7 @@ pub fn mark(index: &mut Index, home: &Path) {
                 }
             }
             doc.meta["missing"] = json!(why);
+            doc.meta["lost"] = json!(0); // The more exact reason wins.
         }
     }
 }
@@ -166,4 +266,55 @@ fn marks_only_files_that_are_gone() {
     assert!(nothing.docs.iter().all(|d| reason(&d.meta).is_empty()));
     drop(db);
     fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn kept_copies_and_notices() {
+    let mut index = Index::default();
+    for (source, id, links, lost) in [
+        ("T3", "kept", json!({}), 9),
+        ("T3", "listed", json!({}), 0),
+        (
+            "ChatGPT",
+            "web",
+            json!({"ChatGPT web":"https://chatgpt.com/c/x"}),
+            9,
+        ),
+    ] {
+        index.add(json!({"source":source,"uid":id,"title":"Demo","links":links,"lost":lost}));
+    }
+    mark(&mut index, Path::new("/nowhere"));
+    let labels: Vec<_> = index.docs.iter().map(|d| label(&d.meta)).collect();
+    assert_eq!(labels, ["Recall's copy only", "", ""]);
+    assert!(reason(&index.docs[0].meta).starts_with("T3 no longer lists"));
+
+    let problem = |name: &str, text: &str| (name.to_string(), 0, text.to_string());
+    let found = notices(&[
+        problem(
+            "depth:codex",
+            "Codex moved.\nOpen Codex once. Then refresh.",
+        ),
+        problem(
+            "local:Codex",
+            "Codex moved.\nOpen Codex once. Then refresh.",
+        ),
+        problem("peer:desk:T3", "It changed.\nUpdate Recall."),
+        problem("local:T3", "T3 Code was busy."),
+    ]);
+    let titles: Vec<_> = found.iter().map(|d| d["title"].as_str().unwrap()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Open Codex once. Codex moved.",
+            "Update Recall. It changed. (on desk)"
+        ]
+    );
+    for doc in found {
+        index.add(doc);
+    }
+    // First until it is solved, never in the way of a search for something else.
+    assert_eq!(index.search("", "", 9)[0]["source"], NOTICE);
+    assert_eq!(index.search("demo", "", 9).len(), 3);
+    assert_eq!(index.search("codex moved", "", 9).len(), 1);
+    assert!(!index.counts.contains_key(NOTICE));
 }

@@ -1,10 +1,10 @@
 """Read user-owned search sources without opening apps or changing history."""
 
-from contextlib import closing
 import datetime as dt
 import hashlib
 import json
 import os
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import re
 import socket
@@ -14,7 +14,9 @@ import sys
 import time
 from urllib.parse import unquote, urlsplit
 
+import locate
 import places
+import store
 from store import overrides
 import tags as t
 
@@ -42,7 +44,7 @@ def private(path):
 
 ART = place("archive")
 QUEUE = place("queue")
-DB = HOME / ".codex"
+DB = locate.codex_home(HOME)
 SOURCES = [
     "Codex",
     "Codex Cloud",
@@ -56,6 +58,7 @@ SOURCES = [
     "Files",
     *places.KINDS,
 ]
+FAILURES = locate.FAILURES
 ID = re.compile(r"[a-zA-Z0-9_-]{6,120}")
 seen = set()
 # Title and tags by conversation ID, for the files those conversations made.
@@ -64,18 +67,21 @@ configured = False
 body_limit = 6000
 
 
-def connect(p):
-    return sqlite3.connect(p.as_uri() + "?mode=ro", uri=True)
-
-
 def stamp(value):
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
+    """Unix seconds from a number or an ISO date, or 0."""
+    when = locate.seconds(value)
+    if not when:
         try:
-            return int(dt.datetime.fromisoformat(str(value)).timestamp())
-        except ValueError:
+            when = int(dt.datetime.fromisoformat(str(value)).timestamp())
+        except (ValueError, OverflowError):
             return 0
+    return when
+
+
+def past(value):
+    """A chat dated after tomorrow was misread, and would stay on top for good."""
+    when = stamp(value)
+    return when if when <= time.time() + 86400 else 0
 
 
 def clean(s):
@@ -83,8 +89,18 @@ def clean(s):
 
 
 def emit(
-    source, uid, title, updated, body="", path=None, url="", tags=None, links=None
+    source,
+    uid,
+    title,
+    updated,
+    body="",
+    path=None,
+    url="",
+    tags=None,
+    links=None,
+    bare=False,
 ):
+    """Print one record. Bare means that no messages were found, only a title."""
     uid = clean(uid)
     if not uid or (source, uid) in seen:
         return
@@ -92,7 +108,7 @@ def emit(
     title = clean(title)[:180] or uid
     links = dict(links or {})
     if source not in ("Files", *places.KINDS):
-        places.conversation(source, stamp(updated), tags)
+        places.conversation(source, past(updated), tags)
         chats[uid] = title, tags or {}
     if ID.fullmatch(uid):
         if source == "Codex":
@@ -127,17 +143,17 @@ def emit(
                 source=source,
                 uid=uid,
                 title=title,
-                updated=stamp(updated),
+                updated=past(updated),
                 links=links,
                 text=clean(body)[:body_limit],
                 **({"tags": tags} if tags else {}),
+                **({"bare": True} if bare else {}),
             )
         )
     )
 
 
-def columns(db, table):
-    return {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+columns = locate.columns
 
 
 def read_json(path):
@@ -216,9 +232,10 @@ def claude_desktop():
     """Desktop records by CLI session ID, read once per run."""
     if claude_desktop.root != HOME:
         claude_desktop.root = HOME
-        folder = HOME / "Library/Application Support/Claude/claude-code-sessions"
+        folder = HOME / "Library/Application Support/Claude"
         claude_desktop.rows = {}
-        for path in folder.glob("*/*/local_*.json"):
+        # The app has renamed this folder before, so the records decide.
+        for path in folder.glob("*sessions*/*/*/local_*.json"):
             row = read_json(path)
             if row.get("cliSessionId"):
                 claude_desktop.rows[row["cliSessionId"]] = row
@@ -377,58 +394,173 @@ def chat_files():
         )
 
 
-def codex():
-    if not any(DB.glob("state_*.sqlite")):
-        return
-    with (
-        closing(connect(max(DB.glob("state_*.sqlite")))) as state,
-        closing(connect(max(DB.glob("thread_history_*.sqlite")))) as history,
+def codex_messages(db, uid, path, limit):
+    """A thread's user messages, newest first.
+
+    After someone goes back to an earlier message, Codex saves the new version under
+    the ID at the end of its file name. The old ID still holds the undone messages.
+    """
+    version = session_id(Path(path)) if path else uid
+    for key in dict.fromkeys((version, uid)):
+        rows = db.execute(
+            """SELECT item_json FROM thread_items WHERE thread_id=?
+                AND item_type='userMessage' ORDER BY rollout_ordinal DESC LIMIT ?""",
+            (key, limit),
+        ).fetchall()
+        if rows:
+            break
+    for (raw,) in rows:
+        try:
+            content = json.loads(raw).get("content")
+        except (ValueError, TypeError, AttributeError):
+            continue  # One odd message must not hide the others.
+        for item in content if isinstance(content, list) else [content]:
+            text = locate.text(item)
+            if text and not text.startswith(("<", "# AGENTS.md")):
+                yield text
+
+
+def codex_threads(db):
+    """Yield (id, title, name, updated, path, folder). Older versions lack some."""
+    has = columns(db, "threads")
+    if not {"id", "updated_at"} <= has:
+        raise locate.NewFormat("threads table without id or updated_at")
+    if not has & {"title", "name"}:
+        raise locate.NewFormat("threads table without a title")
+    picked = ",".join(
+        c if c in has else "NULL" for c in ("title", "name", "rollout_path", "cwd")
+    )
+    hide = (
+        " WHERE source NOT LIKE '%guardian%'"
+        if "source" in has and "--all-codex" not in sys.argv
+        else ""
+    )
+    for uid, when, title, name, path, cwd in db.execute(
+        f"SELECT id,updated_at,{picked} FROM threads{hide} ORDER BY updated_at DESC"
     ):
+        yield uid, title, name, when, path, cwd
+
+
+@contextmanager
+def codex_databases():
+    """The thread list, the message index if there is one, and Codex's folder.
+
+    The message index can be missing or damaged. Codex rebuilds it from the session
+    files, and titles alone are better than nothing.
+    """
+    global DB
+    found = locate.databases("codex", HOME, DB)
+    path = locate.current(found, "threads", "updated_at")
+    if not path:
+        yield None, None
+        return
+    if path.parent not in locate.codex_folders(DB):  # Found somewhere else.
+        DB = path.parent.parent if path.parent.name == "sqlite" else path.parent
+    folders = [path.parent, *locate.codex_folders(DB)]
+    histories = [
+        p
+        for f in dict.fromkeys(folders)
+        for p in f.glob("thread_history_*.sqlite")
+        if p.is_file()
+    ]
+    with ExitStack() as stack:
+        state = stack.enter_context(locate.reading(path))
+        history = None
+        for option in sorted(histories, key=locate.number, reverse=True):
+            try:
+                db = stack.enter_context(locate.reading(option))
+                if {"thread_id", "item_type", "item_json"} <= columns(
+                    db, "thread_items"
+                ):
+                    history = db
+                    break
+            except (OSError, sqlite3.DatabaseError) as err:
+                if "locked" in str(err):
+                    raise
+        yield state, history
+
+
+def codex_made(state, history):
+    """Files that chats created and sites they deployed. Extra, so never required."""
+    for uid, path in history.execute(
+        """SELECT thread_id, json_extract(c.value,'$.path') FROM thread_items,
+            json_each(item_json,'$.changes') c WHERE item_type='fileChange'
+            AND json_valid(item_json)
+            AND json_extract(c.value,'$.kind.type')='add'"""
+    ):
+        created.setdefault(path or "", uid)
+    for uid, body in history.execute(
+        """SELECT thread_id, item_json FROM thread_items WHERE item_type='agentMessage'
+            AND (item_json LIKE '%.workers.dev%' OR item_json LIKE '%.pages.dev%'
+            OR item_json LIKE '%.vercel.app%' OR item_json LIKE '%.netlify.app%')"""
+    ):
+        when = state.execute("SELECT updated_at FROM threads WHERE id=?", (uid,))
+        places.scan(body.encode(), stamp((when.fetchone() or [0])[0]))
+
+
+def codex_prompts(history, uid, path, limit, file=None):
+    """User messages from the index, or from the session file when it has none."""
+    found = list(codex_messages(history, uid, path, limit)) if history else []
+    if not found and file:
+        try:
+            found = read_transcript(file, "Codex")["prompts"][::-1][:limit]
+        except FAILURES:
+            pass
+    return found
+
+
+# Reading many large session files takes long, so one refresh stops after this many
+# seconds. The background schedule reads the rest in batches.
+FILE_SECONDS = 20
+
+
+def codex():
+    with codex_databases() as (state, history):
+        if not state:
+            return
         tags = codex_tags(state)
         codex_projects(state)
-        for uid, path in history.execute(
-            """SELECT thread_id, json_extract(c.value,'$.path') FROM thread_items,
-                json_each(item_json,'$.changes') c WHERE item_type='fileChange'
-                AND json_valid(item_json)
-                AND json_extract(c.value,'$.kind.type')='add'"""
-        ):
-            created.setdefault(path or "", uid)
-        for uid, body in history.execute(
-            """SELECT thread_id, item_json FROM thread_items WHERE item_type='agentMessage'
-                AND (item_json LIKE '%.workers.dev%' OR item_json LIKE '%.pages.dev%'
-                OR item_json LIKE '%.vercel.app%' OR item_json LIKE '%.netlify.app%')"""
-        ):
-            when = state.execute("SELECT updated_at FROM threads WHERE id=?", (uid,))
-            places.scan(body.encode(), stamp((when.fetchone() or [0])[0]))
-        for uid, title, name, when, path, cwd in state.execute(
-            "SELECT id,title,name,updated_at,rollout_path,cwd FROM threads WHERE ? OR source NOT LIKE '%guardian%' ORDER BY updated_at DESC",
-            ("--all-codex" in sys.argv,),
-        ):
-            prompts = []
-            for (raw,) in history.execute(
-                """SELECT item_json FROM thread_items WHERE thread_id=?
-                    AND item_type='userMessage' ORDER BY rollout_ordinal DESC LIMIT 24""",
-                (uid,),
-            ):
-                for item in json.loads(raw).get("content", []):
-                    text = item.get("text", "")
-                    if not text.startswith(("<", "# AGENTS.md")):
-                        prompts.append(text[:1200])
+        if history:
+            codex_made(state, history)
+        spent = 0
+        blank = total = 0
+        for uid, title, name, when, path, cwd in codex_threads(state):
+            file = locate.rollout(path, DB)
+            start = time.monotonic()
+            prompts = codex_prompts(
+                history, uid, path, 24, file if spent < FILE_SECONDS else None
+            )
+            if history is None or not prompts:
+                spent += time.monotonic() - start
+            # A thread whose file a cleanup deleted says nothing about the format.
+            total += bool(prompts or file)
+            blank += bool(file) and not prompts
             emit(
                 "Codex",
                 uid,
                 name or title,
                 when,
-                f"{cwd} {title} " + " ".join(prompts),
-                Path(path) if path and Path(path).is_file() else None,
+                f"{cwd or ''} {title or ''} " + " ".join(p[:1200] for p in prompts),
+                file,
                 tags=tags(uid),
+                bare=not prompts,
             )
+        unreadable(blank, total, spent < FILE_SECONDS)
 
 
-def transcript(p, source):
-    import contextlib
+def unreadable(blank, total, complete=True):
+    """Nearly no chat has text any more, so the way it is stored has changed."""
+    if complete and blank >= 5 and blank > total * 0.8:
+        raise Unreadable(f"{blank} of {total} chats without messages")
 
-    with contextlib.ExitStack() as stack:
+
+class Unreadable(locate.NewFormat):
+    """Everything was scanned, but without the text. The records are still useful."""
+
+
+def read_transcript(p, source):
+    """What one session file holds, read line by line. Odd lines are skipped."""
+    with ExitStack() as stack:
         if p.suffix == ".zst":
             proc = stack.enter_context(
                 subprocess.Popen(["zstd", "-dc", str(p)], stdout=subprocess.PIPE)
@@ -436,16 +568,15 @@ def transcript(p, source):
             stream = proc.stdout
         else:
             stream = stack.enter_context(p.open("rb"))
-        prompts, linked = [], []
-        cwd = remote = ""
+        found = dict(uid=session_id(p), prompts=[], linked=[], cwd="", remote="")
         when = int(p.stat().st_mtime)
-        deployed = set()
+        found["deployed"] = set()
         for line in stream:
-            deployed.update(places.scan(line, when))
+            found["deployed"].update(places.scan(line, when))
             for path in written(line):
                 created.setdefault(path or "", session_id(p))
             # This runs on every line of large logs, so test the common cases first.
-            if b'"user"' not in line and b"user_message" not in line:
+            if not any(mark in line for mark in USER_LINES):
                 if source == "Codex":
                     if b"session_meta" not in line:
                         continue
@@ -453,60 +584,93 @@ def transcript(p, source):
                     continue
             try:
                 entry = json.loads(line)
-            except ValueError:
+                value = message(entry, source, found)
+            except (ValueError, TypeError, AttributeError):
                 continue
-            if source == "Codex":
-                msg = entry.get("payload", {})
-                if entry.get("type") == "session_meta" and isinstance(msg, dict):
-                    cwd = cwd or msg.get("cwd") or ""
-                    remote = remote or (msg.get("git") or {}).get("repository_url")
-                if not isinstance(msg, dict) or msg.get("type") != "user_message":
-                    continue
-                value = msg.get("message")
-            else:
-                if entry.get("type") == "pr-link":
-                    linked.append(entry.get("prRepository"))
-                # Sessions can change folder. The first one is where the work started.
-                cwd = cwd or entry.get("cwd") or ""
-                if entry.get("type") != "user" or entry.get("isMeta"):
-                    continue
-                value = entry.get("message", {}).get("content")
-                if isinstance(value, list):
-                    value = " ".join(
-                        x.get("text", "") for x in value if x.get("type") == "text"
-                    )
-            if (
-                isinstance(value, str)
-                and value
-                and not value.startswith(("<", "# AGENTS.md"))
-            ):
-                prompts.append(value[:1200])
+            if value and not value.startswith(("<", "# AGENTS.md")):
+                found["prompts"].append(value)
         if p.suffix == ".zst" and proc.wait():
             raise OSError("Invalid zstd stream")
-        uid = session_id(p)
-        tags = (
-            t.make(repo=t.slug(remote) or t.repo(cwd))
-            if source == "Codex"
-            else claude_tags(uid, cwd, linked)
+    return found
+
+
+USER_LINES = (b'"user"', b"user_message", b"UserMessage", b"userMessage")
+
+
+def message(entry, source, found):
+    """The user's words in one entry. Notes the session's facts in found."""
+    if source == "Codex":
+        body = entry.get("payload")
+        if not isinstance(body, dict):
+            return ""
+        if entry.get("type") == "session_meta" and not found["cwd"]:
+            # A forked chat repeats its parent's header further down.
+            found["uid"] = body.get("id") or found["uid"]
+            found["cwd"] = body.get("cwd") or ""
+            found["remote"] = (body.get("git") or {}).get("repository_url")
+        if body.get("type") == "user_message":
+            return locate.text(body.get("message"))
+        # Newer Codex files hold finished items in place of events.
+        item = body.get("item")
+        if body.get("type") == "item_completed" and isinstance(item, dict):
+            if item.get("type") in ("UserMessage", "userMessage"):
+                return locate.text(item.get("content"))
+        return ""
+    if entry.get("type") == "pr-link":
+        found["linked"].append(entry.get("prRepository"))
+    # Sessions can change folder. The first one is where the work started.
+    found["cwd"] = found["cwd"] or entry.get("cwd") or ""
+    if entry.get("type") != "user" or entry.get("isMeta"):
+        return ""
+    value = entry.get("message", {}).get("content")
+    if isinstance(value, list):
+        value = [
+            x for x in value if isinstance(x, str) or (x or {}).get("type") == "text"
+        ]
+    return locate.text(value)
+
+
+def transcript(p, source):
+    """Emit one session file. Returns whether it held any words from the user."""
+    found = read_transcript(p, source)
+    uid, prompts, cwd = found["uid"], [x[:1200] for x in found["prompts"]], found["cwd"]
+    if (source, uid) in seen:
+        return True
+    tags = (
+        t.make(repo=t.slug(found["remote"]) or t.repo(cwd))
+        if source == "Codex"
+        else claude_tags(uid, cwd, found["linked"])
+    )
+    when = int(p.stat().st_mtime)
+    for url in found["deployed"]:
+        places.site(
+            url,
+            when,
+            text=prompts[:1],
+            tags={k: v for k, v in tags.items() if k in ("project", "repo")},
         )
-        for url in deployed:
-            places.site(
-                url,
-                when,
-                text=prompts[:1],
-                tags={k: v for k, v in tags.items() if k in ("project", "repo")},
-            )
-        if prompts:
-            links = claude_links(uid) if source == "Claude Code" else {}
-            text = " ".join(prompts[::-1])
-            emit(source, uid, prompts[0], when, text, p, tags=tags, links=links)
+    if prompts:
+        links = claude_links(uid) if source == "Claude Code" else {}
+        text = " ".join(prompts[::-1])
+        emit(source, uid, prompts[0], when, text, p, tags=tags, links=links)
+    return bool(prompts)
 
 
 def rollouts():
     for folder in ["sessions", "archived_sessions"]:
         for path in (DB / folder).rglob("*.jsonl*"):
-            if ("Codex", path.name.split(".")[0][-36:]) not in seen:
-                transcript(path, "Codex")
+            if ("Codex", session_id(path)) not in seen:
+                one_file(path, "Codex")
+
+
+def one_file(path, source):
+    """Read a session file. An unreadable one keeps its previous copy."""
+    try:
+        return transcript(path, source)
+    except FAILURES as err:
+        print(source, "file unavailable:", type(err).__name__, file=sys.stderr)
+        mark(failed=session_id(path))
+        return True
 
 
 def exports():
@@ -514,7 +678,7 @@ def exports():
         places.project(name, "ChatGPT", url=f"https://chatgpt.com/g/{uid}/project")
     for folder in sorted(ART.glob("chatgpt*"), reverse=True):
         for path in sorted(folder.glob("conversations*.json")):
-            for chat in json.loads(path.read_bytes()):
+            for chat in locate.items(json.loads(path.read_bytes())):
                 parts = []
                 for node in chat.get("mapping", {}).values():
                     msg = node.get("message") or {}
@@ -533,7 +697,7 @@ def exports():
                     tags=chatgpt_tags(chat),
                 )
         for path in folder.glob("codex.json"):
-            for task in json.loads(path.read_bytes()):
+            for task in locate.items(json.loads(path.read_bytes())):
                 emit("Codex Cloud", task["id"], task["title"], path.stat().st_mtime)
     for folder, source in [
         ("chatgpt", "ChatGPT"),
@@ -601,19 +765,23 @@ def antigravity_rows():
         uris = [(r.get("gitFolder") or {}).get("folderUri") or "" for r in held]
         folder = next((u for u in uris if u.startswith("file://")), "")
         places.project(row.get("name"), "Antigravity", unquote(urlsplit(folder).path))
-    for root in (HOME / ".gemini").glob("antigravity*"):
-        path = root / "conversation_summaries.db"
-        if path.exists():
-            with closing(connect(path)) as db:
+    trouble, worked = None, False
+    for path in locate.databases("antigravity", HOME):
+        try:
+            with locate.reading(path) as db:
                 has = columns(db, "conversation_summaries")
+                if not {"conversation_id", "title", "last_modified_time"} <= has:
+                    raise locate.NewFormat("no conversation_summaries table")
                 extra = ",".join(
-                    c if c in has else "NULL" for c in ("project_id", "workspace_uris")
+                    c if c in has else "NULL"
+                    for c in ("preview", "project_id", "workspace_uris")
                 )
-                for uid, title, preview, when, project, uris in db.execute(
-                    f"SELECT conversation_id,title,preview,last_modified_time,{extra} FROM conversation_summaries"
+                for uid, title, when, preview, project, uris in db.execute(
+                    f"SELECT conversation_id,title,last_modified_time,{extra} FROM conversation_summaries"
                 ):
                     try:
                         folders = json.loads(uris or "[]")
+                        folders = folders if isinstance(folders, list) else []
                     except ValueError:
                         folders = []
                     folders = [
@@ -625,49 +793,82 @@ def antigravity_rows():
                         project=projects.get(project), repo=map(t.repo, folders)
                     )
                     yield uid, title, when, preview, tags
+            worked = True
+        except (OSError, sqlite3.Error, locate.NewFormat) as err:
+            trouble = err
+    if trouble and not worked:
+        raise trouble
+
+
+def antigravity_files():
+    """IDs of conversations whose own file exists.
+
+    The app has emptied its list while the conversations stayed on disk.
+    """
+    for path in locate.databases("antigravity", HOME):
+        for file in (path.parent / "conversations").glob("*.db"):
+            yield file.stem
 
 
 def antigravity():
     for uid, title, when, preview, tags in antigravity_rows():
-        emit("Antigravity", uid, title, when, preview, tags=tags)
+        emit("Antigravity", uid, title, when, preview, tags=tags, bare=not preview)
+    for uid in antigravity_files():
+        if ("Antigravity", uid) not in seen:
+            mark(failed=uid)
 
 
-def t3_rows(db):
+T3_V2 = "orchestration_v2_projection_"
+
+
+def t3_replaced(db):
+    """Threads the newer tables hold, including deleted ones.
+
+    T3 copies older threads there and leaves the first copy unchanged. A thread
+    deleted later is only marked in the new tables, so the first copy must not count.
+    """
+    if not columns(db, T3_V2 + "threads"):
+        return set()
+    return {uid for (uid,) in db.execute(f"SELECT thread_id FROM {T3_V2}threads")}
+
+
+def t3_rows(db, replaced=frozenset()):
     """Yield (id, title, updated, prompts, project, fields) from either layout.
 
     Calling prompts reads them, newest first.
     """
-    v2 = "orchestration_v2_projection_"
+    v2 = T3_V2
     projects = {}
-    if columns(db, "projection_projects"):
-        projects = {
-            uid: (name, root)
-            for uid, name, root in db.execute(
-                "SELECT project_id,title,workspace_root FROM projection_projects"
-            )
-        }
-        for uid, name, root in db.execute(
-            "SELECT project_id,title,workspace_root FROM projection_projects"
-            + (
-                " WHERE deleted_at IS NULL"
-                if "deleted_at" in columns(db, "projection_projects")
-                else ""
-            )
-        ):
-            places.project(name, "T3", root)
-    # T3 imports older threads into the v2 tables and leaves the first copy unchanged.
-    if columns(db, v2 + "threads"):
+    has = columns(db, "projection_projects")
+    if {"project_id", "title", "workspace_root"} <= has:
+        rows = db.execute(
+            "SELECT project_id,title,workspace_root,"
+            + ("deleted_at" if "deleted_at" in has else "NULL")
+            + " FROM projection_projects"
+        ).fetchall()
+        projects = {uid: (name, root) for uid, name, root, _ in rows}
+        for _, name, root, deleted in rows:
+            if deleted is None:
+                places.project(name, "T3", root)
+    new, old = columns(db, v2 + "threads"), columns(db, "projection_threads")
+    if not new and not old:
+        raise locate.NewFormat("no T3 threads table")
+    if new:
         for uid, title, when, project, archived, raw in db.execute(
             f"SELECT thread_id,title,updated_at,project_id,archived_at,payload_json FROM {v2}threads WHERE deleted_at IS NULL"
         ):
             prompts = lambda uid=uid: db.execute(
-                f"SELECT json_extract(payload_json,'$.text') FROM {v2}messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
+                f"SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.text') END FROM {v2}messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
                 (uid,),
             )
-            fields = {**json.loads(raw), "archivedAt": archived}
+            try:
+                fields = json.loads(raw)
+            except (TypeError, ValueError):
+                fields = {}
+            fields = fields if isinstance(fields, dict) else {}
+            fields["archivedAt"] = archived
             yield uid, title, when, prompts, projects.get(project), fields
-    if columns(db, "projection_threads"):
-        has = columns(db, "projection_threads")
+    if old:
         names = {
             "worktreePath": "worktree_path",
             "archivedAt": "archived_at",
@@ -676,17 +877,53 @@ def t3_rows(db):
             "snoozedUntil": "snoozed_until",
             "pinnedAt": "pinned_at",
         }
-        picked = ",".join(c if c in has else "NULL" for c in names.values())
-        project = "project_id" if "project_id" in has else "NULL"
+        picked = ",".join(c if c in old else "NULL" for c in names.values())
+        project = "project_id" if "project_id" in old else "NULL"
+        live = " WHERE deleted_at IS NULL" if "deleted_at" in old else ""
         for uid, title, when, project, *values in db.execute(
-            f"SELECT thread_id,title,updated_at,{project},{picked} FROM projection_threads WHERE deleted_at IS NULL"
+            f"SELECT thread_id,title,updated_at,{project},{picked} FROM projection_threads{live}"
         ):
+            if uid in replaced:
+                continue
             prompts = lambda uid=uid: db.execute(
                 "SELECT text FROM projection_thread_messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
                 (uid,),
             )
-            fields = dict(zip(names, values)) if "archived_at" in has else {}
+            fields = dict(zip(names, values)) if "archived_at" in old else {}
             yield uid, title, when, prompts, projects.get(project), fields
+
+
+def newest(rows):
+    """Newest first, with one row per ID. Backups and older files repeat threads."""
+    done = set()
+    for row in sorted(rows, key=lambda r: past(r[2]), reverse=True):
+        if row[0] not in done:
+            done.add(row[0])
+            yield row
+
+
+@contextmanager
+def t3_threads():
+    """Every T3 thread, newest first. A damaged file only fails if no file works."""
+    with ExitStack() as stack:
+        dbs, trouble = [], None
+        for path in locate.databases("t3", HOME):
+            try:
+                db = stack.enter_context(locate.reading(path))
+                dbs.append((db, t3_replaced(db)))
+            except (OSError, sqlite3.Error) as err:
+                trouble = err
+        replaced = set().union(*(ids for _, ids in dbs))
+        rows, worked = [], False
+        for db, _ in dbs:
+            try:
+                rows += list(t3_rows(db, replaced))
+                worked = True
+            except (sqlite3.Error, locate.NewFormat) as err:
+                trouble = err
+        if trouble and not worked:
+            raise trouble
+        yield newest(rows)
 
 
 def t3_tags(project, fields):
@@ -718,17 +955,25 @@ def t3_tags(project, fields):
 
 
 def t3():
-    for path in sorted(HOME.glob(".t3*/userdata/state*.sqlite"), reverse=True):
-        with closing(connect(path)) as db:
-            for uid, title, when, prompts, project, fields in t3_rows(db):
-                emit(
-                    "T3",
-                    uid,
-                    title,
-                    when,
-                    " ".join((x[0] or "")[:800] for x in prompts()),
-                    tags=t3_tags(project, fields),
-                )
+    with t3_threads() as threads:
+        blank = total = 0
+        for uid, title, when, prompts, project, fields in threads:
+            try:
+                body = " ".join((x[0] or "")[:800] for x in prompts())
+            except sqlite3.Error:
+                body = ""  # The title still helps. Old text is kept.
+            total += 1
+            blank += not body
+            emit(
+                "T3",
+                uid,
+                title,
+                when,
+                body,
+                tags=t3_tags(project, fields),
+                bare=not body,
+            )
+        unreadable(blank, total)
 
 
 # Folders that hold settings and private material rather than results.
@@ -787,7 +1032,10 @@ def files(roots=None):
             print("Missing folder", root, file=sys.stderr)
             mark(missing=str(root))
             continue
-        for base, dirs, names in os.walk(root):
+        # A folder that can't be read is not an empty one.
+        for base, dirs, names in os.walk(
+            root, onerror=lambda err: mark(missing=str(err.filename))
+        ):
             dirs[:] = [
                 d
                 for d in dirs
@@ -847,13 +1095,42 @@ def imported():
         )
 
 
+def claude_paths():
+    """Transcripts in every folder Claude Code uses, one per session.
+
+    It sets older copies aside as ID.orphaned-TIME.jsonl. Those only count when the
+    session has no file of its own.
+    """
+    found, folders = {}, set()
+    for folder in locate.claude_folders(HOME):
+        if not folder.is_dir() or folder.resolve() in folders:
+            continue
+        folders.add(folder.resolve())
+        for path in folder.rglob("*.jsonl"):
+            try:
+                rank = path.name.count(".") == 1, path.stat().st_mtime_ns
+            except OSError:
+                continue  # Removed during the scan.
+            uid = session_id(path)
+            if uid not in found or rank > found[uid][0]:
+                found[uid] = rank, path
+    return [path for _, path in found.values()]
+
+
+# Files this small can hold a session that ended before anyone wrote anything.
+EMPTY = 2000
+
+
 def claude_code():
-    for p in (HOME / ".claude/projects").rglob("*.jsonl"):
-        try:
-            transcript(p, "Claude Code")
-        except (OSError, ValueError, AttributeError, TypeError):
-            print("Claude file unavailable", file=sys.stderr)
-            mark(failed=p.name.split(".")[0][-36:])
+    blank = total = 0
+    for path in claude_paths():
+        if one_file(path, "Claude Code"):
+            total += 1
+        elif path.stat().st_size > EMPTY:
+            total += 1
+            blank += 1
+            mark(failed=session_id(path))
+    unreadable(blank, total)
 
 
 def sites():
@@ -867,6 +1144,43 @@ def devices():
     if status := places.tailscale():
         places.devices(status, stamp, int(time.time()))
     places.write(emit, ("Devices",))
+
+
+KINDS = {
+    "Codex": "codex",
+    "T3": "t3",
+    "Antigravity": "antigravity",
+    "Claude Code": "claude-code",
+    "Exports": "A ChatGPT or Claude export",
+    "Cloud": "The list of cloud tasks",
+}
+
+
+def part(name, fn):
+    """Scan one source. Whatever goes wrong in it, the others still run."""
+    before = set(seen)
+    for last in (False, True):
+        mark(begin=name)
+        try:
+            fn()
+        except Unreadable as err:
+            mark(problem=locate.explain(KINDS.get(name, name), err))
+            mark(end=name)
+            return False
+        except FAILURES as err:
+            # A busy or changing database is usually fine a moment later.
+            if isinstance(err, sqlite3.OperationalError) and not last:
+                seen.intersection_update(before)
+                time.sleep(0.5)
+                continue
+            print(name, "partial:", type(err).__name__, file=sys.stderr)
+            mark(problem=locate.explain(KINDS.get(name, name), err))
+            return False
+        break
+    if name in KINDS and seen == before and store.known(name):
+        mark(problem=locate.explain(KINDS[name]))
+    mark(end=name)
+    return True
 
 
 def run():
@@ -897,15 +1211,9 @@ def run():
         ("Claude Code", claude_code),
         *([("Rollouts", rollouts)] if "--rollouts" in sys.argv else []),
     ]:
-        mark(begin=name)
-        try:
-            fn()
-            mark(end=name)
-        except (OSError, sqlite3.Error, ValueError, KeyError, TypeError) as err:
-            whole = False
-            print(name, "partial:", type(err).__name__, file=sys.stderr)
-    # These are gathered from everything above, so an incomplete scan must not
-    # replace them. Without its end mark the store keeps the last good records.
+        whole = part(name, fn) and whole
+    # These are gathered from everything above. After an incomplete scan the store
+    # adds what was found and removes nothing.
     for name, fn in [
         ("Made in chats", chat_files),
         ("Projects", lambda: places.write(emit, ("Projects",))),
@@ -916,15 +1224,10 @@ def run():
         mark(begin=name)
         try:
             fn()
-            if whole or name == "Devices":
-                mark(end=name)
-        except (
-            OSError,
-            ValueError,
-            KeyError,
-            TypeError,
-            subprocess.SubprocessError,
-        ) as err:
+            if not whole and name != "Devices":
+                mark(keep=True)
+            mark(end=name)
+        except (*FAILURES, subprocess.SubprocessError) as err:
             print(name, "partial:", type(err).__name__, file=sys.stderr)
 
 

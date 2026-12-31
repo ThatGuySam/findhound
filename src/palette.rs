@@ -63,12 +63,7 @@ fn row(doc: &Value, query: &str) -> String {
         }
     }
     for part in [
-        if missing.is_empty() {
-            ""
-        } else {
-            "File missing"
-        }
-        .into(),
+        missing::label(doc).into(),
         date,
         clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
     ] {

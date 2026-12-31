@@ -154,6 +154,13 @@ Run `../toolchain/toolchains/v0.0.28/blood test` in `blood` for its key and
 click tests. `RECALL_DEMO=1 RECALL_TEST=1 ./recall-blood` also changes a sample
 setting and searches again, to check that replies stay in step.
 
+## When Recall needs you
+
+If Recall can't read an app any more and can't fix that itself, a result marked
+"Needs you" comes first until you type. Its hover text and Details say what
+happened and what to do. It disappears after the next scan that works. See
+[when another app changes](../docs/reference.md#when-another-app-changes).
+
 ## Conversations whose file is missing
 
 An app can list a conversation after its saved file is moved or deleted. Codex

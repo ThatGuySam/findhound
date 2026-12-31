@@ -88,6 +88,8 @@ class Store(unittest.TestCase):
                 ),
             )
             self.assertEqual(self.titles(db), ["U", "X", "Z"])
+            store.ingest(db, "local", scan("Files", row("/a/b", "B"), {"keep": True}))
+            self.assertEqual(self.titles(db), ["B", "U", "X", "Z"])
 
     def test_copies_merge_without_losing_text_or_tags(self):
         with store.opened() as db:
