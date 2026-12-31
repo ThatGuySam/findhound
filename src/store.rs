@@ -3,7 +3,7 @@ use super::{missing, Index};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     env, fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -92,6 +92,34 @@ fn generation(db: &Connection) -> rusqlite::Result<i64> {
     db.query_row("SELECT generation FROM state", [], |r| r.get(0))
 }
 
+/// Records whose app no longer lists them, with the time that was noticed. A copy
+/// that another snapshot still finds is not lost. Stores from before have no table.
+fn lost(db: &Connection) -> HashMap<i64, i64> {
+    let rows = db.prepare(
+        "SELECT l.id, l.since FROM lost l JOIN records r ON r.id = l.id WHERE NOT EXISTS
+            (SELECT 1 FROM records x WHERE x.identity = r.identity
+                AND x.id NOT IN (SELECT id FROM lost))",
+    );
+    let Ok(mut rows) = rows else {
+        return HashMap::new();
+    };
+    rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .and_then(Iterator::collect)
+        .unwrap_or_default()
+}
+
+/// Snapshot name, when it last worked and what went wrong since.
+fn problems(db: &Connection) -> Vec<(String, i64, String)> {
+    let Ok(mut rows) = db
+        .prepare("SELECT name, synced, error FROM snapshots WHERE error IS NOT NULL ORDER BY name")
+    else {
+        return vec![];
+    };
+    rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .and_then(Iterator::collect)
+        .unwrap_or_default()
+}
+
 fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
     // One transaction, so the version and the records describe the same moment.
     let db = db.unchecked_transaction()?;
@@ -101,8 +129,9 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
         ..Default::default()
     };
     let mut all = db.prepare(
-        "SELECT key,host,source,uid,title,updated,links,tags,text,snapshot FROM catalog ORDER BY rank,snapshot,id",
+        "SELECT key,host,source,uid,title,updated,links,tags,text,snapshot,id FROM catalog ORDER BY rank,snapshot,id",
     )?;
+    let lost = lost(&db);
     let mut copied = HashSet::new();
     let mut rows = all.query([])?;
     while let Some(r) = rows.next()? {
@@ -120,8 +149,9 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
             open_locally(&mut links, away);
         }
         let tags: Value = serde_json::from_str(&text(7)?).unwrap_or_default();
+        let gone = lost.get(&r.get::<_, i64>(10)?).copied().unwrap_or(0);
         index.add(json!({
-            "key": text(0)?, "host": host, "source": source, "uid": text(3)?,
+            "lost": gone, "key": text(0)?, "host": host, "source": source, "uid": text(3)?,
             "title": text(4)?, "updated": r.get::<_, i64>(5)?, "links": links,
             "tags": tags, "text": text(8)?, "away": away.is_some(),
         }));
@@ -135,6 +165,9 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
     }
     let user = env::var_os("HOME").unwrap_or_default();
     missing::mark(&mut index, Path::new(&user));
+    for doc in missing::notices(&problems(&db)) {
+        index.add(doc);
+    }
     Ok((version, index))
 }
 

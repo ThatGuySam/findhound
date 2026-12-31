@@ -120,6 +120,18 @@ class Background(unittest.TestCase):
         (store.ROOT / ".auto").unlink()
         bg.auto()
         self.assertEqual(added(), ["new"])
+        # A later full refresh covers it. That is not a loss, or an app problem.
+        with store.opened() as db, store.change(db):
+            store.note(db, "local:Claude Code", synced=now + 9 * 3600)
+        (store.ROOT / ".auto").unlink()
+        bg.auto()
+        self.assertEqual(added(), ["new"])
+        with store.opened() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM lost").fetchone()[0], 0)
+            errors = db.execute(
+                "SELECT name,error FROM snapshots WHERE error IS NOT NULL"
+            )
+            self.assertEqual(errors.fetchall(), [])
 
     def test_one_failed_source_does_not_stop_the_rest(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))

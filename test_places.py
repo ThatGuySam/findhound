@@ -56,6 +56,7 @@ class Places(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(folder / "state.sqlite")) as db, db:
             db.executescript(
                 "CREATE TABLE projection_projects(project_id,title,workspace_root,deleted_at);"
+                "CREATE TABLE projection_threads(thread_id,title,updated_at,deleted_at);"
             )
             db.executemany(
                 "INSERT INTO projection_projects VALUES (?,?,?,?)",
@@ -212,12 +213,18 @@ class Places(unittest.TestCase):
                 self.assertEqual(sources.folder_roots(), both)
                 self.assertEqual(sources.folder_roots("site_folders"), both)
 
-    def test_incomplete_scan_does_not_replace_gathered_places(self):
+    def test_incomplete_scan_removes_no_gathered_places(self):
         self.session()
         with patch.object(sources, "t3", side_effect=OSError), patch("sys.stderr"):
             self.run_all()
-        self.assertNotIn("Projects", self.ended)
-        self.assertIn("Devices", self.ended)
+        lines = [json.loads(line) for line in self.out.getvalue().splitlines()]
+        part, keeps = None, set()
+        for line in lines:
+            part = line.get("begin", part)
+            if line.get("keep"):
+                keeps.add(part)
+        self.assertIn("Projects", keeps & self.ended)
+        self.assertNotIn("Devices", keeps)
 
 
 if __name__ == "__main__":

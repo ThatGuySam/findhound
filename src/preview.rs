@@ -274,6 +274,7 @@ pub(super) fn line(doc: &Value, query: &str) -> Vec<(String, bool)> {
 pub(super) fn record(doc: &Value, query: &str) -> Value {
     let mut out = doc.clone();
     out["preview"] = serde_json::json!(line(doc, query));
+    out["label"] = super::missing::label(doc).into();
     out.as_object_mut().unwrap().remove("text");
     out
 }
