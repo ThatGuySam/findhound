@@ -8,7 +8,7 @@ Use the Recall checkout under `~/Library/Application Support/Recall`. Run `./bui
 
 ## Packaged app and releases
 
-`./package.sh 0.1.0` builds `dist/Recall-0.1.0-arm64.dmg`, one app with the Rune
+`./package.sh` builds `dist/Recall-0.1.0-arm64.dmg`, one app with the Rune
 interface, the finder, the helper scripts and Python. People who install it need
 nothing else. It needs Xcode, Rust, [uv](https://docs.astral.sh/uv/) and an Apple
 silicon Mac. The app's name, ID and lowest macOS version are at the top of that
@@ -32,6 +32,18 @@ runs a search. The run keeps the download and its formula.
 To publish them, make a release in the tap named like the download, such as
 `recall-cli-0.1.0`, attach the download, and save the formula as
 `Formula/recall.rb`. People then run `brew install thatguysam/tap/recall`.
+
+### One command for both
+
+The app contains the command, as VS Code's does, so both are the same program at
+the version in `Cargo.toml` and share one index. The Homebrew cask links it as
+`recall`. The command line formula is for the time before the first signed app.
+`publish.sh` removes it when it adds the cask and records the move in the tap's
+`tap_migrations.json`. At their next `brew update`, Homebrew then unlinks the
+formula and installs the app with its command.
+
+Don't offer both at once. If the formula is installed, Homebrew installs the
+cask without linking its command, and the two could drift apart.
 
 ### The app
 

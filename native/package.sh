@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build one app that needs nothing else installed, as a disk image for a release:
-#   native/package.sh 0.1.0
+#   native/package.sh
 # It includes the Rune interface, the finder, the helper scripts and Python.
 #
 # SIGN_IDENTITY  A "Developer ID Application" identity. Without one the app is
@@ -9,6 +9,7 @@
 #                App Store Connect API key (path to the .p8 file, ID, issuer).
 #                With all three, Apple notarizes the disk image.
 set -euo pipefail
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 # To rename the app, change these three.
 NAME=Recall
@@ -16,14 +17,14 @@ ID=lc.sam.recall
 MIN_MACOS=14.0
 PYTHON=3.13
 
-version=${1:?Give a version, such as 0.1.0}
-[[ $version =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "Versions look like 0.1.0" >&2; exit 2; }
 [[ $(uname -sm) == "Darwin arm64" ]] || { echo "Build on an Apple silicon Mac" >&2; exit 1; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+# The app and its command share one version.
+version=$(python3 native/formula.py version)
+[[ ${1:-$version} == "$version" ]] || { echo "Cargo.toml has version $version. Change it there first." >&2; exit 2; }
 umask 022
 export MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS RECALL_NAME=$NAME
-export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 dist=$root/dist
 rm -rf "$dist"

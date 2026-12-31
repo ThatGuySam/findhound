@@ -5,13 +5,13 @@
 # It runs on Apple silicon and Intel. It needs no Apple signing, because Homebrew
 # doesn't mark a formula's files as downloads that macOS must check.
 set -euo pipefail
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 cd "$(dirname "$0")/.."
 version=$(python3 native/formula.py version)
 umask 022
 export MACOSX_DEPLOYMENT_TARGET=14.0
 # Error messages hold build paths. Keep this computer's user name out of them.
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
-export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 name=$(python3 native/formula.py name)-cli-$version
 folder=dist/$name
