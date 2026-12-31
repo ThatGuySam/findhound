@@ -208,7 +208,8 @@ fn take(mut s: State, move reply: Option<str>) {
     s.data = move text
     let at: u64 = 0
     let data = std.bytes.of_str(s.data)
-    while at < data.len() && s.hits.len() < 80 {
+    // The palette limits records and may prepend shortcuts. Keep both.
+    while at < data.len() {
         let start = at
         let end = std.bytes.next_line(data, mut at)
         if end > start { s.hits.push(start) }
