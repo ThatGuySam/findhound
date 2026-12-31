@@ -204,6 +204,16 @@ class Places(unittest.TestCase):
         found = [Path(u).parent.name for s, u in rows if s == "Files"]
         self.assertEqual(found, ["part"])
 
+    def test_a_missing_code_folder_is_only_reported_when_it_was_there(self):
+        code = str(self.home / "Code")
+        (self.home / "Code").rename(self.home / "Moved")
+        for had, said in ((set(), ""), ({code + "/a.md"}, f"Missing folder {code}\n")):
+            err = io.StringIO()
+            with patch.object(sources.store, "known", return_value=had):
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(None):
+                    list(sources.files([code]) or [])
+            self.assertEqual(err.getvalue(), said)
+
     def test_folder_list(self):
         with patch.dict("os.environ"):
             del sources.os.environ["FINDER_ROOTS"]

@@ -150,6 +150,9 @@ recall search status:settled repo:planner
 recall search 'project:"Autumn conference" -status:archived calendar'
 ```
 
+In a terminal, search lists 10 results, or up to 80 with `--all`. A pipe or
+`--json` gets JSON with every field. Options go before the words.
+
 Filters match part of a value, and status matches from its start. Every filter
 must match. Project, repo, section and label also count as ordinary search words.
 Status does not, because words like active are common in prose. A repo is

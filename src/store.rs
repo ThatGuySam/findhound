@@ -701,7 +701,9 @@ impl Live {
                 };
                 // The packaged app scans when it opens, so it may start with nothing.
                 if target.get().is_empty() && packaged().is_none() {
-                    return Err(io::Error::other("Run recall refresh first"));
+                    return Err(io::Error::other(
+                        "Nothing is indexed yet. Run: recall refresh\nIf you just did, it found no conversations from the apps it knows on this computer.",
+                    ));
                 }
                 Ok((db, version, saved))
             };

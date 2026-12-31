@@ -38,12 +38,46 @@ Two optional commands do send data, and only after you approve the content:
 [assisted import](docs/reference.md#one-off-assisted-import) and
 [cloud vectors](docs/reference.md#search-by-meaning).
 
-## Install on a Mac
+## Try it in your terminal
 
-You need Xcode, [Rust](https://rustup.rs) 1.100 or later and Python 3.12 or
-later from [Homebrew](https://brew.sh). While this repository is private, you
-also need an invitation to it and Git signed in to your GitHub account. The apps
-look for Recall in this folder, so clone it there.
+This is the quickest way in, and it doesn't need Xcode. With
+[Homebrew](https://brew.sh) installed:
+
+```sh
+brew install thatguysam/tap/recall
+recall refresh
+recall search calendar import
+```
+
+`recall refresh` reads your conversations into the index. Each result ends with
+the way back to it: a link, or a command such as `recall resume 0ee8f2fc-…` that
+reopens the conversation in the folder where it started.
+
+| Command | What it does |
+| --- | --- |
+| `recall refresh` | Reads new conversations, files and projects |
+| `recall search WORDS` | Lists the best matches, or the newest without words |
+| `recall resume ID` | Reopens a Codex, Claude Code, Antigravity or OpenCode session here |
+| `recall gui` | Serves a browser view at http://127.0.0.1:9473 for this computer only |
+| `recall store` | Shows where the index is and what is in it |
+
+`recall refresh` includes files under ~/Code if you have that folder. Set
+`FINDER_ROOTS` to use a different one, or set it to nothing to leave files out:
+
+```sh
+FINDER_ROOTS= recall refresh
+```
+
+To remove Recall, run `recall config background stop`, then
+`brew uninstall recall`. The index stays until you delete the folder that
+`recall store` shows.
+
+## Install the Mac app
+
+The app isn't ready to download yet, so you build it yourself. You need Xcode,
+[Rust](https://rustup.rs) 1.100 or later and Python 3.12 or later from
+[Homebrew](https://brew.sh). The apps look for Recall in this folder, so clone it
+there.
 
 ```sh
 git clone https://github.com/ThatGuySam/sams-thread-search "$HOME/Library/Application Support/Recall"
@@ -52,13 +86,7 @@ cargo build --locked --release
 ./refresh
 ```
 
-`./refresh` builds the index. It includes files under ~/Code, and prints
-"Missing folder" if you don't have one, which is fine. Set `FINDER_ROOTS` to use a
-different folder, or set it to nothing to leave files out:
-
-```sh
-FINDER_ROOTS= ./refresh
-```
+`./refresh` builds the index, the same one the `recall` command uses.
 
 Then build the app. This compiles its interface library, so the first time is
 slow.
@@ -76,25 +104,24 @@ Rune is the one to start with. GPUI and Blood are the same app built with two
 other interface libraries, for comparison. Use their names in place of Rune to
 try them.
 
-### Command line
+### Command line from this copy
+
+If you didn't install the command with Homebrew, link the one you just built:
 
 ```sh
 mkdir -p ~/.local/bin
 ln -s "$HOME/Library/Application Support/Recall/target/release/finder" ~/.local/bin/recall
-recall search calendar import
-recall store
-recall gui
 ```
 
-Make sure `~/.local/bin` is on your PATH. `recall store` shows what is
-indexed. `recall gui` serves a browser view at http://127.0.0.1:9473 for this
-machine only.
+Make sure `~/.local/bin` is on your PATH.
 
 ### Stay up to date
 
 Recall adds new conversations by itself while an app is open, a few seconds
 after it starts and then every 15 minutes. Settings can turn that off for each
-AI app. Run `recall refresh` to update files, projects and sites too. To update Recall itself, run `git pull` and repeat the build steps.
+AI app. Run `recall refresh` to update files, projects and sites too. To update Recall
+itself, run `brew upgrade recall`, or `git pull` and the build steps again for the
+app.
 
 ### ChatGPT and Claude history
 
@@ -106,7 +133,7 @@ recall config add chatgpt personal ~/Downloads/chatgpt.zip
 recall config add claude personal ~/Downloads/claude/conversations.json
 ```
 
-### Remove it
+### Remove the app
 
 ```sh
 recall config background stop
