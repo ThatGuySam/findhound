@@ -96,6 +96,8 @@ pub fn run(index: &Arc<Index>, count: Option<usize>) -> io::Result<()> {
     // Read again which files are missing, as the window does right after it opens.
     let saved = saved.marked(&db).map_err(io::Error::other)?;
     println!("records {} changed {}", index.docs.len(), saved.changes);
+    let t = Instant::now();
+    println!("file intact {} in {:?}", saved.intact(), t.elapsed());
     println!(
         "counts agree {:?}",
         saved.agrees(&db).map_err(io::Error::other)?

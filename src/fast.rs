@@ -8,6 +8,7 @@ use std::{
     fs::File,
     hash::{BuildHasherDefault, Hasher},
     io::{self, Write},
+    os::unix::fs::FileExt,
     path::Path,
     sync::atomic::{AtomicUsize, Ordering},
     sync::Mutex,
@@ -41,6 +42,20 @@ pub fn hash(bytes: &[u8]) -> u64 {
     h.write(bytes);
     h.finish()
 }
+
+/// A checksum that can be fed piece by piece. Pieces end on 8 bytes, except the last.
+struct Sum(u64);
+impl Sum {
+    fn add(&mut self, piece: &[u8]) {
+        for x in piece.chunks(8) {
+            let mut word = [0u8; 8];
+            word[..x.len()].copy_from_slice(x);
+            // Each step can be undone, so one changed word always changes the end.
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(word)).wrapping_mul(FACTOR);
+        }
+    }
+}
+const FACTOR: u64 = 0x517cc1b727220a95;
 
 const MAGIC: u64 = 0x3258444e494c4352;
 const T1: u8 = 1;
@@ -499,6 +514,12 @@ pub fn build(
     }
     // The whole length, so that a cut file is noticed.
     head[1] = at;
+    let mut sum = Sum(0);
+    sum.add(pod(&head));
+    for s in &sections {
+        sum.add(s);
+    }
+    head.push(sum.0);
     let mut f = io::BufWriter::with_capacity(1 << 20, out);
     let zero = [0u8; 4096];
     f.write_all(pod(&head))?;
@@ -674,6 +695,7 @@ fn fill(row: &mut [u8], whole: bool, entries: &[u32], eend: &[u32], a: usize, b:
 
 /// The open file. It never changes, so searches from several threads can share it.
 pub struct Fast {
+    file: File,
     map: memmap2::Mmap,
     at: Vec<(usize, usize)>,
     pub n: usize,
@@ -708,7 +730,8 @@ fn now() -> i64 {
 impl Fast {
     pub fn open(path: &Path) -> io::Result<Self> {
         // Safe as long as nothing writes to the file. A new one takes its name instead.
-        let map = unsafe { memmap2::Mmap::map(&File::open(path)?)? };
+        let file = File::open(path)?;
+        let map = unsafe { memmap2::Mmap::map(&file)? };
         let word = |i: usize| u64::from_le_bytes(map[i * 8..i * 8 + 8].try_into().unwrap());
         if map.len() < 4096 || word(0) != MAGIC || word(1) != map.len() as u64 {
             return Err(bad("Not a saved index"));
@@ -725,6 +748,7 @@ impl Fast {
         }
         let n = word(at[0].0 / 8) as usize;
         let mut fast = Self {
+            file,
             map,
             at,
             n,
@@ -771,6 +795,28 @@ impl Fast {
         }
         fast.first_away = fast.groups.iter().find(|g| g.away).map_or(n, |g| g.start);
         Ok(fast)
+    }
+    /// Whether the contents are what was written. This reads the whole file, so it runs
+    /// after the first searches. It reads apart from the map, which would keep it all in
+    /// memory.
+    pub fn intact(&self) -> io::Result<bool> {
+        const HEAD: usize = 16 + 16 * SECTIONS;
+        let mut buffer = vec![0u8; 1 << 20];
+        self.file.read_exact_at(&mut buffer[..HEAD + 8], 0)?;
+        let mut sum = Sum(0);
+        sum.add(&buffer[..HEAD]);
+        let wanted = u64::from_le_bytes(buffer[HEAD..HEAD + 8].try_into().unwrap());
+        for (from, len) in &self.at {
+            let mut done = 0;
+            while done < *len {
+                let piece = (len - done).min(buffer.len());
+                self.file
+                    .read_exact_at(&mut buffer[..piece], (from + done) as u64)?;
+                sum.add(&buffer[..piece]);
+                done += piece;
+            }
+        }
+        Ok(sum.0 == wanted)
     }
     /// Row IDs in the store, by position.
     pub fn ids(&self) -> &[i64] {

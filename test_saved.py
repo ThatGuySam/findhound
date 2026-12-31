@@ -1,5 +1,6 @@
 """The saved search index: the same results as without it, whatever happened to it."""
 
+import fcntl
 import json
 import os
 import random
@@ -30,6 +31,11 @@ class Saved(Start):
         super().setUp()
         self.random = random.Random(7)
         self.path = self.home / "search.index"
+        # Open windows scan for conversations after 3 seconds. Holding the lock of that
+        # scan keeps the store as each test left it.
+        lock = (self.home / ".depth-lock").open("a")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock, fcntl.LOCK_EX)
 
     def rows(self, count, source="Codex", first=0, **extra):
         pick = self.random
@@ -207,6 +213,46 @@ class Saved(Start):
             with self.subTest(name):
                 self.path.write_bytes(data)
                 self.assertEqual(self.replies(), want)
+
+    def test_wrong_contents_are_noticed_soon(self):
+        self.catalog()
+        self.finder("index")
+        with store.opened() as db, store.change(db):  # So that opening uses the lists.
+            db.execute("UPDATE records SET version=1")
+            db.execute("UPDATE records SET key=key||'x' WHERE id=3")
+        want = self.replies(RECALL_SAVED="0")
+        good = self.path.read_bytes()
+        cases = {"one bit": None}
+        for n in range(29):
+            at = int.from_bytes(good[16 + 16 * n : 24 + 16 * n], "little")
+            size = int.from_bytes(good[24 + 16 * n : 32 + 16 * n], "little")
+            self.assertTrue(size)
+            for name, bad in (
+                ("zeros", bytes(size)),
+                ("noise", self.random.randbytes(size)),
+            ):
+                cases[f"{name} in section {n}"] = good[:at] + bad + good[at + size :]
+            if n == 7:
+                middle = at + size // 2
+                flipped = bytes([good[middle] ^ 1])
+                cases["one bit"] = good[:middle] + flipped + good[middle + 1 :]
+        other = self.home / "damaged"
+        for name, data in cases.items():
+            if data == good:
+                continue
+            with self.subTest(name):
+                other.write_bytes(data)
+                other.replace(self.path)
+                child = self.palette()
+                self.loaded(child, "")
+                # The window notices by itself, uses the right results and repairs the file.
+                self.wait_for(
+                    lambda: self.path.exists() and self.path.read_bytes() != data
+                )
+                self.assertEqual([self.loaded(child, q) for q in SEARCHES], want)
+                child.stdin.close()
+                child.wait()
+        self.same(0)
 
     def test_files_that_no_longer_fit_are_not_used(self):
         self.catalog()

@@ -511,7 +511,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 newest = Some(store::newest().map(|index| Catalog::Loaded(Arc::new(index))));
             }
             let first = newest.as_ref().and_then(Option::as_ref);
-            if ready < wanted && !(blank && first.is_some()) && !blinked {
+            if ready < wanted && !(blank && first.is_some()) && !(blinked && retries) {
                 blinked = true;
                 ready = live.wait(wanted, if retries { BLINK } else { HOUR });
             }
