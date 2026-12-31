@@ -1,5 +1,7 @@
 #[path = "../../search.rs"]
 mod search;
+mod gallery;
+mod kit;
 use rune::{
     AppSpec, Cx, El, Key, KeyEvent, TextEdit, Tx, col, row, text, text_input,
     tok::{self, type_},
@@ -8,6 +10,10 @@ struct Model {
     edit: TextEdit,
     search: std::cell::RefCell<search::Search>,
     icons: Icons,
+    look: kit::Look,
+    /// The page with every component, instead of the app.
+    showcase: bool,
+    gallery: gallery::State,
 }
 // Icons are 24 by 20 points at 3x, stacked in one RGBA sheet by icons.swift.
 fn icons(index: &str, sheet: &str) -> Icons {
@@ -36,6 +42,9 @@ fn create() -> Model {
         edit,
         search: search.into(),
         icons: icons("index.txt", "sheet.rgba"),
+        look: kit::Look::named(&std::env::var("RECALL_KIT").unwrap_or_default()),
+        showcase: std::env::var("RECALL_VIEW").as_deref() == Ok("kit"),
+        gallery: Default::default(),
     };
     app_icons(&mut s);
     s
@@ -327,7 +336,20 @@ fn placeholders(data: &search::Search, loading: search::Loading) -> Vec<El> {
 fn shade(rgb: u32) -> rune::Color {
     rune::hex(&format!("#{rgb:06x}")).unwrap()
 }
+/// The system's appearance, or the one RECALL_LOOK asks for.
+fn is_dark(cx: &Cx<Model>) -> bool {
+    match std::env::var("RECALL_LOOK").as_deref() {
+        Ok("light") => false,
+        Ok("dark") => true,
+        _ => cx.system_dark(),
+    }
+}
 fn view(s: &Model, cx: &mut Cx<Model>) -> El {
+    if s.showcase {
+        let mut layer = vec![];
+        let page = gallery::page(&s.gallery, s.look, is_dark(cx), cx, &mut layer);
+        return rune_headless::root(page, layer);
+    }
     let t = tok::theme(true);
     // The buttons are icons, so their labels show quickly, and when Tab reaches them.
     cx.help_look(

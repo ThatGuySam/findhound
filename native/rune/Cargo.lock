@@ -105,6 +105,7 @@ name = "recall-rune"
 version = "0.1.0"
 dependencies = [
  "rune",
+ "rune-headless",
 ]
 
 [[package]]
@@ -313,6 +314,14 @@ dependencies = [
  "rune-win32",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "rune-headless"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00#82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00"
+dependencies = [
+ "rune",
 ]
 
 [[package]]
