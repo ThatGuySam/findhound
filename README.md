@@ -113,7 +113,7 @@ The app isn't ready to download yet, so you build it yourself. You need Xcode,
 which still has the app's first name, so clone it there.
 
 ```sh
-git clone https://github.com/ThatGuySam/sams-thread-search "$HOME/Library/Application Support/Recall"
+git clone https://github.com/ThatGuySam/findhound "$HOME/Library/Application Support/Recall"
 cd "$HOME/Library/Application Support/Recall"
 cargo build --locked --release
 ./refresh

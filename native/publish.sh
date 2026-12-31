@@ -1,10 +1,11 @@
 #!/bin/bash
-# Make a tested draft release public, for people without access to this repository:
+# Publish a tested disk image and its Homebrew cask. It takes the one package.sh
+# left in dist/, or else the draft release that the workflow made:
 #   native/publish.sh 0.1.0          publish the disk image and the Homebrew cask
 #   native/publish.sh --check 0.1.0  only check the draft and print the cask
 # Uses your GitHub CLI sign-in, so no extra secret is stored anywhere.
 set -euo pipefail
-SOURCE=ThatGuySam/sams-thread-search
+SOURCE=ThatGuySam/findhound
 TAP=ThatGuySam/homebrew-tap
 
 check=
@@ -17,7 +18,13 @@ file=$token-$version-arm64.dmg
 work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
 
-gh release download "v$version" --repo "$SOURCE" --pattern "$file" --dir "$work"
+draft=
+if [[ -e dist/$file ]]; then
+  cp "dist/$file" "$work"
+else
+  draft=1
+  gh release download "v$version" --repo "$SOURCE" --pattern "$file" --dir "$work"
+fi
 xcrun stapler validate "$work/$file"
 spctl --assess --type open --context context:primary-signature --verbose "$work/$file"
 sha=$(shasum -a 256 "$work/$file" | cut -d ' ' -f 1)
@@ -52,4 +59,4 @@ PY
   git commit --quiet -m "chore(cask): update $NAME to $version"
   git push --quiet
 )
-gh release edit "v$version" --repo "$SOURCE" --draft=false
+if [[ $draft ]]; then gh release edit "v$version" --repo "$SOURCE" --draft=false; fi

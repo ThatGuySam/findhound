@@ -18,8 +18,8 @@ The packaged app uses the same store as a checkout. It has no build or refresh
 step, so it draws its icons and scans for new conversations each time it opens.
 Search by meaning is not included.
 
-Share only disk images built by the workflow below. One built on your own Mac
-contains your home folder's path.
+The build stops if a file still holds a path from your Mac, so a disk image from
+your own Mac is fine to share.
 
 ### Command line only
 
@@ -47,7 +47,17 @@ cask without linking its command, and the two could drift apart.
 
 ### The app
 
-To publish a version:
+On a Mac whose keychain has a Developer ID Application certificate, which Xcode
+can make under Settings, Accounts, Manage Certificates:
+
+```sh
+SIGN_IDENTITY="Developer ID Application" NOTARY_PROFILE=findhound native/package.sh
+```
+
+`xcrun notarytool store-credentials findhound` saves that profile once. Then try
+the disk image in `dist/` and run `native/publish.sh 0.1.0`.
+
+GitHub can build it instead:
 
 1. Push a tag, such as `git tag v0.1.0 && git push origin v0.1.0`. The
    [release workflow](../.github/workflows/release.yml) tests and builds the app

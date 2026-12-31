@@ -8,6 +8,8 @@
 # NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER
 #                App Store Connect API key (path to the .p8 file, ID, issuer).
 #                With all three, Apple notarizes the disk image.
+# NOTARY_PROFILE Instead of those, a sign-in saved on this Mac by
+#                `xcrun notarytool store-credentials`.
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
@@ -25,6 +27,7 @@ version=$(python3 native/formula.py version)
 [[ ${1:-$version} == "$version" ]] || { echo "Cargo.toml has version $version. Change it there first." >&2; exit 2; }
 umask 022
 export MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS RECALL_NAME=$NAME
+source native/private.sh
 
 dist=$root/dist
 rm -rf "$dist"
@@ -37,7 +40,7 @@ cargo build --locked --release --manifest-path native/rune/Cargo.toml
 install -m 755 target/release/finder "$contents/MacOS/finder"
 install -m 755 native/rune/target/release/recall-rune "$contents/MacOS/$NAME"
 # Icons come from each person's own apps, so the packaged app draws them itself.
-xcrun swiftc -O -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
+xcrun swiftc -O -file-prefix-map "$here=/build/src" -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
 
 resources=$contents/Resources
 native/scripts.sh "$resources/app"
@@ -84,6 +87,8 @@ cat > "$contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$contents/Info.plist"
 
+check_private "$dist/image"
+
 identity=${SIGN_IDENTITY:--}
 options=(--force --sign "$identity")
 if [[ $identity != - ]]; then
@@ -104,9 +109,14 @@ hdiutil create -quiet -volname "$NAME" -srcfolder "$dist/image" -format UDZO -fs
 if [[ $identity != - ]]; then
   codesign --force --timestamp --sign "$identity" "$image"
 fi
-if [[ $identity != - && -n ${NOTARY_KEY:-} && -n ${NOTARY_KEY_ID:-} && -n ${NOTARY_ISSUER:-} ]]; then
-  xcrun notarytool submit "$image" --wait --timeout 1h \
-    --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
+login=()
+if [[ -n ${NOTARY_PROFILE:-} ]]; then
+  login=(--keychain-profile "$NOTARY_PROFILE")
+elif [[ -n ${NOTARY_KEY:-} && -n ${NOTARY_KEY_ID:-} && -n ${NOTARY_ISSUER:-} ]]; then
+  login=(--key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+fi
+if [[ $identity != - && ${#login[@]} -gt 0 ]]; then
+  xcrun notarytool submit "$image" --wait --timeout 1h "${login[@]}"
   xcrun stapler staple "$image"
   spctl --assess --type open --context context:primary-signature --verbose "$image"
 else

@@ -10,10 +10,7 @@ cd "$(dirname "$0")/.."
 version=$(python3 native/formula.py version)
 umask 022
 export MACOSX_DEPLOYMENT_TARGET=14.0
-# Programs hold build paths. Keep this computer's user name and folders out.
-here=$(pwd -P)
-export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$here=/build/src"
-export RECALL_CHECKOUT=/build/src
+source native/private.sh
 
 name=$(python3 native/formula.py name)-cli-$version
 folder=dist/$name
@@ -26,12 +23,9 @@ for target in aarch64-apple-darwin x86_64-apple-darwin; do
 done
 lipo -create "${built[@]}" -output "$folder/bin/finder"
 codesign --force --sign - "$folder/bin/finder"
-if grep -aqF -e "$HOME/" -e "$here" "$folder/bin/finder"; then
-  echo "The program holds a path from this computer." >&2
-  exit 1
-fi
 # The same folders as the packaged app, so the program finds its scripts.
 native/scripts.sh "$folder/Resources/app"
+check_private "$folder"
 # An archive lists the owner of each file, so leave this computer's user out of it.
 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel \
   -czf "$folder.tar.gz" -C dist "$name"
