@@ -827,11 +827,11 @@ fn test_loading(mut s: State, mut child: std.sys.IoChild) -> bool {
     true
 }
 fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui.WindowHost, std.sys.Fs } {
-    let sh = ui.Window.open(750.0, 568.0, "Recall · Blood", .Dark, .Standard {})
+    let sh = ui.Window.open(750.0, 592.0, "Recall · Blood", .Dark, .Standard {})
     if !sh.is_open() { return 2u8 }
     defer sh.close()
     load_icons(mut s, mut sh, "${icons}/index.txt", "${icons}/sheet.rgba")
-    let scene = ui.Scene.new<Msg>(750.0, 568.0)
+    let scene = ui.Scene.new<Msg>(750.0, 592.0)
     let ev = std.buf.filled<ui.engine.HostEvent>(1, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     ui.dispatch_with(mut scene, mut s, .Focus, draw, on)
     let open = true

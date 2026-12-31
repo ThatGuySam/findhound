@@ -461,14 +461,18 @@ impl Render for Model {
 struct Hint(String);
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .max_w(px(360.))
-            .text_sm()
-            .bg(rgb(0x303035))
-            .text_color(rgb(0xffffff))
-            .p_2()
-            .rounded_md()
-            .child(self.0.clone())
+        // GPUI puts this at the pointer, or above it near the bottom of the window. The
+        // clear space on both sides keeps the label off the button.
+        div().py(px(26.)).child(
+            div()
+                .max_w(px(360.))
+                .text_sm()
+                .bg(rgb(0x303035))
+                .text_color(rgb(0xffffff))
+                .p_2()
+                .rounded_md()
+                .child(self.0.clone()),
+        )
     }
 }
 fn main() {
