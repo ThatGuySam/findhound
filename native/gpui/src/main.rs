@@ -1,5 +1,9 @@
+mod gallery;
+mod kit;
 #[path = "../../search.rs"]
 mod search;
+#[cfg(feature = "snap")]
+mod snap;
 use gpui::{
     App, Bounds, Context, FocusHandle, KeyDownEvent, TitlebarOptions, Window, WindowBounds,
     WindowOptions, div, img, prelude::*, px, rgb, size,
@@ -487,26 +491,27 @@ fn main() {
     #[cfg(feature = "snap")]
     if let Ok(path) = std::env::var("RECALL_SNAP") {
         assert_eq!(std::env::var("RECALL_DEMO").unwrap(), "1");
-        let mut cx = gpui::HeadlessAppContext::with_platform(
-            gpui_platform::current_platform(true).text_system(),
-            std::sync::Arc::new(()),
-            gpui_platform::current_headless_renderer,
-        );
-        let win = cx
-            .open_window(size(px(720.), px(550.)), |_, cx| {
+        let kit = std::env::var("RECALL_KIT").unwrap_or_default();
+        let dark = std::env::var("RECALL_LOOK").as_deref() != Ok("light");
+        let init = move |cx: &mut App| {
+            gpui_base::init(cx);
+            kit::set(kit::Kit::named(&kit), dark, cx);
+        };
+        if std::env::var("RECALL_VIEW").as_deref() == Ok("kit") {
+            snap::run(path, init, |window, cx| {
+                let view = cx.new(|cx| gallery::Gallery::new(window, cx));
+                cx.new(|cx| gpui_base::Root::new(view, window, cx))
+            });
+        } else {
+            snap::run(path, init, |_, cx| {
                 cx.new(|cx| Model {
                     focus: cx.focus_handle(),
                     data: search::Search::load(),
                     icons: search::icon_dir(),
                     scroll: Default::default(),
                 })
-            })
-            .unwrap();
-        cx.run_until_parked();
-        cx.capture_screenshot(win.into())
-            .unwrap()
-            .save(path)
-            .unwrap();
+            });
+        }
         return;
     }
     // Without its window the app shows nothing, and a click in the Dock would not help.
