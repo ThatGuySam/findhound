@@ -4,10 +4,45 @@ use super::{
     missing,
     preview::{self, clean},
     store,
-    store::Live,
-    Index, Value,
+    store::{Live, Ready},
+    tags, Index, Value,
 };
-use std::io::{self, BufRead, Write};
+use std::{
+    collections::VecDeque,
+    io::{self, BufRead, Write},
+    time::Duration,
+};
+
+/// Loading that ends within this time is not worth showing.
+const BLINK: Duration = Duration::from_millis(100);
+/// Lists that a late click can still refer to.
+const KEPT: usize = 16;
+
+/// A list as it was sent. Its number counts the replies to searches, from 1.
+struct Sent {
+    number: usize,
+    query: String,
+    docs: Vec<Value>,
+}
+
+/// Find a row by what the client saw: "3/0" is the first row of the third list. A row
+/// without a list is one of the latest.
+fn seen<'a>(sent: &'a VecDeque<Sent>, row: &str) -> Option<(&'a Sent, &'a Value)> {
+    let (list, row) = match row.split_once('/') {
+        Some((number, row)) => {
+            let number: usize = number.parse().ok()?;
+            (sent.iter().find(|s| s.number == number)?, row)
+        }
+        None => (sent.back()?, row),
+    };
+    Some((list, list.docs.get(row.parse::<usize>().ok()?)?))
+}
+
+/// The reply to a search that has to wait. The client shows placeholders and asks again.
+/// The last column is 1 when leaving out other computers would help.
+fn loading(others: bool) -> String {
+    format!("\tloading\t{}\n", u8::from(others))
+}
 
 fn row(doc: &Value, query: &str) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
@@ -241,14 +276,17 @@ fn recent(index: &Index, history: &[String]) -> Vec<(String, String)> {
     list
 }
 
+fn like_id(query: &str) -> bool {
+    query.len() >= 16
+        && query
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+}
+
 // The named conversation whose ID was searched for. Short IDs could be ordinary words.
 fn conversation<'a>(index: &'a Index, query: &str) -> Option<&'a Value> {
     let id = query.trim();
-    if id.len() < 16
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-    {
+    if !like_id(id) {
         return None;
     }
     index.docs.iter().map(|d| &d.meta).find(|m| {
@@ -278,8 +316,19 @@ fn python() -> &'static str {
 pub(super) fn run(live: Live) -> io::Result<()> {
     use std::process::{Command, Stdio};
     let mut out = io::BufWriter::new(io::stdout().lock());
-    let mut last: Vec<Value> = Vec::new();
-    let mut previous = String::new();
+    let mut sent: VecDeque<Sent> = VecDeque::new();
+    let mut number = 0;
+    // Rows to open with while the index loads, and whether other computers have records.
+    let mut newest: Option<Option<Index>> = None;
+    let mut copies: Option<bool> = None;
+    let mut blinked = false;
+    // Tests and comparisons need the full results from the start.
+    let whole = ["RECALL_WAIT", "RECALL_PROBE", "RECALL_TEST"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some());
+    if whole {
+        live.wait(Ready::All, Duration::MAX);
+    }
     let mut jobs: Vec<std::process::Child> = vec![];
     let open = Open::default();
     open.refresh(false);
@@ -303,7 +352,12 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 continue;
             }
             if control == "recent" {
-                let list = recent(&live.get(), &history());
+                let past = history();
+                // Searches for an ID are listed by name, which takes the index.
+                if past.iter().any(|q| like_id(q.trim())) {
+                    live.wait(Ready::All, Duration::from_secs(20));
+                }
+                let list = recent(&live.get(), &past);
                 let labels: Vec<_> = list.iter().map(|(label, _)| label).collect();
                 let r = adapter
                     .args(["recent", &serde_json::json!(labels).to_string()])
@@ -322,50 +376,90 @@ pub(super) fn run(live: Live) -> io::Result<()> {
             }
             // The client asks for the search behind Show all, then runs it.
             if let Some(i) = control.strip_prefix("show:") {
-                let doc = i.parse::<usize>().ok().and_then(|i| last.get(i));
+                let doc = seen(&sent, i).map(|(_, doc)| doc);
                 let show = doc.and_then(|d| d["links"]["Show"].as_str()).unwrap_or("");
                 writeln!(out, "{}", clean(show))?;
                 out.write_all(&[0])?;
                 out.flush()?;
                 continue;
             }
-            if let Some((a, b)) = control.split_once(':') {
-                if let (Ok(i), Ok(j)) = (a.parse::<usize>(), b.parse::<usize>()) {
-                    if let Some(doc) = last.get(i) {
-                        if let Some((label, value)) = actions(doc).get(j) {
-                            let mut child = adapter
-                                .arg("open")
-                                .stdin(Stdio::piped())
-                                .stdout(Stdio::null())
-                                .spawn()?;
-                            let _ = serde_json::to_writer(
-                                child.stdin.take().unwrap(),
-                                &serde_json::json!([
-                                    doc["source"],
-                                    label,
-                                    value,
-                                    previous,
-                                    doc["uid"]
-                                ]),
-                            );
-                            jobs.push(child);
-                        }
-                    }
-                }
+            let picked = control.split_once(':').and_then(|(row, action)| {
+                let (list, doc) = seen(&sent, row)?;
+                let (label, value) = *actions(doc).get(action.parse::<usize>().ok()?)?;
+                Some((list, doc, label, value))
+            });
+            if let Some((list, doc, label, value)) = picked {
+                let mut child = adapter
+                    .arg("open")
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .spawn()?;
+                let _ = serde_json::to_writer(
+                    child.stdin.take().unwrap(),
+                    &serde_json::json!([doc["source"], label, value, list.query, doc["uid"]]),
+                );
+                jobs.push(child);
             }
             continue;
         }
+        let (words, filters) = tags::parse(&query);
+        let blank = words.is_empty() && filters.is_empty();
+        let here = filters.iter().any(|f| f.stays_here());
+        let wanted = if here { Ready::Here } else { Ready::All };
+        let mut ready = live.wait(wanted, Duration::ZERO);
+        if ready < wanted && blank && newest.is_none() {
+            newest = Some(store::newest());
+        }
+        let first = newest.as_ref().and_then(Option::as_ref);
+        if ready < wanted && !(blank && first.is_some()) && !blinked {
+            blinked = true;
+            ready = live.wait(wanted, BLINK);
+        }
         // These are copies, so an action still matches the list on screen after a reload.
-        open.refresh(true);
-        last = open.search(&live.get(), &query, 80);
-        for m in &last {
+        let docs = if ready >= wanted {
+            // What is open leads the list before typing, so only that list waits for it.
+            open.refresh(blank);
+            open.search(&live.get(), &query, 80)
+        } else if let (true, Some(first)) = (blank, first) {
+            open.search(first, "", 80)
+        } else {
+            let others = !here && *copies.get_or_insert_with(|| live.has_copies());
+            out.write_all(loading(others).as_bytes())?;
+            vec![]
+        };
+        for m in &docs {
             out.write_all(row(m, &query).as_bytes())?;
         }
-        previous = query;
+        number += 1;
+        if sent.len() == KEPT {
+            sent.pop_front();
+        }
+        sent.push_back(Sent {
+            number,
+            query,
+            docs,
+        });
         out.write_all(&[0])?;
         out.flush()?;
     }
     Ok(())
+}
+
+#[test]
+fn a_late_click_finds_the_row_it_was_aimed_at() {
+    let list = |number: usize, title: &str| Sent {
+        number,
+        query: title.into(),
+        docs: vec![serde_json::json!({"title": title})],
+    };
+    let sent = VecDeque::from([list(3, "before"), list(4, "after")]);
+    let title = |row: &str| seen(&sent, row).map(|(_, doc)| doc["title"].as_str().unwrap());
+    assert_eq!(title("3/0"), Some("before"));
+    assert_eq!(title("4/0"), Some("after"));
+    assert_eq!(title("0"), Some("after"));
+    for gone in ["2/0", "3/1", "x", "3/", "/0"] {
+        assert_eq!(title(gone), None);
+    }
 }
 
 #[test]

@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS records(
     origin TEXT, version INTEGER, text TEXT NOT NULL,
     UNIQUE(snapshot, identity));
 CREATE INDEX IF NOT EXISTS by_identity ON records(identity);
+CREATE INDEX IF NOT EXISTS by_updated ON records(updated);
 CREATE TABLE IF NOT EXISTS skipped(
     snapshot TEXT, origin TEXT, version INTEGER, PRIMARY KEY(snapshot, origin));
 CREATE TABLE IF NOT EXISTS embeddings(id TEXT PRIMARY KEY, mtime INTEGER, vec BLOB);
@@ -107,6 +108,8 @@ def connect():
     db.execute("PRAGMA journal_mode=WAL")
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='catalog'").fetchone():
         db.executescript("BEGIN IMMEDIATE;" + SCHEMA + "COMMIT;")
+    # Stores from before this index existed. newest() in src/store.rs needs it.
+    db.execute("CREATE INDEX IF NOT EXISTS by_updated ON records(updated)")
     try:
         adopt(db)
     except BaseException:
