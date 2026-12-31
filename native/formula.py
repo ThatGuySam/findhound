@@ -38,6 +38,7 @@ class {name} < Formula
       Build the index first, then search it:
         {command} refresh
         {command} search calendar import
+      After an upgrade, refresh once more to keep searches fast.
       The index stays on this Mac, in ~/Library/Application Support/Recall/local.
       Uninstalling leaves it there.
     EOS
