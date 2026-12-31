@@ -25,7 +25,7 @@ contains your home folder's path.
 
 The command line version needs no Apple signing, because Homebrew doesn't have
 macOS check the files of a formula the way it does for an app. The
-[CLI workflow](../.github/workflows/cli.yml) runs when `native/VERSION` changes.
+[CLI workflow](../.github/workflows/cli.yml) runs when `Cargo.toml` changes.
 On a clean Mac it builds the download with `cli.sh`, installs it with Homebrew and
 runs a search. The run keeps the download and its formula.
 

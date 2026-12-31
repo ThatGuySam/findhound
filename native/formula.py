@@ -5,8 +5,10 @@
 native/cli.sh builds the download. Homebrew supplies Python.
 """
 
+from pathlib import Path
 import re
 import sys
+import tomllib
 
 # To rename the command, change this and the file name in the tap.
 NAME = "recall"
@@ -25,7 +27,9 @@ class {name} < Formula
   def install
     libexec.install "bin", "Resources"
     python = formula_opt_bin("python@{python}")/"python{python}"
-    (libexec/"Resources/python/bin").install_symlink python => "python3"
+    # Not install_symlink, which would pin the link to today's Python version.
+    (libexec/"Resources/python/bin").mkpath
+    ln_s python, libexec/"Resources/python/bin/python3"
     bin.install_symlink libexec/"bin/finder" => "{command}"
   end
 
@@ -46,6 +50,7 @@ class {name} < Formula
     (testpath/".claude/projects/x/#{{session}}.jsonl").write <<~JSON
       {{"type":"user","cwd":"/tmp","message":{{"content":"Plan the venue visit"}}}}
     JSON
+    assert_match version.to_s, shell_output("#{{bin}}/{command} --version")
     system bin/"{command}", "refresh"
     assert_match "Plan the venue visit", shell_output("#{{bin}}/{command} search venue")
   end
@@ -69,5 +74,11 @@ def formula(version, sha, url=None, name=NAME, python="3.14"):
     )
 
 
+def current():
+    file = Path(__file__).resolve().parents[1] / "Cargo.toml"
+    return tomllib.loads(file.read_text())["package"]["version"]
+
+
 if __name__ == "__main__":
-    print(NAME if sys.argv[1] == "name" else formula(*sys.argv[1:]), end="")
+    known = {"name": lambda: NAME, "version": current}
+    print(known[sys.argv[1]]() if sys.argv[1] in known else formula(*sys.argv[1:]), end="")

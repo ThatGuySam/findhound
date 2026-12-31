@@ -3,7 +3,7 @@
 name: CLI
 on:
   push:
-    paths: [native/VERSION]
+    paths: [Cargo.toml]
   workflow_dispatch:
 
 permissions:
@@ -19,10 +19,10 @@ jobs:
         run: |
           rustup toolchain install 1.100.1 --profile minimal --target x86_64-apple-darwin
           rustup default 1.100.1
-          native/cli.sh "$(cat native/VERSION)"
+          native/cli.sh
       - name: Install with Homebrew
         run: |
-          version=$(cat native/VERSION)
+          version=$(python3 native/formula.py version)
           name=$(python3 native/formula.py name)
           file=$PWD/dist/$name-cli-$version.tar.gz
           sha=$(shasum -a 256 "$file" | cut -d' ' -f1)
@@ -39,6 +39,7 @@ jobs:
         run: |
           name=$(python3 native/formula.py name)
           "$name" --help
+          "$name" --version
           "$name" search venue || true
           mkdir -p ~/.claude/projects/x
           echo '{"type":"user","cwd":"/tmp","message":{"content":"Plan the venue visit"}}' > ~/.claude/projects/x/11111111-1111-4111-8111-111111111111.jsonl
