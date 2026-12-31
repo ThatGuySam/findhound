@@ -127,11 +127,15 @@ The lists show only what is on this Mac, last opened first.
 
 - **Browsers.** Any app that registers for both web links and web pages, so new
   browsers need no change here. Apps that call themselves developer tools are
-  left out. More picks one that was missed.
-- **Terminals.** The ones Recall can control: Rex, Ghostty and Terminal.
+  left out. More shows those, and Other app picks anything else.
+- **Terminals.** The ones that can be told to run a command: Rex, Ghostty, iTerm,
+  Warp, WezTerm, kitty, Alacritty, Rio and Terminal. Warp needs the command in a
+  file, so Recall keeps one at ~/.warp/tab_configs/recall.toml. Hyper and cmux
+  do not accept commands from other apps. Add a terminal in
+  [actions.py](actions.py) and [icons.swift](icons.swift).
 - **AI apps.** The ones Recall can read, found by their history, app or command.
-  Show reveals the rest, and turning one on keeps it in the list. Each switch
-  is background indexing for that app. It starts only when one is turned on.
+  Show reveals the rest, and turning one on keeps it in the list. New
+  conversations are added from every app that is on. Apps start on once found.
 
 `recall-apps` finds the browsers and terminals and draws their icons each time
 the page opens. The times come from Spotlight and from the history files, stay

@@ -92,9 +92,9 @@ machine only.
 
 ### Stay up to date
 
-Run `recall refresh` to pick up new conversations. To do it automatically,
-open Settings in the app and turn on background indexing for the sources you
-want. To update Recall itself, run `git pull` and repeat the build steps.
+Recall adds new conversations by itself while an app is open, a few seconds
+after it starts and then every 15 minutes. Settings can turn that off for each
+AI app. Run `recall refresh` to update files, projects and sites too. To update Recall itself, run `git pull` and repeat the build steps.
 
 ### ChatGPT and Claude history
 

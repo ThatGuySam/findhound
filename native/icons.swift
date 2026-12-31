@@ -80,12 +80,15 @@ let boxes: [String: NSRect] = [
     "file": NSRect(x: 6.75, y: 1.75, width: 10.5, height: 10.5),
 ]
 
+func web() -> [URL] {
+    space.urlsForApplications(toOpen: URL(string: "https://example.org")!).map(\.standardizedFileURL)
+}
+
 /// Browsers claim both web links and web pages. Editors and mail apps claim one.
 /// Tools such as Hammerspoon claim both, but say they are developer tools.
 func browsers() -> [URL] {
     let pages = Set(space.urlsForApplications(toOpen: UTType.html).map(\.standardizedFileURL))
-    return space.urlsForApplications(toOpen: URL(string: "https://example.org")!)
-        .map(\.standardizedFileURL).filter(pages.contains)
+    return web().filter(pages.contains)
         .filter {
             Bundle(url: $0)?.infoDictionary?["LSApplicationCategoryType"] as? String
                 != "public.app-category.developer-tools"
@@ -151,17 +154,17 @@ let vscode = Mark(app: handler("vscode://file/x"), letter: "V", color: hex(0x247
 var icons: [(String, Mark)] = []
 var found: [[String: Any]] = []
 if listing {
-    func add(_ kind: String, _ app: URL) {
-        let name = app.deletingPathExtension().lastPathComponent
+    func add(_ kind: String, _ app: URL, _ known: String? = nil) {
+        let name = known ?? app.deletingPathExtension().lastPathComponent
         let id = Bundle(url: app)?.bundleIdentifier ?? name
         let safe = id.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") ? $0 : "-" }
         let icon = "pick-" + String(safe)
         // One row per app. The first is the copy macOS prefers.
-        let known = found.contains {
-            $0["kind"] as? String == kind
+        let repeated = found.contains {
+            ($0["kind"] as? String == "terminal") == (kind == "terminal")
                 && ($0["icon"] as? String == icon || $0["name"] as? String == name)
         }
-        if known || name.rangeOfCharacter(from: .controlCharacters) != nil { return }
+        if repeated || name.rangeOfCharacter(from: .controlCharacters) != nil { return }
         found.append([
             "kind": kind, "name": name, "path": app.path, "icon": icon,
             "running": running(app), "used": opened(app),
@@ -171,9 +174,20 @@ if listing {
     // Apps someone added by hand come first, so the filters do not apply to them.
     for path in CommandLine.arguments.dropFirst(3) { add("browser", URL(fileURLWithPath: path)) }
     for app in browsers() where installed(app) { add("browser", app) }
-    for id in ["com.superlogical.rex", "com.mitchellh.ghostty", "com.apple.Terminal"] {
+    // Less likely ones that More… shows: they open links, but are not plainly browsers.
+    for app in web() where !["/Volumes/", "/.Trash/", "/Library/Caches/"].contains(where: app.path.contains) {
+        add("maybe", app)
+    }
+    // Keep in step with TERMINALS in actions.py.
+    for (id, name) in [
+        ("com.superlogical.rex", "Rex"), ("com.mitchellh.ghostty", "Ghostty"),
+        ("com.googlecode.iterm2", "iTerm"), ("dev.warp.Warp-Stable", "Warp"),
+        ("com.github.wez.wezterm", "WezTerm"), ("net.kovidgoyal.kitty", "kitty"),
+        ("org.alacritty", "Alacritty"), ("com.raphaelamorim.rio", "Rio"),
+        ("com.apple.Terminal", "Terminal"),
+    ] {
         if let app = space.urlsForApplications(withBundleIdentifier: id).first(where: installed) {
-            add("terminal", app)
+            add("terminal", app, name)
         }
     }
     // Drawn again here, because these can be installed after the build.

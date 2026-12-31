@@ -29,14 +29,14 @@ class Settings(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def rows(self, error=None, more=False):
-        return settings.rows(actions.prefs(), settings.scheduled(), error, more)
+    def rows(self, error=None, opened=""):
+        return settings.rows(actions.prefs(), error, opened)
 
     def row(self, key, error=None):
         return next(r for r, _ in self.rows(error) if r[1] == key)
 
-    def listed(self, more=False):
-        return [r[1] for r, _ in self.rows(more=more) if r[1] in settings.SOURCES]
+    def listed(self, opened=""):
+        return [r[1] for r, _ in self.rows(opened=opened) if r[1] in settings.SOURCES]
 
     def finder(self, *found):
         """Stand in for recall-apps with a fixed answer."""
@@ -59,7 +59,8 @@ class Settings(unittest.TestCase):
         (self.root / "Applications/Safari.app").mkdir(parents=True)
         actions.prefs(browser="Arc")
         self.assertEqual(
-            self.row("browser")[4:], ("Arc", "System default", "Safari", "Arc", "More…")
+            self.row("browser")[4:],
+            ("Arc", "System default", "Safari", "Arc", "Other app…"),
         )
         with self.assertRaises(ValueError):
             settings.change("browser", "Calculator")
@@ -79,19 +80,21 @@ class Settings(unittest.TestCase):
             dict(kind="terminal", name="Rex", path="/r", icon="pick-r", used=1),
         )
         row, icons = next(r for r in self.rows() if r[0][1] == "browser")
-        self.assertEqual(row[5:], ("System default", "Zen", "Dia", "Safari", "More…"))
+        self.assertEqual(
+            row[5:], ("System default", "Zen", "Dia", "Safari", "Other app…")
+        )
         self.assertEqual(icons, ["web-other", "pick-z", "pick-d", "pick-s", ""])
         settings.change("browser", "Dia")
         self.assertEqual(actions.prefs()["browser_app"], "/d")
         settings.change("browser", "System default")
         self.assertEqual(actions.prefs()["browser_app"], "")
 
-    def test_more_adds_a_browser_by_hand(self):
+    def test_other_app_adds_a_browser_by_hand(self):
         app = self.root / "elsewhere/New Browser.app"
         app.mkdir(parents=True)
         done = subprocess.CompletedProcess([], 0, f"{app}/\n", "")
         with patch.object(settings.subprocess, "run", return_value=done):
-            self.assertIsNone(settings.change("browser", "More…"))
+            self.assertIsNone(settings.change("browser", "Other app…"))
         cmd = actions.command(
             "ChatGPT", "Web", "https://chatgpt.com/c/x", actions.prefs()
         )
@@ -99,10 +102,10 @@ class Settings(unittest.TestCase):
         settings.change("browser", "System default")
         self.assertIn("New Browser", self.row("browser"))
 
-    def test_cancelling_more_changes_nothing(self):
+    def test_cancelling_other_app_changes_nothing(self):
         done = subprocess.CompletedProcess([], 1, "", "User canceled. (-128)")
         with patch.object(settings.subprocess, "run", return_value=done):
-            self.assertIsNone(settings.change("browser", "More…"))
+            self.assertIsNone(settings.change("browser", "Other app…"))
         self.assertEqual(actions.prefs(), {})
 
     def test_ai_apps_are_found_and_sorted_by_use(self):
@@ -122,8 +125,9 @@ class Settings(unittest.TestCase):
     def test_an_app_that_was_not_found_can_be_turned_on(self):
         self.history(".codex/state_5.sqlite", 100)
         self.assertEqual(self.row("more")[2], "4 more apps not found on this Mac")
-        self.assertEqual(self.listed(more=True), list(settings.SOURCES))
-        self.schedule("antigravity")
+        self.assertEqual(self.listed("a"), list(settings.SOURCES))
+        self.assertEqual(self.row("codex")[4], "on")
+        settings.change("antigravity", "on")
         self.assertEqual(self.listed(), ["codex", "antigravity"])
         self.assertEqual(self.row("more")[2], "3 more apps not found on this Mac")
 
@@ -134,26 +138,42 @@ class Settings(unittest.TestCase):
         settings.change("clear", "")
         self.assertEqual(self.row("clear")[2:], ("No saved searches", "", ""))
 
-    def test_indexing_keeps_other_sources(self):
-        self.schedule("codex")
-        with patch.object(settings.subprocess, "run") as run:
-            settings.change("opencode", "on")
-        self.assertEqual(
-            [c.args[0][2:] for c in run.call_args_list],
-            [["stop"], ["enable", "codex", "opencode"]],
+    def test_more_shows_less_likely_browsers(self):
+        self.finder(
+            dict(kind="browser", name="Safari", path="/s", icon="pick-s", used=5),
+            dict(
+                kind="maybe",
+                name="Polypane",
+                path=str(self.root),
+                icon="pick-p",
+                used=9,
+            ),
         )
+        self.assertEqual(self.row("browser")[5:], ("System default", "Safari", "More…"))
+        wide = next(r for r, _ in self.rows(opened="b") if r[1] == "browser")
+        self.assertEqual(wide[6:], ("Safari", "Polypane", "Other app…"))
+        settings.change("browser", "Polypane")
+        self.assertEqual(actions.prefs()["added_browsers"], [str(self.root)])
+
+    def test_turning_an_app_off_also_leaves_the_schedule(self):
+        self.schedule("codex", "opencode")
         with patch.object(settings.subprocess, "run") as run:
             settings.change("codex", "off")
-            settings.change("opencode", "off")
-        self.assertEqual([c.args[0][2:] for c in run.call_args_list], [["stop"]])
+            settings.change("t3", "off")
+        self.assertEqual(
+            [c.args[0][2:] for c in run.call_args_list],
+            [["stop"], ["enable", "opencode"]],
+        )
+        self.assertEqual(actions.prefs()["index"], {"codex": False, "t3": False})
 
     def test_failed_indexing_change_is_reported(self):
         self.schedule("codex")
+        self.history(".codex/state_5.sqlite", 100)
         failed = subprocess.CalledProcessError(1, "launchctl")
         with patch.object(settings.subprocess, "run", side_effect=failed):
             error = settings.change("codex", "off")
         self.assertEqual(
-            error, ("index", "Codex did not change. Indexing is on for Codex.")
+            error, ("index", "Codex did not change. The schedule covers Codex.")
         )
         self.assertEqual(self.row("codex")[4], "on")
         self.assertEqual(self.row("index", error)[::2], ("error", "AI apps", ""))

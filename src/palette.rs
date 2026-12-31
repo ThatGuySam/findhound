@@ -275,7 +275,31 @@ fn python() -> &'static str {
     }
 }
 
+/// Add new conversations while an app is open. The reload in store.rs picks them up.
+fn keep_current() {
+    let set = |key: &str| std::env::var_os(key).is_some();
+    if set("RECALL_DEMO") || set("RECALL_PROBE") {
+        return;
+    }
+    std::thread::spawn(|| {
+        use std::process::{Command, Stdio};
+        // Leave the first searches alone.
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        loop {
+            // Standard output belongs to the app, so nothing else may write there.
+            let _ = Command::new(python())
+                .args(["background.py", "auto"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            std::thread::sleep(std::time::Duration::from_secs(15 * 60));
+        }
+    });
+}
+
 pub(super) fn run(live: Live) -> io::Result<()> {
+    keep_current();
     use std::process::{Command, Stdio};
     let mut out = io::BufWriter::new(io::stdout().lock());
     let mut last: Vec<Value> = Vec::new();

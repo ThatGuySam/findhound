@@ -157,8 +157,14 @@ The store contains private paths, settings and excerpts.
 
 ## Incremental indexing on macOS
 
-Choose the local histories to include: codex, claude-code, opencode, t3 or
-antigravity. The schedule is off until enabled. Omit any unwanted source.
+While a Mac app is open it runs `background.py auto` at low priority, a few
+seconds after launch and then every 15 minutes. That adds conversations that
+changed since the last full refresh, except from apps turned off in Settings.
+
+A schedule also covers the time when no app is open. Choose the local histories
+to include: codex, claude-code, opencode, t3 or antigravity. The schedule is off
+until enabled. Omit any unwanted source. Turning an app off in Settings also
+takes it out of the schedule.
 
 ```sh
 recall config background run codex --batch 12
