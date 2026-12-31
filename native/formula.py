@@ -2,8 +2,9 @@
 
     python3 native/formula.py VERSION SHA256 [URL]
 
-native/package.sh builds the download. Apple silicon gets the whole app, which
-brings the command and Python. Intel gets the command, with Homebrew's Python.
+native/package.sh builds the download. The app brings the command
+and Python. It needs Apple silicon, because Homebrew no longer has ready-made
+programs for Intel Macs.
 """
 
 from pathlib import Path
@@ -23,34 +24,19 @@ class {name} < Formula
   url "{url}"
   sha256 "{sha}"
 
+  depends_on arch: :arm64
   depends_on macos: :sonoma
 
-  on_intel do
-    depends_on "python@{python}"
-  end
-
   def install
-    if Hardware::CPU.arm?
-      prefix.install "{bundle}.app"
-      bin.install_symlink prefix/"{bundle}.app/Contents/MacOS/finder" => "{command}"
-    else
-      (libexec/"bin").install "{bundle}.app/Contents/MacOS/finder"
-      (libexec/"Resources").install "{bundle}.app/Contents/Resources/app"
-      python = formula_opt_bin("python@{python}")/"python{python}"
-      # Not install_symlink, which would pin the link to today's Python version.
-      (libexec/"Resources/python/bin").mkpath
-      ln_s python, libexec/"Resources/python/bin/python3"
-      bin.install_symlink libexec/"bin/finder" => "{command}"
-    end
+    prefix.install "{bundle}.app"
+    bin.install_symlink prefix/"{bundle}.app/Contents/MacOS/finder" => "{command}"
     generate_completions_from_executable(bin/"{command}", "completions", shells: [:bash, :zsh])
   end
 
   def caveats
-    start = <<~EOS
+    <<~EOS
       Open the app and put it in Applications. Do this after an upgrade too:
         {command} app
-    EOS
-    rest = <<~EOS
       Or search from the terminal:
         {command} refresh
         {command} search calendar import
@@ -58,9 +44,6 @@ class {name} < Formula
       The index stays on this Mac, in ~/Library/Application Support/Findhound.
       Uninstalling leaves the index and the copy in Applications.
     EOS
-    return rest if Hardware::CPU.intel?
-
-    start + rest
   end
 
   test do
@@ -78,7 +61,7 @@ end
 """
 
 
-def formula(version, sha, url=None, name=NAME, bundle=BUNDLE, python="3.14"):
+def formula(version, sha, url=None, name=NAME, bundle=BUNDLE):
     if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", version):
         raise ValueError("Unexpected version " + version)
     if not re.fullmatch("[0-9a-f]{64}", sha):
@@ -91,7 +74,6 @@ def formula(version, sha, url=None, name=NAME, bundle=BUNDLE, python="3.14"):
         repo=REPO,
         url=url or f"https://github.com/{REPO}/releases/download/{file}/{file}.tar.gz",
         sha=sha,
-        python=python,
     )
 
 

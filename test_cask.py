@@ -33,7 +33,6 @@ class Formula(unittest.TestCase):
             "/releases/download/find-again-0.1.0/find-again-0.1.0.tar.gz",
             'sha256 "' + "a" * 64,
             '"Find Again.app/Contents/MacOS/finder" => "find-again"',
-            'libexec/"bin/finder" => "find-again"',
         ):
             self.assertIn(part, out)
 
