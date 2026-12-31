@@ -504,7 +504,9 @@ fn main() {
             .unwrap();
         return;
     }
-    gpui_platform::application().run(|cx: &mut App| {
+    // Without its window the app shows nothing, and a click in the Dock would not help.
+    let app = gpui_platform::application().with_quit_mode(gpui::QuitMode::LastWindowClosed);
+    app.run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(720.), px(550.)), cx);
         cx.open_window(
             WindowOptions {
