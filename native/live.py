@@ -243,7 +243,7 @@ def app_items():
 
 
 def items():
-    """Rex tabs come first, because Recall can go straight to them."""
+    """Rex tabs come first, because Findhound can go straight to them."""
     return rex_items() + app_items()
 
 

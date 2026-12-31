@@ -1,6 +1,7 @@
 import unittest
 
 from native.cask import cask, token
+from native.formula import formula
 
 
 class Cask(unittest.TestCase):
@@ -22,6 +23,23 @@ class Cask(unittest.TestCase):
         for version, sha in (("1", "a" * 64), ('1.0"', "a" * 64), ("1.0", "none")):
             with self.assertRaises(ValueError):
                 cask("me/tap", "App", "org.example.app", version, sha)
+
+
+class Formula(unittest.TestCase):
+    def test_points_at_the_public_download(self):
+        out = formula("0.1.0", "a" * 64, name="find-again")
+        for part in (
+            "class FindAgain < Formula",
+            "/releases/download/find-again-cli-0.1.0/find-again-cli-0.1.0.tar.gz",
+            'sha256 "' + "a" * 64,
+            'libexec/"bin/finder" => "find-again"',
+        ):
+            self.assertIn(part, out)
+
+    def test_refuses_odd_input(self):
+        for version, sha in (("1", "a" * 64), ("0.1.0", "none")):
+            with self.assertRaises(ValueError):
+                formula(version, sha)
 
 
 if __name__ == "__main__":

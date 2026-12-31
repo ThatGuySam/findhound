@@ -51,7 +51,7 @@ fn stamp() -> io::Result<Value> {
     }))
 }
 
-/// Open the file if it belongs to this store and this version of Recall.
+/// Open the file if it belongs to this store and this version of Findhound.
 fn current(db: &Connection) -> io::Result<Fast> {
     let file = Fast::open(&path("index"))?;
     let wanted = stamp()?;
@@ -232,7 +232,7 @@ impl Saved {
                 }
             }
         }
-        // What Recall needs from the person comes after this computer's records.
+        // What Findhound needs from the person comes after this computer's records.
         let mut waiting = Some(&notices);
         let mut add = |doc: Value, at: usize, small: &mut Index| {
             slots.push(at << LOW | small.docs.len());

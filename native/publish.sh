@@ -30,8 +30,26 @@ fi
 # Fixed notes, because generated ones would list this repository's changes.
 gh release create "$token-$version" "$work/$file" --repo "$TAP" --title "$NAME $version" \
   --notes "Install with: brew install --cask $(echo "${TAP/homebrew-/}" | tr '[:upper:]' '[:lower:]')/$token"
-path=repos/$TAP/contents/Casks/$token.rb
-old=$(gh api "$path" --jq .sha 2>/dev/null) || old=
-gh api -X PUT "$path" -f message="chore(cask): update $NAME to $version" \
-  -f content="$(base64 < "$work/cask.rb" | tr -d '\n')" ${old:+-f sha="$old"} --jq .commit.html_url
+gh repo clone "$TAP" "$work/tap" -- --quiet --depth 1
+cp "$work/cask.rb" "$work/tap/Casks/$token.rb"
+(
+  cd "$work/tap"
+  git add Casks
+  # The app brings the command, so it replaces the command line version. Homebrew
+  # switches people over at their next update. In one commit, so that no update
+  # finds the formula gone and nothing to move to.
+  if [[ -e Formula/$token.rb ]]; then
+    git rm --quiet "Formula/$token.rb"
+    python3 - "$token" <<'PY'
+import json, pathlib, sys
+file = pathlib.Path("tap_migrations.json")
+moved = json.loads(file.read_text()) if file.exists() else {}
+moved[sys.argv[1]] = sys.argv[1]
+file.write_text(json.dumps(moved, indent=2) + "\n")
+PY
+    git add tap_migrations.json
+  fi
+  git commit --quiet -m "chore(cask): update $NAME to $version"
+  git push --quiet
+)
 gh release edit "v$version" --repo "$SOURCE" --draft=false

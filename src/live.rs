@@ -130,7 +130,7 @@ impl Open {
             // Before typing, show what is open first.
             for hit in &mut hits {
                 hit.0 = if hit.3["source"] == super::missing::NOTICE {
-                    2 // Something Recall needs from the person.
+                    2 // Something Findhound needs from the person.
                 } else {
                     let id = (get(&hit.3, "source"), get(&hit.3, "uid"));
                     usize::from(targets.contains_key(&(id.0.as_str(), id.1.as_str())))

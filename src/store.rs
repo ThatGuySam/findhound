@@ -18,7 +18,7 @@ use std::{
     time::Duration,
 };
 
-pub const EMPTY: &str = "Nothing is indexed yet. Run: recall refresh\n\
+pub const EMPTY: &str = "Nothing is indexed yet. Run: findhound refresh\n\
     If you just did, it found no conversations from the apps it knows on this computer.";
 
 /// Keep in step with home() in store.py.
@@ -29,11 +29,17 @@ pub fn home() -> PathBuf {
     }
     let user = PathBuf::from(set("HOME").unwrap_or_default());
     if cfg!(target_os = "macos") {
-        return user.join("Library/Application Support/Recall/local");
+        // The name before Findhound. Whoever has that folder keeps using it.
+        let old = user.join("Library/Application Support/Recall/local");
+        return if old.is_dir() {
+            old
+        } else {
+            user.join("Library/Application Support/Findhound")
+        };
     }
     set("XDG_DATA_HOME")
         .map_or(user.join(".local/share"), PathBuf::from)
-        .join("recall")
+        .join("findhound")
 }
 
 /// Contents/Resources when this program runs inside the packaged app.
@@ -48,7 +54,9 @@ pub fn packaged() -> Option<PathBuf> {
 
 /// The folder with the helper scripts: the packaged app's copy or the checkout.
 pub fn root() -> PathBuf {
-    packaged().map_or(env!("CARGO_MANIFEST_DIR").into(), |r| r.join("app"))
+    // cli.sh sets RECALL_CHECKOUT, to leave its own folder out of the download.
+    let checkout = option_env!("RECALL_CHECKOUT").unwrap_or(env!("CARGO_MANIFEST_DIR"));
+    packaged().map_or(checkout.into(), |r| r.join("app"))
 }
 
 /// The packaged app brings its own Python. A checkout prefers Homebrew's, because
@@ -79,11 +87,35 @@ pub fn aliases() -> Vec<(String, String)> {
 }
 
 pub fn open() -> rusqlite::Result<Connection> {
-    let db = Connection::open_with_flags(
-        home().join("recall.sqlite"),
+    let path = home().join("recall.sqlite");
+    let mut db = Connection::open_with_flags(
+        &path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     db.busy_timeout(Duration::from_secs(30))?;
+    // An agent's sandbox may not write here, and SQLite then can't make the two files it
+    // shares with other readers. Without a log beside it the store is complete by itself.
+    let log = path.with_file_name("recall.sqlite-wal");
+    if db
+        .query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
+        .is_err()
+        && !log.exists()
+    {
+        let mut uri = String::from("file:");
+        for b in path.as_os_str().as_encoded_bytes() {
+            match b {
+                b'/' | b'.' | b'-' | b'_' => uri.push(*b as char),
+                b if b.is_ascii_alphanumeric() => uri.push(*b as char),
+                b => uri += &format!("%{b:02X}"),
+            }
+        }
+        db = Connection::open_with_flags(
+            uri + "?immutable=1",
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX
+                | OpenFlags::SQLITE_OPEN_URI,
+        )?;
+    }
     db.pragma_update(None, "query_only", true)?;
     Ok(db)
 }
@@ -158,7 +190,7 @@ fn problems(db: &Connection) -> Vec<(String, i64, String)> {
         .unwrap_or_default()
 }
 
-/// Results that tell the person what Recall needs from them.
+/// Results that tell the person what Findhound needs from them.
 pub fn notices(db: &Connection) -> Vec<Value> {
     missing::notices(&problems(db))
 }
@@ -553,7 +585,7 @@ fn prepare() -> io::Result<()> {
             .args(["store.py", "prepare"])
             .status()?;
         if !done.success() {
-            return Err(io::Error::other("Could not prepare the Recall store"));
+            return Err(io::Error::other("Could not prepare the Findhound store"));
         }
     }
     Ok(())

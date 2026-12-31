@@ -500,7 +500,7 @@ fn main() {
     }
     rune::run(AppSpec {
         on_key: Some(on_key),
-        ..AppSpec::new(option_env!("RECALL_NAME").unwrap_or("Recall · Rune"), (720., 558.), create, view)
+        ..AppSpec::new(option_env!("RECALL_NAME").unwrap_or("Findhound · Rune"), (720., 558.), create, view)
     })
 }
 /// Real presses in a real layout. Run with RECALL_DEMO=1 RECALL_SLOW=400.

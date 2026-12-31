@@ -1,14 +1,14 @@
-# Recall for macOS
+# Findhound for macOS
 
 Rune, GPUI and Blood each keep one local `finder palette` child alive while the app is open. The Rust CLI loads the [shared store](../docs/reference.md#one-store-per-machine) and owns keyword matching, ranking, result order and the palette actions. Blood's UI and pipe client are written in Blood. Rune and GPUI share a Rust client. The palette picks up new records within a few seconds, without a relaunch. The browser still offers source filtering and semantic search. The native prototypes show up to 80 ranked keyword matches with up to four actions. They have no global shortcut.
 
 ## Build and install
 
-Use the Recall checkout under `~/Library/Application Support/Recall`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood`. Both accept a subset of the names, and the build does all three without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
+Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood`. Both accept a subset of the names, and the build does all three without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
 
 ## Packaged app and releases
 
-`./package.sh 0.1.0` builds `dist/Recall-0.1.0-arm64.dmg`, one app with the Rune
+`./package.sh` builds `dist/Findhound-0.1.0-arm64.dmg`, one app with the Rune
 interface, the finder, the helper scripts and Python. People who install it need
 nothing else. It needs Xcode, Rust, [uv](https://docs.astral.sh/uv/) and an Apple
 silicon Mac. The app's name, ID and lowest macOS version are at the top of that
@@ -20,6 +20,32 @@ Search by meaning is not included.
 
 Share only disk images built by the workflow below. One built on your own Mac
 contains your home folder's path.
+
+### Command line only
+
+The command line version needs no Apple signing, because Homebrew doesn't have
+macOS check the files of a formula the way it does for an app. The
+[CLI workflow](../.github/workflows/cli.yml) runs when `Cargo.toml` changes.
+On a clean Mac it builds the download with `cli.sh`, installs it with Homebrew and
+runs a search. The run keeps the download and its formula.
+
+To publish them, make a release in the tap named like the download, such as
+`findhound-cli-0.1.0`, attach the download, and save the formula as
+`Formula/findhound.rb`. People then run `brew install thatguysam/tap/findhound`.
+
+### One command for both
+
+The app contains the command, as VS Code's does, so both are the same program at
+the version in `Cargo.toml` and share one index. The Homebrew cask links it as
+`findhound`. The command line formula is for the time before the first signed app.
+`publish.sh` removes it when it adds the cask and records the move in the tap's
+`tap_migrations.json`. At their next `brew update`, Homebrew then unlinks the
+formula and installs the app with its command.
+
+Don't offer both at once. If the formula is installed, Homebrew installs the
+cask without linking its command, and the two could drift apart.
+
+### The app
 
 To publish a version:
 
@@ -35,11 +61,10 @@ To publish a version:
 People then install it with one command and need no GitHub account:
 
 ```sh
-brew install --cask thatguysam/tap/recall
+brew install --cask thatguysam/tap/findhound
 ```
 
-This repository stays private, but the app is public to anyone who finds the tap.
-It contains the helper scripts as readable Python, comments included.
+The app contains the helper scripts as readable Python, comments included.
 
 `publish.sh` refuses an app that is not signed and notarized. Without a
 certificate the build still works, but macOS blocks it on other Macs
@@ -95,13 +120,13 @@ anywhere on a row lights up the whole row, buttons included.
 | App in a blue terminal with an arrow | A tab that is already open |
 | App on a page with a folded corner | File, with its default app |
 | Finder icon | Folder |
-| Plain symbol | Nothing outside Recall: details, copy, or show all |
+| Plain symbol | Nothing outside Findhound: details, copy, or show all |
 
 `build-macos.sh` runs [icons.swift](icons.swift), which combines the icons of
 the apps installed on this Mac with the [shapes](icons/) and saves the result
 in local/icons. It is compiled to target/release/recall-apps. No app artwork is
 stored in Git. Run the build again after changing a default app or updating
-Recall. An app that is missing gets a colored letter. A button whose icon is not
+Findhound. An app that is missing gets a colored letter. A button whose icon is not
 in local/icons shows its name instead. [The palette](../src/palette.rs) picks
 the icon for each action, and a test checks that every action has one.
 
@@ -130,7 +155,7 @@ closed since the list was drawn, Go to resumes the conversation.
 - Only this Mac's Rex server is read, not tabs on other hosts.
 - Browser tabs are not marked. Firefox has no scripting interface to switch to
   a tab, and asking Safari or Chrome would make macOS request permission.
-- The browser version of Recall does not show open items.
+- The browser version of Findhound does not show open items.
 
 Set `RECALL_LIVE=0` to turn the check off. Sample data always leaves it off.
 
@@ -168,9 +193,9 @@ conversation by ID in the chosen terminal, starting in its original folder or
 in the home folder if that is gone. Rex receives an AppleScript `run command`,
 because `rex run` outside Rex fails when several sessions are open. A local
 session is used when Rex is showing a remote one. macOS asks
-once to let Recall control the terminal. Failures show the underlying error.
+once to let Findhound control the terminal. Failures show the underlying error.
 Launch opens an app without navigating to a session. T3, Antigravity and
-OpenCode have it because Recall knows no link to a conversation in those apps.
+OpenCode have it because Findhound knows no link to a conversation in those apps.
 T3 uses Launch and Copy ID.
 
 App on a Claude Code conversation shows that session in the Claude app, if the app
@@ -237,10 +262,10 @@ The lists show only what is on this Mac, last opened first.
   left out. More shows those, and Other app picks anything else.
 - **Terminals.** The ones that can be told to run a command: Rex, Ghostty, iTerm,
   Warp, WezTerm, kitty, Alacritty, Rio and Terminal. Warp needs the command in a
-  file, so Recall keeps one at ~/.warp/tab_configs/recall.toml. Hyper and cmux
+  file, so Findhound keeps one at ~/.warp/tab_configs/recall.toml. Hyper and cmux
   do not accept commands from other apps. Add a terminal in
   [actions.py](actions.py) and [icons.swift](icons.swift).
-- **AI apps.** The ones Recall can read, found by their history, app or command.
+- **AI apps.** The ones Findhound can read, found by their history, app or command.
   Show reveals the rest, and turning one on keeps it in the list. New
   conversations are added from every app that is on. Apps start on once found.
 
@@ -263,9 +288,9 @@ Run `../toolchain/toolchains/v0.0.28/blood test` in `blood` for its key and
 click tests. `RECALL_DEMO=1 RECALL_TEST=1 ./recall-blood` also changes a sample
 setting and searches again, to check that replies stay in step.
 
-## When Recall needs you
+## When Findhound needs you
 
-If Recall can't read an app any more and can't fix that itself, a result marked
+If Findhound can't read an app any more and can't fix that itself, a result marked
 "Needs you" comes first until you type. Its hover text and Details say what
 happened and what to do. When an app's folder is missing, Choose folder opens a
 picker, and Settings shows the same button under that app. It disappears after the next scan that works. See
@@ -274,7 +299,7 @@ picker, and Settings shows the same button under that app. It disappears after t
 ## Conversations whose file is missing
 
 An app can list a conversation after its saved file is moved or deleted. Codex
-keeps it in its database, and Recall may still have it in a snapshot from before
+keeps it in its database, and Findhound may still have it in a snapshot from before
 Claude Code [removed the transcript](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically),
 after 30 days by default. Opening one fails with errors such as Codex's "failed
 to resolve rollout path".

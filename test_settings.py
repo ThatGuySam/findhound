@@ -124,7 +124,7 @@ class Settings(unittest.TestCase):
             # Without the Mac picker, say what else works.
             section, message = settings.change("folder-t3", "")
             self.assertEqual(section, "index")
-            self.assertIn("recall config locate t3", message)
+            self.assertIn("findhound config locate t3", message)
             self.enterContext(patch.object(settings, "FINDER", self.root / "tool"))
             settings.FINDER.touch()
             with patch.object(settings, "pick", return_value=None):

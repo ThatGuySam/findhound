@@ -2,7 +2,7 @@
 
 Apps move folders, rename databases and change tables without notice. This module
 answers three questions: where is the data now, is it safe to read, and what should
-a person do when Recall can't work that out. It never writes to another app's files.
+a person do when Findhound can't work that out. It never writes to another app's files.
 """
 
 from contextlib import contextmanager
@@ -41,11 +41,11 @@ class Changed(sqlite3.OperationalError):
 
 
 class NewFormat(ValueError):
-    """The data is there, but not in a shape this version of Recall knows."""
+    """The data is there, but not in a shape this version of Findhound knows."""
 
 
 class Moved(FileNotFoundError):
-    """The data is in none of the places Recall knows."""
+    """The data is in none of the places Findhound knows."""
 
 
 def sidecars(path):
@@ -117,7 +117,7 @@ def items(value):
 
 
 def setting(kind):
-    """A folder someone chose with `recall config locate`."""
+    """A folder someone chose with `findhound config locate`."""
     chosen = (store.overrides().get("places") or {}).get(kind)
     return [Path(chosen).expanduser()] if isinstance(chosen, str) else []
 
@@ -219,7 +219,7 @@ def nearby(home):
 
 
 def same(path, tables, known):
-    """How many conversations Recall already knows are in this database."""
+    """How many conversations Findhound already knows are in this database."""
     try:
         with reading(path) as db:
             for table, column in tables:
@@ -234,7 +234,7 @@ def same(path, tables, known):
 def moved(kind, home):
     """Look for data that left its usual place, and prove that it is the same data.
 
-    Two folders with the same conversations are copies, and Recall can't tell which
+    Two folders with the same conversations are copies, and Findhound can't tell which
     one the app uses. Then nothing is chosen and the person is asked.
     """
     known = store.known(SOURCES.get(kind, NAMES[kind]))
@@ -321,7 +321,7 @@ def rollout(path, codex):
 
 # What to tell a person --------------------------------------------------------------
 
-KEPT = "Recall kept what it had."
+KEPT = "Findhound kept what it had."
 CHANGED = "changed how it saves conversations"
 
 
@@ -345,23 +345,23 @@ def explain(kind, err=None):
         )
     if isinstance(err, PermissionError) or getattr(err, "errno", 0) == errno.EPERM:
         return (
-            f"Recall is not allowed to read {err.filename or name}. {KEPT}\n"
-            "Allow access to that folder, then refresh Recall."
+            f"Findhound is not allowed to read {err.filename or name}. {KEPT}\n"
+            "Allow access to that folder, then refresh Findhound."
         )
     if "malformed" in said or "not a database" in said or "disk i/o" in said:
         return (
             f"{name}'s database is damaged. {KEPT}\n"
-            f"Open {name} so it can repair its database, then refresh Recall."
+            f"Open {name} so it can repair its database, then refresh Findhound."
         )
     if err is None or isinstance(err, FileNotFoundError):
         fix = f" If you moved its folder, click {CHOOSE}"
         return (
-            f"{name}'s conversations are not where Recall last found them. {KEPT}\n"
-            f"Open {name} once, then refresh Recall." + (fix if kind in NAMES else "")
+            f"{name}'s conversations are not where Findhound last found them. {KEPT}\n"
+            f"Open {name} once, then refresh Findhound." + (fix if kind in NAMES else "")
         )
     return (
         f"{name} {CHANGED}, so new ones are missing here. "
-        f"{KEPT}\nUpdate Recall. If it is up to date, report this: "
+        f"{KEPT}\nUpdate Findhound. If it is up to date, report this: "
         f"{type(err).__name__}: {str(err)[:120]}"
     )
 

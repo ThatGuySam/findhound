@@ -13,7 +13,7 @@ fn way_back(doc: &Value) -> Option<String> {
     let find = |label: &str| actions.iter().find(|a| a.0 == label).map(|a| a.1);
     if doc["links"]["SSH"].is_null() {
         if let Some(id) = find("Terminal") {
-            return Some(format!("recall resume {id}"));
+            return Some(format!("findhound resume {id}"));
         }
     }
     ["Web", "File", "Folder", "App", "Editor"]
@@ -53,7 +53,7 @@ fn results_say_how_to_get_back() {
         json!({"source":"Devices","uid":"studio","title":"studio","links":{"SSH":"studio"},"tags":{}}),
     ];
     let text = show(&docs, "calendar", false);
-    assert!(text.contains("recall resume sample-01"), "{text}");
+    assert!(text.contains("findhound resume sample-01"), "{text}");
     assert!(text.contains("  https://chatgpt.com/c/example\n"), "{text}");
     assert!(!text.contains("resume studio"), "{text}");
     assert!(!text.contains('\u{1b}'), "{text}");

@@ -1,11 +1,11 @@
 """Break fake copies of every app's data, the way app updates and cleanups do.
 
-Each case starts from five healthy apps that Recall has already read. It breaks one
+Each case starts from five healthy apps that Findhound has already read. It breaks one
 of them, adds a chat, and reads everything again. Afterwards:
 
 - every chat that nobody deleted is still found by its words
 - chats added to the other apps are found
-- Recall either finds the new chat of the broken app too, or says what is wrong
+- Findhound either finds the new chat of the broken app too, or says what is wrong
 - nothing in the apps' own folders has changed
 
 Run `python3 test_chaos.py --report` for a table. CHAOS_APP tests another checkout.
@@ -109,7 +109,7 @@ class World:
         )
 
     def read(self):
-        """Everything Recall runs: a full refresh, then the schedule."""
+        """Everything Findhound runs: a full refresh, then the schedule."""
         scan = self.python("sources.py")
         saved = self.python("store.py", "ingest", "local", input=scan.stdout)
         kinds = ["codex", "claude-code", "opencode", "t3", "antigravity"]
@@ -236,7 +236,7 @@ THREADS = (
 
 
 # Every case breaks one app and adds chat NEW to it where the app would now save it.
-# The last word is what Recall must do about the new chat: find it or tell.
+# The last word is what Findhound must do about the new chat: find it or tell.
 def codex_next_version(w):
     """The list continues in state_10, which sorts before state_5."""
     db = w.home / ".codex/state_10.sqlite"
@@ -309,7 +309,7 @@ def codex_no_name_column(w):
 
 
 def codex_new_table(w):
-    """The thread list moves to a table Recall has never seen."""
+    """The thread list moves to a table Findhound has never seen."""
     w.add("codex", NEW)
     sql(w.codex_db, "ALTER TABLE threads RENAME TO conversations")
 
@@ -478,7 +478,7 @@ CASES = {
 
 
 def play(case):
-    """Return what went wrong. An empty list means that Recall coped."""
+    """Return what went wrong. An empty list means that Findhound coped."""
     broken = case.__name__.split("_")[0]
     with tempfile.TemporaryDirectory() as folder:
         w = World(Path(folder).resolve())
