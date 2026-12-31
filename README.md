@@ -56,11 +56,24 @@ Two optional commands do send data, and only after you approve the content:
 
 ## Try it in your terminal
 
-This is the quickest way in, and it doesn't need Xcode. With
-[Homebrew](https://brew.sh) installed:
+This is the quickest way in, and it doesn't need Xcode. A one-line Homebrew
+install is on its way. Until then, build the command yourself, which takes a few
+minutes. With [Homebrew](https://brew.sh) installed:
 
 ```sh
-brew install thatguysam/tap/findhound
+brew install rust python
+git clone https://github.com/ThatGuySam/findhound ~/findhound
+cd ~/findhound
+cargo build --locked --release
+mkdir -p ~/.local/bin
+ln -s ~/findhound/target/release/finder ~/.local/bin/findhound
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Add the last line to `~/.zshrc` to keep the command in new terminals, and keep the
+`~/findhound` folder, because the command uses it. Then try it:
+
+```sh
 findhound refresh
 findhound search calendar import
 ```
@@ -101,9 +114,9 @@ What an agent reads this way goes to the company behind that agent.
 
 ### Remove the command
 
-Run `findhound config background stop`, then
-`brew uninstall findhound`. The index stays until you delete the folder that
-`findhound store` shows.
+Run `findhound config background stop` and `findhound store`, which shows the
+folder that holds the index. Then delete that folder, `~/findhound` and
+`~/.local/bin/findhound`.
 
 ## Install the Mac app
 
@@ -113,7 +126,7 @@ The app isn't ready to download yet, so you build it yourself. You need Xcode,
 which still has the app's first name, so clone it there.
 
 ```sh
-git clone https://github.com/ThatGuySam/sams-thread-search "$HOME/Library/Application Support/Recall"
+git clone https://github.com/ThatGuySam/findhound "$HOME/Library/Application Support/Recall"
 cd "$HOME/Library/Application Support/Recall"
 cargo build --locked --release
 ./refresh
@@ -139,7 +152,7 @@ try them.
 
 ### Command line from this copy
 
-If you didn't install the command with Homebrew, link the one you just built:
+If you don't have the `findhound` command yet, link the one you just built:
 
 ```sh
 mkdir -p ~/.local/bin
@@ -153,8 +166,7 @@ Make sure `~/.local/bin` is on your PATH.
 Findhound adds new conversations by itself while an app is open, a few seconds
 after it starts and then every 15 minutes. Settings can turn that off for each
 AI app. Run `findhound refresh` to update files, projects and sites too. To update Findhound
-itself, run `brew upgrade findhound`, or `git pull` and the build steps again for the
-app.
+itself, run `git pull` in its folder and repeat the build steps.
 
 ### ChatGPT and Claude history
 

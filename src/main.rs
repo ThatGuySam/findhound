@@ -477,7 +477,7 @@ Search lists 10 results. These options go before the words:
 
 Filter with tags, such as: findhound search status:active repo:planner calendar
 
-More: https://github.com/ThatGuySam/sams-thread-search
+More: https://github.com/ThatGuySam/findhound
 ";
 const COMMANDS: [&str; 12] = [
     "refresh", "search", "gui", "palette", "sources", "index", "same", "eval", "embed", "semantic",
