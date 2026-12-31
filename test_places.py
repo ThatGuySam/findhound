@@ -27,6 +27,7 @@ class Places(unittest.TestCase):
             patch.dict("os.environ", FINDER_ROOTS=str(self.home / "Code"))
         )
         self.enterContext(patch.object(tags, "SCRATCH", ("/scratch/",)))
+        self.enterContext(patch.object(sources, "OVERRIDES", {}))
         self.enterContext(patch.object(places, "tailscale", return_value=None))
         self.app = self.home / "Code/shop"
         (self.app / ".git").mkdir(parents=True)
