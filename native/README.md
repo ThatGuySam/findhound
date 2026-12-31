@@ -31,21 +31,30 @@ on the line below.
 
 ## Destination icons
 
-Each action shows the app it opens. The shape around the app icon says where.
+Each action is a button with only an icon: the app it opens, inside a shape that
+says where. Point at a button to see its name. In Rune and Blood, Tab reaches it
+too. Screen readers get the same name. Go to says whether it shows a Rex tab or
+a Claude session, and Launch says that it only opens the app. The selected row,
+or the footer in Blood, names the actions for Return and Option-Return. Pointing
+anywhere on a row lights up the whole row, buttons included.
 
-| Shape | Opens |
+| Icon | Opens |
 | --- | --- |
 | App icon alone | Native app |
-| Browser window | Website |
-| Terminal with a prompt | CLI session |
-| Page with a folded corner | File, with its default app |
+| App in a browser window | Website |
+| App in a terminal with a prompt | New CLI session |
+| App in a blue terminal with an arrow | A tab that is already open |
+| App on a page with a folded corner | File, with its default app |
+| Finder icon | Folder |
+| Plain symbol | Nothing outside Recall: details, copy, or show all |
 
 `build-macos.sh` runs [icons.swift](icons.swift), which combines the icons of
 the apps installed on this Mac with the [shapes](icons/) and saves the result
-in local/icons. It is compiled to target/release/recall-apps. No app artwork is stored in Git. Run the build again after
-changing a default app. An app that is missing gets a colored letter. Without
-local/icons the buttons show text only. [The palette](../src/palette.rs) picks
-the icon for each action. Copy ID opens nothing and has no icon.
+in local/icons. It is compiled to target/release/recall-apps. No app artwork is
+stored in Git. Run the build again after changing a default app or updating
+Recall. An app that is missing gets a colored letter. A button whose icon is not
+in local/icons shows its name instead. [The palette](../src/palette.rs) picks
+the icon for each action, and a test checks that every action has one.
 
 ## What is open now
 

@@ -367,52 +367,61 @@ impl Render for Model {
                 ))
                 .child(
                     div()
-                        .truncate()
+                        .flex()
+                        .gap_3()
                         .text_xs()
-                        .text_color(rgb(0xbcbcc5))
-                        .child(r.source.clone()),
+                        .text_color(rgb(MUTED))
+                        .child(div().flex_1().min_w_0().truncate().child(r.source.clone()))
+                        .when(i == s.pos, |el| el.child(div().flex_none().child(r.keys()))),
                 );
             let mut buttons = div().flex().gap_1();
             for (j, label) in r.actions.iter().enumerate() {
-                let hint = if label == "Details" {
-                    r.missing.clone()
-                } else {
-                    format!("{} · {}", label, r.source)
-                };
-                let icon = self.icons.join(format!("{}.png", r.icons[j]));
+                let hint = r.hint(j).to_string();
+                let icon = self.icon(&r.icons[j]);
                 buttons = buttons.child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .h(px(28.))
+                        .px(px(5.))
                         .id(("action", 4 * i + j))
+                        .role(gpui::Role::Button)
+                        .aria_label(r.names[j].clone())
                         .cursor_pointer()
                         .text_xs()
-                        .px_2()
-                        .py_1()
                         .rounded_md()
                         .bg(rgb(0x303035))
                         .hover(|el| el.bg(rgb(0x52525b)))
                         .tooltip(move |_, cx| cx.new(|_| Hint(hint.clone())).into())
-                        .when(icon.is_file(), |el| {
-                            el.child(img(icon).w(px(24.)).h(px(20.)))
+                        .tooltip_show_delay(std::time::Duration::from_millis(150))
+                        .child(match icon {
+                            Some(icon) => icon.into_any_element(),
+                            None => label.clone().into_any_element(),
                         })
-                        .child(label.clone())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.data.click(i, Some(j));
                             cx.notify()
                         })),
                 );
             }
+            let picked = i == s.pos;
             page = page.child(
                 div()
+                    .id(("row", i))
                     .flex()
                     .items_center()
                     .gap_2()
                     .h(px(53.))
                     .px_3()
                     .rounded_lg()
-                    .bg(rgb(if i == s.pos { 0x284779 } else { 0x1c1c20 }))
+                    .bg(rgb(if i == s.pos { search::PICKED } else { 0x1c1c20 }))
+                    .hover(move |el| {
+                        el.bg(rgb(if picked {
+                            search::PICKED_HOVER
+                        } else {
+                            search::ROW_HOVER
+                        }))
+                    })
                     .child(title)
                     .child(buttons),
             );
