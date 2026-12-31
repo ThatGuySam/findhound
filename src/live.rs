@@ -14,7 +14,7 @@ use std::{
 const FRESH: Duration = Duration::from_secs(2);
 // After a pause the marks on hand are old, so the next search waits this long for new ones.
 const OLD: Duration = Duration::from_secs(10);
-const WAIT: Duration = Duration::from_millis(600);
+const WAIT: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 struct State {
@@ -34,35 +34,36 @@ impl Open {
         open
     }
     /// Look again in the background, so typing does not wait for another app.
-    pub fn refresh(&self) {
+    /// With `wait`, hold on for the answer if there is none yet or it is old.
+    pub fn refresh(&self, wait: bool) {
         // Sample data and result comparisons leave out what is really open.
         let off = |key: &str, value: &str| env::var(key).as_deref() == Ok(value);
         if !cfg!(target_os = "macos") || off("RECALL_LIVE", "0") || off("RECALL_DEMO", "1") {
             return;
         }
         let mut state = self.0 .0.lock().unwrap();
-        if state.busy || state.checked.is_some_and(|t| t.elapsed() < FRESH) {
-            return;
+        if !state.busy && state.checked.is_none_or(|t| t.elapsed() > FRESH) {
+            state.busy = true;
+            let target = self.clone();
+            thread::spawn(move || target.check());
         }
-        state.busy = true;
-        let target = self.clone();
-        thread::spawn(move || {
-            let found = Command::new(python())
-                .arg("native/live.py")
-                .output()
-                .ok()
-                .filter(|r| r.status.success())
-                .and_then(|r| serde_json::from_slice::<Vec<Value>>(&r.stdout).ok());
-            let mut state = target.0 .0.lock().unwrap();
-            // An unanswered check says nothing is known to be open. A stale mark misleads.
-            state.items = Arc::new(found.unwrap_or_default());
-            state.checked = Some(Instant::now());
-            state.busy = false;
-            target.0 .1.notify_all();
-        });
-        if state.checked.is_none_or(|t| t.elapsed() > OLD) {
+        if wait && state.busy && state.checked.is_none_or(|t| t.elapsed() > OLD) {
             let _ = self.0 .1.wait_timeout_while(state, WAIT, |s| s.busy);
         }
+    }
+    fn check(&self) {
+        let found = Command::new(python())
+            .arg("native/live.py")
+            .output()
+            .ok()
+            .filter(|r| r.status.success())
+            .and_then(|r| serde_json::from_slice::<Vec<Value>>(&r.stdout).ok());
+        let mut state = self.0 .0.lock().unwrap();
+        // An unanswered check says nothing is known to be open. A stale mark misleads.
+        state.items = Arc::new(found.unwrap_or_default());
+        state.checked = Some(Instant::now());
+        state.busy = false;
+        self.0 .1.notify_all();
     }
     /// Search the store and open tabs together. Open results carry an `open` target.
     pub fn search(&self, index: &Index, query: &str, limit: usize) -> Vec<Value> {

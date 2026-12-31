@@ -33,7 +33,7 @@ the icon for each action. Copy ID opens nothing and has no icon.
 Results that are open on this Mac start their second line with where, such as
 Open in Rex. They come first until you type. [live.py](live.py) checks while the
 palette is in use, at most every two seconds, and nothing is stored. The first
-search after a pause can wait up to 0.6 seconds for that check.
+search after a pause waits for that check, about half a second and at most 1.5.
 
 | Open in | Found through | First action |
 | --- | --- | --- |

@@ -258,7 +258,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let mut previous = String::new();
     let mut jobs: Vec<std::process::Child> = vec![];
     let open = Open::default();
-    open.refresh();
+    open.refresh(false);
     for line in io::stdin().lock().lines() {
         let mut query = line?;
         jobs.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
@@ -323,7 +323,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
             continue;
         }
         // These are copies, so an action still matches the list on screen after a reload.
-        open.refresh();
+        open.refresh(true);
         last = open.search(&live.get(), &query, 80);
         for m in &last {
             out.write_all(row(m, &query).as_bytes())?;
