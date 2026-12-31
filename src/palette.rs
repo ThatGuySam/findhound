@@ -12,7 +12,7 @@ use std::{
     io::{self, BufRead, Write},
     panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Loading that ends within this time is not worth showing.
@@ -340,13 +340,38 @@ fn history() -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn python() -> &'static str {
-    let brew = "/opt/homebrew/bin/python3";
-    if std::path::Path::new(brew).exists() {
-        brew
-    } else {
-        "python3"
+/// A row without actions, in the format of row().
+const FIRST: &str = "Reading your conversations for the first time\t\
+    Type again in a moment to search them\t\t\t\t\t\t,,,,\t\n";
+
+/// The packaged app has no build step, so it draws its icons and scans for new
+/// conversations when it opens. Returns the scan.
+fn catch_up() -> io::Result<Option<std::process::Child>> {
+    use std::process::{Command, Stdio};
+    let Some(resources) = store::packaged() else {
+        return Ok(None);
+    };
+    if std::env::var_os("RECALL_DEMO").is_some() {
+        return Ok(None);
     }
+    // The reply to the app goes to standard output, so helpers must not write there.
+    let quiet = |mut c: Command| {
+        c.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    };
+    let icons = store::home().join("icons");
+    let drawn = icons.join("index.txt").exists();
+    let mut draw = Command::new(resources.with_file_name("MacOS").join("recall-apps"));
+    draw.arg(resources.join("app/native/icons")).arg(icons);
+    // Without icons the buttons still show text.
+    if let (Ok(mut child), false) = (quiet(draw), drawn) {
+        let _ = child.wait();
+    }
+    let mut scan = Command::new(std::env::current_exe()?);
+    scan.arg("refresh");
+    quiet(scan).map(Some)
 }
 
 /// Add new conversations while an app is open. The reload in store.rs picks them up.
@@ -361,7 +386,7 @@ fn keep_current() {
         std::thread::sleep(std::time::Duration::from_secs(3));
         loop {
             // Standard output belongs to the app, so nothing else may write there.
-            let _ = Command::new(python())
+            let _ = Command::new(store::python())
                 .args(["background.py", "auto"])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -392,17 +417,19 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         live.wait(Ready::All, HOUR);
     }
     let mut jobs: Vec<std::process::Child> = vec![];
+    let mut scan = catch_up()?;
+    let mut scanned = Instant::now();
     let open = Open::default();
     open.refresh(false);
     for line in io::stdin().lock().lines() {
         let mut query = line?;
         jobs.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
-        let mut adapter = Command::new(python());
+        let mut adapter = Command::new(store::python());
         adapter.arg("native/actions.py");
         if let Some(control) = query.strip_prefix('\t') {
             // Settings rows come from native/settings.py. An empty reply means it failed.
             if control == "settings" || control.starts_with("set\t") {
-                let r = Command::new(python())
+                let r = Command::new(store::python())
                     .arg("native/settings.py")
                     .args(control.split('\t').skip(1))
                     .output()?;
@@ -509,6 +536,16 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         for m in &docs {
             out.write_all(row(m, &query).as_bytes())?;
         }
+        // The first scan can take a while, and an empty list would look broken.
+        if live.wait(wanted, Duration::ZERO) >= wanted && live.get().is_empty() {
+            if let Some(Ok(None)) = scan.as_mut().map(|s| s.try_wait()) {
+                scanned = Instant::now();
+            }
+            // The index follows the finished scan within about a second.
+            if scan.is_some() && scanned.elapsed() < Duration::from_secs(2) {
+                out.write_all(FIRST.as_bytes())?;
+            }
+        }
         number += 1;
         if sent.len() == KEPT {
             sent.pop_front();
@@ -522,6 +559,14 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         out.flush()?;
     }
     Ok(())
+}
+
+#[test]
+fn first_scan_row_matches_the_others() {
+    let columns = |s: &str| s.split('\t').count();
+    let m = serde_json::json!({"source":"Demo","title":"Notes","uid":"example"});
+    assert_eq!(columns(FIRST), columns(&row(&m, "")));
+    assert_eq!(FIRST.lines().count(), 1);
 }
 
 #[test]

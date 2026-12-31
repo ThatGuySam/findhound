@@ -170,6 +170,18 @@ class Saved(Start):
         self.assertNotEqual(self.path.stat().st_ino, old)
         self.same(0)
 
+    def test_an_empty_store_can_fill_up(self):
+        self.fill(local_Codex=self.rows(1))
+        with store.opened() as db, store.change(db):
+            db.execute("DELETE FROM records")
+        self.finder("index")
+        self.fill(local_Codex=self.rows(1))
+        child = self.palette()
+        self.assertEqual(len(self.loaded(child, "")), 1)
+        self.fill(local_More=self.rows(1500, first=100, title="Fresh zebra"))
+        self.wait_for(lambda: len(self.ask(child, "zebra")) == 80)
+        self.assertEqual(self.replies(), self.replies(RECALL_SAVED="0"))
+
     def test_damaged_files_are_not_used(self):
         self.catalog()
         want = self.replies(RECALL_SAVED="0")

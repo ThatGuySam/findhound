@@ -72,6 +72,11 @@ fn changes(db: &Connection, file: &Fast) -> rusqlite::Result<usize> {
     })
 }
 
+/// With more changes than this, reading everything takes no longer.
+fn most(file: &Fast) -> usize {
+    MANY.max(file.n / 4).min(FILE - 100)
+}
+
 /// Write the file again if it is needed. False if another process is doing that.
 pub fn write(db: &Connection) -> io::Result<bool> {
     let private = |end: &str| {
@@ -142,7 +147,7 @@ impl Saved {
     /// everything takes no longer.
     pub fn open(db: &Connection) -> Option<Self> {
         let file = current(db).ok()?;
-        if changes(db, &file).ok()? > MANY.max(file.n / 4).min(FILE - 100) {
+        if changes(db, &file).ok()? > most(&file) {
             return None;
         }
         let reader = store::open().ok()?;
@@ -168,7 +173,7 @@ impl Saved {
         if last == self.last && store::notices(db) == self.notices {
             return Ok(Next::Same);
         }
-        if changes(db, &self.file)? > FILE - 100 {
+        if changes(db, &self.file)? > most(&self.file) {
             return Ok(Next::Outdated);
         }
         Ok(Next::Changed(Box::new(self.marked(db)?)))

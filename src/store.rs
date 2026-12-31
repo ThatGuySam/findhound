@@ -32,13 +32,32 @@ pub fn home() -> PathBuf {
         .join("recall")
 }
 
-/// Apps started from Finder have a short PATH, so prefer Homebrew's Python there.
-pub fn python() -> &'static str {
-    let brew = "/opt/homebrew/bin/python3";
-    if Path::new(brew).exists() {
-        brew
+/// Contents/Resources when this program runs inside the packaged app.
+pub fn packaged() -> Option<PathBuf> {
+    let exe = env::current_exe().ok()?.canonicalize().ok()?;
+    let resources = exe.parent()?.parent()?.join("Resources");
+    resources
+        .join("app/store.py")
+        .is_file()
+        .then_some(resources)
+}
+
+/// The folder with the helper scripts: the packaged app's copy or the checkout.
+pub fn root() -> PathBuf {
+    packaged().map_or(env!("CARGO_MANIFEST_DIR").into(), |r| r.join("app"))
+}
+
+/// The packaged app brings its own Python. A checkout prefers Homebrew's, because
+/// apps started from Finder have a short PATH.
+pub fn python() -> PathBuf {
+    if let Some(resources) = packaged() {
+        return resources.join("python/bin/python3");
+    }
+    let brew = Path::new("/opt/homebrew/bin/python3");
+    if brew.exists() {
+        brew.into()
     } else {
-        "python3"
+        "python3".into()
     }
 }
 
@@ -590,7 +609,7 @@ impl Catalog {
             Self::Saved(saved) => saved.with_uid(uid, fits).map(|(_, doc)| doc),
         }
     }
-    fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         match self {
             Self::Loaded(index) => index.docs.is_empty(),
             Self::Saved(saved) => saved.len() == 0,
@@ -680,7 +699,8 @@ impl Live {
                     }
                     None => (target.read(&db)?, None),
                 };
-                if target.get().is_empty() {
+                // The packaged app scans when it opens, so it may start with nothing.
+                if target.get().is_empty() && packaged().is_none() {
                     return Err(io::Error::other("Run recall refresh first"));
                 }
                 Ok((db, version, saved))

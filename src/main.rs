@@ -464,24 +464,40 @@ fn main() -> io::Result<()> {
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     // Every helper started from here uses the same store.
     env::set_var("RECALL_HOME", std::path::absolute(store::home())?);
+    if store::packaged().is_some() {
+        // Writing into the app would break its signature.
+        env::set_var("PYTHONDONTWRITEBYTECODE", "1");
+    }
     if matches!(cmd, "config" | "store") {
         let script = if cmd == "config" {
-            concat!(env!("CARGO_MANIFEST_DIR"), "/configure.py")
+            "configure.py"
         } else {
-            concat!(env!("CARGO_MANIFEST_DIR"), "/store.py")
+            "store.py"
         };
         let status = Command::new(store::python())
-            .arg(script)
+            .arg(store::root().join(script))
             .args(&args[1..])
             .status()?;
         std::process::exit(status.code().unwrap_or(1))
     }
-    env::set_current_dir(env!("CARGO_MANIFEST_DIR"))?;
+    env::set_current_dir(store::root())?;
     if cmd == "help" || cmd == "--help" {
         println!("recall config --help | store | refresh [--rollouts] | search WORDS | palette | gui [PORT] | sources | index | same [COUNT] | embed [COUNT] | semantic WORDS | sync | remote WORDS | eval");
         return Ok(());
     }
     if matches!(cmd, "refresh" | "embed" | "semantic" | "sync" | "remote") {
+        if store::packaged().is_some() {
+            if cmd != "refresh" {
+                eprintln!("Search by meaning needs a source checkout. See docs/reference.md");
+                std::process::exit(1)
+            }
+            // The refresh script calls python3.
+            let bin = store::python().with_file_name("");
+            let path = env::var("PATH").unwrap_or_default();
+            env::set_var("PATH", format!("{}:{path}", bin.display()));
+        }
+        // The refresh script saves the search index with this program.
+        env::set_var("RECALL_FINDER", env::current_exe()?);
         let status = if cmd == "refresh" {
             Command::new("./refresh").args(&args[1..]).status()?
         } else {

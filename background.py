@@ -18,6 +18,7 @@ import store
 
 LABEL = "lc.sam.recall.index"
 PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
+NO_CACHE = "PYTHONDONTWRITEBYTECODE"
 KINDS = ("codex", "claude-code", "opencode", "t3", "antigravity")
 # Raise this when a reader learns a new format, so files that seemed empty to the
 # older reader are read again.
@@ -418,6 +419,9 @@ def main(args):
     elif a.action == "enable":
         if sys.platform != "darwin" or PLIST.exists():
             parser.error("Requires macOS. Stop any existing schedule before enabling.")
+        if "/AppTranslocation/" in __file__:
+            # macOS runs a download from a temporary copy until it is moved.
+            parser.error("Move the app to your Applications folder, then open it again.")
         PLIST.parent.mkdir(parents=True, exist_ok=True)
         with PLIST.open("xb") as f:
             plistlib.dump(
@@ -433,7 +437,12 @@ def main(args):
                     ],
                     EnvironmentVariables={
                         "RECALL_HOME": str(store.ROOT),
-                        **{k: os.environ[k] for k in VARIABLES if os.environ.get(k)},
+                        # NO_CACHE is set by the packaged app, which must not change on disk.
+                        **{
+                            k: os.environ[k]
+                            for k in (*VARIABLES, NO_CACHE)
+                            if os.environ.get(k)
+                        },
                     },
                     ProcessType="Background",
                     Nice=15,
