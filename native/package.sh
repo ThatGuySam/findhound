@@ -46,7 +46,10 @@ resources=$contents/Resources
 native/scripts.sh "$resources/app"
 
 uv python install --install-dir "$dist/python" --no-bin "$PYTHON"
-cp -R "$(echo "$dist"/python/cpython-"$PYTHON".*)" "$resources/python"
+installed=$(echo "$dist"/python/cpython-"$PYTHON".*)
+cp -R "$installed" "$resources/python"
+# uv writes the folder it installed to into Python's build settings.
+sed -i '' "s|$installed|/build/python|g" "$resources/python/lib/python$PYTHON"/_sysconfigdata_*.py
 (
   cd "$resources/python"
   rm -rf include share lib/pkgconfig lib/tcl* lib/tk* lib/itcl* lib/thread* lib/libtcl* lib/libtk*

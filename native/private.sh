@@ -9,7 +9,8 @@ export CXXFLAGS=$CFLAGS
 # Stop if any file below a folder still holds one. GitHub's machines have none.
 check_private() {
   [[ -z ${GITHUB_ACTIONS:-} ]] || return 0
-  if grep -rlaF -e "$HOME/" -e "$here" "$1"; then
+  # Temporary folders are written with and without /private. The shorter one matches both.
+  if grep -rlaF -e "$HOME/" -e "${here#/private}" "$1"; then
     echo "These files hold a path from this computer." >&2
     exit 1
   fi
