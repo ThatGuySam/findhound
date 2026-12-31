@@ -31,7 +31,7 @@ Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./
 
 ## Packaged app and releases
 
-`./package.sh` builds `dist/findhound-0.1.0.tar.gz`, one app with the Rune
+`./package.sh` builds `dist/findhound-0.1.0.tar.gz`, one app with the Swift
 interface, the finder, the helper scripts and Python. People who install it need
 nothing else. It needs Xcode, Rust, [uv](https://docs.astral.sh/uv/) and an Apple
 silicon Mac. The app's name, ID and lowest macOS version are at the top of that

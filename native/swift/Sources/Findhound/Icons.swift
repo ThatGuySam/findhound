@@ -6,7 +6,11 @@ final class Icons {
     private static let size = (width: 72, height: 60)
     private var images: [String: CGImage] = [:]
 
-    init() {
+    init() { loadAll() }
+
+    var isEmpty: Bool { images.isEmpty }
+
+    func loadAll() {
         load("index", sheet: "sheet")
         load("apps")
     }

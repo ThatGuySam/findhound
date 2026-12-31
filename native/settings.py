@@ -331,8 +331,15 @@ def rows(p, error=None, opened=""):
             + (("Clear",) if count else ()),
             [],
         ),
-        (("section", "look", "Appearance", "", ""), []),
-        (("choice", "kit", "Look", "", look(p), *LOOKS), []),
+        # The packaged Swift app has one look so far. Remove this check when it draws both.
+        *(
+            []
+            if (CONTENTS / "Info.plist").exists()
+            else [
+                (("section", "look", "Appearance", "", ""), []),
+                (("choice", "kit", "Look", "", look(p), *LOOKS), []),
+            ]
+        ),
         (
             (
                 "section",

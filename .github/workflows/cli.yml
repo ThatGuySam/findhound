@@ -86,6 +86,10 @@ jobs:
           running
           codesign --verify --deep --strict /Applications/Findhound.app
           test "$(find /Applications -maxdepth 1 -name '.Findhound*' | wc -l)" -eq 0
+      - name: Trial of the window
+        if: github.ref != 'refs/heads/main'
+        run: trial/window.sh
+
   publish:
     needs: install
     if: inputs.publish && github.ref == 'refs/heads/main'

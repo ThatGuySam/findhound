@@ -14,7 +14,7 @@ cask "{token}" do
   homepage "{home}"
 
   depends_on arch: :arm64
-  depends_on macos: :sonoma
+  depends_on macos: :sequoia
 
   app "{name}.app"
   binary "#{{appdir}}/{name}.app/Contents/MacOS/finder", target: "{token}"

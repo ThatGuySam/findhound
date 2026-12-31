@@ -109,6 +109,11 @@ final class Model {
 
     private func receive(_ reply: Engine.Reply?, for asked: String) {
         asking = false
+        // The first launch of a packaged app draws the icons before it answers.
+        if icons.isEmpty {
+            icons.loadAll()
+            iconsLoaded += 1
+        }
         // Someone typed on, so go straight to the latest search.
         if wanted != nil { return pump() }
         var next = Shown(since: Self.clock, number: reply?.number ?? 0)
