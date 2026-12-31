@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copy the helper scripts that an installed Recall needs into a new folder.
+# Copy the helper scripts that an installed Findhound needs into a new folder.
 # Tracked files only, without tests and development tools.
 set -euo pipefail
 to=$(mkdir -p "$1" && cd "$1" && pwd)

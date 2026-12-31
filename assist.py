@@ -67,7 +67,7 @@ def extract(text):
 
 
 def main(args):
-    parser = argparse.ArgumentParser(prog="recall config assist")
+    parser = argparse.ArgumentParser(prog="findhound config assist")
     parser.add_argument("name", type=config.name)
     parser.add_argument("path", type=Path)
     parser.add_argument(

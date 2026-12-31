@@ -18,7 +18,7 @@ use std::{
     time::Duration,
 };
 
-pub const EMPTY: &str = "Nothing is indexed yet. Run: recall refresh\n\
+pub const EMPTY: &str = "Nothing is indexed yet. Run: findhound refresh\n\
     If you just did, it found no conversations from the apps it knows on this computer.";
 
 /// Keep in step with home() in store.py.
@@ -29,11 +29,17 @@ pub fn home() -> PathBuf {
     }
     let user = PathBuf::from(set("HOME").unwrap_or_default());
     if cfg!(target_os = "macos") {
-        return user.join("Library/Application Support/Recall/local");
+        // The name before Findhound. Whoever has that folder keeps using it.
+        let old = user.join("Library/Application Support/Recall/local");
+        return if old.is_dir() {
+            old
+        } else {
+            user.join("Library/Application Support/Findhound")
+        };
     }
     set("XDG_DATA_HOME")
         .map_or(user.join(".local/share"), PathBuf::from)
-        .join("recall")
+        .join("findhound")
 }
 
 /// Contents/Resources when this program runs inside the packaged app.
@@ -48,7 +54,9 @@ pub fn packaged() -> Option<PathBuf> {
 
 /// The folder with the helper scripts: the packaged app's copy or the checkout.
 pub fn root() -> PathBuf {
-    packaged().map_or(env!("CARGO_MANIFEST_DIR").into(), |r| r.join("app"))
+    // cli.sh sets RECALL_CHECKOUT, to leave its own folder out of the download.
+    let checkout = option_env!("RECALL_CHECKOUT").unwrap_or(env!("CARGO_MANIFEST_DIR"));
+    packaged().map_or(checkout.into(), |r| r.join("app"))
 }
 
 /// The packaged app brings its own Python. A checkout prefers Homebrew's, because
@@ -158,7 +166,7 @@ fn problems(db: &Connection) -> Vec<(String, i64, String)> {
         .unwrap_or_default()
 }
 
-/// Results that tell the person what Recall needs from them.
+/// Results that tell the person what Findhound needs from them.
 pub fn notices(db: &Connection) -> Vec<Value> {
     missing::notices(&problems(db))
 }
@@ -553,7 +561,7 @@ fn prepare() -> io::Result<()> {
             .args(["store.py", "prepare"])
             .status()?;
         if !done.success() {
-            return Err(io::Error::other("Could not prepare the Recall store"));
+            return Err(io::Error::other("Could not prepare the Findhound store"));
         }
     }
     Ok(())

@@ -250,12 +250,12 @@ def main():
 
         return assist.main(sys.argv[2:])
     if sys.argv[1:2] == ["locate"]:
-        parser = argparse.ArgumentParser(prog="recall config locate")
+        parser = argparse.ArgumentParser(prog="findhound config locate")
         parser.add_argument("app", choices=sorted(locate.NAMES))
         parser.add_argument("folder", help="Where that app keeps its data")
         a = parser.parse_args(sys.argv[2:])
         try:
-            print("Recall will read", locate.locate(a.app, a.folder))
+            print("Findhound will read", locate.locate(a.app, a.folder))
         except (OSError, ValueError) as err:
             raise SystemExit(str(err)) from None
         solved(a.app)
@@ -265,7 +265,7 @@ def main():
         rescan(sys.argv[2])
         return
     parser = argparse.ArgumentParser(
-        prog="recall config",
+        prog="findhound config",
         epilog="Also available: background --help, assist --help, locate --help",
     )
     sub = parser.add_subparsers(dest="action", required=True)

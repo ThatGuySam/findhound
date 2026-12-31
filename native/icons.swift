@@ -2,7 +2,7 @@
 // Draws one icon per destination into OUT. The app comes from this Mac's installed
 // icon and the shape around it says where the action opens:
 // bare icon = native app, browser window = website, terminal = CLI, page = file,
-// terminal with an arrow = a tab that is already open. Actions that stay in Recall
+// terminal with an arrow = a tab that is already open. Actions that stay in Findhound
 // or copy something have a plain symbol.
 //
 // recall-apps list OUT [BROWSER.app ...]
@@ -33,7 +33,7 @@ if CommandLine.arguments.dropFirst().first == "pick" {
         panel.allowedContentTypes = [.applicationBundle]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
     }
-    // macOS may refuse to bring this process forward, so float above Recall instead.
+    // macOS may refuse to bring this process forward, so float above Findhound instead.
     app.activate(ignoringOtherApps: true)
     panel.level = .modalPanel
     panel.orderFrontRegardless()

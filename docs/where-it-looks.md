@@ -1,11 +1,11 @@
-# Everywhere Recall looks
+# Everywhere Findhound looks
 
-Every place Recall reads, what it takes from each and where that stops. This
+Every place Findhound reads, what it takes from each and where that stops. This
 list follows the code: [sources.py](../sources.py), [background.py](../background.py),
 [places.py](../places.py), [locate.py](../locate.py) and
 [native/live.py](../native/live.py). When a reader changes, change this list too.
 
-Recall only reads these. It never changes another app's data, and what it finds
+Findhound only reads these. It never changes another app's data, and what it finds
 stays in [one file on your computer](reference.md#one-store-per-machine), unless
 you approve one of the [two commands that send data](../README.md#your-data).
 
@@ -44,7 +44,7 @@ you approve one of the [two commands that send data](../README.md#your-data).
 ## Exact locations
 
 An app's own settings win where it has them, so a moved folder is still found.
-If every usual place is empty, Recall looks through your settings folders for a
+If every usual place is empty, Findhound looks through your settings folders for a
 database with the same conversations.
 [More on moved data](reference.md#when-another-app-changes).
 
@@ -57,7 +57,7 @@ database with the same conversations.
 | T3 Code | `userdata/state*.sqlite` in `~/.t3*` and `T3CODE_HOME` |
 | OpenCode | `opencode*.db` in `~/.local/share/opencode`, or under `XDG_DATA_HOME` or `OPENCODE_DB` |
 | Antigravity | `conversation_summaries.db` in `~/.gemini/antigravity*`, and projects in `~/.gemini/config/projects` |
-| ChatGPT and Claude exports | The ZIP, folder or `conversations*.json` you give to `recall config add` |
+| ChatGPT and Claude exports | The ZIP, folder or `conversations*.json` you give to `findhound config add` |
 | Rendered exports | Markdown, `conversations*.json` and `codex.json` in the optional [`archive`](reference.md#overrides) folder |
 | Cloud tasks | Launch receipts in the optional [`queue`](reference.md#overrides) folder |
 | Files | `~/Code`, `FINDER_ROOTS` or the `folders` override |
@@ -76,10 +76,10 @@ database with the same conversations.
 
 ## Where it stops
 
-- **Replies.** Only exports include what the AI said. From local apps, Recall
+- **Replies.** Only exports include what the AI said. From local apps, Findhound
   searches what you wrote.
 - **Long messages.** Each message is cut after 800 to 2,500 characters, depending
-  on the app. Exports added with `recall config add` keep whole messages.
+  on the app. Exports added with `findhound config add` keep whole messages.
 - **Long chats.** A refresh keeps up to 6,000 characters of text per
   conversation, newest first. Background indexing keeps up to 32,000.
 - **Many messages.** Codex gives its newest 24 messages in a refresh, or 160 in

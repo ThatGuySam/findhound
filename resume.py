@@ -23,7 +23,7 @@ def find(value):
 def main():
     value = sys.argv[1] if len(sys.argv) == 2 else ""
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{5,119}", value):
-        sys.exit("Usage: recall resume ID. recall search shows the ID.")
+        sys.exit("Usage: findhound resume ID. findhound search shows the ID.")
     source = find(value)
     if not source:
         sys.exit("No conversation with this ID can be resumed in a terminal.")

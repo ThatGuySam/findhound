@@ -105,8 +105,15 @@ pub struct Search {
 /// Behind matched words. The usual text colour stays readable on it, selected or not.
 pub const MARK: u32 = 0x7a5600;
 pub fn icon_dir() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
-        .join("Library/Application Support/Recall/local/icons")
+    // Keep in step with home() in src/store.rs.
+    let support = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
+        .join("Library/Application Support");
+    let old = support.join("Recall/local");
+    if old.is_dir() {
+        old.join("icons")
+    } else {
+        support.join("Findhound/icons")
+    }
 }
 impl Item {
     /// What the button at this place says when pointed at.
@@ -146,7 +153,7 @@ impl Search {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .expect("Install Recall CLI");
+            .expect("Install Findhound CLI");
         let reply = BufReader::new(process.stdout.take().unwrap());
         let mut s = Self {
             process,

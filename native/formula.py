@@ -11,7 +11,7 @@ import sys
 import tomllib
 
 # To rename the command, change this and the file name in the tap.
-NAME = "recall"
+NAME = "findhound"
 TAP = "ThatGuySam/homebrew-tap"
 
 FORMULA = """\
@@ -39,7 +39,7 @@ class {name} < Formula
         {command} refresh
         {command} search calendar import
       After an upgrade, refresh once more to keep searches fast.
-      The index stays on this Mac, in ~/Library/Application Support/Recall/local.
+      The index stays on this Mac, in ~/Library/Application Support/Findhound.
       Uninstalling leaves it there.
     EOS
   end

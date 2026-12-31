@@ -401,7 +401,7 @@ def update(db, kind, batch, since=0):
 
 
 def main(args):
-    parser = argparse.ArgumentParser(prog="recall config background")
+    parser = argparse.ArgumentParser(prog="findhound config background")
     parser.add_argument(
         "action", choices=["run", "auto", "refresh", "enable", "stop", "status", "clear"]
     )

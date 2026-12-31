@@ -132,7 +132,7 @@ def prefs(**changes):
 
 def dialog(prompt, options):
     code = """on run argv
-    set answer to choose from list (items 2 thru -1 of argv) with title "Recall" with prompt (item 1 of argv)
+    set answer to choose from list (items 2 thru -1 of argv) with title "Findhound" with prompt (item 1 of argv)
     if answer is false then return ""
     return item 1 of answer
 end run"""
@@ -234,7 +234,7 @@ def warp(line):
         raise ValueError("Warp cannot open a folder with {{ in its name.")
     text = json.dumps(line, ensure_ascii=False)
     path.write_text(
-        'name = "Recall"\n\n[[panes]]\nid = "main"\ntype = "terminal"\n'
+        'name = "Findhound"\n\n[[panes]]\nid = "main"\ntype = "terminal"\n'
         f"commands = [{text}]\n"
     )
     return "warp://tab_config/recall"
@@ -337,9 +337,9 @@ def command(source, label, value, p):
     if label in ("Copy ID", "Copy IP"):
         return ["/usr/bin/pbcopy"]
     if label == "Details":
-        title = "Recall needs your help" if source == "Recall" else DETAILS
+        title = "Findhound needs your help" if source == "Findhound" else DETAILS
         return ["/usr/bin/osascript", "-e", ALERT, "--", title, value]
-    if (source, label) == ("Recall", "Choose folder"):
+    if (source, label) == ("Findhound", "Choose folder"):
         return [sys.executable, str(APP / "native/settings.py"), "choose", value]
     if label == "Launch":
         return ["/usr/bin/open", "-a", installed(APPS[source])]
@@ -405,13 +405,13 @@ def reason(err):
         detail = (err.stderr or b"").decode(errors="replace").strip()
         if "-1743" in detail:
             return (
-                "macOS blocked Recall from controlling the terminal. Allow it in "
+                "macOS blocked Findhound from controlling the terminal. Allow it in "
                 "System Settings > Privacy & Security > Automation."
             )
     elif isinstance(err, (ValueError, OSError)):
         detail = str(err)
     return detail[-400:] or (
-        "Check your installed apps and Recall settings, or choose a different action."
+        "Check your installed apps and Findhound settings, or choose a different action."
     )
 
 
@@ -427,7 +427,7 @@ if __name__ == "__main__":
                     "-e",
                     ALERT,
                     "--",
-                    "Recall could not open that destination",
+                    "Findhound could not open that destination",
                     reason(err),
                 ]
             )

@@ -1,4 +1,4 @@
-"""The one catalog every Recall client reads.
+"""The one catalog every Findhound client reads.
 
 One SQLite file per machine, in the same place whichever checkout or app asks.
 Each snapshot is replaced in a single transaction, so readers see all of it or
@@ -24,9 +24,12 @@ def home():
     if os.environ.get("RECALL_HOME"):
         return Path(os.environ["RECALL_HOME"])
     if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/Recall/local"
+        support = Path.home() / "Library/Application Support"
+        # The name before Findhound. Whoever has that folder keeps using it.
+        old = support / "Recall/local"
+        return old if old.is_dir() else support / "Findhound"
     data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
-    return Path(data) / "recall"
+    return Path(data) / "findhound"
 
 
 ROOT = home()
@@ -88,7 +91,7 @@ WHERE c.id IS NULL OR c.place = 1;
 """
 
 
-# Conversations their app stopped listing, which Recall kept. See sudden().
+# Conversations their app stopped listing, which Findhound kept. See sudden().
 LOST = """
 CREATE TABLE IF NOT EXISTS lost(id INTEGER PRIMARY KEY, since INTEGER NOT NULL);
 CREATE TRIGGER IF NOT EXISTS forget AFTER DELETE ON records
@@ -352,7 +355,7 @@ def replace(
 
 
 def forget(db, snapshot=None):
-    """Drop conversations that Recall kept after their app lost them."""
+    """Drop conversations that Findhound kept after their app lost them."""
     return db.execute(
         "DELETE FROM records WHERE id IN (SELECT id FROM lost)"
         + (" AND snapshot=?" if snapshot else ""),
@@ -642,11 +645,11 @@ def status(db):
         for line in (error or "").splitlines():
             print(" " * 28 + line)
         if "Choose folder" in (error or ""):
-            print(" " * 28 + "Or run: recall config locate APP FOLDER")
+            print(" " * 28 + "Or run: findhound config locate APP FOLDER")
     kept = db.execute("SELECT count(*) FROM lost").fetchone()[0]
     if kept:
         print(
-            kept, "copies kept after their app lost them. Remove: recall store forget"
+            kept, "copies kept after their app lost them. Remove: findhound store forget"
         )
 
 
@@ -661,7 +664,7 @@ def peers(db):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="recall store")
+    parser = argparse.ArgumentParser(prog="findhound store")
     parser.add_argument(
         "action",
         nargs="?",

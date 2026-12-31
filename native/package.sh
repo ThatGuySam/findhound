@@ -12,8 +12,8 @@ set -euo pipefail
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 # To rename the app, change these three.
-NAME=Recall
-ID=lc.sam.recall
+NAME=Findhound
+ID=lc.sam.findhound
 MIN_MACOS=14.0
 PYTHON=3.13
 

@@ -298,7 +298,7 @@ impl Index {
                 continue;
             }
             let thread = d.thread;
-            // Something Recall needs from the person comes first until it is solved.
+            // Something Findhound needs from the person comes first until it is solved.
             if d.meta["source"] == missing::NOTICE && terms.is_empty() {
                 if source.is_empty() && filters.is_empty() {
                     hits.push((1, 0, i));
@@ -463,19 +463,19 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
 const HELP: &str = "\
 Find your AI conversations and jump back into them.
 
-  recall refresh             Read your conversations. Run this first
-  recall search WORDS        List the best matches, newest first without words
-  recall resume ID           Reopen a conversation in this terminal
-  recall gui [PORT]          Search in your browser, on this computer only
-  recall store               Show where the index is and what is in it
-  recall config --help       Add ChatGPT and Claude exports, and other settings
+  findhound refresh             Read your conversations. Run this first
+  findhound search WORDS        List the best matches, newest first without words
+  findhound resume ID           Reopen a conversation in this terminal
+  findhound gui [PORT]          Search in your browser, on this computer only
+  findhound store               Show where the index is and what is in it
+  findhound config --help       Add ChatGPT and Claude exports, and other settings
 
 Search lists 10 results. These options go before the words:
   --limit N                  List up to N results, at most 80. --all is 80
   --json                     Print JSON, as a pipe gets
   --fields title,uid,links   Print only these fields, one JSON result per line
 
-Filter with tags, such as: recall search status:active repo:planner calendar
+Filter with tags, such as: findhound search status:active repo:planner calendar
 
 More: https://github.com/ThatGuySam/sams-thread-search
 ";
@@ -536,7 +536,7 @@ fn search(args: &[String]) -> io::Result<()> {
     let color = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
     write!(out, "{}", list::show(shown, &query, color))?;
     if hits.len() > shown.len() {
-        writeln!(out, "More matches: recall search --all {query}")?;
+        writeln!(out, "More matches: findhound search --all {query}")?;
     }
     Ok(())
 }
@@ -565,7 +565,7 @@ fn run() -> io::Result<()> {
         return Ok(());
     }
     if matches!(cmd, "version" | "--version" | "-V") {
-        println!("recall {}", env!("CARGO_PKG_VERSION"));
+        println!("findhound {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     if matches!(cmd, "config" | "store" | "resume") {
@@ -583,7 +583,7 @@ fn run() -> io::Result<()> {
     env::set_current_dir(store::root())?;
     if !COMMANDS.contains(&cmd) {
         return Err(io::Error::other(format!(
-            "There is no command {cmd}. Try: recall search {}",
+            "There is no command {cmd}. Try: findhound search {}",
             args.join(" ")
         )));
     }
@@ -613,7 +613,7 @@ fn run() -> io::Result<()> {
                 .status()?
         };
         if person && status.success() {
-            eprintln!("Done. Try: recall search WORDS");
+            eprintln!("Done. Try: findhound search WORDS");
         }
         std::process::exit(status.code().unwrap_or(1))
     }
@@ -726,7 +726,7 @@ fn run() -> io::Result<()> {
                 times.get(times.len() * 95 / 100)
             );
         }
-        _ => return Err(io::Error::other("Unknown command, see recall help")),
+        _ => return Err(io::Error::other("Unknown command, see findhound help")),
     }
     Ok(())
 }

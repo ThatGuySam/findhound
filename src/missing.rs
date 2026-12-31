@@ -12,7 +12,7 @@ use std::{
 const CODEX: &str = "Codex's saved file for this conversation is no longer on this computer. It was moved or deleted, for example by a cleanup, so Codex can't open it.";
 const CLAUDE: &str = "Claude Code's saved file for this conversation is not on this computer, so it can't be opened. By default, Claude Code deletes conversations after 30 days. The cleanupPeriodDays setting changes that.";
 
-const LOST: &str = "no longer lists this conversation. It vanished together with many others, for example in a cleanup or a failed update, so Recall kept its own copy. The conversation may not open.";
+const LOST: &str = "no longer lists this conversation. It vanished together with many others, for example in a cleanup or a failed update, so Findhound kept its own copy. The conversation may not open.";
 
 /// For the sample data in demo mode.
 pub const EXAMPLE: &str = CODEX;
@@ -30,19 +30,19 @@ pub fn label(doc: &Value) -> &str {
     match doc["source"].as_str() {
         _ if reason(doc).is_empty() => "",
         Some(NOTICE) => "Needs you",
-        _ if doc["lost"].as_i64().unwrap_or(0) > 0 => "Recall's copy only",
+        _ if doc["lost"].as_i64().unwrap_or(0) > 0 => "Findhound's copy only",
         _ => "File missing",
     }
 }
 
-/// Source name of a message from Recall itself.
-pub const NOTICE: &str = "Recall";
+/// Source name of a message from Findhound itself.
+pub const NOTICE: &str = "Findhound";
 
 /// Part of a problem that choosing a folder can solve. See CHOOSE in locate.py.
 pub const CHOOSE: &str = "Choose folder here";
 
 /// One result per app that needs something from the person, with what to do. A
-/// problem without a next step fixes itself, so only `recall store` lists it.
+/// problem without a next step fixes itself, so only `findhound store` lists it.
 pub fn notices(problems: &[(String, i64, String)]) -> Vec<Value> {
     let mut found: Vec<Value> = vec![];
     for (snapshot, _, problem) in problems {
@@ -181,7 +181,7 @@ impl Seen {
         }
         let id = m["uid"].as_str().unwrap_or("");
         // Codex compresses older files itself and can still open those.
-        // The file Recall read is still there, in whichever folder it found it.
+        // The file Findhound read is still there, in whichever folder it found it.
         let here = m["links"]["File"]
             .as_str()
             .and_then(|f| f.strip_prefix("file://"))
@@ -327,7 +327,7 @@ fn kept_copies_and_notices() {
     }
     mark(&mut index, &Seen::new(Path::new("/nowhere")));
     let labels: Vec<_> = index.docs.iter().map(|d| label(&d.meta)).collect();
-    assert_eq!(labels, ["Recall's copy only", "", ""]);
+    assert_eq!(labels, ["Findhound's copy only", "", ""]);
     assert!(reason(&index.docs[0].meta).starts_with("T3 no longer lists"));
 
     let problem = |name: &str, text: &str| (name.to_string(), 0, text.to_string());
@@ -340,7 +340,7 @@ fn kept_copies_and_notices() {
             "local:Codex",
             "Codex moved.\nOpen Codex once. Then refresh.",
         ),
-        problem("peer:desk:T3", "It changed.\nUpdate Recall."),
+        problem("peer:desk:T3", "It changed.\nUpdate Findhound."),
         problem("local:T3", "T3 Code was busy."),
     ]);
     let titles: Vec<_> = found.iter().map(|d| d["title"].as_str().unwrap()).collect();
@@ -348,7 +348,7 @@ fn kept_copies_and_notices() {
         titles,
         [
             "Open Codex once. Codex moved.",
-            "Update Recall. It changed. (on desk)"
+            "Update Findhound. It changed. (on desk)"
         ]
     );
     for doc in found {

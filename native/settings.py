@@ -175,7 +175,7 @@ def used(key, found):
 
 
 def lost_folders():
-    """Apps whose data Recall can't find, with a short text for each."""
+    """Apps whose data Findhound can't find, with a short text for each."""
     path = store.ROOT / "recall.sqlite"
     if DEMO or not path.is_file():
         return {}
@@ -267,7 +267,7 @@ def change_command(key):
         done = subprocess.run([*run, *paths], **quiet)
         (actions.ROOT / ".picked").touch()
         if done.returncode and "(-128)" not in done.stderr:  # That is Cancel.
-            return f"Recall could not {verb} {link}."
+            return f"Findhound could not {verb} {link}."
 
 
 def rows(p, error=None, opened=""):
@@ -278,7 +278,7 @@ def rows(p, error=None, opened=""):
     saved = f"{count} saved search{'' if count == 1 else 'es'}"
     when = {key: used(key, found) for key in SOURCES}
     here = sorted((k for k in SOURCES if when[k] is not None), key=lambda k: -when[k])
-    # Recall adds conversations from any app it finds, until someone turns one off.
+    # Findhound adds conversations from any app it finds, until someone turns one off.
     lost = lost_folders()
     chosen = p.get("index", {})
     on = {k: chosen.get(k, k in here or k in lost) for k in SOURCES}
@@ -325,7 +325,7 @@ def rows(p, error=None, opened=""):
                 "section",
                 "index",
                 "AI apps",
-                "Recall adds new conversations from these apps while it is open. "
+                "Findhound adds new conversations from these apps while it is open. "
                 "Turn one off to stop. Nothing leaves this Mac.",
                 "",
             ),
@@ -376,7 +376,7 @@ def pick(*what):
 def pick_folder(key):
     """Let someone show where an app keeps its data. Returns a message if that failed."""
     if not FINDER.is_file():  # Only the Mac app has a picker.
-        return f"Run this in a terminal: recall config locate {key} FOLDER"
+        return f"Run this in a terminal: findhound config locate {key} FOLDER"
     try:
         path = pick("folder", f"Choose the folder where {SOURCES[key]} keeps its data")
         if path is None:
@@ -384,7 +384,7 @@ def pick_folder(key):
         locate.locate(key, path)
         configure.solved(key)
     except subprocess.CalledProcessError:
-        return "Recall could not show your folders."
+        return "Findhound could not show your folders."
     except (OSError, ValueError, sqlite3.Error) as err:
         return str(err)
     # Reading everything can take a while, so the page does not wait for it.
@@ -402,18 +402,18 @@ def pick_browser():
     try:
         path = pick()
     except subprocess.CalledProcessError:
-        return "Recall could not show your apps."
+        return "Findhound could not show your apps."
     if path is None:
         return None
     name = Path(path).stem
     if not (path.endswith(".app") and os.path.isdir(path) and name.isprintable()):
-        return "That is not an app Recall can open links in."
+        return "That is not an app Findhound can open links in."
     added = [a for a in actions.prefs().get("added_browsers", []) if a != path]
     actions.prefs(browser=name, browser_app=path, added_browsers=[*added, path])
 
 
 def unschedule(key, before):
-    """Take one app out of the schedule that `recall config background` sets up."""
+    """Take one app out of the schedule that `findhound config background` sets up."""
     after = [k for k in before if k != key]
     run = [sys.executable, str(actions.APP / "background.py")]
     try:

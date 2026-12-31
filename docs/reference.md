@@ -1,6 +1,6 @@
 # Reference
 
-How Recall stores, tags, searches and collects your conversations. Start with
+How Findhound stores, tags, searches and collects your conversations. Start with
 the [README](../README.md).
 
 ## One store per machine
@@ -11,8 +11,8 @@ was built from.
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/Recall/local` |
-| Linux | `~/.local/share/recall`, or under `XDG_DATA_HOME` |
+| macOS | `~/Library/Application Support/Findhound`, or `Recall/local` there if you have it from before the new name |
+| Linux | `~/.local/share/findhound`, or under `XDG_DATA_HOME` |
 | Any, for tests | The folder in `RECALL_HOME` |
 
 [store.py](../store.py) does all the writing and [src/store.rs](../src/store.rs) all
@@ -31,8 +31,8 @@ stay in the checkout.
   loads everything once and writes a new one. Changed contents are noticed by a
   checksum just after the window opens, because reading the whole file first
   would take longer than the search. Until then, results can be wrong. It takes about as much room as the
-  store and holds the same private text, readable only by you. `recall index`
-  writes it now, `recall same` checks that it gives the same results, and
+  store and holds the same private text, readable only by you. `findhound index`
+  writes it now, `findhound same` checks that it gives the same results, and
   `RECALL_SAVED=0` does without it. See [src/saved.rs](../src/saved.rs).
 - **A failed scan does not remove anything.** Every source is replaced in one
   transaction, and only after its scan finishes. If a scan stops, comes back
@@ -45,7 +45,7 @@ stay in the checkout.
 - **Tags have a place.** Each record holds a `tags` object for project, repo,
   section and status. A copy without tags does not erase another copy's tags.
 
-`recall store` prints the file in use, its version and the record count, last
+`findhound store` prints the file in use, its version and the record count, last
 good scan and any problem for each source. Each machine keeps its own
 store. `./peer HOST` copies records from another machine, and `./refresh` then
 repeats that copy.
@@ -53,11 +53,11 @@ repeats that copy.
 
 ## When another app changes
 
-Recall reads data that other apps move, rename and restructure without notice.
+Findhound reads data that other apps move, rename and restructure without notice.
 It never changes that data. [locate.py](../locate.py) finds and opens it, and
 [store.py](../store.py) decides what a scan may remove.
 
-| What happened | What Recall does |
+| What happened | What Findhound does |
 | --- | --- |
 | A folder or database moved | Checks the app's own settings and every usual place. If all are empty, it looks through settings folders for a database with the same conversation IDs |
 | Several databases | Uses the one with the newest conversation, whatever its name |
@@ -65,25 +65,25 @@ It never changes that data. [locate.py](../locate.py) finds and opens it, and
 | One odd message, row or file | Skips it, keeps its old copy and reads the rest |
 | Messages are gone but titles remain | Reads the session file instead, or keeps the text it had |
 | An app went back to older data | Keeps the newer copy |
-| Many conversations vanish at once | Keeps its copies, marked "File missing" or "Recall's copy only" |
-| Nothing works | Keeps everything and shows one result named Recall, marked "Needs you", with what to do |
+| Many conversations vanish at once | Keeps its copies, marked "File missing" or "Findhound's copy only" |
+| Nothing works | Keeps everything and shows one result named Findhound, marked "Needs you", with what to do |
 
 At least five conversations and over 30% of a source must vanish together to
-count as many. Fewer are treated as deleted by you and leave Recall too. KEEP in
-store.py holds this rule. `recall store forget` removes the kept copies.
+count as many. Fewer are treated as deleted by you and leave Findhound too. KEEP in
+store.py holds this rule. `findhound store forget` removes the kept copies.
 
-If Recall can't find an app's folder, the "Needs you" result and Settings in the
+If Findhound can't find an app's folder, the "Needs you" result and Settings in the
 Mac apps offer Choose folder. It accepts the app's own folder, one inside it or the
 one around it, checks that conversations are there and reads that app again right
 away. Elsewhere, name the folder. Both save it in overrides.json.
 
 ```sh
-recall config locate codex ~/Work/codex-home
+findhound config locate codex ~/Work/codex-home
 ```
 
 The apps are codex, claude-code, t3, opencode and antigravity. CODEX_HOME,
 CODEX_SQLITE_HOME, CLAUDE_CONFIG_DIR, T3CODE_HOME, OPENCODE_DB and XDG_DATA_HOME
-are followed too, when Recall can see them. Apps opened from Finder don't get
+are followed too, when Findhound can see them. Apps opened from Finder don't get
 variables from your shell. The background schedule remembers the ones that were
 set when you turned it on.
 
@@ -91,11 +91,11 @@ set when you turned it on.
 - If an app writes to such a database during the read, the read is repeated.
 - Codex session files without indexed messages take up to 20 seconds per refresh.
   The background schedule reads the rest.
-- `recall store` lists every problem, and exports whose newest chat is over 30
+- `findhound store` lists every problem, and exports whose newest chat is over 30
   days old.
 
 [test_chaos.py](../test_chaos.py) breaks made-up copies of all five apps in 29
-ways and fails database calls one at a time. When an app breaks Recall in a new
+ways and fails database calls one at a time. When an app breaks Findhound in a new
 way, add that case there first.
 
 ## Projects, sections, sites and devices
@@ -114,7 +114,7 @@ leaves out everything copied from others.
 
 **Show all** puts a filter such as `project:Shop` in the search box.
 
-- A site is listed because it was configured or deployed. Recall does not check
+- A site is listed because it was configured or deployed. Findhound does not check
   that it is still up. An address on workers.dev, pages.dev, vercel.app or
   netlify.app that a chat only mentions counts when its name matches an app in
   your folders.
@@ -146,8 +146,8 @@ box. Combine filters with words, quote values with spaces and put - in front to
 exclude. The browser also has an Add tag menu.
 
 ```sh
-recall search status:settled repo:planner
-recall search 'project:"Autumn conference" -status:archived calendar'
+findhound search status:settled repo:planner
+findhound search 'project:"Autumn conference" -status:archived calendar'
 ```
 
 In a terminal, search lists 10 results, or up to 80 with `--all`. A pipe or
@@ -156,7 +156,7 @@ In a terminal, search lists 10 results, or up to 80 with `--all`. A pipe or
 agents, and needs no other tool. Options go before the words.
 
 ```sh
-recall search --limit 8 --fields source,title,uid,links calendar import
+findhound search --limit 8 --fields source,title,uid,links calendar import
 ```
 
 Filters match part of a value, and status matches from its start. Every filter
@@ -187,20 +187,20 @@ The CLI saves a private snapshot per name in the shared store. The browser
 source filter lists each trace bucket separately. Source management is CLI-only.
 
 ```sh
-recall config add chatgpt personal ~/Downloads/chatgpt.zip
-recall config add claude work ~/Downloads/claude/conversations.json
-recall config add codex archive ~/.codex/archived_sessions
-recall config add claude-code projects ~/.claude/projects
-recall config add files notes ~/Documents/Notes
-recall config add trace dev ~/traces --id traceId --title name --text request.prompt --text response.text --time timestamp
-recall config list
-recall config sync dev
-recall config remove dev
+findhound config add chatgpt personal ~/Downloads/chatgpt.zip
+findhound config add claude work ~/Downloads/claude/conversations.json
+findhound config add codex archive ~/.codex/archived_sessions
+findhound config add claude-code projects ~/.claude/projects
+findhound config add files notes ~/Documents/Notes
+findhound config add trace dev ~/traces --id traceId --title name --text request.prompt --text response.text --time timestamp
+findhound config list
+findhound config sync dev
+findhound config remove dev
 ```
 
 Use trusted inputs. Each export can be a ZIP, a JSON array or a folder
 containing conversations*.json shards. Configured exports include both sides
-of text chats. Recall stores up to 6,000 body characters per record, so older
+of text chats. Findhound stores up to 6,000 body characters per record, so older
 messages in long conversations may be missing. Local agent transcripts index
 user prompts only. Zstandard files require zstd. For generic JSON, JSONL or
 NDJSON traces, defaults are id, title, text and updated (seconds or ISO dates).
@@ -213,8 +213,8 @@ Wrangler locally. Only span names, IDs, start times and explicitly selected
 string attributes are indexed. Avoid selecting fields containing secrets.
 
 ```sh
-recall config add r2 team ./wrangler.jsonc --database my-index --bucket my-archive --limit 5 --attribute service.name
-recall config sync team
+findhound config add r2 team ./wrangler.jsonc --database my-index --bucket my-archive --limit 5 --attribute service.name
+findhound config sync team
 ```
 
 Add replaces that name. A failed read or empty import keeps the previous
@@ -236,11 +236,11 @@ until enabled. Omit any unwanted source. Turning an app off in Settings also
 takes it out of the schedule.
 
 ```sh
-recall config background run codex --batch 12
-recall config background enable codex claude-code opencode --batch 12
-recall config background status
-recall config background stop
-recall config background clear codex claude-code opencode
+findhound config background run codex --batch 12
+findhound config background enable codex claude-code opencode --batch 12
+findhound config background status
+findhound config background stop
+findhound config background clear codex claude-code opencode
 ```
 
 The per-user LaunchAgent runs at load and every 15 minutes with background
@@ -256,21 +256,21 @@ Existing base snapshots and vectors have separate lifecycles.
 ## One-off assisted import
 
 ```sh
-recall config assist conference ~/Downloads/notes.txt
+findhound config assist conference ~/Downloads/notes.txt
 ```
 
 The first call only previews the destination, size, file and a confirmation
 digest. Only repeat with the displayed --send-digest if the entire text is
 approved for Anthropic. This sends up to 48 KB of plain text or Markdown to
 Claude Code using the user's account and quota. One turn with tools disabled
-can extract up to 20 excerpts. Recall checks each returned title and excerpt
+can extract up to 20 excerpts. Findhound checks each returned title and excerpt
 against the original text before indexing. Review the result for context.
 This does not log into a website or give an agent ongoing access. The
 snapshot is named assisted:NAME in the store. No account import runs on a timer.
 
 ## Refresh options
 
-`recall refresh` reads every local source again. Add `--all-codex` to include
+`findhound refresh` reads every local source again. Add `--all-codex` to include
 guardian reviews and `--rollouts` for JSONL and Zstandard Codex files.
 `FINDER_ROOTS` is a colon-separated list of folders to use instead of ~/Code.
 File search covers the names and paths of common code files, and the first
@@ -290,13 +290,13 @@ network over SSH. It uses your existing SSH trust. Only use machines you own.
 ## Search by meaning
 
 Run `./setup` once for the local MiniLM model (sentence-transformers/all-MiniLM-L6-v2),
-then `recall embed 1000` to embed the newest records. Repeat in batches.
+then `findhound embed 1000` to embed the newest records. Repeat in batches.
 The browser view then offers Meaning as a search mode. Everything runs on
 your CPU, and only embedded records are searched.
 
 Cloud vectors are optional and need your own Cloudflare Vectorize index with
 384 dimensions and cosine distance. Put approved record keys, one per line, in
-the `approved` file in the store folder, then run `recall sync`. Only vectors
+the `approved` file in the store folder, then run `findhound sync`. Only vectors
 and opaque keys are uploaded, but embeddings can still convey private
 information. Removing a key stops later uploads and does not delete what is
 already in the cloud.
@@ -312,7 +312,7 @@ your setup.
 | `allow_private` | Folder names ending in -private that may be indexed |
 | `folders` | Folders to index, such as `["~/Code/app", "~/Notes"]`. The default is `["~/Code"]`. FINDER_ROOTS wins for one run |
 | `site_folders` | Folders to search for deployed sites, when they differ from `folders` |
-| `places` | Folders of apps that moved, set by Choose folder or `recall config locate` |
+| `places` | Folders of apps that moved, set by Choose folder or `findhound config locate` |
 | `archive` | A folder of ChatGPT and Claude exports to read on each refresh |
 | `queue` | A folder of cloud task launch receipts |
 | `vector_index` | Name of your Vectorize index. The default is `recall-v1` |

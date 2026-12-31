@@ -59,7 +59,7 @@ def main():
         home = Path(tmp)
         support = home / "Library/Application Support"
         support.mkdir(parents=True)
-        (support / "Recall").symlink_to(APP)
+        (support / "Findhound").symlink_to(APP)
         env = {k: v for k, v in os.environ.items() if not k.startswith("RECALL_")}
         env.update(HOME=tmp, RECALL_HOME=str(home / "store"))
         rows = []

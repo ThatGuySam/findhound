@@ -224,7 +224,7 @@ pub(super) fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
         if let Some(v) = get("File") {
             links.push(("File", v))
         }
-        // An app that Recall can't find. The picker opens from here, so nobody has to
+        // An app that Findhound can't find. The picker opens from here, so nobody has to
         // look for Settings.
         if source == missing::NOTICE && missing.contains(missing::CHOOSE) && !id.contains(" on ") {
             links.push(("Choose folder", id))
@@ -672,10 +672,10 @@ fn missing_files_are_marked_before_a_click() {
     assert_eq!(columns(&m)[8], "It was moved.");
     assert_eq!(columns(&m)[1], "Codex  ·  File missing");
     assert_eq!(actions(&m), [("Details", "It was\tmoved.")]);
-    let mut notice = serde_json::json!({"source":"Recall","uid":"T3 Code","title":"","links":{}});
+    let mut notice = serde_json::json!({"source":"Findhound","uid":"T3 Code","title":"","links":{}});
     notice["missing"] = format!("It moved. {}", missing::CHOOSE).into();
     assert_eq!(actions(&notice)[0], ("Choose folder", "T3 Code"));
-    assert_eq!(icon("Recall", "Choose folder", "T3 Code"), "act-folder");
+    assert_eq!(icon("Findhound", "Choose folder", "T3 Code"), "act-folder");
     notice["uid"] = "T3 Code on desk".into();
     assert_eq!(actions(&notice)[0].0, "Details");
     m["links"]["File"] = "file:///copy.md".into();
