@@ -1,5 +1,5 @@
 // Local line protocol. One query per line, tab-delimited rows, NUL ends each reply.
-use super::{store, store::Live, Index, Value};
+use super::{live::Open, store, store::Live, Index, Value};
 use std::io::{self, BufRead, Write};
 
 fn clean(s: &str) -> String {
@@ -59,6 +59,18 @@ fn row(doc: &Value, query: &str) -> String {
         _ => "".into(),
     };
     let mut detail = clean(get("source"));
+    if let Some(target) = doc["open"].as_str() {
+        let place = match target {
+            "claude-app" => "Claude",
+            "codex-app" => "Codex",
+            _ => "Rex",
+        };
+        if detail == "Rex" {
+            detail = "Open in Rex".into()
+        } else {
+            detail = format!("Open in {place}  ·  {detail}")
+        }
+    }
     for part in [
         date,
         clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
@@ -107,6 +119,10 @@ fn icon(source: &str, label: &str, value: &str) -> String {
             };
             format!("web-{site}")
         }
+        "Go to" => match source {
+            "Rex" => "app-rex".into(),
+            _ => format!("cli-{app}"),
+        },
         "File" => {
             let kind = value.rsplit('.').next().unwrap_or("").to_lowercase();
             let known = ["md", "txt", "json", "jsonl"].contains(&kind.as_str());
@@ -118,6 +134,14 @@ fn icon(source: &str, label: &str, value: &str) -> String {
 
 fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     let mut links = vec![];
+    // Already open somewhere, so going there comes before opening it again.
+    // The Claude app has no link to an existing session, so Launch only shows the app.
+    // An open Codex conversation needs nothing extra, because App already goes to it.
+    match doc["open"].as_str() {
+        Some("claude-app") => links.push(("Launch", "")),
+        Some(v) if v.starts_with("rex:") => links.push(("Go to", v)),
+        _ => {}
+    }
     let source = doc["source"].as_str().unwrap_or("");
     let id = doc["uid"].as_str().unwrap_or("");
     let get = |key: &str| {
@@ -156,7 +180,7 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     if let Some(v) = get("File") {
         links.push(("File", v))
     }
-    if links.is_empty() {
+    if links.is_empty() && source != "Rex" {
         links.push(("Copy ID", id))
     }
     links
@@ -233,6 +257,8 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let mut last: Vec<Value> = Vec::new();
     let mut previous = String::new();
     let mut jobs: Vec<std::process::Child> = vec![];
+    let open = Open::default();
+    open.refresh();
     for line in io::stdin().lock().lines() {
         let mut query = line?;
         jobs.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
@@ -281,7 +307,13 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                                 .spawn()?;
                             let _ = serde_json::to_writer(
                                 child.stdin.take().unwrap(),
-                                &serde_json::json!([doc["source"], label, value, previous]),
+                                &serde_json::json!([
+                                    doc["source"],
+                                    label,
+                                    value,
+                                    previous,
+                                    doc["uid"]
+                                ]),
                             );
                             jobs.push(child);
                         }
@@ -290,13 +322,9 @@ pub(super) fn run(live: Live) -> io::Result<()> {
             }
             continue;
         }
-        // Copy the hits, so an action still matches the list on screen after a reload.
-        last = live
-            .get()
-            .search(&query, "", 80)
-            .into_iter()
-            .cloned()
-            .collect();
+        // These are copies, so an action still matches the list on screen after a reload.
+        open.refresh();
+        last = open.search(&live.get(), &query, 80);
         for m in &last {
             out.write_all(row(m, &query).as_bytes())?;
         }
@@ -378,4 +406,23 @@ fn recent_searches_show_names() {
     assert!(twins.iter().any(|(_, q)| *q == id(2) || *q == id(3)));
     // A name that would not find the conversation keeps searching by ID.
     assert_eq!(show(&[id(5)]), [pair("status:done calendar", &id(5))]);
+}
+
+#[test]
+fn open_results_go_there_first() {
+    let m = serde_json::json!({"source":"Codex","uid":"123456","open":"rex:s/w/b","links":{"Codex":"codex://threads/123456"}});
+    assert_eq!(actions(&m)[0], ("Go to", "rex:s/w/b"));
+    assert_eq!(actions(&m)[1].0, "App");
+    let line = row(&m, "");
+    assert!(line
+        .split('\t')
+        .nth(1)
+        .unwrap()
+        .starts_with("Open in Rex  ·  Codex"));
+    assert!(line.trim_end().ends_with("cli-codex,app-codex,cli-codex,,"));
+    let tab = serde_json::json!({"source":"Rex","uid":"window:1","title":"Server","open":"rex:s/w","links":{}});
+    assert_eq!(actions(&tab), [("Go to", "rex:s/w")]);
+    assert_eq!(row(&tab, "").split('\t').nth(1), Some("Open in Rex"));
+    let app = serde_json::json!({"source":"Claude Code","uid":"123456","open":"claude-app"});
+    assert_eq!(actions(&app)[0], ("Launch", ""));
 }

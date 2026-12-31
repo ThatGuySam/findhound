@@ -28,6 +28,34 @@ changing a default app. An app that is missing gets a colored letter. Without
 local/icons the buttons show text only. [The palette](../src/palette.rs) picks
 the icon for each action. Copy ID opens nothing and has no icon.
 
+## What is open now
+
+Results that are open on this Mac start their second line with where, such as
+Open in Rex. They come first until you type. [live.py](live.py) checks while the
+palette is in use, at most every two seconds, and nothing is stored. The first
+search after a pause can wait up to 0.6 seconds for that check.
+
+| Open in | Found through | First action |
+| --- | --- | --- |
+| Rex tab running Claude Code, Codex, Antigravity or OpenCode | Rex's API and the program's conversation ID | Go to, which shows that tab |
+| Any other Rex tab | Rex's API, as a result with source Rex | Go to |
+| Claude desktop app, code sessions | Claude Code's live session records | Launch, which only shows the app |
+| Codex desktop app | The app's last visited conversation | App |
+
+A tab that shows a known conversation adds no second result, and its tab name
+finds the conversation too. If one is open in Rex and an app, Rex wins. Terminal
+also goes to an open Rex tab instead of resuming a second copy. If the tab has
+closed since the list was drawn, Go to resumes the conversation.
+
+- A Codex tab started without an ID is matched by folder and start time. If two
+  conversations fit, the tab stays a separate result.
+- Only this Mac's Rex server is read, not tabs on other hosts.
+- Browser tabs are not marked. Firefox has no scripting interface to switch to
+  a tab, and asking Safari or Chrome would make macOS request permission.
+- The browser version of Recall does not show open items.
+
+Set `RECALL_LIVE=0` to turn the check off. Sample data always leaves it off.
+
 ## Inspect without taking focus
 
 These checks use synthetic records. Run from this directory after building. GPUI's snapshot feature enables its test renderer. Use a successful feature build before executing the snapshot binary.
