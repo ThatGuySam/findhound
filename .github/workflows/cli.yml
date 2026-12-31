@@ -3,7 +3,7 @@
 name: CLI
 on:
   push:
-    paths: [native/VERSION, native/cli.sh, native/formula.py, native/scripts.sh, .github/workflows/cli.yml]
+    paths: [native/VERSION]
   workflow_dispatch:
 
 permissions:
