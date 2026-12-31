@@ -25,6 +25,22 @@ This is an early beta. Expect rough edges, and please
 [report what breaks](../../issues). Leave private titles and searches out of
 your report.
 
+## Everywhere it looks
+
+| | Place |
+| --- | --- |
+| **Coding agents** | Codex, Claude Code, the Claude desktop app's Code tab, T3 Code, OpenCode, Antigravity |
+| **Web chats** | ChatGPT and Claude, from their [data exports](#chatgpt-and-claude-history) |
+| **Your work** | Notes, code and documents under ~/Code, and files your chats made anywhere else |
+| **Projects** | Projects from five apps, merged by name, and the sections you sorted chats into |
+| **Sites** | Addresses in your Wrangler, Vercel and CNAME files, deploy output in old chats, Claude artifacts |
+| **Devices** | Your Tailscale machines, and the chats and files on the ones you add |
+| **Right now** | Open Rex tabs, and sessions open in the Claude and Codex apps (Mac apps only) |
+| **If you ask** | Trace files, Cloudflare traces, old chats in a text file, and any history you can turn into JSON |
+
+[The full list](docs/where-it-looks.md) has 22 entries, with the exact folders,
+file types and limits of each, and what is left alone on purpose.
+
 ## Your data
 
 Recall keeps its index in one SQLite file on your Mac. It has no account and
@@ -165,6 +181,7 @@ Open [index.html](index.html) in a browser for a demo with sample records.
 
 ## More
 
+- [Everywhere it looks](docs/where-it-looks.md), place by place
 - [Reference](docs/reference.md) for sources, tags, exports and trace files
 - [Mac apps](native/README.md) for icons, settings and checks
 - [Demo recording](demo/record.py), which makes the GIF above

@@ -7,6 +7,7 @@ status=0
 # The scan asks the store what each app had, so bring an older store up to date first.
 python3 store.py prepare
 python3 sources.py "$@" | python3 store.py ingest local || status=$?
+python3 background.py refresh >/dev/null || status=$?
 python3 configure.py sync
 # Computers added with ./peer are copied again. One that is asleep keeps its records.
 python3 store.py peers | while read -r host flags; do
