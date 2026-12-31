@@ -54,7 +54,12 @@ import SwiftUI
             bitsPerPixel: 0)!
         image.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: image)
-        try! image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+        do {
+            try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        } catch {
+            FileHandle.standardError.write(Data("Could not save \(path): \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
     }
 
     /// A window like the app's own, which is never shown.
