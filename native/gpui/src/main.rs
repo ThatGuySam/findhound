@@ -297,7 +297,17 @@ impl Render for Model {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .on_click(cx.listener(move |this, _, _, _| this.data.open(i, 0)))
-                .child(div().truncate().child(r.title.clone()))
+                .child(div().truncate().child(
+                    gpui::StyledText::new(r.title.clone()).with_highlights(r.marks.iter().map(
+                        |m| {
+                            let color = gpui::HighlightStyle {
+                                background_color: Some(rgb(search::MARK).into()),
+                                ..Default::default()
+                            };
+                            (m.clone(), color)
+                        },
+                    )),
+                ))
                 .child(
                     div()
                         .truncate()

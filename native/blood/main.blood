@@ -256,6 +256,37 @@ fn cut(mut v: ui.View<Msg>, text: str, room: f32) -> str {
     }
     ""
 }
+/// The title in pieces, with a background behind each matched word. The ranges follow the
+/// fourth comma of the last column, as in 3-7 12-15, and count bytes of the whole title.
+fn draw_title(s: State, start: u64, title: str, top: str, mut v: ui.View<Msg>) {
+    let mark = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x7a5600u32, 1.0)), radius: 3.0, corners: .Squircle })
+    let data = std.bytes.of_str(s.data)
+    let text = std.bytes.of_str(top)
+    // A shortened title ends in an ellipsis of three bytes.
+    let kept = if top == title { text.len() } else if text.len() > 3 { text.len() - 3 } else { 0u64 }
+    let at = start
+    for _ in 0..7 { at = std.bytes.find_byte(data, at, data.len(), '\t') + 1 }
+    for _ in 0..4 { at = std.bytes.find_byte(data, at, data.len(), ',') + 1 }
+    let from: u64 = 0
+    let first: u64 = 0
+    let n: u64 = 0
+    let digits = false
+    while at < data.len() {
+        let c = data[at]
+        at += 1
+        if c >= '0' && c <= '9' { n = n * 10 + (c - '0').to_u64(); digits = true; continue }
+        if c == '-' { first = n; n = 0; continue }
+        let end = if n < kept { n } else { kept }
+        if digits && first >= from && first < end {
+            if first > from { v.text("plain${from}", std.text.from_utf8_lossy(text[from..first]), ui.StyleId.none()) }
+            v.text("mark${first}", std.text.from_utf8_lossy(text[first..end]), mark)
+            from = end
+        }
+        n = 0
+        if c != ' ' { break }
+    }
+    if from < text.len() { v.text("plain${from}", std.text.from_utf8_lossy(text[from..text.len()]), ui.StyleId.none()) }
+}
 fn draw(s: State, mut v: ui.View<Msg>) {
     if s.settings { draw_settings(s, mut v); return }
     v.key(.Char { ch: 44u32 }, ui.Mods { cmd: true }, .Settings)
@@ -265,8 +296,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     v.key(.Escape, ui.Mods {}, .Exit)
     let t = ui.Theme.dark()
     let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets { left: 18.0, right: 18.0, top: 36.0, bottom: 16.0 } })
-    let normal = v.style(ui.Style { pad: ui.Insets { top: 8.0, left: 10.0, right: 10.0 }, bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
-    let selected = v.style(ui.Style { pad: ui.Insets { top: 8.0, left: 10.0, right: 10.0 }, bg: .Some(ui.Color.from_rgb(0x284779u32, 1.0)), radius: 9.0, corners: .Squircle })
+    let normal = v.style(ui.Style { pad: ui.Insets { left: 10.0, right: 10.0 }, bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
+    let selected = v.style(ui.Style { pad: ui.Insets { left: 10.0, right: 10.0 }, bg: .Some(ui.Color.from_rgb(0x284779u32, 1.0)), radius: 9.0, corners: .Squircle })
     let muted = v.style(ui.Style { color: .Some(t.muted) })
     let hint = ""
     v.col("root", ui.Box { h: .Fill, gap: 6.0, style: root }) { mut v =>
@@ -288,8 +319,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             let source = column(s.data, a, 1)
             let style = if i == s.picked { selected } else { normal }
             v.row("row${i}", ui.Box { h: .Fixed(50.0), gap: 6.0, align: .Center }) { mut v =>
-                // Window padding 36, row padding 20 and 2 for rounding, then each action with its icon and gap.
-                let room = v.width() - 58.0
+                // Window padding 36, row padding 20 and 8 for rounding, then each action with its icon and gap.
+                let room = v.width() - 64.0
                 for j in 0..4 {
                     let action = column(s.data, a, if j == 3 { 6u64 } else { j+2 })
                     if !action.is_empty() {
@@ -298,7 +329,12 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 }
                 let top = cut(mut v, title, room)
                 let below = cut(mut v, source, room)
-                v.button_box("item${i}", "${top}\n${below}", .Fill, .Fill, style, .Go(i, 0))
+                v.col("item${i}", ui.Box { w: .Fill, h: .Fill, justify: .Center, style: style }) { mut v =>
+                    v.on_click(.Go(i, 0))
+                    v.describe_label("${top}\n${below}")
+                    v.row("title", ui.Box { w: .Hug }) { mut v => draw_title(s, a, title, top, mut v) }
+                    v.text("detail", below, ui.StyleId.none())
+                }
                 for j in 0..4 {
                     let action = column(s.data, a, if j == 3 { 6u64 } else { j+2 })
                     if !action.is_empty() {
@@ -451,7 +487,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     let child = try { std.sys.spawn_io(process, std.sys.SpawnOptions.piped())? } catch {
         std.sys.IoError { .. } => return 3u8
     }
-    let s = State {}
+    let s = State { query: std.sys.Env.var("RECALL_QUERY") ?? "" }
     update(mut s, mut child)
     if (std.sys.Env.var("RECALL_VIEW") ?? "") == "settings" { s.target = "settings" }
     let code = 0u8

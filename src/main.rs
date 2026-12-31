@@ -1,4 +1,5 @@
 mod palette;
+mod preview;
 mod store;
 mod tags;
 use serde_json::{json, Value};
@@ -136,7 +137,14 @@ impl Index {
                 }
             }
         }
-        m.as_object_mut().unwrap().remove("text");
+        // Searching uses the original words. Results show a tidier version.
+        if m["source"] != "Files" {
+            let text = m["text"].as_str().unwrap_or("");
+            let name = preview::name(m["title"].as_str().unwrap_or(""), text);
+            let text = preview::tidy(text);
+            m["title"] = Value::String(name);
+            m["text"] = Value::String(text);
+        }
         *self
             .counts
             .entry(m["source"].as_str().unwrap().to_owned())
@@ -344,6 +352,7 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 } else {
                     idx.search(query, source, 80)
                 };
+                let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &text)).collect();
                 (
                     "application/json",
                     json!({"counts":idx.counts,"facets":idx.facets,"hits":hits,"error":error})
@@ -403,7 +412,7 @@ fn main() -> io::Result<()> {
             "Conference planning",
             "Venue shortlist",
             "Volunteer schedule",
-            "Project notes",
+            "@\"/Users/demo/.claude/uploads/0ee8f2fc/a1b2c3d4-notes.png\" Turn these notes into a project plan",
             "Design review",
             "Travel receipts",
             "Speaker checklist",
@@ -430,6 +439,11 @@ fn main() -> io::Result<()> {
                     json!({"Codex":"codex://threads/example","File":"file:///dev/null"}),
                 ),
             };
+            let text = match n {
+                1 => "The library hall is free, so ask about a conference rate for March",
+                4 => "Compare the badge layouts before the conference printer closes",
+                _ => "",
+            };
             // One row carries more than fits, so offscreen renders show how it is cut.
             let tags = match n {
                 7 => {
@@ -441,7 +455,7 @@ fn main() -> io::Result<()> {
                 5 => json!({}),
                 _ => json!({"project":"Conference","status":"active"}),
             };
-            index.add(json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags}));
+            index.add(json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags,"text":text}));
         }
         return palette::run(store::Live::fixed(index));
     }
@@ -480,7 +494,12 @@ fn main() -> io::Result<()> {
                 times.get(times.len() * 95 / 100)
             );
         }
-        "search" => println!("{}", json!(index.search(&args[1..].join(" "), "", 80))),
+        "search" => {
+            let query = args[1..].join(" ");
+            let hits = index.search(&query, "", 80);
+            let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &query)).collect();
+            println!("{}", json!(hits))
+        }
         _ => return Err(io::Error::other("Unknown command, see recall help")),
     }
     Ok(())
