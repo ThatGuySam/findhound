@@ -1,6 +1,7 @@
 import unittest
 
 from native.cask import cask, token
+from native.formula import formula
 
 
 class Cask(unittest.TestCase):
@@ -22,6 +23,23 @@ class Cask(unittest.TestCase):
         for version, sha in (("1", "a" * 64), ('1.0"', "a" * 64), ("1.0", "none")):
             with self.assertRaises(ValueError):
                 cask("me/tap", "App", "org.example.app", version, sha)
+
+
+class Formula(unittest.TestCase):
+    def test_builds_one_commit(self):
+        out = formula("0.1.0", "a" * 40, "find-again")
+        for part in (
+            "class FindAgain < Formula",
+            'revision: "' + "a" * 40,
+            'version "0.1.0"',
+            'libexec/"bin/finder" => "find-again"',
+        ):
+            self.assertIn(part, out)
+
+    def test_refuses_odd_input(self):
+        for version, commit in (("1", "a" * 40), ("0.1.0", "main")):
+            with self.assertRaises(ValueError):
+                formula(version, commit)
 
 
 if __name__ == "__main__":

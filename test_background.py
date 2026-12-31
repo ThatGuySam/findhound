@@ -14,6 +14,13 @@ import store
 
 
 class Background(unittest.TestCase):
+    def test_schedule_survives_a_homebrew_upgrade(self):
+        self.assertEqual(
+            bg.lasting("/opt/homebrew/Cellar/recall/0.1.0/libexec/x.py"),
+            "/opt/homebrew/opt/recall/libexec/x.py",
+        )
+        self.assertEqual(bg.lasting("/tmp/recall/x.py"), "/tmp/recall/x.py")
+
     def test_batch(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(store, "ROOT", home / "store"))

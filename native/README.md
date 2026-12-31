@@ -21,6 +21,20 @@ Search by meaning is not included.
 Share only disk images built by the workflow below. One built on your own Mac
 contains your home folder's path.
 
+### Command line only
+
+The command line version needs no Apple signing, because Homebrew builds it from
+source on each Mac. This prints its formula for one version and commit, which
+goes in `Formula/recall.rb` in the tap:
+
+```sh
+python3 native/formula.py 0.1.0 "$(git rev-parse origin/main)"
+```
+
+Homebrew clones this repository, so the commit must be public. No tag is needed.
+
+### The app
+
 To publish a version:
 
 1. Push a tag, such as `git tag v0.1.0 && git push origin v0.1.0`. The
@@ -38,8 +52,7 @@ People then install it with one command and need no GitHub account:
 brew install --cask thatguysam/tap/recall
 ```
 
-This repository stays private, but the app is public to anyone who finds the tap.
-It contains the helper scripts as readable Python, comments included.
+The app contains the helper scripts as readable Python, comments included.
 
 `publish.sh` refuses an app that is not signed and notarized. Without a
 certificate the build still works, but macOS blocks it on other Macs

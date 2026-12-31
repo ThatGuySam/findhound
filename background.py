@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import sys
 import time
@@ -34,6 +35,11 @@ VARIABLES = (
     "OPENCODE_DB",
     "XDG_DATA_HOME",
 )
+
+
+def lasting(path):
+    """Homebrew deletes a version's own folder on upgrade. Use the link it keeps."""
+    return re.sub(r"/Cellar/([^/]+)/[^/]+/", r"/opt/\1/", str(path))
 
 
 # Each collector yields an origin, a version, a loader and a function that returns
@@ -428,8 +434,8 @@ def main(args):
                 dict(
                     Label=LABEL,
                     ProgramArguments=[
-                        sys.executable,
-                        str(Path(__file__).resolve()),
+                        lasting(sys.executable),
+                        lasting(Path(__file__).resolve()),
                         "run",
                         *a.sources,
                         "--batch",

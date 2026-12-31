@@ -41,7 +41,7 @@ xcrun swiftc -O -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$c
 resources=$contents/Resources
 # Tracked files only, without tests and development tools.
 git ls-files -z -- '*.py' refresh peer index.html native/icons |
-  grep -zvE '(^|/)(test_[^/]*|parity|record|cask|traces|vectors)\.py$' |
+  grep -zvE '(^|/)(test_[^/]*|parity|record|cask|formula|traces|vectors)\.py$' |
   while IFS= read -r -d '' file; do
     mkdir -p "$resources/app/$(dirname "$file")"
     cp -p "$file" "$resources/app/$file"
