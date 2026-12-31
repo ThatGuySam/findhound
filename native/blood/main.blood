@@ -507,6 +507,9 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.row("header",ui.Box { h: .Fixed(50.0), gap: 8.0, align: .Center }) { mut v =>
             v.field("search", "Search threads and files", s.query, ui.FieldSpec { h: .Fixed(50.0), font: .Some(ui.Font.sized(19.0, ui.FACE_SEMIBOLD)) }, |move value| .Edit(move value))
             // Keys go to the focused control first, so the field has to pass these on itself.
+            if !s.dirty && s.loading is .None && s.picked < s.hits.len() && column(s.data, s.hits[s.picked], 2) == "Complete" {
+                v.on_key(.Tab, ui.Mods {}, .Enter(0))
+            }
             v.on_key(.Enter, ui.Mods {}, .Enter(0))
             v.on_key(.Enter, ui.Mods { opt: true }, .Enter(1))
             v.on_key(.Down, ui.Mods {}, .Next)
@@ -635,7 +638,8 @@ fn count(data: str, start: u64) -> u64 {
 fn choose(mut s: State, number: u64, data: str, start: u64, row: u64, action: u64) {
     let alt = if action < count(data, start) { action } else { 0u64 }
     // Show all lists what belongs to a project, section or device.
-    let all = column(data, start, if alt == 3 { 6u64 } else { alt+2 }) == "Show all"
+    let label = column(data, start, if alt == 3 { 6u64 } else { alt+2 })
+    let all = label == "Show all" || label == "Complete"
     s.target = if all { "show:${number}/${row}" } else { "${number}/${row}:${alt}" }
 }
 /// Queue an action of the picked row.

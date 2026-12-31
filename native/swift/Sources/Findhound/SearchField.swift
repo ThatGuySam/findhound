@@ -71,6 +71,7 @@ struct SearchField: NSViewRepresentable {
             case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): model.page(8)
             case #selector(NSResponder.moveToBeginningOfDocument(_:)): model.page(-1000)
             case #selector(NSResponder.moveToEndOfDocument(_:)): model.page(1000)
+            case #selector(NSResponder.insertTab(_:)) where model.canComplete: model.enter(0)
             case #selector(NSResponder.insertNewline(_:)): model.enter(0)
             // Option-Return.
             case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): model.enter(1)

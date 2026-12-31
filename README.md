@@ -213,3 +213,15 @@ Open [index.html](index.html) in a browser for a demo with sample records.
 - [Reference](docs/reference.md) for sources, tags, exports and trace files
 - [Mac apps](native/README.md) for icons, settings and checks
 - [Demo recording](demo/record.py), which makes the GIF above
+
+## Audit shortcuts
+
+Type `audit` in the search box. Use ↑ and ↓ to preview the choices, then Tab or Enter to fill one in.
+For all flagged Claude replies and edits, choose `audit:claude`. Add a space to browse the eight filters.
+For example, `audit:claude om` completes to `audit:claude omission`. Search results stay below the shortcuts.
+
+For Bash, run `source <(findhound completions bash)` in your shell or add it to ~/.bashrc.
+For Zsh, run `findhound completions zsh > ~/.zfunc/_findhound` after creating ~/.zfunc,
+then put `fpath=(~/.zfunc $fpath)` before `autoload -Uz compinit && compinit` in ~/.zshrc.
+Try `findhound search audit:cl` then Tab, or `findhound search audit:claude om` then Tab.
+Completion reads built-in keywords only. It never scans transcripts.

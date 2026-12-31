@@ -260,6 +260,11 @@ impl Render for Model {
                     "," if k.modifiers.platform => s.open_settings(),
                     "up" => s.shift(-1),
                     "down" => s.shift(1),
+                    "tab" if k.modifiers == Default::default() && s.can_complete() => {
+                        s.enter(0);
+                        q = s.query.clone();
+                        cx.stop_propagation();
+                    }
                     "enter" => {
                         s.enter(k.modifiers.alt as usize);
                         // Show all replaces the search.

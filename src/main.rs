@@ -1,3 +1,4 @@
+mod completion;
 mod compare;
 mod fast;
 mod list;
@@ -453,7 +454,7 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &text)).collect();
                 (
                     "application/json",
-                    json!({"counts":idx.counts,"facets":idx.facets,"hits":hits,"error":error})
+                    json!({"counts":idx.counts,"facets":idx.facets,"hits":hits,"suggestions":completion::suggestions(query),"error":error})
                         .to_string(),
                 )
             }
@@ -474,6 +475,7 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
 const HELP: &str = "\
 Find your AI conversations and jump back into them.
 
+  findhound completions SHELL   Print Bash or Zsh completion definitions
   findhound audit --scan         Check local Claude Code transcripts
   findhound search audit:claude  Review flagged replies and edits
   findhound refresh             Read your conversations. Run this first
@@ -570,6 +572,9 @@ fn main() {
 
 fn run() -> io::Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
+    if completion::handle(&args) {
+        return Ok(());
+    }
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     // Every helper started from here uses the same store.
     env::set_var("RECALL_HOME", std::path::absolute(store::home())?);
