@@ -25,20 +25,24 @@ To publish a version:
 
 1. Push a tag, such as `git tag v0.1.0 && git push origin v0.1.0`. The
    [release workflow](../.github/workflows/release.yml) tests and builds the app
-   and saves it as a draft release.
-2. Try the draft's disk image, then publish it. The workflow then writes the
-   Homebrew cask to `Casks/`, which makes this repository a Homebrew tap.
+   and saves it as a draft release in this repository.
+2. Try the draft's disk image.
+3. Run `native/publish.sh 0.1.0` on a Mac where the GitHub CLI can write to both
+   repositories. It checks the signature and notarization, copies the disk image
+   to a release in the public [homebrew-tap](https://github.com/ThatGuySam/homebrew-tap)
+   and writes the cask there. `--check` does everything except publish.
+
+People then install it with one command and need no GitHub account:
 
 ```sh
-brew tap thatguysam/recall https://github.com/ThatGuySam/sams-thread-search
-brew install --cask thatguysam/recall/recall
+brew install --cask thatguysam/tap/recall
 ```
 
-While the repository is private, both the download page and Homebrew need a GitHub
-account that was invited to it. Homebrew finds the sign-in that Git or the GitHub
-CLI already uses.
+This repository stays private, but the app is public to anyone who finds the tap.
+It contains the helper scripts as readable Python, comments included.
 
-Without a certificate the build still works, but macOS blocks it on other Macs
+`publish.sh` refuses an app that is not signed and notarized. Without a
+certificate the build still works, but macOS blocks it on other Macs
 until the person clicks Open Anyway in System Settings, Privacy & Security, and
 asks again to control the terminal after every update. For a signed and notarized
 build, add these repository secrets:

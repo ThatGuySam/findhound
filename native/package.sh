@@ -41,7 +41,7 @@ xcrun swiftc -O -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$c
 resources=$contents/Resources
 # Tracked files only, without tests and development tools.
 git ls-files -z -- '*.py' refresh peer index.html native/icons |
-  grep -zvE '(^|/)(test_[^/]*|parity|record)\.py$' |
+  grep -zvE '(^|/)(test_[^/]*|parity|record|cask|traces|vectors)\.py$' |
   while IFS= read -r -d '' file; do
     mkdir -p "$resources/app/$(dirname "$file")"
     cp -p "$file" "$resources/app/$file"
@@ -103,7 +103,7 @@ done
 codesign "${options[@]}" --entitlements native/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"
 
-image=$dist/$NAME-$version-arm64.dmg
+image=$dist/$(python3 native/cask.py token "$NAME")-$version-arm64.dmg
 ln -s /Applications "$dist/image/Applications"
 hdiutil create -quiet -volname "$NAME" -srcfolder "$dist/image" -format UDZO -fs HFS+ "$image"
 if [[ $identity != - ]]; then

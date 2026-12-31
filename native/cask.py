@@ -1,25 +1,14 @@
-"""Print the Homebrew cask for a published release, from `gh api` JSON on stdin.
+"""Print the Homebrew cask for a published version. publish.sh runs this."""
 
-The repository doubles as the Homebrew tap, so the result goes in Casks/.
-"""
-
-import json
 import re
 import sys
 
 CASK = """\
-# Written by native/cask.py when a release is published.
 cask "{token}" do
   version "{version}"
   sha256 "{sha}"
 
-  # The API address works while the repository is private. Homebrew finds the
-  # sign-in that Git or the GitHub CLI already uses.
-  url "{url}",
-      header: [
-        "Accept: application/octet-stream",
-        *("Authorization: Bearer #{{GitHub::API.credentials}}" if GitHub::API.credentials.present?),
-      ]
+  url "https://github.com/{tap}/releases/download/{token}-#{{version}}/{file}-#{{version}}-arm64.dmg"
   name "{name}"
   desc "Search AI conversations from every app and jump back into them"
   homepage "{home}"
@@ -40,25 +29,30 @@ end
 """
 
 
-def cask(release, repo, name, bundle):
-    version = release["tag_name"].removeprefix("v")
+def token(name):
+    """The name people type, such as recall or find-that-thread."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
+
+
+def cask(tap, name, bundle, version, sha):
     if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", version):
         raise ValueError("Unexpected version " + version)
-    file = f"{name}-{version}-arm64.dmg"
-    asset = next(a for a in release["assets"] if a["name"] == file)
-    kind, _, sha = (asset.get("digest") or "").partition(":")
-    if kind != "sha256" or not re.fullmatch("[0-9a-f]{64}", sha):
-        raise ValueError("GitHub gave no checksum for " + file)
+    if not re.fullmatch("[0-9a-f]{64}", sha):
+        raise ValueError("Unexpected checksum")
     return CASK.format(
-        token=name.lower().replace(" ", "-"),
+        token=token(name),
+        file=token(name),
         version=version,
         sha=sha,
-        url=f"https://api.github.com/repos/{repo}/releases/assets/{int(asset['id'])}",
+        tap=tap,
         name=name,
-        home=f"https://github.com/{repo}",
+        home=f"https://github.com/{tap}",
         id=bundle,
     )
 
 
 if __name__ == "__main__":
-    print(cask(json.load(sys.stdin), *sys.argv[1:]), end="")
+    if sys.argv[1] == "token":
+        print(token(sys.argv[2]))
+    else:
+        print(cask(*sys.argv[1:]), end="")
