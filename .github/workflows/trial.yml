@@ -1,0 +1,33 @@
+# Temporary: can Homebrew install the app without Apple signing? It publishes nothing.
+name: Trial
+on:
+  push:
+    branches: [claude/project-thread-2blntz]
+    paths: [trial/**, .github/workflows/trial.yml]
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Permissions
+        run: trial/permissions.sh
+      - name: Build
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          command -v uv || brew install uv
+          native/package.sh
+      - name: Install and open
+        run: trial/app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trial-${{ matrix.os }}
+          path: trial/out
