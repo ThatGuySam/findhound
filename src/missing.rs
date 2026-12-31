@@ -143,69 +143,108 @@ fn claude_ids(home: &Path) -> Option<HashSet<String>> {
     Some(ids)
 }
 
-/// Unreadable app data marks nothing, because then nothing is known to be missing.
-pub fn mark(index: &mut Index, home: &Path) {
-    let codex = codex_files(home);
-    let claude = claude_ids(home);
-    let exists = |path: &str| Path::new(path).is_file();
-    for doc in &mut index.docs {
-        let m = &doc.meta;
+/// What Codex and Claude Code still have on this computer. Unreadable app data marks
+/// nothing, because then nothing is known to be missing.
+pub struct Seen {
+    home: PathBuf,
+    codex: Option<HashMap<String, String>>,
+    claude: Option<HashSet<String>>,
+}
+
+/// Whether a conversation of this app can be marked without its app having lost it.
+pub fn possible(source: &str) -> bool {
+    matches!(source, "Codex" | "Claude Code")
+}
+
+impl Seen {
+    pub fn new(home: &Path) -> Self {
+        Self {
+            home: home.to_owned(),
+            codex: codex_files(home),
+            claude: claude_ids(home),
+        }
+    }
+    /// A number for the reason why a conversation can't be opened, or 0. apply() turns
+    /// it into words. The saved index keeps these numbers.
+    pub fn why(&self, m: &Value) -> u8 {
+        let exists = |path: &str| Path::new(path).is_file();
         let web = m["links"].as_object().is_some_and(|l| {
             l.values()
                 .any(|v| v.as_str().unwrap_or("").starts_with("https://"))
         });
         // Another computer's files can't be checked from here.
         if web || m["away"] == true {
-            continue;
+            return 0;
         }
         let id = m["uid"].as_str().unwrap_or("");
+        // Codex compresses older files itself and can still open those.
+        // The file Recall read is still there, in whichever folder it found it.
         let here = m["links"]["File"]
             .as_str()
             .and_then(|f| f.strip_prefix("file://"))
             .is_some_and(|f| (f.ends_with(".jsonl") || f.ends_with(".zst")) && exists(f));
+        if here {
+            return 0;
+        }
+        let codex = || {
+            let all = self.codex.as_ref()?;
+            let p = all.get(id).filter(|p| !p.is_empty())?;
+            // Codex can archive a file and keep the old path in its list.
+            let name = p.rsplit('/').next().unwrap_or("");
+            let archived = self.home.join(".codex/archived_sessions").join(name);
+            let archived = archived.to_string_lossy();
+            [p.as_str(), &*archived]
+                .iter()
+                .all(|p| !exists(p) && !exists(&format!("{p}.zst")))
+                .then_some(1)
+        };
         let gone = match m["source"].as_str() {
-            // Codex compresses older files itself and can still open those.
-            // The file Recall read is still there, in whichever folder it found it.
-            _ if here => None,
-            Some("Codex") => codex
-                .as_ref()
-                .and_then(|all| all.get(id))
-                .is_some_and(|p| {
-                    // Codex can archive a file and keep the old path in its list.
-                    let name = p.rsplit('/').next().unwrap_or("");
-                    let archived = home.join(".codex/archived_sessions").join(name);
-                    let archived = archived.to_string_lossy();
-                    !p.is_empty()
-                        && [p.as_str(), &*archived]
-                            .iter()
-                            .all(|p| !exists(p) && !exists(&format!("{p}.zst")))
-                })
-                .then_some(CODEX),
-            Some("Claude Code") => claude
+            Some("Codex") => codex(),
+            Some("Claude Code") => self
+                .claude
                 .as_ref()
                 .is_some_and(|all| !all.contains(id))
-                .then_some(CLAUDE),
+                .then_some(2),
             _ => None,
         };
-        let lost = m["lost"].as_i64().unwrap_or(0) > 0;
-        if let (None, true, false) = (gone, lost, here) {
+        // The more exact reason wins.
+        gone.unwrap_or(if m["lost"].as_i64().unwrap_or(0) > 0 {
+            3
+        } else {
+            0
+        })
+    }
+}
+
+/// Mark a record for the reason that why() found.
+pub fn apply(m: &mut Value, why: u8) {
+    let reason = match why {
+        0 => return,
+        1 => CODEX,
+        2 => CLAUDE,
+        _ => {
             let app = m["source"].as_str().unwrap_or("").to_owned();
-            doc.meta["missing"] = json!(format!("{app} {LOST}"));
-            continue;
+            m["missing"] = json!(format!("{app} {LOST}"));
+            return;
         }
-        if let Some(why) = gone {
-            // Keep a link to an exported copy, but not to the file that is gone.
-            let copy = m["links"]["File"]
-                .as_str()
-                .is_some_and(|f| !f.ends_with(".jsonl") && !f.ends_with(".zst"));
-            if !copy {
-                if let Some(links) = doc.meta["links"].as_object_mut() {
-                    links.remove("File");
-                }
-            }
-            doc.meta["missing"] = json!(why);
-            doc.meta["lost"] = json!(0); // The more exact reason wins.
+    };
+    // Keep a link to an exported copy, but not to the file that is gone.
+    let copy = m["links"]["File"]
+        .as_str()
+        .is_some_and(|f| !f.ends_with(".jsonl") && !f.ends_with(".zst"));
+    if !copy {
+        if let Some(links) = m["links"].as_object_mut() {
+            links.remove("File");
         }
+    }
+    m["missing"] = json!(reason);
+    m["lost"] = json!(0);
+}
+
+pub fn mark(index: &mut Index, seen: &Seen) {
+    for doc in &mut index.docs {
+        let why = seen.why(&doc.meta);
+        apply(&mut doc.meta, why);
     }
 }
 
@@ -248,7 +287,7 @@ fn marks_only_files_that_are_gone() {
         ] {
             index.add(json!({"source":source,"uid":id,"title":"Demo","links":links}));
         }
-        mark(&mut index, home);
+        mark(&mut index, &Seen::new(home));
         index
     };
     let index = load(&home);
@@ -283,7 +322,7 @@ fn kept_copies_and_notices() {
     ] {
         index.add(json!({"source":source,"uid":id,"title":"Demo","links":links,"lost":lost}));
     }
-    mark(&mut index, Path::new("/nowhere"));
+    mark(&mut index, &Seen::new(Path::new("/nowhere")));
     let labels: Vec<_> = index.docs.iter().map(|d| label(&d.meta)).collect();
     assert_eq!(labels, ["Recall's copy only", "", ""]);
     assert!(reason(&index.docs[0].meta).starts_with("T3 no longer lists"));

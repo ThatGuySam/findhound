@@ -94,6 +94,45 @@ CREATE TABLE IF NOT EXISTS lost(id INTEGER PRIMARY KEY, since INTEGER NOT NULL);
 CREATE TRIGGER IF NOT EXISTS forget AFTER DELETE ON records
     BEGIN DELETE FROM lost WHERE id = old.id; END;
 """
+# The last change to each conversation, by number. The saved search index in
+# src/saved.rs uses it to catch up. Changing only origin or version changes no result.
+SHOWN = "snapshot rank identity key host source uid title updated links tags text"
+SAME = "({}) IS ({})".format(
+    *(",".join(f"{side}.{name}" for name in SHOWN.split()) for side in ("old", "new"))
+)
+
+
+def noted(name, when, *identities):
+    return (
+        f"CREATE TRIGGER IF NOT EXISTS {name} AFTER {when} BEGIN "
+        + "".join(
+            f"""DELETE FROM changed WHERE identity IN ({i});
+            INSERT INTO changed(identity) SELECT * FROM ({i}) WHERE 1;"""
+            for i in identities
+        )
+        + " END;"
+    )
+
+
+CHANGED = (
+    """CREATE TABLE IF NOT EXISTS changed(
+        n INTEGER PRIMARY KEY AUTOINCREMENT, identity TEXT NOT NULL UNIQUE);"""
+    + noted("note_insert", "INSERT ON records", "SELECT new.identity")
+    + noted(
+        "note_update",
+        f"UPDATE ON records WHEN NOT ({SAME})",
+        "SELECT old.identity",
+        "SELECT new.identity",
+    )
+    + noted(
+        "note_lost", "INSERT ON lost", "SELECT identity FROM records WHERE id=new.id"
+    )
+    + noted(
+        "note_found", "DELETE ON lost", "SELECT identity FROM records WHERE id=old.id"
+    )
+    # Last, because src/store.rs looks for this one.
+    + noted("note_delete", "DELETE ON records", "SELECT old.identity")
+)
 # When to keep conversations that vanished from their app: "sudden" keeps them only
 # if many go at once, "always" keeps every one, and "never" keeps none.
 KEEP = "sudden"
@@ -168,6 +207,10 @@ def connect():
         db.executescript("BEGIN IMMEDIATE;" + SCHEMA + "COMMIT;")
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='forget'").fetchone():
         db.executescript("BEGIN IMMEDIATE;" + LOST + "COMMIT;")
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='note_delete'"
+    ).fetchone():
+        db.executescript("BEGIN IMMEDIATE;" + CHANGED + "COMMIT;")
     # Stores from before this index existed. newest() in src/store.rs needs it.
     db.execute("CREATE INDEX IF NOT EXISTS by_updated ON records(updated)")
     try:
@@ -583,12 +626,10 @@ def status(db):
     total = db.execute("SELECT count(*) FROM catalog").fetchone()[0]
     print(ROOT / "recall.sqlite")
     print("version", generation, "·", total, "searchable records")
-    for name, synced, error, count, newest in db.execute(
-        """SELECT name, synced, error,
+    for name, synced, error, count, newest in db.execute("""SELECT name, synced, error,
             (SELECT count(*) FROM records WHERE snapshot=name),
             (SELECT max(updated) FROM records WHERE snapshot=name)
-            FROM snapshots ORDER BY rank, name"""
-    ):
+            FROM snapshots ORDER BY rank, name"""):
         when = (
             time.strftime("%Y-%m-%d %H:%M", time.localtime(synced))
             if synced

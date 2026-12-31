@@ -1,5 +1,9 @@
 // Reads the catalog written by store.py. Every client goes through this file.
-use super::{missing, Index};
+use super::{
+    missing,
+    saved::{self, Next, Saved},
+    Index,
+};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
@@ -39,7 +43,7 @@ pub fn python() -> &'static str {
 }
 
 /// Misheard words and what was meant, from "aliases" in overrides.json.
-fn aliases() -> Vec<(String, String)> {
+pub fn aliases() -> Vec<(String, String)> {
     let raw = fs::read(home().join("overrides.json")).unwrap_or_default();
     let all: Value = serde_json::from_slice(&raw).unwrap_or_default();
     let lower = |s: &str| s.to_lowercase();
@@ -51,7 +55,7 @@ fn aliases() -> Vec<(String, String)> {
         .collect()
 }
 
-fn open() -> rusqlite::Result<Connection> {
+pub fn open() -> rusqlite::Result<Connection> {
     let db = Connection::open_with_flags(
         home().join("recall.sqlite"),
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -62,13 +66,13 @@ fn open() -> rusqlite::Result<Connection> {
 }
 
 /// The computer a record was copied from, by SSH name for peers. See copied in store.py.
-fn other_computer(snapshot: &str) -> Option<&str> {
+pub fn other_computer(snapshot: &str) -> Option<&str> {
     let mut parts = snapshot.split(':');
     matches!(parts.next()?, "peer" | "copy").then(|| parts.next())?
 }
 
 /// The same question in SQL, for a column that names the snapshot.
-fn away(column: &str) -> String {
+pub fn away(column: &str) -> String {
     format!("({column} LIKE 'peer:%' OR {column} LIKE 'copy:%')")
 }
 
@@ -93,15 +97,21 @@ fn open_locally(links: &mut Value, away: Option<&str>) {
     }
 }
 
-fn generation(db: &Connection) -> rusqlite::Result<i64> {
+pub fn generation(db: &Connection) -> rusqlite::Result<i64> {
     db.query_row("SELECT generation FROM state", [], |r| r.get(0))
+}
+
+/// Number of the last change to a record. store.py notes which conversation it was.
+pub fn last_change(db: &Connection) -> rusqlite::Result<i64> {
+    db.query_row("SELECT coalesce(max(n),0) FROM changed", [], |r| r.get(0))
 }
 
 /// Records whose app no longer lists them, with the time that was noticed. A copy
 /// that another snapshot still finds is not lost. Stores from before have no table.
-fn lost(db: &Connection) -> HashMap<i64, i64> {
+pub fn lost(db: &Connection) -> HashMap<i64, i64> {
+    // CROSS keeps SQLite from going through every record to look for the few lost ones.
     let rows = db.prepare(
-        "SELECT l.id, l.since FROM lost l JOIN records r ON r.id = l.id WHERE NOT EXISTS
+        "SELECT l.id, l.since FROM lost l CROSS JOIN records r ON r.id = l.id WHERE NOT EXISTS
             (SELECT 1 FROM records x WHERE x.identity = r.identity
                 AND x.id NOT IN (SELECT id FROM lost))",
     );
@@ -123,6 +133,11 @@ fn problems(db: &Connection) -> Vec<(String, i64, String)> {
     rows.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .and_then(Iterator::collect)
         .unwrap_or_default()
+}
+
+/// Results that tell the person what Recall needs from them.
+pub fn notices(db: &Connection) -> Vec<Value> {
+    missing::notices(&problems(db))
 }
 
 /// Columns of the catalog, in the order record() reads them.
@@ -167,9 +182,105 @@ impl Row {
     }
 }
 
+/// One record of the catalog, with what decides its place there.
+pub struct Found {
+    row: Row,
+    id: i64,
+    identity: String,
+    rank: i64,
+    away: bool,
+}
+
+impl Found {
+    pub fn away(&self) -> bool {
+        self.away
+    }
+    pub fn snapshot(&self) -> &str {
+        &self.row.text[8]
+    }
+    pub fn identity(&self) -> &str {
+        &self.identity
+    }
+    /// The order in which read() goes through the catalog.
+    pub fn order(&self) -> (bool, i64, &str, i64) {
+        (self.away, self.rank, self.snapshot(), self.id)
+    }
+    pub fn record(self) -> Value {
+        self.row.record()
+    }
+}
+
+/// The copy of a conversation that the catalog view in store.py shows.
+pub fn winner(db: &Connection, identity: &str) -> rusqlite::Result<Option<i64>> {
+    db.prepare_cached(
+        "SELECT id FROM records WHERE identity=? ORDER BY updated DESC,rank,snapshot,id LIMIT 1",
+    )?
+    .query_row([identity], |r| r.get(0))
+    .optional()
+}
+
+/// One row of the catalog view, which would take far longer to ask for a single one.
+pub fn record(
+    db: &Connection,
+    id: i64,
+    lost: &HashMap<i64, i64>,
+) -> rusqlite::Result<Option<Found>> {
+    let sql = "SELECT key,host,source,uid,title,updated,links,
+        CASE (SELECT count(*) FROM records c WHERE c.identity=r.identity) WHEN 1 THEN tags
+            ELSE json_patch((SELECT c.tags FROM records c WHERE c.identity=r.identity
+                ORDER BY c.tags='{}',c.updated DESC,c.rank,c.id LIMIT 1), tags) END,
+        text || coalesce((SELECT ' ' || p.text FROM records p WHERE p.id=
+            (SELECT c.id FROM records c WHERE c.identity=r.identity
+                ORDER BY c.rank,c.snapshot,c.id LIMIT 1) AND p.id<>r.id AND p.text<>r.text), ''),
+        snapshot,id,identity,rank,";
+    db.prepare_cached(&format!(
+        "{sql} {} FROM records r WHERE id=?",
+        away("snapshot")
+    ))?
+    .query_row([id], |r| {
+        Ok(Found {
+            row: Row::new(r, lost)?,
+            id,
+            identity: r.get(11)?,
+            rank: r.get(12)?,
+            away: r.get(13)?,
+        })
+    })
+    .optional()
+}
+
+/// Every record that missing::Seen::why can say something about, and its place.
+pub fn markable(
+    db: &Connection,
+    lost: &HashMap<i64, i64>,
+    mut each: impl FnMut((bool, i64, &str, i64), &Value),
+) -> rusqlite::Result<()> {
+    let mut all = db.prepare(&format!(
+        "SELECT id,rank,snapshot,source,uid,links,{} FROM records
+            WHERE source IN ('Codex','Claude Code') OR id IN (SELECT id FROM lost)",
+        away("snapshot")
+    ))?;
+    let mut rows = all.query([])?;
+    while let Some(r) = rows.next()? {
+        let id = r.get(0)?;
+        let snapshot = r.get_ref(2)?.as_str()?;
+        let links: Value = serde_json::from_str(r.get_ref(5)?.as_str()?).unwrap_or_default();
+        let doc = json!({
+            "source": r.get_ref(3)?.as_str()?, "uid": r.get_ref(4)?.as_str()?, "links": links,
+            "away": other_computer(snapshot).is_some(), "lost": lost.get(&id).unwrap_or(&0),
+        });
+        each((r.get(6)?, r.get(1)?, snapshot, id), &doc);
+    }
+    Ok(())
+}
+
+/// The home folder, where other apps keep their files.
+pub fn user() -> PathBuf {
+    env::var_os("HOME").unwrap_or_default().into()
+}
+
 fn mark_missing(index: &mut Index) {
-    let user = env::var_os("HOME").unwrap_or_default();
-    missing::mark(index, Path::new(&user));
+    missing::mark(index, &missing::Seen::new(&user()));
 }
 
 /// Read the whole catalog, indexing it on `threads` threads. Records of this computer
@@ -184,7 +295,7 @@ fn read(
     let db = db.unchecked_transaction()?;
     let version = generation(&db)?;
     let lost = lost(&db);
-    let notices = missing::notices(&problems(&db));
+    let notices = notices(&db);
     let mut all = db.prepare(&format!(
         "SELECT {COLUMNS} FROM catalog ORDER BY {},rank,snapshot,id",
         away("snapshot")
@@ -308,15 +419,19 @@ fn join(
     }
 }
 
+pub fn link_device(doc: &mut Value, copied: &HashSet<String>) {
+    let name = doc["uid"].as_str().unwrap_or("").to_owned();
+    if doc["source"] == "Devices" && copied.contains(&name) {
+        doc["links"]["Show"] = json!(format!("device:{name}"));
+    }
+}
+
 /// Join the records of other computers to the ones here. A device lists its files only
 /// when some were copied from it.
 fn complete(index: &mut Index, rest: Index, copied: &HashSet<String>) {
     index.append(rest);
     for doc in &mut index.docs {
-        let name = doc.meta["uid"].as_str().unwrap_or("").to_owned();
-        if doc.meta["source"] == "Devices" && copied.contains(&name) {
-            doc.meta["links"]["Show"] = json!(format!("device:{name}"));
-        }
+        link_device(&mut doc.meta, copied);
     }
 }
 
@@ -362,7 +477,7 @@ pub fn newest() -> Option<Index> {
     if index.docs.is_empty() {
         return None;
     }
-    for doc in missing::notices(&problems(&db)) {
+    for doc in notices(&db) {
         index.add(doc);
     }
     Some(index)
@@ -382,8 +497,10 @@ fn prepare() -> io::Result<()> {
     let old = || -> Option<bool> {
         let db = open().ok()?;
         generation(&db).ok()?;
-        let quick = "SELECT 1 FROM sqlite_master WHERE name='by_updated'";
-        db.query_row(quick, [], |_| Ok(())).ok()?;
+        for part in ["by_updated", "note_delete"] {
+            let has = "SELECT 1 FROM sqlite_master WHERE name=?";
+            db.query_row(has, [part], |_| Ok(())).ok()?;
+        }
         for folder in [home(), "local".into()] {
             for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
                 let path = entry.path();
@@ -419,6 +536,68 @@ fn prepare() -> io::Result<()> {
     Ok(())
 }
 
+/// Open the store after preparing it.
+pub fn ready() -> io::Result<Connection> {
+    prepare()?;
+    open().map_err(io::Error::other)
+}
+
+/// What searches use: the saved index, or all records in memory.
+#[derive(Clone)]
+pub enum Catalog {
+    Loaded(Arc<Index>),
+    Saved(Arc<Saved>),
+}
+
+impl Catalog {
+    /// Score, time and slot, best first.
+    pub fn ranked(&self, query: &str, limit: usize) -> Vec<(usize, i64, usize)> {
+        match self {
+            Self::Loaded(index) => index.places(query, "", limit),
+            Self::Saved(saved) => saved.ranked(query, limit),
+        }
+    }
+    pub fn docs(&self, slots: impl Iterator<Item = usize>) -> Vec<Option<Value>> {
+        match self {
+            Self::Loaded(index) => slots
+                .map(|slot| Some(index.docs[slot].meta.clone()))
+                .collect(),
+            Self::Saved(saved) => saved.docs(slots),
+        }
+    }
+    /// The conversation of an app with this ID.
+    pub fn find(&self, source: &str, uid: &str) -> Option<(usize, Value)> {
+        match self {
+            Self::Loaded(index) => index.find(source, uid),
+            Self::Saved(saved) => saved.with_uid(uid, |m| {
+                source != "Files" && m["source"] == source && m["uid"] == uid
+            }),
+        }
+    }
+    /// The first record with this ID in any letter case that fits.
+    pub fn with_uid(&self, uid: &str, fits: impl Fn(&Value) -> bool) -> Option<Value> {
+        let fits = |m: &Value| {
+            m["uid"]
+                .as_str()
+                .is_some_and(|x| x.eq_ignore_ascii_case(uid))
+                && fits(m)
+        };
+        match self {
+            Self::Loaded(index) => {
+                let mut all = index.docs.iter().map(|d| &d.meta);
+                all.find(|m| fits(m)).cloned()
+            }
+            Self::Saved(saved) => saved.with_uid(uid, fits).map(|(_, doc)| doc),
+        }
+    }
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Loaded(index) => index.docs.is_empty(),
+            Self::Saved(saved) => saved.len() == 0,
+        }
+    }
+}
+
 /// How much of the catalog can be searched.
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 pub enum Ready {
@@ -429,7 +608,9 @@ pub enum Ready {
 }
 
 struct State {
-    index: Arc<Index>,
+    index: Catalog,
+    /// A search of the saved index failed.
+    broken: bool,
     ready: Ready,
     /// Sample data standing in for a slow start.
     sample: bool,
@@ -442,10 +623,11 @@ pub struct Live(Arc<(Mutex<State>, Condvar)>);
 
 impl Live {
     fn new(index: Index, ready: Ready) -> Self {
-        let index = Arc::new(index);
+        let index = Catalog::Loaded(Arc::new(index));
         Self(Arc::new((
             Mutex::new(State {
                 index,
+                broken: false,
                 ready,
                 sample: false,
             }),
@@ -470,8 +652,7 @@ impl Live {
     }
     /// Load everything, then return.
     pub fn load(watch: bool) -> io::Result<Self> {
-        prepare()?;
-        let db = open().map_err(io::Error::other)?;
+        let db = ready()?;
         let (version, index) = read_all(&db, threads()).map_err(io::Error::other)?;
         let live = Self::fixed(index);
         if watch {
@@ -480,28 +661,33 @@ impl Live {
         }
         Ok(live)
     }
-    /// Load in the background. The process ends if there is nothing to search.
+    /// Open the saved index, or load everything if there is none that fits. This happens
+    /// in the background. The process ends if there is nothing to search.
     pub fn start() -> Self {
         let live = Self::new(Index::default(), Ready::Nothing);
         let target = live.clone();
         thread::spawn(move || {
+            // Comparisons and people with too little disk space can go without the file.
+            let save = env::var("RECALL_SAVED").as_deref() != Ok("0");
             let load = || {
-                prepare()?;
-                let db = open().map_err(io::Error::other)?;
-                let version = read(
-                    &db,
-                    threads(),
-                    |here| target.set(here, Ready::Here),
-                    |rest, copied| target.finish(rest, &copied),
-                )
-                .map_err(io::Error::other)?;
-                if target.get().docs.is_empty() {
+                let db = ready()?;
+                let saved = if save { Saved::open(&db) } else { None };
+                let (version, saved) = match saved {
+                    Some(saved) => {
+                        let saved = Arc::new(saved);
+                        target.put(Catalog::Saved(saved.clone()), Ready::All);
+                        (saved.version, Some(saved))
+                    }
+                    None => (target.read(&db)?, None),
+                };
+                if target.get().is_empty() {
                     return Err(io::Error::other("Run recall refresh first"));
                 }
-                Ok((db, version))
+                Ok((db, version, saved))
             };
             match load() {
-                Ok((db, version)) => target.watch(&db, version),
+                Ok((db, version, saved)) if save => target.keep(&db, version, saved),
+                Ok((db, version, _)) => target.watch(&db, version),
                 Err(e) => {
                     eprintln!("{e}");
                     std::process::exit(1)
@@ -509,6 +695,108 @@ impl Live {
             }
         });
         live
+    }
+    fn read(&self, db: &Connection) -> io::Result<i64> {
+        read(
+            db,
+            threads(),
+            |here| self.set(here, Ready::Here),
+            |rest, copied| self.finish(rest, &copied),
+        )
+        .map_err(io::Error::other)
+    }
+    /// Follow the store with the saved index. An error leaves things as they are until
+    /// the store changes again.
+    fn keep(&self, db: &Connection, mut version: i64, mut saved: Option<Arc<Saved>>) {
+        // Look once at what the file can't know: whether other apps still have their
+        // files, and whether the store changed without a note of it.
+        let mut look = saved.is_some();
+        let mut tried = None;
+        loop {
+            if let (true, Some(old)) = (std::mem::take(&mut look), &saved) {
+                match old.agrees(db) {
+                    Ok(Some(true)) => {
+                        if let Ok(new) = old.marked(db) {
+                            version = new.version;
+                            saved = Some(self.follow(new));
+                        }
+                    }
+                    Ok(Some(false)) => {
+                        saved::discard();
+                        saved = None;
+                    }
+                    _ => look = true,
+                }
+            }
+            let worn = saved.as_ref().is_none_or(|s| s.worn());
+            if worn && tried != Some(version) {
+                tried = Some(version);
+                match saved::write(db) {
+                    Ok(true) => {
+                        if let Some(new) = Saved::open(db) {
+                            version = new.version;
+                            saved = Some(self.follow(new));
+                            look = true;
+                        }
+                    }
+                    // Another window is writing it.
+                    Ok(false) => tried = None,
+                    Err(e) => eprintln!("Could not save the search index: {e}"),
+                }
+            }
+            if self.pause() {
+                // Load everything as if there had been no file.
+                saved::discard();
+                saved = None;
+                match self.read(db) {
+                    Ok(now) => version = now,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        std::process::exit(1)
+                    }
+                }
+                continue;
+            }
+            let Some(now) = generation(db).ok().filter(|now| *now != version) else {
+                continue;
+            };
+            match saved.as_ref().map(|s| s.next(db)) {
+                Some(Ok(Next::Same)) => version = now,
+                Some(Ok(Next::Changed(new))) => {
+                    version = new.version;
+                    saved = Some(self.follow(*new));
+                }
+                Some(Err(_)) => {}
+                Some(Ok(Next::Outdated)) | None => {
+                    if let Ok((now, index)) = read_all(db, 1) {
+                        version = now;
+                        saved = None;
+                        self.set(index, Ready::All);
+                    }
+                }
+            }
+        }
+    }
+    fn follow(&self, saved: Saved) -> Arc<Saved> {
+        let saved = Arc::new(saved);
+        self.put(Catalog::Saved(saved.clone()), Ready::All);
+        saved
+    }
+    /// Wait a second, or less if a search of the saved index failed. True if one did.
+    fn pause(&self) -> bool {
+        let state = self.0 .0.lock().unwrap();
+        let fine = |s: &mut State| !s.broken;
+        let second = Duration::from_secs(1);
+        let (mut state, _) = self.0 .1.wait_timeout_while(state, second, fine).unwrap();
+        std::mem::take(&mut state.broken)
+    }
+    /// Stop using the saved index. Searches wait until everything is loaded.
+    pub fn give_up(&self) {
+        self.change(|state| {
+            state.broken = true;
+            state.ready = Ready::Nothing;
+            state.index = Catalog::Loaded(Default::default());
+        });
     }
     fn watch(&self, db: &Connection, mut version: i64) {
         loop {
@@ -528,7 +816,9 @@ impl Live {
         self.0 .1.notify_all();
     }
     fn set(&self, index: Index, ready: Ready) {
-        let mut index = Arc::new(index);
+        self.put(Catalog::Loaded(Arc::new(index)), ready);
+    }
+    fn put(&self, mut index: Catalog, ready: Ready) {
         self.change(|state| {
             std::mem::swap(&mut state.index, &mut index);
             state.ready = ready;
@@ -539,9 +829,11 @@ impl Live {
         let mut state = self.0 .0.lock().unwrap();
         loop {
             // A search can hold on to the index for a few milliseconds.
-            if let Some(index) = Arc::get_mut(&mut state.index) {
-                complete(index, rest, copied);
-                break;
+            if let Catalog::Loaded(index) = &mut state.index {
+                if let Some(index) = Arc::get_mut(index) {
+                    complete(index, rest, copied);
+                    break;
+                }
             }
             state = self
                 .0
@@ -553,8 +845,15 @@ impl Live {
         state.ready = Ready::All;
         self.0 .1.notify_all();
     }
-    pub fn get(&self) -> Arc<Index> {
+    pub fn get(&self) -> Catalog {
         self.0 .0.lock().unwrap().index.clone()
+    }
+    /// All records in memory, for clients that called load().
+    pub fn loaded(&self) -> Arc<Index> {
+        match self.get() {
+            Catalog::Loaded(index) => index,
+            Catalog::Saved(_) => unreachable!("load() never opens the saved index"),
+        }
     }
     /// Whether searches may have to wait for records of other computers.
     pub fn has_copies(&self) -> bool {

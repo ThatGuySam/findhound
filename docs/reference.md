@@ -23,6 +23,15 @@ stay in the checkout.
 - **Open apps stay current.** Each change raises a version number. Open
   windows and the web server check it every second and swap in the new index
   while the old one keeps answering. The next search uses it.
+- **Windows open from a saved index.** `search.index` in the same folder holds
+  the search index, ready to use, so a window doesn't load every record first.
+  Records that changed since it was written are kept in memory on top of it, and
+  after 1,000 changes a new file is written. It can always be deleted. A file
+  that is missing, damaged or made by another version is not used: the window
+  loads everything once and writes a new one. It takes about as much room as the
+  store and holds the same private text, readable only by you. `recall index`
+  writes it now, `recall same` checks that it gives the same results, and
+  `RECALL_SAVED=0` does without it. See [src/saved.rs](../src/saved.rs).
 - **A failed scan does not remove anything.** Every source is replaced in one
   transaction, and only after its scan finishes. If a scan stops, comes back
   empty or cannot read a file or folder, the last good records stay. See

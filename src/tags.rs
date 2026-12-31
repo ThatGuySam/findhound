@@ -23,12 +23,25 @@ const FIELDS: [(&str, &str); 2] = [("source", "source"), ("device", "host")];
 
 impl Filter {
     /// device:this is this computer, whatever its name.
-    fn this_device(&self) -> bool {
+    pub(super) fn this_device(&self) -> bool {
         self.key == "device" && self.value == "this"
     }
     /// Leaves out everything copied from other computers.
     pub(super) fn stays_here(&self) -> bool {
         self.this_device() && !self.exclude
+    }
+    pub(super) fn excludes(&self) -> bool {
+        self.exclude
+    }
+    /// Whether one lowercase value of a tag or field fits, before -exclusion.
+    pub(super) fn matches(&self, key: &str, value: &str) -> bool {
+        let start = matches!(key, "source" | "device" | "status");
+        key == self.key
+            && if start {
+                value.starts_with(&self.value)
+            } else {
+                value.contains(&self.value)
+            }
     }
     pub(super) fn accepts(&self, doc: &Value) -> bool {
         if let Some((_, field)) = FIELDS.iter().find(|(key, _)| *key == self.key) {
@@ -36,16 +49,11 @@ impl Filter {
                 return (doc["away"] != true) != self.exclude;
             }
             let value = doc[field].as_str().unwrap_or("").to_lowercase();
-            return value.starts_with(&self.value) != self.exclude;
+            return self.matches(self.key, &value) != self.exclude;
         }
-        let found = values(doc, self.key).iter().any(|v| {
-            let v = v.to_lowercase();
-            if self.key == "status" {
-                v.starts_with(&self.value)
-            } else {
-                v.contains(&self.value)
-            }
-        });
+        let found = values(doc, self.key)
+            .iter()
+            .any(|v| self.matches(self.key, &v.to_lowercase()));
         found != self.exclude
     }
 }

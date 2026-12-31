@@ -1,6 +1,9 @@
 // What is open right now. native/live.py lists it and nothing here is stored,
 // because it changes by the second and a closed tab must not linger in results.
-use super::{store::python, Index};
+use super::{
+    store::{python, Catalog},
+    Index,
+};
 use serde_json::{json, Value};
 use std::{
     collections::{hash_map::Entry, HashMap},
@@ -67,7 +70,7 @@ impl Open {
         self.0 .1.notify_all();
     }
     /// Search the store and open tabs together. Open results carry an `open` target.
-    pub fn search(&self, index: &Index, query: &str, limit: usize) -> Vec<Value> {
+    pub fn search(&self, index: &Catalog, query: &str, limit: usize) -> Vec<Value> {
         let items = {
             let state = self.0 .0.lock().unwrap();
             // Old marks could be wrong. The next search has new ones.
@@ -92,47 +95,54 @@ impl Open {
                 tabs.add(doc);
             }
         }
-        let mut hits = index.ranked(query, "", limit);
+        // The slot of a record, or None for a tab that no record stands for.
+        let ranked = index.ranked(query, limit);
+        let docs = index.docs(ranked.iter().map(|hit| hit.2));
+        let mut hits: Vec<_> = ranked
+            .into_iter()
+            .zip(docs)
+            .filter_map(|((score, updated, slot), doc)| Some((score, updated, Some(slot), doc?)))
+            .collect();
         for (score, updated, tab) in tabs.ranked(query, "", limit) {
             // A tab showing a known conversation is that conversation, whichever name matched.
             let known = index.find(
                 tab["source"].as_str().unwrap_or(""),
                 tab["uid"].as_str().unwrap_or(""),
             );
-            let Some(doc) = known else {
+            let Some((slot, doc)) = known else {
                 // An app can name a conversation kept elsewhere, without a title.
                 if tab["title"] == "" {
                     continue;
                 }
-                hits.push((score, updated, tab));
+                hits.push((score, updated, None, tab.clone()));
                 continue;
             };
-            match hits.iter_mut().find(|h| std::ptr::eq(h.2, doc)) {
+            match hits.iter_mut().find(|h| h.2 == Some(slot)) {
                 Some(hit) => hit.0 = hit.0.max(score),
-                None => hits.push((score, doc["updated"].as_i64().unwrap_or(0), doc)),
+                None => {
+                    let updated = doc["updated"].as_i64().unwrap_or(0);
+                    hits.push((score, updated, Some(slot), doc));
+                }
             }
         }
+        let get = |doc: &Value, k: &str| doc[k].as_str().unwrap_or("").to_owned();
         if query.trim().is_empty() {
             // Before typing, show what is open first.
             for hit in &mut hits {
-                let get = |k: &str| hit.2[k].as_str().unwrap_or("");
-                hit.0 = if get("source") == super::missing::NOTICE {
+                hit.0 = if hit.3["source"] == super::missing::NOTICE {
                     2 // Something Recall needs from the person.
                 } else {
-                    usize::from(targets.contains_key(&(get("source"), get("uid"))))
+                    let id = (get(&hit.3, "source"), get(&hit.3, "uid"));
+                    usize::from(targets.contains_key(&(id.0.as_str(), id.1.as_str())))
                 };
             }
         }
         hits.sort_by_key(|h| std::cmp::Reverse((h.0, h.1)));
         hits.truncate(limit);
         hits.into_iter()
-            .map(|(_, _, doc)| {
-                let mut doc = doc.clone();
-                let id = (
-                    doc["source"].as_str().unwrap_or(""),
-                    doc["uid"].as_str().unwrap_or(""),
-                );
-                if let Some(target) = targets.get(&id) {
+            .map(|(_, _, _, mut doc)| {
+                let id = (get(&doc, "source"), get(&doc, "uid"));
+                if let Some(target) = targets.get(&(id.0.as_str(), id.1.as_str())) {
                     doc["open"] = json!(target);
                 }
                 doc
@@ -147,6 +157,7 @@ fn open_items_merge_with_conversations() {
     for (uid, title, updated) in [("a", "Calendar plan", 5), ("b", "Garden notes", 9)] {
         index.add(json!({"source":"Codex","uid":uid,"title":title,"updated":updated,"text":""}));
     }
+    let index = Catalog::Loaded(Arc::new(index));
     let open = Open::fixed(vec![
         json!({"source":"Codex","uid":"a","title":"Tab name","open":"rex:1","text":""}),
         json!({"source":"Rex","uid":"w","title":"Calendar server","open":"rex:2","text":""}),

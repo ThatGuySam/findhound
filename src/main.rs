@@ -1,7 +1,10 @@
+mod compare;
+mod fast;
 mod live;
 mod missing;
 mod palette;
 mod preview;
+mod saved;
 mod store;
 mod tags;
 use serde_json::{json, Value};
@@ -84,16 +87,30 @@ fn age_days(timestamp: i64) -> i64 {
     (now - seconds).max(0) / 86400
 }
 
+/// Some transcripts use the first 180 characters of the prompt as their title.
+/// Recover a bounded continuation only when it is demonstrably the same text.
+fn lengthen(m: &mut Value) {
+    let heading = m["title"].as_str().unwrap_or("");
+    let text = m["text"].as_str().unwrap_or("");
+    if m["source"] != "Files" && heading.chars().count() == 180 && text.starts_with(heading) {
+        m["title"] = Value::String(text.chars().take(320).collect());
+    }
+}
+/// Searching uses the original words. Results show a tidier version.
+fn tidy(m: &mut Value) {
+    if m["source"] != "Files" {
+        let text = m["text"].as_str().unwrap_or("");
+        let name = preview::name(m["title"].as_str().unwrap_or(""), text);
+        let text = preview::tidy(text);
+        m["title"] = Value::String(name);
+        m["text"] = Value::String(text);
+    }
+}
+
 impl Index {
     fn add(&mut self, mut m: Value) {
         let i = self.docs.len();
-        // Some transcripts use the first 180 characters of the prompt as their title.
-        // Recover a bounded continuation only when it is demonstrably the same text.
-        let heading = m["title"].as_str().unwrap_or("");
-        let text = m["text"].as_str().unwrap_or("");
-        if m["source"] != "Files" && heading.chars().count() == 180 && text.starts_with(heading) {
-            m["title"] = Value::String(text.chars().take(320).collect());
-        }
+        lengthen(&mut m);
         let title = m["title"].as_str().unwrap_or("").to_lowercase();
         let mut body = format!(
             "{} {} {} {}",
@@ -147,14 +164,7 @@ impl Index {
                 }
             }
         }
-        // Searching uses the original words. Results show a tidier version.
-        if m["source"] != "Files" {
-            let text = m["text"].as_str().unwrap_or("");
-            let name = preview::name(m["title"].as_str().unwrap_or(""), text);
-            let text = preview::tidy(text);
-            m["title"] = Value::String(name);
-            m["text"] = Value::String(text);
-        }
+        tidy(&mut m);
         if m["source"] != missing::NOTICE {
             *self
                 .counts
@@ -224,9 +234,9 @@ impl Index {
         }
         self.docs.extend(other.docs);
     }
-    fn find(&self, source: &str, uid: &str) -> Option<&Value> {
-        let i = self.ids.get(&(source.to_owned(), uid.to_owned()))?;
-        Some(&self.docs[*i].meta)
+    fn find(&self, source: &str, uid: &str) -> Option<(usize, Value)> {
+        let i = *self.ids.get(&(source.to_owned(), uid.to_owned()))?;
+        Some((i, self.docs[i].meta.clone()))
     }
     fn search(&self, q: &str, source: &str, limit: usize) -> Vec<&Value> {
         let hits = self.ranked(q, source, limit);
@@ -234,6 +244,12 @@ impl Index {
     }
     // Score, time and record, best first.
     fn ranked(&self, q: &str, source: &str, limit: usize) -> Vec<(usize, i64, &Value)> {
+        let hits = self.places(q, source, limit).into_iter();
+        hits.map(|(score, updated, i)| (score, updated, &self.docs[i].meta))
+            .collect()
+    }
+    // Score, time and position, best first. Fast::ranked in fast.rs must do the same.
+    fn places(&self, q: &str, source: &str, limit: usize) -> Vec<(usize, i64, usize)> {
         let (q, filters) = tags::parse(q);
         let q = q.trim().to_lowercase();
         let terms: Vec<_> = words(&q).take(16).collect();
@@ -354,9 +370,7 @@ impl Index {
             hits.truncate(limit)
         }
         hits.sort_unstable_by(|a, b| b.cmp(a));
-        hits.into_iter()
-            .map(|(score, updated, i)| (score, updated, &self.docs[i].meta))
-            .collect()
+        hits
     }
 }
 
@@ -391,7 +405,7 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 let source = payload["source"].as_str().unwrap_or("");
                 let mode = payload["mode"].as_str().unwrap_or("");
                 let mut error = "";
-                let idx = live.get();
+                let idx = live.loaded();
                 let (text, filters) = tags::parse(query);
                 let hits = if matches!(mode, "semantic" | "remote") && !text.is_empty() {
                     let output = Command::new("local/env/bin/python")
@@ -464,7 +478,7 @@ fn main() -> io::Result<()> {
     }
     env::set_current_dir(env!("CARGO_MANIFEST_DIR"))?;
     if cmd == "help" || cmd == "--help" {
-        println!("recall config --help | store | refresh [--rollouts] | search WORDS | palette | gui [PORT] | sources | embed [COUNT] | semantic WORDS | sync | remote WORDS | eval");
+        println!("recall config --help | store | refresh [--rollouts] | search WORDS | palette | gui [PORT] | sources | index | same [COUNT] | embed [COUNT] | semantic WORDS | sync | remote WORDS | eval");
         return Ok(());
     }
     if matches!(cmd, "refresh" | "embed" | "semantic" | "sync" | "remote") {
@@ -546,13 +560,17 @@ fn main() -> io::Result<()> {
     if cmd == "palette" {
         return palette::run(store::Live::start());
     }
+    if cmd == "index" {
+        return saved::save();
+    }
     let live = store::Live::load(cmd == "gui")?;
-    let index = live.get();
+    let index = live.loaded();
     if index.docs.is_empty() {
         return Err(io::Error::other("Run recall refresh first"));
     }
     match cmd {
         "gui" => serve(live, args.get(1).map(String::as_str).unwrap_or("9473"))?,
+        "same" => compare::run(&index, args.get(1).and_then(|n| n.parse().ok()))?,
         "sources" => println!("{}", json!(index.counts)),
         "eval" => {
             let ids: HashSet<_> = index

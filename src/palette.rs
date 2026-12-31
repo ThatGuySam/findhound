@@ -4,12 +4,14 @@ use super::{
     missing,
     preview::{self, clean},
     store,
-    store::{Live, Ready},
-    tags, Index, Value,
+    store::{Catalog, Live, Ready},
+    tags, Value,
 };
 use std::{
     collections::VecDeque,
     io::{self, BufRead, Write},
+    panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
+    sync::Arc,
     time::Duration,
 };
 
@@ -281,7 +283,7 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
 // Recent searches as (label, query). A search for a conversation ID is listed under
 // the conversation's name. It also runs as the name when that finds the same
 // conversation first, so the search box shows a name too.
-fn recent(index: &Index, history: &[String]) -> Vec<(String, String)> {
+fn recent(index: &Catalog, history: &[String]) -> Vec<(String, String)> {
     let mut list: Vec<(String, String)> = vec![];
     for past in history {
         let (mut label, mut query) = (past.clone(), past.clone());
@@ -291,8 +293,9 @@ fn recent(index: &Index, history: &[String]) -> Vec<(String, String)> {
             if label.len() < name.len() {
                 label.push('…');
             }
-            let first = index.search(&name, "", 1);
-            if first.first().is_some_and(|m| m["key"] == doc["key"]) {
+            let first = index.ranked(&name, 1);
+            let first = index.docs(first.iter().map(|hit| hit.2)).pop().flatten();
+            if first.is_some_and(|m| m["key"] == doc["key"]) {
                 query = name;
             }
         }
@@ -317,15 +320,14 @@ fn like_id(query: &str) -> bool {
 }
 
 // The named conversation whose ID was searched for. Short IDs could be ordinary words.
-fn conversation<'a>(index: &'a Index, query: &str) -> Option<&'a Value> {
+fn conversation(index: &Catalog, query: &str) -> Option<Value> {
     let id = query.trim();
     if !like_id(id) {
         return None;
     }
-    index.docs.iter().map(|d| &d.meta).find(|m| {
-        let uid = m["uid"].as_str().unwrap_or("");
+    index.with_uid(id, |m| {
         let title = clean(m["title"].as_str().unwrap_or(""));
-        uid.eq_ignore_ascii_case(id) && !title.is_empty() && title != uid
+        !title.is_empty() && title != m["uid"].as_str().unwrap_or("")
     })
 }
 
@@ -376,7 +378,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let mut sent: VecDeque<Sent> = VecDeque::new();
     let mut number = 0;
     // Rows to open with while the index loads, and whether other computers have records.
-    let mut newest: Option<Option<Index>> = None;
+    let mut newest: Option<Option<Catalog>> = None;
     let mut copies: Option<bool> = None;
     let mut blinked = false;
     // Clients that show placeholders say so. Others get their reply once it is complete.
@@ -465,26 +467,39 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         let blank = words.is_empty() && filters.is_empty();
         let here = filters.iter().any(|f| f.stays_here());
         let wanted = if here { Ready::Here } else { Ready::All };
-        let mut ready = live.wait(wanted, Duration::ZERO);
-        if ready < wanted && blank && newest.is_none() {
-            newest = Some(store::newest());
-        }
-        let first = newest.as_ref().and_then(Option::as_ref);
-        if ready < wanted && !(blank && first.is_some()) && !blinked {
-            blinked = true;
-            ready = live.wait(wanted, if retries { BLINK } else { HOUR });
-        }
-        // These are copies, so an action still matches the list on screen after a reload.
-        let docs = if ready >= wanted {
-            // What is open leads the list before typing, so only that list waits for it.
-            open.refresh(blank);
-            open.search(&live.get(), &query, 80)
-        } else if let (true, Some(first)) = (blank, first) {
-            open.search(first, "", 80)
-        } else {
-            let others = !here && *copies.get_or_insert_with(|| live.has_copies());
-            out.write_all(loading(others).as_bytes())?;
-            vec![]
+        let docs = loop {
+            let mut ready = live.wait(wanted, Duration::ZERO);
+            if ready < wanted && blank && newest.is_none() {
+                newest = Some(store::newest().map(|index| Catalog::Loaded(Arc::new(index))));
+            }
+            let first = newest.as_ref().and_then(Option::as_ref);
+            if ready < wanted && !(blank && first.is_some()) && !blinked {
+                blinked = true;
+                ready = live.wait(wanted, if retries { BLINK } else { HOUR });
+            }
+            // These are copies, so an action still matches the list on screen after a reload.
+            if ready >= wanted {
+                // What is open leads the list before typing, so only that list waits for it.
+                // The one a window opens with doesn't, because it should be there at once.
+                open.refresh(blank && (number > 0 || whole));
+                let index = live.get();
+                let search = || open.search(&index, &query, 80);
+                match (catch_unwind(AssertUnwindSafe(search)), &index) {
+                    (Ok(docs), _) => break docs,
+                    // A damaged file. Load everything and ask again.
+                    (Err(_), Catalog::Saved(_)) => {
+                        live.give_up();
+                        blinked = false;
+                    }
+                    (Err(e), _) => resume_unwind(e),
+                }
+            } else if let (true, Some(first)) = (blank, first) {
+                break open.search(first, "", 80);
+            } else {
+                let others = !here && *copies.get_or_insert_with(|| live.has_copies());
+                out.write_all(loading(others).as_bytes())?;
+                break vec![];
+            }
         };
         for m in &docs {
             out.write_all(row(m, &query).as_bytes())?;
@@ -587,7 +602,7 @@ fn missing_files_are_marked_before_a_click() {
 #[test]
 fn recent_searches_show_names() {
     let id = |n: u8| format!("0000000{n}-5fed-49c2-bd7e-00000000000{n}");
-    let mut index = Index::default();
+    let mut index = super::Index::default();
     for (n, title) in [
         (1, "Venue shortlist".to_string()),
         (2, "Weekly review".into()),
@@ -597,6 +612,7 @@ fn recent_searches_show_names() {
     ] {
         index.add(serde_json::json!({"key":n.to_string(),"source":"Codex","uid":id(n),"title":title,"text":"","updated":n}));
     }
+    let index = Catalog::Loaded(Arc::new(index));
     let show = |history: &[String]| recent(&index, history);
     let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
     // Ordinary words, unknown IDs and conversations without a name stay as typed.

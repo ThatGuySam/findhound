@@ -137,7 +137,9 @@ ChatGPT receives its web URL through macOS Open With.
 ## Opening and loading
 
 The window opens with your newest items, which the palette reads straight from
-the store in a few milliseconds. The full index loads behind it. Typing before
+the store in a few milliseconds. The search index opens from a file just as fast,
+so typing normally gives results at once. Without a file that fits, for example
+the first time after an update, the full index loads behind the list. Typing before
 that is done shows gray placeholder rows. If the wait is for records copied from
 other computers, **Search this device only** below them adds `device:this` to the
 search and shows what is here. The records are already on this Mac, so this
