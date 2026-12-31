@@ -133,6 +133,76 @@ class Settings(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.change("folder-safari", "")
 
+    def test_the_packaged_app_offers_its_command(self):
+        self.assertNotIn("command", [r[1] for r, _ in self.rows()])  # A checkout.
+        contents = self.root / "Find That.app/Contents"
+        program = contents / "MacOS/finder"
+        program.parent.mkdir(parents=True)
+        program.touch()
+        info = plistlib.dumps({"CFBundleName": "Find That"})
+        (contents / "Info.plist").write_bytes(info)
+        brew, usual = self.root / "brew", self.root / "usual"
+        brew.mkdir()
+        self.enterContext(patch.object(settings, "CONTENTS", contents))
+        self.enterContext(patch.object(settings, "PATHS", [brew, usual]))
+        link = usual / "find-that"
+
+        self.assertEqual(self.row("link")[-1], "Install")
+        self.assertIsNone(settings.change("link", "Install"))
+        self.assertEqual(link.resolve(), program.resolve())
+        self.assertEqual(self.row("unlink")[-1], "Remove")
+        settings.change("link", "Install")  # A second click.
+        self.assertTrue(link.is_symlink())
+        settings.change("unlink", "Remove")
+        self.assertFalse(link.is_symlink())
+
+        # A link to an app that is gone is replaced. Someone else's command is not.
+        link.symlink_to(self.root / "gone")
+        settings.change("link", "Install")
+        self.assertEqual(link.resolve(), program.resolve())
+        for folder in (usual, brew):
+            other = folder / "find-that"
+            other.unlink(missing_ok=True)
+            other.write_text("other")
+            self.assertIn("another copy", self.row("link")[2])
+            self.assertEqual(len(self.row("link")), 5)  # No button.
+            for key in ("link", "unlink"):
+                settings.change(key, "")
+            self.assertEqual(other.read_text(), "other")
+            other.unlink()
+        (brew / "find-that").symlink_to(program)
+        self.assertIn(f"works in a terminal, from {brew}", self.row("link")[2])
+        settings.change("unlink", "")
+        self.assertTrue((brew / "find-that").exists())
+        (brew / "find-that").unlink()
+        # An older command elsewhere may win over a link that is ours.
+        settings.change("link", "Install")
+        (brew / "find-that").write_text("older")
+        self.assertIn(f"{brew} belongs to another copy", self.row("link")[2])
+        (brew / "find-that").unlink()
+        settings.change("unlink", "Remove")
+
+        # The folder needs a password. Cancel says nothing, a failure does.
+        def run(cmd, **_):
+            stderr = answer if cmd[0] == "osascript" else ""
+            return subprocess.CompletedProcess(cmd, 1, "", stderr)
+
+        with patch.object(settings.subprocess, "run", run):
+            answer = "User canceled. (-128)"
+            self.assertIsNone(settings.change("link", ""))
+            (self.root / ".picked").unlink()
+            answer = "No."
+            section, message = settings.change("link", "")
+        self.assertEqual(section, "command")
+        self.assertIn(str(link), message)
+        moved = Path("/Volumes/Find That/Find That.app/Contents")
+        with (
+            patch.object(settings, "CONTENTS", moved),
+            patch.object(settings.Path, "read_bytes", lambda _: info),
+            patch.object(settings.Path, "is_file", lambda _: True),
+        ):
+            self.assertEqual(settings.command()[2], "away")
+
     def test_ai_apps_are_found_and_sorted_by_use(self):
         self.assertEqual(self.listed(), [])
         self.history(".codex/state_5.sqlite", 100)
