@@ -79,11 +79,35 @@ pub fn aliases() -> Vec<(String, String)> {
 }
 
 pub fn open() -> rusqlite::Result<Connection> {
-    let db = Connection::open_with_flags(
-        home().join("recall.sqlite"),
+    let path = home().join("recall.sqlite");
+    let mut db = Connection::open_with_flags(
+        &path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     db.busy_timeout(Duration::from_secs(30))?;
+    // An agent's sandbox may not write here, and SQLite then can't make the two files it
+    // shares with other readers. Without a log beside it the store is complete by itself.
+    let log = path.with_file_name("recall.sqlite-wal");
+    if db
+        .query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
+        .is_err()
+        && !log.exists()
+    {
+        let mut uri = String::from("file:");
+        for b in path.as_os_str().as_encoded_bytes() {
+            match b {
+                b'/' | b'.' | b'-' | b'_' => uri.push(*b as char),
+                b if b.is_ascii_alphanumeric() => uri.push(*b as char),
+                b => uri += &format!("%{b:02X}"),
+            }
+        }
+        db = Connection::open_with_flags(
+            uri + "?immutable=1",
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX
+                | OpenFlags::SQLITE_OPEN_URI,
+        )?;
+    }
     db.pragma_update(None, "query_only", true)?;
     Ok(db)
 }
