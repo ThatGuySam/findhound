@@ -426,10 +426,23 @@ def status(db):
         print(f"{count:>8}  {when}  {name}" + (f"  ({error})" if error else ""))
 
 
+def peers(db):
+    """Computers copied from before, with the flag that repeats the same copy."""
+    parts = {}
+    for (name,) in db.execute("SELECT name FROM snapshots WHERE name LIKE 'peer:%'"):
+        _, host, part = (name + "::").split(":")[:3]
+        parts.setdefault(host, set()).add(part)
+    for host, found in sorted(parts.items()):
+        print(host, *(["--files"] if found <= {"Files", "Sites"} else []))
+
+
 def main():
     parser = argparse.ArgumentParser(prog="recall store")
     parser.add_argument(
-        "action", nargs="?", default="status", choices=["status", "ingest", "prepare"]
+        "action",
+        nargs="?",
+        default="status",
+        choices=["status", "ingest", "prepare", "peers"],
     )
     parser.add_argument("name", nargs="?")
     a = parser.parse_args()
@@ -437,6 +450,8 @@ def main():
     with opened() as db:
         if a.action == "status":
             status(db)
+        elif a.action == "peers":
+            peers(db)
         elif a.action == "ingest":
             if not a.name:
                 parser.error("Name the scan")

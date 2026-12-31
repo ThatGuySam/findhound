@@ -275,8 +275,12 @@ impl Search {
         }
     }
     pub fn recent(&mut self) {
+        self.search_reply("recent")
+    }
+    /// Ask the palette for a search, then run it.
+    fn search_reply(&mut self, line: &str) {
         let mut data = vec![];
-        if writeln!(self.process.stdin.as_mut().unwrap(), "\trecent").is_ok()
+        if writeln!(self.process.stdin.as_mut().unwrap(), "\t{line}").is_ok()
             && self.reply.read_until(0, &mut data).is_ok()
             && data.pop() == Some(0)
         {
@@ -308,6 +312,10 @@ impl Search {
     pub fn open(&mut self, i: usize, slot: usize) {
         if let Some(item) = self.hits.get(i) {
             let slot = if slot >= item.actions.len() { 0 } else { slot };
+            // Show all lists what belongs to a project, section or device.
+            if item.actions.get(slot).is_some_and(|a| a == "Show all") {
+                return self.search_reply(&format!("show:{i}"));
+            }
             let _ = writeln!(self.process.stdin.as_mut().unwrap(), "\t{i}:{slot}");
         }
     }

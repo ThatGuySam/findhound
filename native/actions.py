@@ -186,6 +186,18 @@ def session(source, value):
     return value, folder
 
 
+def terminal(run, folder, p):
+    """Run one command line in the chosen terminal."""
+    # Apps start with a bare PATH. An interactive login shell finds the CLIs.
+    shell = ["/bin/zsh", "-lic", f"cd {shlex.quote(folder)} && {run}"]
+    name = p.get("terminal", TERMINALS[0])
+    if name == "Rex":
+        return ["/usr/bin/osascript", "-e", REX, "--", shlex.join(shell), folder]
+    if name == "Ghostty":
+        return ["/usr/bin/open", "-na", "Ghostty", "--args", "-e", *shell]
+    return ["/usr/bin/osascript", "-e", TERMINAL, "--", shell[-1]]
+
+
 def go(target):
     """Show an open Rex tab. Its own process keeps Rex errors readable in reason()."""
     if not re.fullmatch(r"rex:[\w:-]+/[\w:-]+", target):
@@ -217,6 +229,10 @@ def destination(source, label, value, uid, p):
 
 
 def command(source, label, value, p):
+    if (source, label) == ("Devices", "Terminal"):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", value):
+            raise ValueError("Invalid device name")
+        return terminal("ssh " + value, str(Path.home()), p)
     # Apps built before December 31 still send the old Resume label.
     if label in ("Terminal", "Resume"):
         if source not in RESUME or not re.fullmatch(
@@ -225,15 +241,8 @@ def command(source, label, value, p):
             raise ValueError("Invalid session ID")
         value, folder = session(source, value)
         run = shlex.join([*RESUME[source], value])
-        # Apps start with a bare PATH. An interactive login shell finds the CLIs.
-        shell = ["/bin/zsh", "-lic", f"cd {shlex.quote(folder)} && {run}"]
-        terminal = p.get("terminal", TERMINALS[0])
-        if terminal == "Rex":
-            return ["/usr/bin/osascript", "-e", REX, "--", shlex.join(shell), folder]
-        if terminal == "Ghostty":
-            return ["/usr/bin/open", "-na", "Ghostty", "--args", "-e", *shell]
-        return ["/usr/bin/osascript", "-e", TERMINAL, "--", shell[-1]]
-    if label == "Copy ID":
+        return terminal(run, folder, p)
+    if label in ("Copy ID", "Copy IP"):
         return ["/usr/bin/pbcopy"]
     if label == "Details":
         return ["/usr/bin/osascript", "-e", ALERT, "--", DETAILS, value]
@@ -264,6 +273,7 @@ def command(source, label, value, p):
     if (label, parsed.scheme) in {
         ("App", "codex"),
         ("File", "file"),
+        ("Folder", "file"),
         ("Editor", "vscode"),
     }:
         return ["/usr/bin/open", value]
@@ -283,7 +293,7 @@ def main():
         if not os.getenv("RECALL_DRY_RUN"):
             subprocess.run(
                 cmd,
-                input=value.encode() if label == "Copy ID" else b"",
+                input=value.encode() if label.startswith("Copy ") else b"",
                 stderr=subprocess.PIPE,
                 check=True,
             )

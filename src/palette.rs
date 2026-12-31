@@ -41,7 +41,11 @@ fn row(doc: &Value, query: &str) -> String {
         365..=36500 => format!("{}y", age / 365),
         _ => "".into(),
     };
-    let mut detail = clean(get("source"));
+    let source = clean(get("source"));
+    let mut detail = match source.as_str() {
+        "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
+        _ => source,
+    };
     let missing = clean(missing::reason(doc));
     if let Some(target) = doc["open"].as_str() {
         let place = match target {
@@ -94,7 +98,8 @@ fn icon(source: &str, label: &str, value: &str) -> String {
     };
     match label {
         "App" | "Launch" => format!("app-{app}"),
-        "Terminal" => format!("cli-{app}"),
+        "Terminal" if app != "other" => format!("cli-{app}"),
+        "Folder" => "file-other".into(),
         "Editor" => "app-vscode".into(),
         "Web" => {
             let site = value.strip_prefix("https://").unwrap_or("");
@@ -148,6 +153,12 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
         links.push(("Details", missing));
         return links;
     }
+    // A project or section is mostly a way to its chats, so that comes first.
+    if matches!(source, "Projects" | "Sections") {
+        if let Some(v) = get("Show") {
+            links.push(("Show all", v))
+        }
+    }
     if let Some(v) = get("Codex").filter(|s| s.starts_with("codex://threads/")) {
         links.push(("App", v))
     }
@@ -172,6 +183,20 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     if matches!(source, "T3" | "Antigravity" | "OpenCode") {
         links.push(("Launch", ""));
         links.push(("Copy ID", id));
+    }
+    if let Some(v) = get("SSH") {
+        links.push(("Terminal", v))
+    }
+    if source == "Devices" {
+        if let Some(v) = get("Show") {
+            links.push(("Show all", v))
+        }
+    }
+    if let Some(v) = get("IP") {
+        links.push(("Copy IP", v))
+    }
+    if let Some(v) = get("Folder").filter(|v| v.starts_with("file://")) {
+        links.push(("Folder", v))
     }
     if let Some(v) = get("VS Code") {
         links.push(("Editor", v))
@@ -291,6 +316,15 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                     .map(|(_, query)| clean(query))
                     .unwrap_or_default();
                 writeln!(out, "{query}")?;
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            // The client asks for the search behind Show all, then runs it.
+            if let Some(i) = control.strip_prefix("show:") {
+                let doc = i.parse::<usize>().ok().and_then(|i| last.get(i));
+                let show = doc.and_then(|d| d["links"]["Show"].as_str()).unwrap_or("");
+                writeln!(out, "{}", clean(show))?;
                 out.write_all(&[0])?;
                 out.flush()?;
                 continue;
@@ -428,6 +462,19 @@ fn recent_searches_show_names() {
     assert!(twins.iter().any(|(_, q)| *q == id(2) || *q == id(3)));
     // A name that would not find the conversation keeps searching by ID.
     assert_eq!(show(&[id(5)]), [pair("status:done calendar", &id(5))]);
+}
+
+#[test]
+fn places_have_their_own_actions() {
+    let labels = |m: &Value| actions(m).iter().map(|a| a.0).collect::<Vec<_>>();
+    let m = serde_json::json!({"source":"Projects","uid":"shop","title":"Shop","links":{"Show":"project:Shop","Folder":"file:///shop","VS Code":"vscode://file/shop"}});
+    assert_eq!(labels(&m), ["Show all", "Folder", "Editor"]);
+    assert!(row(&m, "").contains("\tProject\t"));
+    let m = serde_json::json!({"source":"Sites","uid":"shop.example.com","title":"shop.example.com","links":{"Original":"https://shop.example.com/","File":"file:///shop/wrangler.jsonc"}});
+    assert_eq!(labels(&m), ["Web", "File"]);
+    assert!(row(&m, "").starts_with("shop.example.com"));
+    let m = serde_json::json!({"source":"Devices","uid":"server","links":{"SSH":"server","IP":"100.64.0.2","Show":"device:server"}});
+    assert_eq!(labels(&m), ["Terminal", "Show all", "Copy IP"]);
 }
 
 #[test]

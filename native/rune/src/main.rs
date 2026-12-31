@@ -262,6 +262,15 @@ fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
     app_icons(s);
     true
 }
+fn open(s: &mut Model, i: usize, slot: usize) {
+    let data = s.search.get_mut();
+    data.open(i, slot);
+    // Show all replaces the search, so the box follows it.
+    if data.query != s.edit.text.as_str() {
+        s.edit = TextEdit::new(&data.query);
+        s.edit.focused = true;
+    }
+}
 fn view(s: &Model, _: &mut Cx<Model>) -> El {
     let t = tok::theme(true);
     let mut data = s.search.borrow_mut();
@@ -290,9 +299,8 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
             true
         })
         .on_submit(|s: &mut Model, _: &mut Tx| {
-            let mut current = s.search.borrow_mut();
-            let pos = current.pos;
-            current.open(pos, 0)
+            let pos = s.search.get_mut().pos;
+            open(s, pos, 0)
         });
     let mut page =
         col()
@@ -372,7 +380,7 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                     })
                     .truncate(),
             )
-            .on_press(move |s: &mut Model| s.search.borrow_mut().open(i, 0));
+            .on_press(move |s: &mut Model| open(s, i, 0));
         if !r.missing.is_empty() {
             label = label.help(r.missing.clone());
         }
@@ -405,7 +413,7 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                     } else {
                         format!("{} · {}", action, r.source)
                     })
-                    .on_press(move |s: &mut Model| s.search.get_mut().open(i, j)),
+                    .on_press(move |s: &mut Model| open(s, i, j)),
             );
         }
         page = page.child(line);

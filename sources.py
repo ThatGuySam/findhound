@@ -14,6 +14,7 @@ import sys
 import time
 from urllib.parse import unquote, urlsplit
 
+import places
 from store import overrides
 import tags as t
 
@@ -53,9 +54,12 @@ SOURCES = [
     "Muse",
     "OpenCode",
     "Files",
+    *places.KINDS,
 ]
 ID = re.compile(r"[a-zA-Z0-9_-]{6,120}")
 seen = set()
+# Title and tags by conversation ID, for the files those conversations made.
+chats = {}
 configured = False
 body_limit = 6000
 
@@ -78,13 +82,18 @@ def clean(s):
     return " ".join(str(s or "").split())
 
 
-def emit(source, uid, title, updated, body="", path=None, url="", tags=None):
+def emit(
+    source, uid, title, updated, body="", path=None, url="", tags=None, links=None
+):
     uid = clean(uid)
     if not uid or (source, uid) in seen:
         return
     seen.add((source, uid))
     title = clean(title)[:180] or uid
-    links = {}
+    links = dict(links or {})
+    if source not in ("Files", *places.KINDS):
+        places.conversation(source, stamp(updated), tags)
+        chats[uid] = title, tags or {}
     if ID.fullmatch(uid):
         if source == "Codex":
             links["Codex"] = "codex://threads/" + uid
@@ -188,6 +197,21 @@ def codex_tags(db):
     return lookup
 
 
+def claude_sections():
+    """Sidebar group name by desktop session ID."""
+    path = HOME / "Library/Application Support/Claude/claude_desktop_config.json"
+    prefs = (read_json(path).get("preferences") or {}).get("epitaxyPrefs") or {}
+    found = {}
+    for scope in (prefs.get("dframe-group-scopes") or {}).values():
+        if not isinstance(scope, dict):
+            continue
+        groups = {g.get("id"): g.get("name") for g in scope.get("groups") or []}
+        for session, group in (scope.get("assignments") or {}).items():
+            if groups.get(group):
+                found[session.removeprefix("code:")] = groups[group]
+    return found
+
+
 def claude_desktop():
     """Desktop records by CLI session ID, read once per run."""
     if claude_desktop.root != HOME:
@@ -198,6 +222,7 @@ def claude_desktop():
             row = read_json(path)
             if row.get("cliSessionId"):
                 claude_desktop.rows[row["cliSessionId"]] = row
+        claude_desktop.sections = claude_sections()
     return claude_desktop.rows
 
 
@@ -219,6 +244,8 @@ def claude_status(uid, tags):
 
 def claude_tags(uid, cwd, linked):
     row = claude_desktop().get(uid)
+    if name := t.folder(cwd):
+        places.project(name, "Claude Code", t.checkout(cwd)[0] or cwd)
     repos = [t.repo(cwd), *linked]
     if row:
         repos.append(row.get("prRepository"))
@@ -228,7 +255,11 @@ def claude_tags(uid, cwd, linked):
     # Terminal sessions have no archive state, so their status stays unknown.
     return claude_status(
         uid,
-        t.make(project=t.folder(cwd), repo=[r for r in repos if isinstance(r, str)]),
+        t.make(
+            project=t.folder(cwd),
+            repo=[r for r in repos if isinstance(r, str)],
+            section=claude_desktop.sections.get((row or {}).get("sessionId")),
+        ),
     )
 
 
@@ -275,14 +306,90 @@ def chatgpt_tags(chat):
     )
 
 
+def codex_projects(db):
+    """Projects without chats count too. The app and its database both hold a list."""
+    if columns(db, "projects"):
+        roots = (
+            dict(
+                db.execute(
+                    "SELECT project_id,path FROM project_roots ORDER BY position DESC"
+                )
+            )
+            if columns(db, "project_roots")
+            else {}
+        )
+        for uid, name in db.execute("SELECT id,name FROM projects"):
+            places.project(name, "Codex", roots.get(uid, ""))
+    state = read_json(DB / ".codex-global-state.json")
+    for row in (state.get("local-projects") or {}).values():
+        places.project(row.get("name"), "Codex", (row.get("rootPaths") or [""])[0])
+
+
+# Files that conversations created, by path, with the conversation's ID.
+created = {}
+
+
+def written(line):
+    """Paths that Claude Code's Write tool created in one transcript line."""
+    if b'"Write"' not in line:
+        return
+    try:
+        content = json.loads(line).get("message", {}).get("content")
+    except (ValueError, AttributeError):
+        return
+    for item in content if isinstance(content, list) else []:
+        if isinstance(item, dict) and item.get("name") == "Write":
+            yield (item.get("input") or {}).get("file_path")
+
+
+def chat_files():
+    """Files made in chats, wherever they are and whatever their type."""
+    if not any(folder_roots()):  # Someone asked to leave files out.
+        return
+    for path, uid in created.items():
+        p = Path(path)
+        if (
+            HIDDEN & set(p.parts)
+            or private(p)
+            or SECRET.search(p.name)
+            or not p.is_file()
+        ):
+            continue
+        title, tags = chats.get(uid, ("", {}))
+        emit(
+            "Files",
+            path,
+            p.name,
+            p.stat().st_mtime,
+            f"{path} {title}",
+            p,
+            tags={k: v for k, v in tags.items() if k in ("project", "repo")},
+        )
+
+
 def codex():
-    if not DB.is_dir():
+    if not any(DB.glob("state_*.sqlite")):
         return
     with (
         closing(connect(max(DB.glob("state_*.sqlite")))) as state,
         closing(connect(max(DB.glob("thread_history_*.sqlite")))) as history,
     ):
         tags = codex_tags(state)
+        codex_projects(state)
+        for uid, path in history.execute(
+            """SELECT thread_id, json_extract(c.value,'$.path') FROM thread_items,
+                json_each(item_json,'$.changes') c WHERE item_type='fileChange'
+                AND json_valid(item_json)
+                AND json_extract(c.value,'$.kind.type')='add'"""
+        ):
+            created.setdefault(path or "", uid)
+        for uid, body in history.execute(
+            """SELECT thread_id, item_json FROM thread_items WHERE item_type='agentMessage'
+                AND (item_json LIKE '%.workers.dev%' OR item_json LIKE '%.pages.dev%'
+                OR item_json LIKE '%.vercel.app%' OR item_json LIKE '%.netlify.app%')"""
+        ):
+            when = state.execute("SELECT updated_at FROM threads WHERE id=?", (uid,))
+            places.scan(body.encode(), stamp((when.fetchone() or [0])[0]))
         for uid, title, name, when, path, cwd in state.execute(
             "SELECT id,title,name,updated_at,rollout_path,cwd FROM threads WHERE ? OR source NOT LIKE '%guardian%' ORDER BY updated_at DESC",
             ("--all-codex" in sys.argv,),
@@ -321,7 +428,12 @@ def transcript(p, source):
             stream = stack.enter_context(p.open("rb"))
         prompts, linked = [], []
         cwd = remote = ""
+        when = int(p.stat().st_mtime)
+        deployed = set()
         for line in stream:
+            deployed.update(places.scan(line, when))
+            for path in written(line):
+                created.setdefault(path or "", session_id(p))
             # This runs on every line of large logs, so test the common cases first.
             if b'"user"' not in line and b"user_message" not in line:
                 if source == "Codex":
@@ -361,19 +473,21 @@ def transcript(p, source):
                 prompts.append(value[:1200])
         if p.suffix == ".zst" and proc.wait():
             raise OSError("Invalid zstd stream")
-        if prompts:
-            uid = session_id(p)
-            emit(
-                source,
-                uid,
-                prompts[0],
-                p.stat().st_mtime,
-                " ".join(prompts[::-1]),
-                p,
-                tags=t.make(repo=t.slug(remote) or t.repo(cwd))
-                if source == "Codex"
-                else claude_tags(uid, cwd, linked),
+        uid = session_id(p)
+        tags = (
+            t.make(repo=t.slug(remote) or t.repo(cwd))
+            if source == "Codex"
+            else claude_tags(uid, cwd, linked)
+        )
+        for url in deployed:
+            places.site(
+                url,
+                when,
+                text=prompts[:1],
+                tags={k: v for k, v in tags.items() if k in ("project", "repo")},
             )
+        if prompts:
+            emit(source, uid, prompts[0], when, " ".join(prompts[::-1]), p, tags=tags)
 
 
 def rollouts():
@@ -384,6 +498,8 @@ def rollouts():
 
 
 def exports():
+    for uid, name in chatgpt_projects().items():
+        places.project(name, "ChatGPT", url=f"https://chatgpt.com/g/{uid}/project")
     for folder in sorted(ART.glob("chatgpt*"), reverse=True):
         for path in sorted(folder.glob("conversations*.json")):
             for chat in json.loads(path.read_bytes()):
@@ -469,6 +585,10 @@ def antigravity_rows():
     for path in (HOME / ".gemini/config/projects").glob("*.json"):
         row = read_json(path)
         projects[row.get("id")] = row.get("name")
+        held = (row.get("projectResources") or {}).get("resources") or []
+        uris = [(r.get("gitFolder") or {}).get("folderUri") or "" for r in held]
+        folder = next((u for u in uris if u.startswith("file://")), "")
+        places.project(row.get("name"), "Antigravity", unquote(urlsplit(folder).path))
     for root in (HOME / ".gemini").glob("antigravity*"):
         path = root / "conversation_summaries.db"
         if path.exists():
@@ -514,6 +634,15 @@ def t3_rows(db):
                 "SELECT project_id,title,workspace_root FROM projection_projects"
             )
         }
+        for uid, name, root in db.execute(
+            "SELECT project_id,title,workspace_root FROM projection_projects"
+            + (
+                " WHERE deleted_at IS NULL"
+                if "deleted_at" in columns(db, "projection_projects")
+                else ""
+            )
+        ):
+            places.project(name, "T3", root)
     # T3 imports older threads into the v2 tables and leaves the first copy unchanged.
     if columns(db, v2 + "threads"):
         for uid, title, when, project, archived, raw in db.execute(
@@ -590,6 +719,39 @@ def t3():
                 )
 
 
+# Folders that hold settings and private material rather than results.
+HIDDEN = {
+    "node_modules",
+    "secrets",
+    ".git",
+    ".claude",
+    ".codex",
+    ".ssh",
+}
+SECRET = re.compile("secret|credential|password|token|private.key|[.]env", re.I)
+CODE = {".md", ".txt", ".rs", ".py", ".tsx", ".ts", ".js", ".swift"}
+# Documents people open by name. Their text is not read.
+DOCUMENTS = {
+    ".html",
+    ".pdf",
+    ".csv",
+    ".docx",
+    ".pptx",
+    ".xlsx",
+    ".ipynb",
+    ".key",
+    ".pages",
+}
+
+
+def folder_roots(key="folders"):
+    """Folders to index. FINDER_ROOTS wins over overrides.json, then ~/Code."""
+    if "FINDER_ROOTS" in os.environ:
+        return os.environ["FINDER_ROOTS"].split(os.pathsep)
+    listed = OVERRIDES.get(key) or OVERRIDES.get("folders") or ["~/Code"]
+    return [str(HOME / f[2:]) if f.startswith("~/") else f for f in listed]
+
+
 def files(roots=None):
     skip = {
         "node_modules",
@@ -604,10 +766,9 @@ def files(roots=None):
         "coverage",
         "backups",
     }
-    roots = roots or os.environ.get("FINDER_ROOTS", str(HOME / "Code")).split(
-        os.pathsep
-    )
-    for root in roots:
+    # Another computer's code mostly repeats repositories that are here too.
+    wanted = {".md", ".txt", *DOCUMENTS} if "--files" in sys.argv else CODE | DOCUMENTS
+    for root in roots or folder_roots():
         if not root or private(root):
             continue
         if not Path(root).is_dir():
@@ -621,23 +782,21 @@ def files(roots=None):
                 if not d.startswith(".")
                 and d not in skip
                 and not private(Path(base) / d)
+                and not t.worktree(Path(base) / d)
             ]
             for name in names:
                 p = Path(base) / name
                 if (
                     name.startswith(".")
                     or p.is_symlink()
-                    or p.suffix
-                    not in {".md", ".txt", ".rs", ".py", ".tsx", ".ts", ".js", ".swift"}
+                    or p.suffix.lower() not in wanted
                 ):
                     continue
-                if re.search(
-                    "secret|credential|password|token|private.key", name, re.I
-                ):
+                if SECRET.search(name):
                     continue
                 try:
                     stat = p.stat()
-                    if stat.st_size > 500000:
+                    if stat.st_size > 500000 and p.suffix.lower() not in DOCUMENTS:
                         continue
                     with p.open(errors="replace") as f:
                         body = f.read(2500) if p.suffix in (".txt", ".md") else ""
@@ -685,6 +844,19 @@ def claude_code():
             mark(failed=p.name.split(".")[0][-36:])
 
 
+def sites():
+    roots = [r for r in folder_roots("site_folders") if r and not private(r)]
+    places.folders(roots, private)
+    places.match()
+    places.write(emit, ("Sites",))
+
+
+def devices():
+    if status := places.tailscale():
+        places.devices(status, stamp, int(time.time()))
+    places.write(emit, ("Devices",))
+
+
 def run():
     for flag, fn in [
         ("--relay", relay),
@@ -696,6 +868,13 @@ def run():
             fn()
             mark(end="Rows")
             return
+    if "--files" in sys.argv:  # What another computer asks for. See peer.
+        for name, fn in [("Files", files), ("Sites", sites)]:
+            mark(begin=name)
+            fn()
+            mark(end=name)
+        return
+    whole = True
     for name, fn in [
         ("Codex", codex),
         ("Cloud", cloud),
@@ -711,6 +890,29 @@ def run():
             fn()
             mark(end=name)
         except (OSError, sqlite3.Error, ValueError, KeyError, TypeError) as err:
+            whole = False
+            print(name, "partial:", type(err).__name__, file=sys.stderr)
+    # These are gathered from everything above, so an incomplete scan must not
+    # replace them. Without its end mark the store keeps the last good records.
+    for name, fn in [
+        ("Made in chats", chat_files),
+        ("Projects", lambda: places.write(emit, ("Projects",))),
+        ("Sections", lambda: places.write(emit, ("Sections",))),
+        ("Sites", sites),
+        ("Devices", devices),
+    ]:
+        mark(begin=name)
+        try:
+            fn()
+            if whole or name == "Devices":
+                mark(end=name)
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            subprocess.SubprocessError,
+        ) as err:
             print(name, "partial:", type(err).__name__, file=sys.stderr)
 
 

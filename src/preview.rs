@@ -210,7 +210,9 @@ fn around(text: &str, at: usize) -> &str {
 pub(super) fn line(doc: &Value, query: &str) -> Vec<(String, bool)> {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
     let mut title = clean(get("title"));
-    if title.is_empty() || title == get("uid") {
+    // A site or device is named by its address, which is also its ID.
+    let named = super::PLACES.contains(&get("source"));
+    if title.is_empty() || (title == get("uid") && !named) {
         title = format!("Untitled · {}", get("source"));
     }
     let query = tags::parse(query).0.to_lowercase();

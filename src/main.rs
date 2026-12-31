@@ -15,11 +15,16 @@ use std::{
 };
 use tiny_http::{Header, Method, Response, Server};
 
+// Results that are not conversations. They must match every word, so that a long
+// question still finds chats first.
+const PLACES: [&str; 4] = ["Projects", "Sections", "Sites", "Devices"];
+
 struct Doc {
     meta: Value,
     title: String,
     body: String,
     thread: bool,
+    place: bool,
     updated: i64,
 }
 #[derive(Default)]
@@ -135,7 +140,8 @@ impl Index {
                     .entry(name.clone())
                     .or_default() += 1;
                 // Status words are too common in prose. Match those only through a filter.
-                if key != "status" {
+                // One project can have dozens of sites, which would bury its chats.
+                if key != "status" && m["source"] != "Sites" {
                     body.push(' ');
                     body.push_str(&value.to_lowercase());
                 }
@@ -179,6 +185,7 @@ impl Index {
         }
         self.docs.push(Doc {
             thread: m["source"] != "Files",
+            place: PLACES.iter().any(|p| m["source"] == *p),
             updated: m["updated"].as_i64().unwrap_or_default(),
             meta: m,
             title,
@@ -242,7 +249,12 @@ impl Index {
                 continue;
             }
             let thread = d.thread;
-            if !thread && (count.count_ones() as usize) < long_count {
+            // Recent lists work. A project is as new as its last chat and would repeat it.
+            if d.place && terms.is_empty() && source.is_empty() && filters.is_empty() {
+                continue;
+            }
+            let strict = !thread || d.place;
+            if strict && (count.count_ones() as usize) < long_count {
                 continue;
             }
             let mut score = 0;
@@ -269,7 +281,7 @@ impl Index {
                     }
                     matched += 1;
                 }
-                if matched == 0 || (!thread && matched < terms.len()) {
+                if matched == 0 || (strict && matched < terms.len()) {
                     continue;
                 }
                 if matched == terms.len() {
@@ -643,4 +655,29 @@ fn metadata_filters() {
     assert!(titles("settled").is_empty());
     assert_eq!(titles("calendar status:").len(), 3);
     assert_eq!(i.facets["repo"]["Demo/recall"], 2);
+}
+
+#[test]
+fn places_need_every_word() {
+    let mut i = Index::default();
+    for (source, title, text) in [
+        ("T3", "Plan the shop launch", ""),
+        ("Projects", "Shop", "T3"),
+        ("Sites", "shop.example.com", "shop"),
+    ] {
+        i.add(json!({"source":source,"host":"Desk","title":title,"text":text,"updated":1,"tags":{"project":"Storefront"}}));
+    }
+    let sources = |q: &str| {
+        i.search(q, "", 8)
+            .iter()
+            .map(|m| m["source"].as_str().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(sources("shop")[0], "Projects");
+    assert_eq!(sources("example site shop launch"), ["T3"]);
+    assert_eq!(sources(""), ["T3"]);
+    assert_eq!(sources("project:storefront").len(), 3);
+    assert!(!sources("storefront").contains(&"Sites"));
+    assert_eq!(sources("source:sites"), ["Sites"]);
+    assert_eq!(sources("device:desk -source:t3").len(), 2);
 }
