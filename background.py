@@ -15,6 +15,7 @@ import store
 
 LABEL = "lc.sam.recall.index"
 PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
+NO_CACHE = "PYTHONDONTWRITEBYTECODE"
 KINDS = ("codex", "claude-code", "opencode")
 
 
@@ -193,7 +194,11 @@ def main(args):
                         "--batch",
                         str(a.batch),
                     ],
-                    EnvironmentVariables={"RECALL_HOME": str(store.ROOT)},
+                    EnvironmentVariables={
+                        "RECALL_HOME": str(store.ROOT),
+                        # Set by the packaged app, which must not change on disk.
+                        **{k: os.environ[k] for k in [NO_CACHE] if k in os.environ},
+                    },
                     ProcessType="Background",
                     Nice=15,
                     StartInterval=900,

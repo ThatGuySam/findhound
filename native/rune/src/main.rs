@@ -392,6 +392,6 @@ fn main() {
     }
     rune::run(AppSpec {
         on_key: Some(on_key),
-        ..AppSpec::new("Recall · Rune", (720., 558.), create, view)
+        ..AppSpec::new(option_env!("RECALL_NAME").unwrap_or("Recall · Rune"), (720., 558.), create, view)
     })
 }

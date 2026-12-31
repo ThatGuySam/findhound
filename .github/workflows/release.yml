@@ -1,0 +1,86 @@
+# Push a tag such as v0.1.0 to build a draft release. Publishing the draft
+# updates the Homebrew cask in Casks/. See native/README.md.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          brew install --quiet uv
+          python3 -m unittest
+          cargo test --locked
+      - name: Import the signing certificate
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+          API_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          if [[ -z $CERTIFICATE ]]; then
+            echo "::warning::No signing certificate, so macOS will warn people who download this."
+            exit 0
+          fi
+          umask 077
+          keychain=$RUNNER_TEMP/release.keychain-db
+          password=$(uuidgen)
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 5400 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ { print $2; exit }')
+          echo "SIGN_IDENTITY=${identity:?No Developer ID Application certificate in the file}" >> "$GITHUB_ENV"
+          if [[ -n $API_KEY ]]; then
+            echo "$API_KEY" > "$RUNNER_TEMP/notary.p8"
+            echo "NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+          fi
+      - name: Package
+        env:
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: native/package.sh "${GITHUB_REF_NAME#v}"
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.dmg --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+
+  homebrew:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Update the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # The app's name and ID are set once, in package.sh.
+          eval "$(grep -E '^(NAME|ID)=' native/package.sh)"
+          mkdir -p Casks
+          cask="Casks/$(echo "$NAME" | tr 'A-Z ' 'a-z-').rb"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | python3 native/cask.py "$GITHUB_REPOSITORY" "$NAME" "$ID" > "$cask"
+          git add "$cask"
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "chore(cask): update to $TAG"
+          git push

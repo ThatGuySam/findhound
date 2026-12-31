@@ -109,6 +109,9 @@ def change(key, value):
         after = [k for k in SOURCES if (value == "on" if k == key else k in before)]
         if after == before:
             return
+        if value == "on" and "/AppTranslocation/" in str(actions.APP):
+            # macOS runs a download from a temporary copy until it is moved.
+            return "Move the app to your Applications folder, then open it again."
         run = [sys.executable, str(actions.APP / "background.py")]
         try:
             if SCHEDULE.exists():

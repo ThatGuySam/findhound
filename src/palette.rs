@@ -258,13 +258,36 @@ fn history() -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn python() -> &'static str {
-    let brew = "/opt/homebrew/bin/python3";
-    if std::path::Path::new(brew).exists() {
-        brew
-    } else {
-        "python3"
+/// A row without actions, in the format of row().
+const FIRST: &str = "Reading your conversations for the first time\t\
+    Type again in a moment to search them\t\t\t\t\t\t,,,,\t\n";
+
+/// The packaged app has no build step, so it draws its icons and scans for new
+/// conversations when it opens. Returns the scan if there is nothing to show yet.
+fn catch_up(empty: bool) -> io::Result<Option<std::process::Child>> {
+    use std::process::{Command, Stdio};
+    let Some(resources) = store::packaged() else {
+        return Ok(None);
+    };
+    // The reply to the app goes to standard output, so helpers must not write there.
+    let quiet = |mut c: Command| {
+        c.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    };
+    let icons = store::home().join("icons");
+    let drawn = icons.join("index.txt").exists();
+    let mut draw = Command::new(resources.with_file_name("MacOS").join("icons"));
+    draw.arg(resources.join("app/native/icons")).arg(icons);
+    // Without icons the buttons still show text.
+    if let (Ok(mut child), false) = (quiet(draw), drawn) {
+        let _ = child.wait();
     }
+    let mut scan = Command::new(std::env::current_exe()?);
+    scan.arg("refresh");
+    let scan = quiet(scan)?;
+    Ok(empty.then_some(scan))
 }
 
 pub(super) fn run(live: Live) -> io::Result<()> {
@@ -273,17 +296,18 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let mut last: Vec<Value> = Vec::new();
     let mut previous = String::new();
     let mut jobs: Vec<std::process::Child> = vec![];
+    let mut first = catch_up(live.get().docs.is_empty())?;
     let open = Open::default();
     open.refresh(false);
     for line in io::stdin().lock().lines() {
         let mut query = line?;
         jobs.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
-        let mut adapter = Command::new(python());
+        let mut adapter = Command::new(store::python());
         adapter.arg("native/actions.py");
         if let Some(control) = query.strip_prefix('\t') {
             // Settings rows come from native/settings.py. An empty reply means it failed.
             if control == "settings" || control.starts_with("set\t") {
-                let r = Command::new(python())
+                let r = Command::new(store::python())
                     .arg("native/settings.py")
                     .args(control.split('\t').skip(1))
                     .output()?;
@@ -344,11 +368,29 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         for m in &last {
             out.write_all(row(m, &query).as_bytes())?;
         }
+        // The first scan can take a while, and an empty list would look broken.
+        if let Some(scan) = first.as_mut() {
+            if matches!(scan.try_wait(), Ok(None)) {
+                if last.is_empty() {
+                    out.write_all(FIRST.as_bytes())?;
+                }
+            } else {
+                first = None;
+            }
+        }
         previous = query;
         out.write_all(&[0])?;
         out.flush()?;
     }
     Ok(())
+}
+
+#[test]
+fn first_scan_row_matches_the_others() {
+    let columns = |s: &str| s.split('\t').count();
+    let m = serde_json::json!({"source":"Demo","title":"Notes","uid":"example"});
+    assert_eq!(columns(FIRST), columns(&row(&m, "")));
+    assert_eq!(FIRST.lines().count(), 1);
 }
 
 #[test]

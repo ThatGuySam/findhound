@@ -45,6 +45,15 @@ class Settings(unittest.TestCase):
         settings.change("clear", "")
         self.assertEqual(self.row("clear")[2:], ("No saved searches", "", ""))
 
+    def test_indexing_needs_a_lasting_place(self):
+        moved = Path("/private/var/folders/x/AppTranslocation/y/d/Recall.app")
+        with (
+            patch.object(actions, "APP", moved),
+            patch.object(settings.subprocess, "run") as run,
+        ):
+            self.assertIn("Applications", settings.change("codex", "on"))
+        run.assert_not_called()
+
     def test_indexing_keeps_other_sources(self):
         self.schedule("codex")
         with patch.object(settings.subprocess, "run") as run:
