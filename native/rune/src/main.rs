@@ -271,8 +271,19 @@ fn open(s: &mut Model, i: usize, slot: usize) {
         s.edit.focused = true;
     }
 }
-fn view(s: &Model, _: &mut Cx<Model>) -> El {
+/// A colour from the client code that Rune and GPUI share.
+fn shade(rgb: u32) -> rune::Color {
+    rune::hex(&format!("#{rgb:06x}")).unwrap()
+}
+fn view(s: &Model, cx: &mut Cx<Model>) -> El {
     let t = tok::theme(true);
+    // The buttons are icons, so their labels show quickly, and when Tab reaches them.
+    cx.help_look(
+        rune::HelpLook::system(true)
+            .delay(0.15)
+            .skip_delay(0.3)
+            .on_focus(true),
+    );
     let mut data = s.search.borrow_mut();
     if let Some(rows) = &data.settings {
         return settings_page(&data, rows, &s.icons);
@@ -347,11 +358,27 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
             );
     for i in data.visible() {
         let r = data.row(i);
-        let bg = if i == data.pos {
-            rune::hex("#284779").unwrap()
+        let (bg, over) = if i == data.pos {
+            (shade(search::PICKED), shade(search::PICKED_HOVER))
         } else {
-            t.control_off
+            (t.control_off, shade(search::ROW_HOVER))
         };
+        let ink = if i == data.pos {
+            t.text
+        } else {
+            t.text_secondary
+        };
+        let mut detail = row().w_full().gap(12.).child(
+            text(r.source.clone())
+                .font(type_::LABEL)
+                .color(ink)
+                .truncate()
+                .grow(1.)
+                .min_w(0.),
+        );
+        if i == data.pos {
+            detail = detail.child(text(r.keys()).font(type_::LABEL).color(ink));
+        }
         let mut label = col()
             .grow(1.)
             .min_w(0.)
@@ -366,20 +393,10 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                     })
                     .truncate()
                     .text_highlights(r.marks.iter().map(|m| {
-                        let mark = rune::hex(&format!("#{:06x}", search::MARK)).unwrap();
-                        rune::TextHighlight::new(m.clone(), mark).radius(3.)
+                        rune::TextHighlight::new(m.clone(), shade(search::MARK)).radius(3.)
                     })),
             )
-            .child(
-                text(r.source.clone())
-                    .font(type_::LABEL)
-                    .color(if i == data.pos {
-                        t.text
-                    } else {
-                        t.text_secondary
-                    })
-                    .truncate(),
-            )
+            .child(detail)
             .on_press(move |s: &mut Model| open(s, i, 0));
         if !r.missing.is_empty() {
             label = label.help(r.missing.clone());
@@ -393,26 +410,24 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
             .center_y()
             .radius(9.)
             .fill(bg)
+            .hover_fill(over)
             .child(label);
         for (j, action) in r.actions.iter().enumerate() {
-            let mut button = row();
-            if let Some(icon) = s.icons.get(&r.icons[j]) {
-                button = button.child(row().w(24.).h(20.).pixels(icon));
-            }
+            let face = match s.icons.get(&r.icons[j]) {
+                Some(icon) => row().w(24.).h(20.).pixels(icon),
+                None => text(action.clone()).font(type_::LABEL).color(t.text),
+            };
             line = line.child(
-                button
-                    .gap(6.)
-                    .px(7.)
-                    .h(26.)
+                row()
+                    .px(5.)
+                    .h(28.)
                     .center_y()
                     .radius(6.)
                     .fill(t.bg)
-                    .child(text(action.clone()).font(type_::LABEL).color(t.text))
-                    .help(if action == "Details" {
-                        r.missing.clone()
-                    } else {
-                        format!("{} · {}", action, r.source)
-                    })
+                    .hover_fill(rune::hex("#52525b").unwrap())
+                    .child(face)
+                    .label(action.clone())
+                    .help(r.hint(j).to_string())
                     .on_press(move |s: &mut Model| open(s, i, j)),
             );
         }

@@ -57,6 +57,26 @@ pub fn icon_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
         .join("Library/Application Support/Recall/local/icons")
 }
+impl Item {
+    /// What the icon at this place does, for its hover label.
+    pub fn hint(&self, i: usize) -> &str {
+        match self.actions[i].as_str() {
+            "Details" if !self.missing.is_empty() => &self.missing,
+            label => label,
+        }
+    }
+    /// The actions that keys reach. The selected row names them, since its buttons are icons.
+    pub fn keys(&self) -> String {
+        let keys = ["↩", "⌥↩"].iter().zip(&self.actions);
+        let named: Vec<_> = keys.map(|(key, label)| format!("{key} {label}")).collect();
+        named.join("   ")
+    }
+}
+/// Row backgrounds. The pointer lightens a row without looking like the selection.
+pub const ROW: u32 = 0x1c1c20;
+pub const ROW_HOVER: u32 = 0x2f2f37;
+pub const PICKED: u32 = 0x284779;
+pub const PICKED_HOVER: u32 = 0x33598f;
 impl Drop for Search {
     fn drop(&mut self) {
         self.process.stdin.take();

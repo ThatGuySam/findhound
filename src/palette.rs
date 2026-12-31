@@ -85,7 +85,9 @@ fn row(doc: &Value, query: &str) -> String {
 }
 
 // Names a file drawn by native/icons.swift. The prefix is where the action opens
-// (app, web, cli or file) and the rest is which app. Empty when nothing opens.
+// (app, web, cli, file, or go for a tab that is already open) and the rest is which
+// app. The act icons are for actions that open nothing. Clients show only the icon, so
+// every action needs one. They fall back to the label.
 fn icon(source: &str, label: &str, value: &str) -> String {
     let app = match source {
         "Codex" | "Codex Cloud" => "codex",
@@ -98,8 +100,11 @@ fn icon(source: &str, label: &str, value: &str) -> String {
     };
     match label {
         "App" | "Launch" => format!("app-{app}"),
-        "Terminal" if app != "other" => format!("cli-{app}"),
-        "Folder" => "file-other".into(),
+        "Terminal" => format!("cli-{app}"),
+        "Folder" => "app-finder".into(),
+        "Details" => "act-details".into(),
+        "Copy ID" | "Copy IP" => "act-copy".into(),
+        "Show all" => "act-show".into(),
         "Editor" => "app-vscode".into(),
         "Web" => {
             let site = value.strip_prefix("https://").unwrap_or("");
@@ -115,8 +120,8 @@ fn icon(source: &str, label: &str, value: &str) -> String {
             format!("web-{site}")
         }
         "Go to" => match source {
-            "Rex" => "app-rex".into(),
-            _ => format!("cli-{app}"),
+            "Rex" => "go-rex".into(),
+            _ => format!("go-{app}"),
         },
         "File" => {
             let kind = value.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -406,7 +411,7 @@ fn icons_follow_the_destination() {
     let m = serde_json::json!({"source":"Codex","uid":"123456","links":{"Codex":"codex://threads/123456","Codex Cloud":"https://chatgpt.com/codex/x"}});
     assert_eq!(icons(&m), "app-codex,web-codex,cli-codex,,");
     let m = serde_json::json!({"source":"Antigravity","uid":"123456"});
-    assert_eq!(icons(&m), "cli-antigravity,app-antigravity,,,");
+    assert_eq!(icons(&m), "cli-antigravity,app-antigravity,act-copy,,");
 }
 
 #[test]
@@ -488,10 +493,53 @@ fn open_results_go_there_first() {
         .nth(1)
         .unwrap()
         .starts_with("Open in Rex  ·  Codex"));
-    assert!(line.trim_end().ends_with("cli-codex,app-codex,cli-codex,,"));
+    assert!(line.trim_end().ends_with("go-codex,app-codex,cli-codex,,"));
     let tab = serde_json::json!({"source":"Rex","uid":"window:1","title":"Server","open":"rex:s/w","links":{}});
     assert_eq!(actions(&tab), [("Go to", "rex:s/w")]);
     assert_eq!(row(&tab, "").split('\t').nth(1), Some("Open in Rex"));
     let app = serde_json::json!({"source":"Claude Code","uid":"123456","open":"claude-app"});
     assert_eq!(actions(&app)[0], ("Launch", ""));
+}
+
+#[test]
+fn every_action_has_an_icon() {
+    let drawn = include_str!("../native/icons.swift");
+    let all = ["Codex", "Claude Code", "Antigravity", "OpenCode"];
+    let mut seen = vec![];
+    for (source, label) in all
+        .iter()
+        .flat_map(|s| [(*s, "Go to"), (*s, "Terminal"), (*s, "Launch")])
+        .chain([
+            ("Rex", "Go to"),
+            ("Devices", "Terminal"),
+            ("Devices", "Copy IP"),
+            ("T3", "Launch"),
+            ("T3", "Copy ID"),
+            ("Projects", "Show all"),
+            ("Projects", "Folder"),
+            ("Projects", "Editor"),
+            ("Codex", "Details"),
+            ("Codex", "App"),
+            ("ChatGPT", "App"),
+            ("Sites", "Web"),
+            ("Files", "File"),
+        ])
+    {
+        let name = icon(source, label, "");
+        assert!(
+            drawn.contains(&format!("(\"{name}\", ")),
+            "{source} {label} {name}"
+        );
+        seen.push((source, name));
+    }
+    // Going to an open tab and resuming in a new one sit side by side.
+    let count = seen.len();
+    seen.retain(|(s, _)| *s == "Codex");
+    let codex = seen.len();
+    seen.sort();
+    seen.dedup();
+    assert!(
+        count > codex && seen.len() == codex - 1,
+        "only App and Launch match"
+    );
 }

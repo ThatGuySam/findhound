@@ -1,7 +1,9 @@
 // recall-apps FRAMES OUT
 // Draws one icon per destination into OUT. The app comes from this Mac's installed
 // icon and the shape around it says where the action opens:
-// bare icon = native app, browser window = website, terminal = CLI, page = file.
+// bare icon = native app, browser window = website, terminal = CLI, page = file,
+// terminal with an arrow = a tab that is already open. Actions that stay in Recall
+// or copy something have a plain symbol.
 //
 // recall-apps list OUT [BROWSER.app ...]
 // Prints the browsers, terminals and AI apps on this Mac as JSON for settings.py,
@@ -21,6 +23,7 @@ struct Mark {
     var letter = ""
     var color = NSColor.gray
     var symbol = ""
+    var tint = 0x59636f
 }
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -48,7 +51,7 @@ func draw(_ mark: Mark, _ box: NSRect) {
         icon.draw(in: box.insetBy(dx: -grow, dy: -grow))
     } else if !mark.symbol.isEmpty {
         let style = NSImage.SymbolConfiguration(pointSize: box.height, weight: .medium)
-            .applying(.init(paletteColors: [hex(0x59636f)]))
+            .applying(.init(paletteColors: [hex(mark.tint)]))
         guard
             let image = NSImage(systemSymbolName: mark.symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(style)
@@ -77,6 +80,8 @@ let boxes: [String: NSRect] = [
     "app": NSRect(x: 2, y: 0, width: 20, height: 20),
     "web": NSRect(x: 6.25, y: 1.75, width: 11.5, height: 11.5),
     "cli": NSRect(x: 8.75, y: 3.5, width: 13, height: 13),
+    "go": NSRect(x: 8.75, y: 3.5, width: 13, height: 13),
+    "act": NSRect(x: 4, y: 2, width: 16, height: 16),
     "file": NSRect(x: 6.75, y: 1.75, width: 10.5, height: 10.5),
 ]
 
@@ -125,7 +130,7 @@ func render(_ kind: String, _ mark: Mark) -> NSBitmapImageRep {
     let context = NSGraphicsContext(bitmapImageRep: rep)!
     context.imageInterpolation = .high
     NSGraphicsContext.current = context
-    if kind != "app" {
+    if kind != "app" && kind != "act" {
         guard let frame = NSImage(contentsOf: frames.appendingPathComponent(kind + ".svg")) else {
             fatalError("Missing frame \(kind)")
         }
@@ -195,6 +200,13 @@ if listing {
         ("web-other", Mark(symbol: "globe")),
         ("cli-codex", codex), ("cli-claude", claude), ("cli-antigravity", antigravity),
         ("cli-opencode", opencode),
+        ("cli-other", Mark(symbol: "network", tint: 0xe6e9ef)),
+        ("go-codex", codex), ("go-claude", claude), ("go-antigravity", antigravity),
+        ("go-opencode", opencode), ("go-rex", rex),
+        ("app-finder", Mark(app: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))),
+        ("act-details", Mark(symbol: "info.circle", tint: 0xe6e9ef)),
+        ("act-copy", Mark(symbol: "doc.on.doc", tint: 0xe6e9ef)),
+        ("act-show", Mark(symbol: "list.bullet", tint: 0xe6e9ef)),
         ("file-other", Mark(symbol: "text.alignleft")),
     ]
     for ext in ["md", "txt", "json", "jsonl"] {
