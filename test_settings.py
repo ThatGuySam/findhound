@@ -171,10 +171,16 @@ class Settings(unittest.TestCase):
             self.assertEqual(other.read_text(), "other")
             other.unlink()
         (brew / "find-that").symlink_to(program)
-        self.assertIn("Homebrew", self.row("link")[2])
+        self.assertIn(f"works in a terminal, from {brew}", self.row("link")[2])
         settings.change("unlink", "")
         self.assertTrue((brew / "find-that").exists())
         (brew / "find-that").unlink()
+        # An older command elsewhere may win over a link that is ours.
+        settings.change("link", "Install")
+        (brew / "find-that").write_text("older")
+        self.assertIn(f"{brew} belongs to another copy", self.row("link")[2])
+        (brew / "find-that").unlink()
+        settings.change("unlink", "Remove")
 
         # The folder needs a password. Cancel says nothing, a failure does.
         def run(cmd, **_):

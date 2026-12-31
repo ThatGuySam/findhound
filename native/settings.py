@@ -80,9 +80,14 @@ FINDER = next(
 SCHEDULE = Path.home() / "Library/LaunchAgents/lc.sam.recall.index.plist"
 DEMO = os.getenv("RECALL_DEMO") == "1"
 # The packaged app holds the command too. It works in a terminal once it is linked in
-# one of these folders. Homebrew uses the first and takes care of its own links.
+# the last of these folders. The others can hold a link made by hand or by Homebrew,
+# or another command that a terminal may find first.
 CONTENTS = actions.APP.parents[1]
-PATHS = [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+PATHS = [
+    Path.home() / ".local/bin",
+    Path("/opt/homebrew/bin"),
+    Path("/usr/local/bin"),
+]
 # The folder usually belongs to macOS, so these run with the person's password.
 LINK = """
 [ -L "$1" ] && [ ! -e "$1" ] && rm "$1"
@@ -216,11 +221,12 @@ def command():
     # The same as token() in cask.py, so Homebrew and this page agree on the name.
     name = info["CFBundleName"].lower().replace("'", "")
     name = re.sub("[^a-z0-9]+", "-", name).strip("-")
-    for link in (folder / name for folder in PATHS):
-        if link.exists():
-            if link.resolve() != program.resolve():
-                return link, program, "other"
-            return link, program, "ours" if link.parent == PATHS[-1] else "homebrew"
+    links = [link for folder in PATHS if (link := folder / name).exists()]
+    for link in links:
+        if link.resolve() != program.resolve():
+            return link, program, "other"
+    for link in links:
+        return link, program, "ours" if link.parent == PATHS[-1] else "elsewhere"
     # A link from here would break when the disk image or the app's temporary copy goes.
     if str(CONTENTS).startswith("/Volumes/") or "/AppTranslocation/" in str(CONTENTS):
         return PATHS[-1] / name, program, "away"
@@ -234,7 +240,7 @@ def command_rows():
     key, label, *button = {
         "none": ("link", f"Use {link.name} in a terminal", "Install"),
         "ours": ("unlink", f"{link.name} works in a terminal", "Remove"),
-        "homebrew": ("link", f"{link.name} works in a terminal, set up by Homebrew"),
+        "elsewhere": ("link", f"{link.name} works in a terminal, from {link.parent}"),
         "other": ("link", f"{link.name} in {link.parent} belongs to another copy"),
         "away": ("link", "Move this app to Applications to use it in a terminal"),
     }[state]
