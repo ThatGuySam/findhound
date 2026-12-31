@@ -63,7 +63,14 @@ APP_DIRS = [
     Path("/System/Applications/Utilities"),
     Path.home() / "Applications",
 ]
-FINDER = actions.APP / "target/release/recall-apps"
+FINDER = next(
+    p
+    for p in (
+        actions.APP.parents[1] / "MacOS/recall-apps",  # Inside the packaged app.
+        actions.APP / "target/release/recall-apps",
+    )
+    if p.is_file() or p.parent.name == "release"
+)
 SCHEDULE = Path.home() / "Library/LaunchAgents/lc.sam.recall.index.plist"
 DEMO = os.getenv("RECALL_DEMO") == "1"
 MORE = "More…"

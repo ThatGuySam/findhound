@@ -6,6 +6,54 @@ Rune, GPUI and Blood each keep one local `finder palette` child alive while the 
 
 Use the Recall checkout under `~/Library/Application Support/Recall`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood`. Both accept a subset of the names, and the build does all three without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
 
+## Packaged app and releases
+
+`./package.sh 0.1.0` builds `dist/Recall-0.1.0-arm64.dmg`, one app with the Rune
+interface, the finder, the helper scripts and Python. People who install it need
+nothing else. It needs Xcode, Rust, [uv](https://docs.astral.sh/uv/) and an Apple
+silicon Mac. The app's name, ID and lowest macOS version are at the top of that
+script.
+
+The packaged app uses the same store as a checkout. It has no build or refresh
+step, so it draws its icons and scans for new conversations each time it opens.
+Search by meaning is not included.
+
+Share only disk images built by the workflow below. One built on your own Mac
+contains your home folder's path.
+
+To publish a version:
+
+1. Push a tag, such as `git tag v0.1.0 && git push origin v0.1.0`. The
+   [release workflow](../.github/workflows/release.yml) tests and builds the app
+   and saves it as a draft release in this repository.
+2. Try the draft's disk image.
+3. Run `native/publish.sh 0.1.0` on a Mac where the GitHub CLI can write to both
+   repositories. It checks the signature and notarization, copies the disk image
+   to a release in the public [homebrew-tap](https://github.com/ThatGuySam/homebrew-tap)
+   and writes the cask there. `--check` does everything except publish.
+
+People then install it with one command and need no GitHub account:
+
+```sh
+brew install --cask thatguysam/tap/recall
+```
+
+This repository stays private, but the app is public to anyone who finds the tap.
+It contains the helper scripts as readable Python, comments included.
+
+`publish.sh` refuses an app that is not signed and notarized. Without a
+certificate the build still works, but macOS blocks it on other Macs
+until the person clicks Open Anyway in System Settings, Privacy & Security, and
+asks again to control the terminal after every update. For a signed and notarized
+build, add these repository secrets:
+
+| Secret | Contents |
+| --- | --- |
+| `DEVELOPER_ID_P12` | Developer ID Application certificate and key, exported as .p12, in base64 |
+| `DEVELOPER_ID_PASSWORD` | Password of that file |
+| `NOTARY_KEY` | App Store Connect API key, the text of the .p8 file |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER` | ID and issuer of that key |
+
 ## Check search parity
 
 From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid.

@@ -135,8 +135,12 @@ impl Drop for Search {
 }
 impl Search {
     pub fn load() -> Self {
-        let path = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
-            .join("Library/Application Support/Recall/target/release/finder");
+        // The packaged app has the finder beside it. Development builds use the checkout.
+        let beside = std::env::current_exe().map(|p| p.with_file_name("finder"));
+        let path = beside.ok().filter(|p| p.is_file()).unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
+                .join("Library/Application Support/Recall/target/release/finder")
+        });
         let mut process = Command::new(path)
             .args(["palette", "--retry"])
             .stdin(Stdio::piped())
