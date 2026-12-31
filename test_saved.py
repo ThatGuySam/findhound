@@ -177,6 +177,15 @@ class Saved(Start):
         self.path.write_bytes(good[:4096] + bytes(len(good) - 4096))
         self.assertEqual(*both("venue"))
 
+    @unittest.skipIf(os.geteuid() == 0, "Root can write anywhere")
+    def test_search_works_where_nothing_can_be_written(self):
+        self.catalog()
+        self.finder("index")
+        want = self.finder("search", "venue")
+        self.home.chmod(0o500)  # As in an agent's sandbox.
+        self.addCleanup(self.home.chmod, 0o700)
+        self.assertEqual(self.finder("search", "venue"), want)
+
     def test_the_first_window_writes_the_file(self):
         self.catalog()
         child = self.palette()
