@@ -17,6 +17,7 @@ use std::{
 
 /// Loading that ends within this time is not worth showing.
 const BLINK: Duration = Duration::from_millis(100);
+const HEAD_START: Duration = Duration::from_millis(20);
 const HOUR: Duration = Duration::from_secs(3600);
 /// Lists that a late click can still refer to.
 const KEPT: usize = 16;
@@ -469,6 +470,10 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         let wanted = if here { Ready::Here } else { Ready::All };
         let docs = loop {
             let mut ready = live.wait(wanted, Duration::ZERO);
+            if ready < wanted && blank && newest.is_none() {
+                // The saved index is usually open before the newest rows could be read.
+                ready = live.wait(wanted, HEAD_START);
+            }
             if ready < wanted && blank && newest.is_none() {
                 newest = Some(store::newest().map(|index| Catalog::Loaded(Arc::new(index))));
             }
