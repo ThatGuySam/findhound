@@ -214,6 +214,24 @@ class Saved(Start):
                 self.path.write_bytes(data)
                 self.assertEqual(self.replies(), want)
 
+    def test_searching_while_damage_is_noticed(self):
+        """The first search and the check in the background can both find it."""
+        self.catalog()
+        self.finder("index")
+        want = self.replies(RECALL_SAVED="0")
+        good = self.path.read_bytes()
+        other = self.home / "damaged"
+        for turn in range(20):
+            n = (9, 15)[turn % 2]
+            at = int.from_bytes(good[16 + 16 * n : 24 + 16 * n], "little")
+            size = int.from_bytes(good[24 + 16 * n : 32 + 16 * n], "little")
+            other.write_bytes(good[:at] + b"\xfe" * size + good[at + size :])
+            other.replace(self.path)
+            child = self.palette()
+            self.assertEqual([self.ask(child, q) for q in SEARCHES], want)
+            child.stdin.close()
+            self.assertEqual(child.wait(), 0)
+
     def test_wrong_contents_are_noticed_soon(self):
         self.catalog()
         self.finder("index")

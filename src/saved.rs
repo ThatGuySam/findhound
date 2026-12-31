@@ -279,6 +279,9 @@ impl Saved {
             db: reader,
         })
     }
+    pub fn shares_file(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.file, &other.file)
+    }
     /// Whether the file still holds what was written.
     pub fn intact(&self) -> bool {
         self.file.intact().unwrap_or(false)

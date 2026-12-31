@@ -691,16 +691,18 @@ impl Live {
             let load = || {
                 let db = ready()?;
                 let saved = if save { Saved::open(&db) } else { None };
-                let (version, saved) = match saved {
+                let (version, saved, empty) = match saved {
                     Some(saved) => {
                         let saved = Arc::new(saved);
                         target.put(Catalog::Saved(saved.clone()), Ready::All);
-                        (saved.version, Some(saved))
+                        // Not asked of the current index, because a search that finds the
+                        // file damaged replaces that with an empty one until all is loaded.
+                        (saved.version, Some(saved.clone()), saved.len() == 0)
                     }
-                    None => (target.read(&db)?, None),
+                    None => (target.read(&db)?, None, target.get().is_empty()),
                 };
                 // The packaged app scans when it opens, so it may start with nothing.
-                if target.get().is_empty() && packaged().is_none() {
+                if empty && packaged().is_none() {
                     return Err(io::Error::other(
                         "Nothing is indexed yet. Run: recall refresh\nIf you just did, it found no conversations from the apps it knows on this computer.",
                     ));
@@ -749,7 +751,7 @@ impl Live {
                         }
                     }
                     Ok(Some(false)) => {
-                        self.give_up();
+                        self.give_up(&Catalog::Saved(old.clone()));
                         self.pause();
                         saved = None;
                         version = self.reload(db);
@@ -820,11 +822,18 @@ impl Live {
         std::mem::take(&mut state.broken)
     }
     /// Stop using the saved index. Searches wait until everything is loaded.
-    pub fn give_up(&self) {
+    /// Another index that took its place in the meantime stays.
+    pub fn give_up(&self, failed: &Catalog) {
         self.change(|state| {
-            state.broken = true;
-            state.ready = Ready::Nothing;
-            state.index = Catalog::Loaded(Default::default());
+            let same = match (&state.index, failed) {
+                (Catalog::Saved(a), Catalog::Saved(b)) => a.shares_file(b),
+                _ => false,
+            };
+            if same {
+                state.broken = true;
+                state.ready = Ready::Nothing;
+                state.index = Catalog::Loaded(Default::default());
+            }
         });
     }
     fn watch(&self, db: &Connection, mut version: i64) {
@@ -883,6 +892,12 @@ impl Live {
             Catalog::Loaded(index) => index,
             Catalog::Saved(_) => unreachable!("load() never opens the saved index"),
         }
+    }
+    /// The current index if this much is ready. Asking for both at once matters, because
+    /// a damaged index can be taken away at any time.
+    pub fn ready(&self, wanted: Ready) -> Option<Catalog> {
+        let state = self.0 .0.lock().unwrap();
+        (state.ready >= wanted).then(|| state.index.clone())
     }
     /// Whether searches may have to wait for records of other computers.
     pub fn has_copies(&self) -> bool {
