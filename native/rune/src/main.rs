@@ -235,6 +235,18 @@ fn settings_page(data: &search::Search, rows: &[search::Setting], icons: &Icons)
     }
     page.child(list)
 }
+/// The keys of the results list, in the search box and when a button has focus.
+fn browse(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
+    match e.key {
+        Key::Up => s.search.get_mut().shift(-1),
+        Key::Down => s.search.get_mut().shift(1),
+        Key::Escape => tx.close_window(),
+        // Return alone is the search box's submit, or a press of the focused button.
+        Key::Enter if e.mods.alt => open(s, |data| data.enter(1)),
+        _ => return false,
+    }
+    true
+}
 fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
     let data = s.search.get_mut();
     let comma = e.is_command(',');
@@ -242,7 +254,7 @@ fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
         if comma {
             open_settings(s);
         }
-        return comma;
+        return comma || browse(s, e, tx);
     }
     let key = match &e.key {
         _ if comma => "escape",
@@ -262,23 +274,75 @@ fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
     app_icons(s);
     true
 }
-fn open(s: &mut Model, i: usize, slot: usize) {
+fn pressing(s: &mut Model, down: bool, _: &mut Tx) {
+    s.search.get_mut().press_changed(down)
+}
+fn open(s: &mut Model, act: impl FnOnce(&mut search::Search)) {
     let data = s.search.get_mut();
-    data.open(i, slot);
-    // Show all replaces the search, so the box follows it.
+    act(data);
+    // Show all and Search this device only replace the search, so the box follows it.
     if data.query != s.edit.text.as_str() {
         s.edit = TextEdit::new(&data.query);
         s.edit.focused = true;
     }
 }
-fn view(s: &Model, _: &mut Cx<Model>) -> El {
+/// Rows that stand in for results while records load, in the same places as the results.
+fn placeholders(data: &search::Search, loading: search::Loading) -> Vec<El> {
     let t = tok::theme(true);
+    let bar = |w: f32, h: f32| {
+        let glow = 0.10 + 0.08 * data.pulse();
+        let fill = rune::hex("#ffffff").unwrap().alpha(glow);
+        row().w(w).h(h).radius(4.).fill(fill)
+    };
+    let slot = |key: String| row().key(key).w_full().h(50.).px(12.).center_y().radius(9.);
+    let mut rows: Vec<_> = (0..search::PLACEHOLDERS)
+        .map(|i| {
+            let width = 190. + (i * 67 % 130) as f32;
+            let lines = col().gap(7.).child(bar(width, 11.)).child(bar(120., 8.));
+            slot(format!("wait{i}")).fill(t.control_off).child(lines)
+        })
+        .collect();
+    if loading.others {
+        let button = row()
+            .px(12.)
+            .h(32.)
+            .center_y()
+            .radius(7.)
+            .fill(rune::hex("#3a3a42").unwrap())
+            .child(
+                text("Search this device only")
+                    .font(type_::LABEL)
+                    .color(t.text),
+            )
+            .on_pressing_change(pressing)
+            .on_press(|s: &mut Model| open(s, |data| data.click_this_device()));
+        rows.push(slot("this-device".into()).justify_center().child(button));
+    }
+    rows
+}
+/// A colour from the client code that Rune and GPUI share.
+fn shade(rgb: u32) -> rune::Color {
+    rune::hex(&format!("#{rgb:06x}")).unwrap()
+}
+fn view(s: &Model, cx: &mut Cx<Model>) -> El {
+    let t = tok::theme(true);
+    // The buttons are icons, so their labels show quickly, and when Tab reaches them.
+    cx.help_look(
+        rune::HelpLook::system(true)
+            .delay(0.15)
+            .skip_delay(0.3)
+            .on_focus(true),
+    );
     let mut data = s.search.borrow_mut();
     if let Some(rows) = &data.settings {
         return settings_page(&data, rows, &s.icons);
     }
     if data.query != s.edit.text.as_str() {
         data.filter(&s.edit.text)
+    }
+    data.retry();
+    if data.loading.is_some() {
+        cx.wake_at_wall_time(rune::time::SystemTime::now() + search::RETRY);
     }
     let input = text_input(&s.edit, rune::TextStyle::new(17.0, 500.0))
         .key("query")
@@ -289,19 +353,8 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
         .color(t.text)
         .placeholder("Search threads and files", t.text_secondary)
         .on_edit(|s: &mut Model| &mut s.edit)
-        .on_input_key(|s: &mut Model, e: &KeyEvent, tx: &mut Tx| {
-            match e.key {
-                Key::Up => s.search.get_mut().shift(-1),
-                Key::Down => s.search.get_mut().shift(1),
-                Key::Escape => tx.close_window(),
-                _ => return false,
-            }
-            true
-        })
-        .on_submit(|s: &mut Model, _: &mut Tx| {
-            let pos = s.search.get_mut().pos;
-            open(s, pos, 0)
-        });
+        .on_input_key(browse)
+        .on_submit(|s: &mut Model, _: &mut Tx| open(s, |data| data.enter(0)));
     let mut page =
         col()
             .w_full()
@@ -347,11 +400,27 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
             );
     for i in data.visible() {
         let r = data.row(i);
-        let bg = if i == data.pos {
-            rune::hex("#284779").unwrap()
+        let (bg, over) = if i == data.pos {
+            (shade(search::PICKED), shade(search::PICKED_HOVER))
         } else {
-            t.control_off
+            (t.control_off, shade(search::ROW_HOVER))
         };
+        let ink = if i == data.pos {
+            t.text
+        } else {
+            t.text_secondary
+        };
+        let mut detail = row().w_full().gap(12.).child(
+            text(r.source.clone())
+                .font(type_::LABEL)
+                .color(ink)
+                .truncate()
+                .grow(1.)
+                .min_w(0.),
+        );
+        if i == data.pos {
+            detail = detail.child(text(r.keys()).font(type_::LABEL).color(ink));
+        }
         let mut label = col()
             .grow(1.)
             .min_w(0.)
@@ -366,21 +435,12 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                     })
                     .truncate()
                     .text_highlights(r.marks.iter().map(|m| {
-                        let mark = rune::hex(&format!("#{:06x}", search::MARK)).unwrap();
-                        rune::TextHighlight::new(m.clone(), mark).radius(3.)
+                        rune::TextHighlight::new(m.clone(), shade(search::MARK)).radius(3.)
                     })),
             )
-            .child(
-                text(r.source.clone())
-                    .font(type_::LABEL)
-                    .color(if i == data.pos {
-                        t.text
-                    } else {
-                        t.text_secondary
-                    })
-                    .truncate(),
-            )
-            .on_press(move |s: &mut Model| open(s, i, 0));
+            .child(detail)
+            .on_pressing_change(pressing)
+            .on_press(move |s: &mut Model| open(s, |data| data.click(i, None)));
         if !r.missing.is_empty() {
             label = label.help(r.missing.clone());
         }
@@ -393,32 +453,36 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
             .center_y()
             .radius(9.)
             .fill(bg)
+            .hover_fill(over)
             .child(label);
         for (j, action) in r.actions.iter().enumerate() {
-            let mut button = row();
-            if let Some(icon) = s.icons.get(&r.icons[j]) {
-                button = button.child(row().w(24.).h(20.).pixels(icon));
-            }
+            let face = match s.icons.get(&r.icons[j]) {
+                Some(icon) => row().w(24.).h(20.).pixels(icon),
+                None => text(action.clone()).font(type_::LABEL).color(t.text),
+            };
             line = line.child(
-                button
-                    .gap(6.)
-                    .px(7.)
-                    .h(26.)
+                row()
+                    .px(5.)
+                    .h(28.)
                     .center_y()
                     .radius(6.)
                     .fill(t.bg)
-                    .child(text(action.clone()).font(type_::LABEL).color(t.text))
-                    .help(if action == "Details" {
-                        r.missing.clone()
-                    } else {
-                        format!("{} · {}", action, r.source)
-                    })
-                    .on_press(move |s: &mut Model| open(s, i, j)),
+                    .hover_fill(rune::hex("#52525b").unwrap())
+                    .child(face)
+                    .focusable(true)
+                    .label(r.names[j].clone())
+                    .help(r.hint(j).to_string())
+                    .on_pressing_change(pressing)
+                    .on_press(move |s: &mut Model| open(s, |data| data.click(i, Some(j)))),
             );
         }
         page = page.child(line);
     }
-    if data.hits.is_empty() {
+    if let Some(loading) = data.loading {
+        for row in placeholders(&data, loading) {
+            page = page.child(row);
+        }
+    } else if data.hits.is_empty() {
         page = page.child(
             text(if data.failed {
                 "Search unavailable"
@@ -438,4 +502,40 @@ fn main() {
         on_key: Some(on_key),
         ..AppSpec::new("Recall · Rune", (720., 558.), create, view)
     })
+}
+/// Real presses in a real layout. Run with RECALL_DEMO=1 RECALL_SLOW=400.
+#[test]
+fn placeholders_turn_into_results_in_place() {
+    if std::env::var_os("RECALL_SLOW").is_none() {
+        return;
+    }
+    let env = rune::Env::new(true, 1.0);
+    let mut rt = rune::Runtime::new(create(), view, (720., 558.), env);
+    let place = |rt: &rune::Runtime<Model>, key: &str| {
+        let all = rt.elements();
+        let found = all.iter().find(|e| e.key.as_deref() == Some(key));
+        found.map(|e| e.rect)
+    };
+    let wait = |rt: &mut rune::Runtime<Model>, ms: u64| {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+        rt.state.search.get_mut().retry();
+        rt.frame(0.05);
+    };
+    rt.state.edit = TextEdit::new("conference");
+    rt.frame(0.05);
+    let (row, button) = (place(&rt, "wait2"), place(&rt, "this-device").unwrap());
+    let at = (button[0] + button[2] / 2., button[1] + button[3] / 2.);
+    // Long enough on screen to be what the press is aimed at.
+    wait(&mut rt, 250);
+    // The results arrive while the button is held, and wait for it to come up.
+    rt.pointer_down(at.0, at.1);
+    rt.frame(0.05);
+    wait(&mut rt, 1000);
+    assert!(rt.state.search.get_mut().loading.is_some());
+    rt.pointer_up(at.0, at.1);
+    rt.frame(0.05);
+    wait(&mut rt, 60);
+    assert_eq!(rt.state.edit.text.as_str(), "conference device:this");
+    assert!(rt.state.search.get_mut().loading.is_none());
+    assert_eq!(place(&rt, "hit2"), row);
 }
