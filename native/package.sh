@@ -1,13 +1,17 @@
 #!/bin/bash
-# Build one app that needs nothing else installed, as a disk image for a release:
+# Build one app that needs nothing else installed:
 #   native/package.sh
 # It includes the Rune interface, the finder, the helper scripts and Python.
 #
 # SIGN_IDENTITY  A "Developer ID Application" identity. Without one the app is
-#                signed for local use only and macOS warns people who download it.
+#                signed for local use only, and packed for a Homebrew formula
+#                instead of as a disk image. macOS blocks such an app when a
+#                browser downloads it, but not when a formula installs it.
 # NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER
 #                App Store Connect API key (path to the .p8 file, ID, issuer).
 #                With all three, Apple notarizes the disk image.
+# NOTARY_PROFILE Instead of those, a sign-in saved on this Mac by
+#                `xcrun notarytool store-credentials`.
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
@@ -25,6 +29,7 @@ version=$(python3 native/formula.py version)
 [[ ${1:-$version} == "$version" ]] || { echo "Cargo.toml has version $version. Change it there first." >&2; exit 2; }
 umask 022
 export MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS RECALL_NAME=$NAME
+source native/private.sh
 
 dist=$root/dist
 rm -rf "$dist"
@@ -37,13 +42,16 @@ cargo build --locked --release --manifest-path native/rune/Cargo.toml
 install -m 755 target/release/finder "$contents/MacOS/finder"
 install -m 755 native/rune/target/release/recall-rune "$contents/MacOS/$NAME"
 # Icons come from each person's own apps, so the packaged app draws them itself.
-xcrun swiftc -O -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
+xcrun swiftc -O -file-prefix-map "$here=/build/src" -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
 
 resources=$contents/Resources
 native/scripts.sh "$resources/app"
 
 uv python install --install-dir "$dist/python" --no-bin "$PYTHON"
-cp -R "$(echo "$dist"/python/cpython-"$PYTHON".*)" "$resources/python"
+installed=$(echo "$dist"/python/cpython-"$PYTHON".*)
+cp -R "$installed" "$resources/python"
+# uv writes the folder it installed to into Python's build settings.
+sed -i '' "s|$installed|/build/python|g" "$resources/python/lib/python$PYTHON"/_sysconfigdata_*.py
 (
   cd "$resources/python"
   rm -rf include share lib/pkgconfig lib/tcl* lib/tk* lib/itcl* lib/thread* lib/libtcl* lib/libtk*
@@ -84,6 +92,8 @@ cat > "$contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$contents/Info.plist"
 
+check_private "$dist/image"
+
 identity=${SIGN_IDENTITY:--}
 options=(--force --sign "$identity")
 if [[ $identity != - ]]; then
@@ -98,15 +108,29 @@ done
 codesign "${options[@]}" --entitlements native/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"
 
-image=$dist/$(python3 native/cask.py token "$NAME")-$version-arm64.dmg
+token=$(python3 native/cask.py token "$NAME")
+if [[ $identity == - ]]; then
+  # In a folder of its own, because Homebrew steps into an archive's only folder.
+  folder=$token-$version
+  mv "$dist/image" "$dist/$folder"
+  tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel \
+    -czf "$dist/$folder.tar.gz" -C "$dist" "$folder"
+  (cd "$dist" && shasum -a 256 "$folder.tar.gz")
+  exit 0
+fi
+
+image=$dist/$token-$version-arm64.dmg
 ln -s /Applications "$dist/image/Applications"
 hdiutil create -quiet -volname "$NAME" -srcfolder "$dist/image" -format UDZO -fs HFS+ "$image"
-if [[ $identity != - ]]; then
-  codesign --force --timestamp --sign "$identity" "$image"
+codesign --force --timestamp --sign "$identity" "$image"
+login=()
+if [[ -n ${NOTARY_PROFILE:-} ]]; then
+  login=(--keychain-profile "$NOTARY_PROFILE")
+elif [[ -n ${NOTARY_KEY:-} && -n ${NOTARY_KEY_ID:-} && -n ${NOTARY_ISSUER:-} ]]; then
+  login=(--key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
 fi
-if [[ $identity != - && -n ${NOTARY_KEY:-} && -n ${NOTARY_KEY_ID:-} && -n ${NOTARY_ISSUER:-} ]]; then
-  xcrun notarytool submit "$image" --wait --timeout 1h \
-    --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
+if [[ ${#login[@]} -gt 0 ]]; then
+  xcrun notarytool submit "$image" --wait --timeout 1h "${login[@]}"
   xcrun stapler staple "$image"
   spctl --assess --type open --context context:primary-signature --verbose "$image"
 else

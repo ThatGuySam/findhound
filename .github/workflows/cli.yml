@@ -1,54 +1,112 @@
-# Build the command line version and install it with Homebrew on a clean Mac.
-# It publishes nothing. See native/README.md.
+# Build the app and its command and install them with Homebrew on clean Macs.
+# It publishes only when someone runs it by hand with "publish" on. See native/README.md.
 name: CLI
 on:
   push:
     paths: [Cargo.toml]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested download as a release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  install:
+  build:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
         run: |
-          rustup toolchain install 1.100.1 --profile minimal --target x86_64-apple-darwin
+          rustup toolchain install 1.100.1 --profile minimal
           rustup default 1.100.1
-          native/cli.sh
-      - name: Install with Homebrew
-        run: |
+          command -v uv || brew install uv
+          cargo test --locked --release app::
+          native/package.sh
           version=$(python3 native/formula.py version)
           name=$(python3 native/formula.py name)
-          file=$PWD/dist/$name-cli-$version.tar.gz
-          sha=$(shasum -a 256 "$file" | cut -d' ' -f1)
+          sha=$(shasum -a 256 "dist/$name-$version.tar.gz" | cut -d' ' -f1)
           python3 native/formula.py "$version" "$sha" > "dist/$name.rb"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: homebrew
+          path: |
+            dist/*.tar.gz
+            dist/*.rb
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # The image with Xcode 27 runs macOS 27.
+        os: [xcode-27, macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: homebrew
+          path: dist
+      - name: Install with Homebrew
+        run: |
+          name=$(sed -n 's/^NAME = "\(.*\)"/\1/p' native/formula.py)
           brew tap-new --no-git test/local
           tap=$(brew --repository test/local)
           cp "dist/$name.rb" "$tap/Formula/$name.rb"
           brew style "test/local/$name"
-          python3 native/formula.py "$version" "$sha" "file://$file" > "$tap/Formula/$name.rb"
+          sed -i '' "s|https://github.com/.*/releases/download/[^/]*/|file://$PWD/dist/|" "$tap/Formula/$name.rb"
           time brew install "test/local/$name"
           brew test "test/local/$name"
-          file "$(brew --prefix)/opt/$name/libexec/bin/finder"
       - name: First use
         run: |
-          name=$(python3 native/formula.py name)
-          "$name" --help
-          "$name" --version
-          "$name" search venue || true
+          findhound --help
+          findhound --version
+          findhound search venue || true
           mkdir -p ~/.claude/projects/x
           echo '{"type":"user","cwd":"/tmp","message":{"content":"Plan the venue visit"}}' > ~/.claude/projects/x/11111111-1111-4111-8111-111111111111.jsonl
-          "$name" refresh
-          "$name" search venue | tee /tmp/found
+          findhound refresh
+          findhound search venue | tee /tmp/found
           grep -q "Plan the venue visit" /tmp/found
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Open the app
+        run: |
+          running() { sleep 8; pgrep -fl "^/Applications/Findhound.app/Contents/MacOS/Findhound"; }
+          findhound app | grep "Copied the app to /Applications/Findhound.app"
+          running
+          codesign --verify --deep --strict /Applications/Findhound.app
+          # Nothing to copy the second time.
+          test -z "$(findhound app)"
+          # An older copy is replaced while it is open.
+          plutil -replace CFBundleShortVersionString -string 0.0.1 /Applications/Findhound.app/Contents/Info.plist
+          findhound app | grep "Copied the app"
+          running
+          codesign --verify --deep --strict /Applications/Findhound.app
+          test "$(find /Applications -maxdepth 1 -name '.Findhound*' | wc -l)" -eq 0
+  publish:
+    needs: install
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: cli
-          path: |
-            dist/*.tar.gz
-            dist/*.rb
+          name: homebrew
+          path: dist
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          file=$(basename dist/*.tar.gz)
+          name=${file%.tar.gz}
+          gh release create "$name" dist/* --target "$GITHUB_SHA" --title "Findhound ${name##*-}" \
+            --notes "Install with: brew install thatguysam/tap/findhound
+
+          Don't open the download by hand. macOS blocks it, because it isn't signed with Apple."
+          cat dist/*.rb

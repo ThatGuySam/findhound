@@ -67,7 +67,9 @@ for i, q in enumerate(queries):
     )
     assert result.returncode == 0, ("search failed", i)
     hits = json.loads(result.stdout)
-    assert ",".join(h["key"] for h in hits[:80]) == expected[i], ("search", i)
+    # Shell suggestions are separate from the JSON search results.
+    records = [k for k in expected[i].split(",") if not k.startswith("complete:")]
+    assert ",".join(h["key"] for h in hits[:80]) == ",".join(records), ("search", i)
 print("search matched", len(queries))
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
@@ -78,8 +80,9 @@ with subprocess.Popen([cli, "gui", str(port)], stdout=subprocess.PIPE) as server
         web = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
         for i, q in enumerate(queries):
             web.request("POST", "/search", json.dumps({"q": q}), {"X-Finder": "1"})
-            hits = json.load(web.getresponse())["hits"]
-            assert ",".join(h["key"] for h in hits[:80]) == expected[i], ("web", i)
+            data = json.load(web.getresponse())
+            hits = data["suggestions"] + data["hits"]
+            assert ",".join(h["key"] for h in hits) == expected[i], ("web", i)
         web.close()
         print("web matched", len(queries))
     finally:

@@ -27,12 +27,12 @@ class Cask(unittest.TestCase):
 
 class Formula(unittest.TestCase):
     def test_points_at_the_public_download(self):
-        out = formula("0.1.0", "a" * 64, name="find-again")
+        out = formula("0.1.0", "a" * 64, name="find-again", bundle="Find Again")
         for part in (
             "class FindAgain < Formula",
-            "/releases/download/find-again-cli-0.1.0/find-again-cli-0.1.0.tar.gz",
+            "/releases/download/find-again-0.1.0/find-again-0.1.0.tar.gz",
             'sha256 "' + "a" * 64,
-            'libexec/"bin/finder" => "find-again"',
+            '"Find Again.app/Contents/MacOS/finder" => "find-again"',
         ):
             self.assertIn(part, out)
 

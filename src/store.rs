@@ -55,7 +55,7 @@ pub fn packaged() -> Option<PathBuf> {
 
 /// The folder with the helper scripts: the packaged app's copy or the checkout.
 pub fn root() -> PathBuf {
-    // cli.sh sets RECALL_CHECKOUT, to leave its own folder out of the download.
+    // private.sh sets RECALL_CHECKOUT, to leave its own folder out of the download.
     let checkout = option_env!("RECALL_CHECKOUT").unwrap_or(env!("CARGO_MANIFEST_DIR"));
     packaged().map_or(checkout.into(), |r| r.join("app"))
 }

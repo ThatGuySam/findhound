@@ -1,8 +1,10 @@
-"""Print the Homebrew formula for the command line version.
+"""Print the Homebrew formula for the app and its command.
 
     python3 native/formula.py VERSION SHA256 [URL]
 
-native/cli.sh builds the download. Homebrew supplies Python.
+native/package.sh builds the download. The app brings the command
+and Python. It needs Apple silicon, because Homebrew no longer has ready-made
+programs for Intel Macs.
 """
 
 from pathlib import Path
@@ -12,35 +14,35 @@ import tomllib
 
 # To rename the command, change this and the file name in the tap.
 NAME = "findhound"
-TAP = "ThatGuySam/homebrew-tap"
+BUNDLE = "Findhound"
+REPO = "ThatGuySam/findhound"
 
 FORMULA = """\
 class {name} < Formula
   desc "Search AI conversations from every app and jump back into them"
-  homepage "https://github.com/{tap}"
+  homepage "https://github.com/{repo}"
   url "{url}"
   sha256 "{sha}"
 
-  depends_on :macos
-  depends_on "python@{python}"
+  depends_on arch: :arm64
+  depends_on macos: :sonoma
 
   def install
-    libexec.install "bin", "Resources"
-    python = formula_opt_bin("python@{python}")/"python{python}"
-    # Not install_symlink, which would pin the link to today's Python version.
-    (libexec/"Resources/python/bin").mkpath
-    ln_s python, libexec/"Resources/python/bin/python3"
-    bin.install_symlink libexec/"bin/finder" => "{command}"
+    prefix.install "{bundle}.app"
+    bin.install_symlink prefix/"{bundle}.app/Contents/MacOS/finder" => "{command}"
+    generate_completions_from_executable(bin/"{command}", "completions", shells: [:bash, :zsh])
   end
 
   def caveats
     <<~EOS
-      Build the index first, then search it:
+      Open the app and put it in Applications. Do this after an upgrade too:
+        {command} app
+      Or search from the terminal:
         {command} refresh
         {command} search calendar import
       After an upgrade, refresh once more to keep searches fast.
       The index stays on this Mac, in ~/Library/Application Support/Findhound.
-      Uninstalling leaves it there.
+      Uninstalling leaves the index and the copy in Applications.
     EOS
   end
 
@@ -59,19 +61,19 @@ end
 """
 
 
-def formula(version, sha, url=None, name=NAME, python="3.14"):
+def formula(version, sha, url=None, name=NAME, bundle=BUNDLE):
     if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", version):
         raise ValueError("Unexpected version " + version)
     if not re.fullmatch("[0-9a-f]{64}", sha):
         raise ValueError("Unexpected checksum")
-    file = f"{name}-cli-{version}"
+    file = f"{name}-{version}"
     return FORMULA.format(
         name="".join(part.capitalize() for part in name.split("-")),
         command=name,
-        tap=TAP,
-        url=url or f"https://github.com/{TAP}/releases/download/{file}/{file}.tar.gz",
+        bundle=bundle,
+        repo=REPO,
+        url=url or f"https://github.com/{REPO}/releases/download/{file}/{file}.tar.gz",
         sha=sha,
-        python=python,
     )
 
 
