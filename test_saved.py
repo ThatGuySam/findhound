@@ -155,6 +155,28 @@ class Saved(Start):
         self.wait_for(lambda: self.ask(child, "zebra"))
         self.assertEqual(self.replies(), self.replies(RECALL_SAVED="0"))
 
+    def test_the_search_command_uses_the_file(self):
+        self.catalog()
+        search = lambda *a, **env: self.finder("search", *a, **env)
+        both = lambda q: (search(q), search(q, RECALL_SAVED="0"))
+        search("cal")
+        self.assertFalse(self.path.exists())  # A single search leaves nothing behind.
+        self.finder("index")
+        with store.opened() as db, store.change(db):
+            new = self.rows(1, first=900, title="Fresh zebra")[0]
+            store.insert(db, "local:Codex", new)
+        for q in (*SEARCHES, "zebra", "xyzzy"):
+            self.assertEqual(*both(q))
+        short = search("--limit", "3", "--fields", "title,uid", "venue").splitlines()
+        full = json.loads(search("venue"))[:3]
+        self.assertEqual(
+            [json.loads(line) for line in short],
+            [{"title": h["title"], "uid": h["uid"]} for h in full],
+        )
+        good = self.path.read_bytes()
+        self.path.write_bytes(good[:4096] + bytes(len(good) - 4096))
+        self.assertEqual(*both("venue"))
+
     def test_the_first_window_writes_the_file(self):
         self.catalog()
         child = self.palette()

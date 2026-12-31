@@ -151,7 +151,13 @@ recall search 'project:"Autumn conference" -status:archived calendar'
 ```
 
 In a terminal, search lists 10 results, or up to 80 with `--all`. A pipe or
-`--json` gets JSON with every field. Options go before the words.
+`--json` gets JSON with every field. `--limit` sets the number of results, and
+`--fields` prints only the fields you name, one result per line. That suits
+agents, and needs no other tool. Options go before the words.
+
+```sh
+recall search --limit 8 --fields source,title,uid,links calendar import
+```
 
 Filters match part of a value, and status matches from its start. Every filter
 must match. Project, repo, section and label also count as ordinary search words.

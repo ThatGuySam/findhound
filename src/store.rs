@@ -10,12 +10,16 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     env, fs, io,
     os::unix::fs::MetadataExt,
+    panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     process::Command,
     sync::{mpsc, Arc, Condvar, Mutex},
     thread,
     time::Duration,
 };
+
+pub const EMPTY: &str = "Nothing is indexed yet. Run: recall refresh\n\
+    If you just did, it found no conversations from the apps it knows on this computer.";
 
 /// Keep in step with home() in store.py.
 pub fn home() -> PathBuf {
@@ -680,6 +684,25 @@ impl Live {
         }
         Ok(live)
     }
+    /// One search, for a command that then ends. It uses the saved index if that fits
+    /// and never writes one. None means that nothing is indexed.
+    pub fn once(query: &str, limit: usize) -> io::Result<Option<Vec<Value>>> {
+        let db = ready()?;
+        let hits = |index: &Catalog| {
+            let docs = || index.docs(index.ranked(query, limit).into_iter().map(|hit| hit.2));
+            let some = || (!index.is_empty()).then(|| docs().into_iter().flatten().collect());
+            catch_unwind(AssertUnwindSafe(some))
+        };
+        if env::var("RECALL_SAVED").as_deref() != Ok("0") {
+            if let Some(saved) = Saved::open(&db).filter(Saved::intact) {
+                if let Ok(found) = hits(&Catalog::Saved(Arc::new(saved))) {
+                    return Ok(found);
+                }
+            }
+        }
+        let (_, index) = read_all(&db, threads()).map_err(io::Error::other)?;
+        hits(&Catalog::Loaded(Arc::new(index))).map_err(|_| io::Error::other("The search failed"))
+    }
     /// Open the saved index, or load everything if there is none that fits. This happens
     /// in the background. The process ends if there is nothing to search.
     pub fn start() -> Self {
@@ -703,9 +726,7 @@ impl Live {
                 };
                 // The packaged app scans when it opens, so it may start with nothing.
                 if empty && packaged().is_none() {
-                    return Err(io::Error::other(
-                        "Nothing is indexed yet. Run: recall refresh\nIf you just did, it found no conversations from the apps it knows on this computer.",
-                    ));
+                    return Err(io::Error::other(EMPTY));
                 }
                 Ok((db, version, saved))
             };
