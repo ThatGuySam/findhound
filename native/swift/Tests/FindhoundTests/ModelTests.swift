@@ -1,0 +1,121 @@
+import XCTest
+
+@testable import Findhound
+
+/// Run with RECALL_DEMO=1 and RECALL_FINDER set to a built finder.
+@MainActor final class ModelTests: XCTestCase {
+    private func wait(_ model: Model, _ done: (Model) -> Bool) {
+        let end = Date().addingTimeInterval(8)
+        while !done(model) && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(done(model))
+    }
+
+    private func sleep(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    private func model() -> Model {
+        let model = Model()
+        model.listFrame = CGRect(x: 0, y: 53, width: 760, height: 480)
+        wait(model) { !$0.hits.isEmpty }
+        return model
+    }
+
+    /// The middle of a row, from the top of the list area.
+    private func y(_ row: Int, _ layout: Layout) -> CGFloat {
+        (0..<4000).map(CGFloat.init).first { layout.row(at: $0) == row }! + Layout.row / 2
+    }
+
+    func testRowsOfThePalette() throws {
+        let line = "Café venue\tOpen in Rex  ·  Codex  ·  2d  ·  settled  ·  3d prints\tGo to\tApp\t\tk1\t\tgo-codex,app-codex,,,6-11,Go to its open tab in Rex,App,,\t"
+        let item = try XCTUnwrap(Item(line: line[...]))
+        XCTAssertEqual(item.source, "Codex")
+        XCTAssertEqual(item.open, "Rex")
+        XCTAssertEqual(item.age, "2d")
+        XCTAssertEqual(item.tags, ["settled", "3d prints"])
+        XCTAssertEqual(item.pieces.map(\.text), ["Café ", "venue"])
+        XCTAssertEqual(item.pieces.map(\.matched), [false, true])
+        XCTAssertEqual(item.actions.map { $0.title(for: item) }, ["Go to its open tab in Rex", "Open in Codex"])
+        let tab = try XCTUnwrap(Item(line: "Server\tOpen in Rex\tGo to\t\t\tk\t\tgo-rex,,,,,,,,\t"))
+        XCTAssertEqual([tab.source, tab.open], ["Rex", "Rex"])
+        XCTAssertNil(Item(line: "too\tshort"))
+    }
+
+    func testHeadingsOnlyWhenInOrder() {
+        func item(_ age: String) -> Item { Item(line: "T\tCodex  ·  \(age)\t\t\t\tk\t\t,,,,\t")! }
+        let sorted = Layout([item("today"), item("2d"), item("3d")], grouped: true)
+        XCTAssertEqual(sorted.entries, [.header("Today"), .row(0), .header("Past week"), .row(1), .row(2)])
+        XCTAssertEqual(sorted.row(at: Layout.inset + 1), nil)
+        XCTAssertEqual(sorted.row(at: Layout.inset + Layout.header + 1), 0)
+        let mixed = Layout([item("today"), item("2d"), item("today")], grouped: true)
+        XCTAssertEqual(mixed.entries, [.row(0), .row(1), .row(2)])
+    }
+
+    func testSearchAndKeys() {
+        let model = model()
+        model.move(-1)
+        XCTAssertEqual(model.picked, model.hits.count - 1)
+        model.query = "zzzzzzabsent8438581"
+        wait(model) { $0.hits.isEmpty }
+        XCTAssertEqual(model.phase, .results)
+        // Typing fast ends with the last search.
+        for query in ["c", "co", "conference"] { model.query = query }
+        wait(model) { !$0.hits.isEmpty }
+        XCTAssertTrue(model.hits.contains { $0.marks.isEmpty == false })
+    }
+
+    func testLateClicks() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["RECALL_SLOW"] != nil)
+        let model = model()
+        sleep(Model.late)
+        let old = model.now
+        model.query = "conference"
+        wait(model) { $0.now.number > old.number }
+        let new = model.now
+        let press = { (after: Double, row: Int) in
+            Model.Press(at: new.since + after, y: self.y(row, old.layout))
+        }
+        // Just after the change, the press was aimed at the first list. Later it was not.
+        XCTAssertEqual(model.aim(press(0.05, 1), row: 0, button: nil), .open(number: old.number, row: 1, action: 0))
+        XCTAssertEqual(model.aim(press(0.25, 1), row: 0, button: nil), .open(number: new.number, row: 0, action: 0))
+        // A press on a heading of the old list opens nothing.
+        if case .header = old.layout.entries[0] {
+            let heading = Model.Press(at: new.since + 0.05, y: Layout.inset + 2)
+            XCTAssertEqual(model.aim(heading, row: 0, button: nil), .nothing)
+        }
+        // Buttons count from the right.
+        model.pressedCount = 1
+        let last = old.hits[1].actions.count - 1
+        XCTAssertEqual(model.aim(press(0.05, 1), row: 0, button: 0), .open(number: old.number, row: 1, action: last))
+    }
+
+    func testSettings() {
+        let model = model()
+        model.loadSettings()
+        wait(model) { !$0.settings.isEmpty }
+        let browser = model.settings.first { $0.id == "browser" }!
+        XCTAssertEqual(browser.value, "System default")
+        model.set(browser, to: "Safari")
+        wait(model) { $0.settings.first { $0.id == "browser" }?.value == "Safari" }
+    }
+
+    /// Run with RECALL_SLOW=400, which loads the sample data in two steps.
+    func testWaitingForOtherComputers() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["RECALL_SLOW"] == nil)
+        let model = Model(query: "conference")
+        model.listFrame = CGRect(x: 0, y: 53, width: 760, height: 480)
+        wait(model) { $0.phase == .loading(others: true) }
+        // Nothing changes under a pressed button.
+        model.press(down: true, at: CGPoint(x: 10, y: 60))
+        sleep(1.2)
+        XCTAssertEqual(model.phase, .loading(others: true))
+        model.press(down: false, at: CGPoint(x: 10, y: 60))
+        wait(model) { $0.phase == .results && !$0.hits.isEmpty }
+
+        let second = Model(query: "conference")
+        second.listFrame = model.listFrame
+        wait(second) { $0.phase == .loading(others: true) }
+        sleep(Model.late)
+        second.clickThisDevice()
+        XCTAssertEqual(second.query, "conference device:this")
+        wait(second) { $0.phase == .results && !$0.hits.isEmpty }
+    }
+}

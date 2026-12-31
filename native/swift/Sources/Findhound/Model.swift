@@ -1,0 +1,321 @@
+import AppKit
+import Observation
+
+/// What the window shows and what a press means. native/search.rs holds the same rules
+/// for Rune and GPUI, and native/README.md explains them under "Opening and loading".
+@MainActor @Observable
+final class Model {
+    /// A press this soon after the list changes was aimed at what was there before.
+    /// Nobody can see a new row, move to it and press in this time.
+    static let late: TimeInterval = 0.2
+    /// How often to ask again while a search waits.
+    static let retry: TimeInterval = 0.05
+
+    enum Phase: Equatable {
+        case results
+        /// Placeholders stand in for the results. Leaving out other computers may help.
+        case loading(others: Bool)
+        case failed
+    }
+
+    /// A list that is, or was, on screen.
+    struct Shown {
+        var since: TimeInterval
+        var number: Int
+        var hits: [Item] = []
+        var phase = Phase.results
+        var layout = Layout(rows: 0)
+        var offset: CGFloat = 0
+    }
+
+    enum Aim: Equatable {
+        case open(number: Int, row: Int, action: Int)
+        case thisDevice
+        case nothing
+    }
+
+    struct Press {
+        var at: TimeInterval
+        /// Distance from the top of the list area.
+        var y: CGFloat
+    }
+
+    var query = "" {
+        didSet { if query != oldValue { search() } }
+    }
+    private(set) var now = Shown(since: 0, number: 0)
+    /// Lists that were on screen until a moment ago, oldest first.
+    @ObservationIgnored private(set) var past: [Shown] = []
+    var picked = 0
+    var hovered: Int?
+    /// Whether the mouse moved last, rather than the keys. Only then does hover show.
+    var pointing = true
+    /// Goes up when the list should scroll to the picked row, or to the top.
+    private(set) var reveal = 0
+    private(set) var toTop = 0
+
+    var settings: [Setting] = []
+    var settingsFailed = false
+    @ObservationIgnored let icons = Icons()
+    private(set) var iconsLoaded = 0
+
+    @ObservationIgnored var offset: CGFloat = 0
+    @ObservationIgnored var listFrame = CGRect.zero
+    @ObservationIgnored var pressed: Press?
+    @ObservationIgnored private(set) var held = false
+    @ObservationIgnored private var released: TimeInterval = 0
+    /// Return was pressed before the results were there. Holds the action to run.
+    @ObservationIgnored private var queued: Int?
+    @ObservationIgnored private var asking = false
+    @ObservationIgnored private var wanted: String?
+    @ObservationIgnored private var run = 0
+    @ObservationIgnored let engine = Engine()
+
+    static var clock: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    init(query: String = "") {
+        self.query = query
+        asking = true
+        // The palette reads the newest items in a few milliseconds, so the window can
+        // open with them in place.
+        engine.search(query, within: 0.25) { reply in
+            MainActor.assumeIsolated { self.receive(reply, for: query) }
+        }
+    }
+
+    var hits: [Item] { now.hits }
+    var phase: Phase { now.phase }
+    var current: Item? { hits.indices.contains(picked) ? hits[picked] : nil }
+    var showsHover: Bool { pointing }
+
+    // MARK: Searching
+
+    func search() {
+        queued = nil
+        wanted = query
+        pump()
+    }
+
+    private func pump() {
+        guard !asking, let query = wanted else { return }
+        wanted = nil
+        asking = true
+        engine.search(query) { reply in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.receive(reply, for: query) }
+            }
+        }
+    }
+
+    private func receive(_ reply: Engine.Reply?, for asked: String) {
+        asking = false
+        // Someone typed on, so go straight to the latest search.
+        if wanted != nil { return pump() }
+        var next = Shown(since: Self.clock, number: reply?.number ?? 0)
+        if let reply {
+            let lines = reply.text.split(separator: "\n")
+            if let first = lines.first, first.hasPrefix("\tloading\t") {
+                next.phase = .loading(others: first.hasSuffix("1"))
+            } else {
+                next.hits = lines.compactMap(Item.init(line:))
+                if next.hits.count != lines.count {
+                    next.phase = .failed
+                    next.hits = []
+                }
+            }
+        } else {
+            next.phase = .failed
+        }
+        // Results replace the placeholders once, and not under a pressed mouse button.
+        // The click itself can arrive just after the button comes up.
+        if case .loading = now.phase, asked == shownQuery {
+            if next.phase == now.phase || held || Self.clock - released < Self.retry {
+                now.number = next.number
+                return askAgain()
+            }
+        }
+        if let reply, reply.run != run {
+            past = []
+            run = reply.run
+        } else if now.number > 0 {
+            now.offset = offset
+            past.append(now)
+        }
+        // Keep the lists shown within the last moment and the one before them.
+        let first = past.firstIndex { next.since - $0.since < 2 * Self.late } ?? past.count
+        past.removeFirst(max(0, first - 1))
+        let blank = asked.allSatisfy(\.isWhitespace)
+        if case .loading = next.phase {
+            next.layout = Layout(rows: Layout.placeholders + 1)
+        } else {
+            next.layout = Layout(next.hits, grouped: blank)
+        }
+        shownQuery = asked
+        now = next
+        picked = 0
+        offset = 0
+        toTop += 1
+        if case .loading = next.phase {
+            askAgain()
+        } else if let action = queued {
+            queued = nil
+            enter(action)
+        }
+    }
+    @ObservationIgnored private var shownQuery: String?
+
+    private func askAgain() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.retry) {
+            MainActor.assumeIsolated {
+                guard case .loading = self.now.phase, !self.asking, self.wanted == nil else { return }
+                self.wanted = self.query
+                self.pump()
+            }
+        }
+    }
+
+    // MARK: Keys
+
+    func move(_ by: Int) {
+        guard !hits.isEmpty else { return }
+        pick((picked + by + hits.count) % hits.count)
+    }
+
+    /// Page keys stop at the ends instead of starting over.
+    func page(_ by: Int) {
+        guard !hits.isEmpty else { return }
+        pick(min(max(picked + by, 0), hits.count - 1))
+    }
+
+    private func pick(_ row: Int) {
+        picked = row
+        pointing = false
+        reveal += 1
+    }
+
+    /// Return always means the latest search, so it waits if the results are not there yet.
+    func enter(_ action: Int) {
+        if asking || wanted != nil { return queued = action }
+        if case .loading = phase { return queued = action }
+        open(number: now.number, row: picked, action: action)
+    }
+
+    // MARK: Presses
+
+    /// The mouse button went down or up. The point is in the window, from its top left.
+    func press(down: Bool, at point: CGPoint, time: TimeInterval = Model.clock) {
+        held = down
+        if down {
+            pressed = Press(at: time, y: point.y - listFrame.minY)
+        } else {
+            released = time
+        }
+    }
+
+    /// A click on a row that is on screen now, or on one of its buttons.
+    func click(row: Int, button: Int? = nil) {
+        let aim = aim(takePress(), row: row, button: button)
+        switch aim {
+        case .open(let number, let row, let action): open(number: number, row: row, action: action)
+        case .thisDevice: thisDevice()
+        case .nothing: break
+        }
+    }
+
+    /// A click on Search this device only.
+    func clickThisDevice() { click(row: Layout.placeholders) }
+
+    private func takePress() -> Press {
+        defer { pressed = nil }
+        // A press that was let go elsewhere has nothing to do with this click, which can
+        // also come from the keyboard.
+        if let pressed, held || Self.clock - released <= Self.late { return pressed }
+        return Press(at: Self.clock, y: -1)
+    }
+
+    /// What a press was for. It counts for what was there when the button went down, if
+    /// the list has just changed.
+    func aim(_ press: Press, row: Int, button: Int?) -> Aim {
+        let settled = { (list: Shown) in press.at - list.since >= Self.late }
+        // The latest list that had been there long enough, or else the oldest one.
+        let old = settled(now) ? nil : past.last(where: settled) ?? past.first
+        let list = old ?? now
+        var row = row
+        if let old, press.y >= 0 {
+            guard let hit = old.layout.row(at: press.y + old.offset) else { return .nothing }
+            row = hit
+        }
+        if case .loading(let others) = list.phase {
+            return row == Layout.placeholders && others ? .thisDevice : .nothing
+        }
+        guard list.hits.indices.contains(row) else { return .nothing }
+        var action = 0
+        if let button {
+            // Buttons line up on the right, so count from there.
+            let count = pressedCount ?? button + 1
+            action = max(0, list.hits[row].actions.count + button - count)
+        }
+        return .open(number: list.number, row: row, action: action)
+    }
+    /// How many buttons the clicked row has.
+    @ObservationIgnored var pressedCount: Int?
+
+    func thisDevice() {
+        query = query.trimmingCharacters(in: .whitespaces) + " device:this"
+        query = query.trimmingCharacters(in: .whitespaces)
+    }
+
+    func open(number: Int, row: Int, action: Int) {
+        let list = past.last { $0.number == number } ?? now
+        guard list.number == number, list.hits.indices.contains(row) else { return }
+        let item = list.hits[row]
+        guard !item.actions.isEmpty else { return }
+        let action = item.actions.indices.contains(action) ? action : 0
+        // Show all lists what belongs to a project, section or device.
+        if item.actions[action].label == "Show all" {
+            engine.ask("show:\(number)/\(row)") { reply in
+                DispatchQueue.main.async {
+                    let next = (reply ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !next.isEmpty { self.query = next }
+                }
+            }
+            return
+        }
+        engine.tell("\(number)/\(row):\(action)")
+    }
+
+    // MARK: Recent searches and settings
+
+    /// Earlier searches, newest first, with the name to show for each.
+    func recent(_ then: @escaping ([(label: String, query: String)]) -> Void) {
+        engine.ask("recents") { reply in
+            let rows = (reply ?? "").split(separator: "\n").compactMap { line -> (String, String)? in
+                let v = line.split(separator: "\t", maxSplits: 1).map(String.init)
+                return v.count == 2 ? (v[0], v[1]) : nil
+            }
+            DispatchQueue.main.async { then(rows) }
+        }
+    }
+
+    func loadSettings() { settle("settings") }
+
+    /// Apply a change. The reply holds the settings as they now stand.
+    func set(_ setting: Setting, to value: String) {
+        settle("set\t\(setting.id)\t\(value)")
+    }
+
+    private func settle(_ line: String) {
+        engine.ask(line) { reply in
+            let rows = (reply ?? "").split(separator: "\n").compactMap(Setting.init(line:))
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.settingsFailed = rows.isEmpty
+                    if !rows.isEmpty { self.settings = rows }
+                    // Opening settings, or adding a browser there, can draw new icons.
+                    self.icons.load("apps")
+                    self.iconsLoaded += 1
+                }
+            }
+        }
+    }
+}

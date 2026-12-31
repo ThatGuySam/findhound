@@ -1,0 +1,58 @@
+import AppKit
+import SwiftUI
+
+/// App icons that native/icons.swift drew, 24 by 20 points at 3x, stacked in one sheet.
+final class Icons {
+    private static let size = (width: 72, height: 60)
+    private var images: [String: CGImage] = [:]
+
+    init() {
+        load("index", sheet: "sheet")
+        load("apps")
+    }
+
+    func load(_ index: String, sheet: String? = nil) {
+        let folder = Self.folder
+        let sheet = folder.appendingPathComponent("\(sheet ?? index).rgba")
+        guard
+            let names = try? String(
+                contentsOf: folder.appendingPathComponent("\(index).txt"), encoding: .utf8),
+            let data = try? Data(contentsOf: sheet, options: .mappedIfSafe)
+        else { return }
+        let count = Self.size.width * Self.size.height * 4
+        for (i, name) in names.split(separator: "\n").enumerated() where (i + 1) * count <= data.count {
+            let pixels = Data(data[i * count..<(i + 1) * count])
+            let image = CGDataProvider(data: pixels as CFData).flatMap {
+                CGImage(
+                    width: Self.size.width, height: Self.size.height, bitsPerComponent: 8,
+                    bitsPerPixel: 32, bytesPerRow: Self.size.width * 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                    provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+            }
+            images[String(name)] = image
+        }
+    }
+
+    /// The whole canvas, 24 by 20 points.
+    func image(_ name: String) -> Image? {
+        images[name].map { Image(decorative: $0, scale: 3) }
+    }
+
+    /// Only the app itself, 20 by 20 points.
+    func app(_ name: String) -> Image? {
+        images[name]?.cropping(to: CGRect(x: 6, y: 0, width: 60, height: 60))
+            .map { Image(decorative: $0, scale: 3) }
+    }
+
+    private static var folder: URL {
+        if let path = ProcessInfo.processInfo.environment["RECALL_ICONS"] {
+            return URL(fileURLWithPath: path)
+        }
+        // Keep in step with home() in src/store.rs.
+        let old = Engine.support.appendingPathComponent("Recall/local")
+        return FileManager.default.fileExists(atPath: old.path)
+            ? old.appendingPathComponent("icons")
+            : Engine.support.appendingPathComponent("Findhound/icons")
+    }
+}
