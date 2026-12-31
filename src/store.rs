@@ -28,18 +28,19 @@ pub fn home() -> PathBuf {
         return path.into();
     }
     let user = PathBuf::from(set("HOME").unwrap_or_default());
-    if cfg!(target_os = "macos") {
-        // The name before Findhound. Whoever has that folder keeps using it.
-        let old = user.join("Library/Application Support/Recall/local");
-        return if old.is_dir() {
-            old
-        } else {
-            user.join("Library/Application Support/Findhound")
-        };
+    let (old, new) = if cfg!(target_os = "macos") {
+        let data = user.join("Library/Application Support");
+        (data.join("Recall/local"), data.join("Findhound"))
+    } else {
+        let data = set("XDG_DATA_HOME").map_or(user.join(".local/share"), PathBuf::from);
+        (data.join("recall"), data.join("findhound"))
+    };
+    // The name before Findhound. Whoever has that folder keeps using it.
+    if old.is_dir() {
+        old
+    } else {
+        new
     }
-    set("XDG_DATA_HOME")
-        .map_or(user.join(".local/share"), PathBuf::from)
-        .join("findhound")
 }
 
 /// Contents/Resources when this program runs inside the packaged app.

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -68,6 +69,26 @@ class Store(unittest.TestCase):
                 db, "local", scan("Codex", row("z", "Z"))[:2] + ['{"key": "tr']
             )
             self.assertEqual(self.titles(db), ["A", "C"])
+
+    def test_a_folder_from_before_the_new_name_is_kept(self):
+        mac = "Library/Application Support/"
+        for system, old, new in (
+            ("darwin", mac + "Recall/local", mac + "Findhound"),
+            ("linux", ".local/share/recall", ".local/share/findhound"),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                env = {"HOME": tmp, "PATH": os.environ["PATH"]}
+                with (
+                    patch.dict(os.environ, env, clear=True),
+                    patch.object(store.sys, "platform", system),
+                ):
+                    self.assertEqual(store.home(), Path(tmp) / new)
+                    (Path(tmp) / old).mkdir(parents=True)
+                    self.assertEqual(store.home(), Path(tmp) / old)
+                    if sys.platform == system and FINDER.exists():
+                        run = [FINDER, "store"]  # The finder agrees with store.py.
+                        said = subprocess.run(run, capture_output=True, text=True)
+                        self.assertIn(old, said.stdout)
 
     def test_unreadable_items_keep_old_copies(self):
         with store.opened() as db:

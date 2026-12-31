@@ -12,7 +12,7 @@ was built from.
 | System | Folder |
 | --- | --- |
 | macOS | `~/Library/Application Support/Findhound`, or `Recall/local` there if you have it from before the new name |
-| Linux | `~/.local/share/findhound`, or under `XDG_DATA_HOME` |
+| Linux | `~/.local/share/findhound`, or `recall` there if you have it from before the new name. `XDG_DATA_HOME` moves both |
 | Any, for tests | The folder in `RECALL_HOME` |
 
 [store.py](../store.py) does all the writing and [src/store.rs](../src/store.rs) all

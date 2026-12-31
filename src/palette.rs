@@ -672,7 +672,8 @@ fn missing_files_are_marked_before_a_click() {
     assert_eq!(columns(&m)[8], "It was moved.");
     assert_eq!(columns(&m)[1], "Codex  ·  File missing");
     assert_eq!(actions(&m), [("Details", "It was\tmoved.")]);
-    let mut notice = serde_json::json!({"source":"Findhound","uid":"T3 Code","title":"","links":{}});
+    let mut notice =
+        serde_json::json!({"source":"Findhound","uid":"T3 Code","title":"","links":{}});
     notice["missing"] = format!("It moved. {}", missing::CHOOSE).into();
     assert_eq!(actions(&notice)[0], ("Choose folder", "T3 Code"));
     assert_eq!(icon("Findhound", "Choose folder", "T3 Code"), "act-folder");

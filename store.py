@@ -24,12 +24,13 @@ def home():
     if os.environ.get("RECALL_HOME"):
         return Path(os.environ["RECALL_HOME"])
     if sys.platform == "darwin":
-        support = Path.home() / "Library/Application Support"
-        # The name before Findhound. Whoever has that folder keeps using it.
-        old = support / "Recall/local"
-        return old if old.is_dir() else support / "Findhound"
-    data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
-    return Path(data) / "findhound"
+        data = Path.home() / "Library/Application Support"
+        old, new = data / "Recall/local", data / "Findhound"
+    else:
+        data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        old, new = data / "recall", data / "findhound"
+    # The name before Findhound. Whoever has that folder keeps using it.
+    return old if old.is_dir() else new
 
 
 ROOT = home()
