@@ -395,6 +395,19 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
         }
     }
 }
+/// The width of a line, added up like in cut().
+fn wide_as(mut v: ui.View<Msg>, text: str) -> f32 {
+    let data = std.bytes.of_str(text)
+    let sum: f32 = 0.0
+    let at: u64 = 0
+    while at < data.len() {
+        let end = at + 1
+        while end < data.len() && (data[end] & 0xC0u8) == 0x80u8 { end += 1 }
+        sum += v.measure_text(std.text.from_utf8_lossy(data[at..end]), ui.Font {})
+        at = end
+    }
+    sum
+}
 // Text wraps, so cut each line to the room beside the actions. Blood can guess the width of
 // a long string, so add up its characters.
 fn cut(mut v: ui.View<Msg>, text: str, room: f32) -> str {
@@ -487,6 +500,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let selected = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x284779u32, 1.0)), radius: 9.0, corners: .Squircle })
     let selected_over = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x33598fu32, 1.0)), radius: 9.0, corners: .Squircle })
     let chip = v.style(ui.Style { bg: .Some(t.bg), hover_bg: .Some(ui.Color.from_rgb(0x52525bu32, 1.0)), inherit_hover: true, radius: 6.0, corners: .Squircle })
+    let label = v.style(ui.Style { bg: .Some(t.bg), radius: 6.0, corners: .Squircle })
     let muted = v.style(ui.Style { color: .Some(t.muted) })
     let hint = ""
     v.col("root", ui.Box { h: .Fill, gap: 6.0, style: root }) { mut v =>
@@ -510,17 +524,26 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             let why = missing(std.bytes.of_str(s.data), a)
             let over = v.hover_within(v.scope_id().child("row${i}"))
             let style = if i == s.picked { if over { selected_over } else { selected } } else if over { normal_over } else { normal }
-            let tip = ""
-            let tip_right: f32 = 6.0
             let ink = if why.is_empty() { ui.StyleId.none() } else { muted }
             v.stack("row${i}", ui.Box { h: .Fixed(ROW) }) { mut v =>
                 v.row("line", ui.Box { h: .Fixed(ROW), align: .Center, pad: ui.Insets { right: 6.0 }, style: style }) { mut v =>
                     // Window padding 36, title padding 18, row padding 6 and 8 for rounding, then the buttons.
                     let room = v.width() - 68.0
+                    // The name of the button under the pointer or with focus. It sits in the row,
+                    // because the list would cut off anything that hangs out of the last one.
+                    let tip = ""
                     for j in 0..4 {
                         let action = column(s.data, a, if j == 3 { 6u64 } else { j+2 })
-                        if !action.is_empty() { room -= button_width(s, a, j, action, mut v) }
+                        if action.is_empty() { continue }
+                        room -= button_width(s, a, j, action, mut v)
+                        let id = v.scope_id().child("action${i}-${j}")
+                        if v.hover_within(id) || s.focus == id {
+                            tip = button_name(std.bytes.of_str(s.data), a, j)
+                            if action == "Details" { hint = why.clone() }
+                        }
                     }
+                    let tip_width = if tip.is_empty() { 0.0 } else { wide_as(mut v, tip) + 20.0 }
+                    room -= tip_width
                     let top = cut(mut v, title, room)
                     let below = cut(mut v, source, room)
                     v.col("item${i}", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets { left: 10.0, right: 8.0 } }) { mut v =>
@@ -531,11 +554,16 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                     }
                     let item = v.scope_id().child("item${i}")
                     if !why.is_empty() && v.hover_within(item) { hint = why.clone() }
+                    if !tip.is_empty() {
+                        v.row("tip", ui.Box { w: .Fixed(tip_width), h: .Fixed(24.0), align: .Center, justify: .Center, style: label }) { mut v =>
+                            v.text("name", tip, ui.StyleId.none())
+                            v.decorative()
+                        }
+                    }
                     for j in 0..4 {
                         let action = column(s.data, a, if j == 3 { 6u64 } else { j+2 })
                         if !action.is_empty() {
                             let key = "action${i}-${j}"
-                            let id = v.scope_id().child(key)
                             let image = icon(s, a, j)
                             let wide = button_width(s, a, j, action, mut v)
                             // The buttons fill the row's height and touch, so there is no gap to miss.
@@ -551,21 +579,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                                     v.decorative()
                                 }
                             }
-                            // The label belongs to the last button found, so keep the space to its right.
-                            if v.hover_within(id) || s.focus == id {
-                                tip = button_name(std.bytes.of_str(s.data), a, j)
-                                tip_right = 6.0
-                                if action == "Details" { hint = why.clone() }
-                            } else if !tip.is_empty() {
-                                tip_right += wide
-                            }
                         }
-                    }
-                }
-                if !tip.is_empty() {
-                    // Below the button and level with its right edge, on top of the next row.
-                    v.row("tip-place", ui.Box { justify: .End, pad: ui.Insets { top: 42.0, right: tip_right } }) { mut v =>
-                        ui.kit.tooltip(mut v, "tip", tip, .Dark)
                     }
                 }
             }
@@ -580,7 +594,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 if !second.is_empty() { hint = "${hint}     ⌥ Return  ${second}" }
             }
         }
-        v.text("hint", hint, muted)
+        // Always two lines high, so a long reason doesn't move the list.
+        v.col("footer", ui.Box { h: .Fixed(36.0) }) { mut v => v.text("hint", hint, muted) }
         if s.hits.len() == 0 && s.loading is .None { v.text("none", if s.failed { "Search unavailable" } else { "No matches" }, muted) }
     }
 }

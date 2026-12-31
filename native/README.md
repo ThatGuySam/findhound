@@ -32,10 +32,11 @@ on the line below.
 ## Destination icons
 
 Each action is a button with only an icon: the app it opens, inside a shape that
-says where. Point at a button to see its name. In Rune and Blood, Tab reaches it
-too. Screen readers get the same name. Go to says whether it shows a Rex tab or
-a Claude session, and Launch says that it only opens the app. The selected row,
-or the footer in Blood, names the actions for Return and Option-Return. Pointing
+says where. Point at a button to see its name. Blood writes the name in the row,
+beside the buttons. In Rune and Blood, Tab reaches the buttons too. Screen
+readers get the same name. Go to says whether it shows a Rex tab or a Claude
+session, and Launch says that it only opens the app. The selected row, or the
+footer in Blood, names the actions for Return and Option-Return. Pointing
 anywhere on a row lights up the whole row, buttons included.
 
 | Icon | Opens |

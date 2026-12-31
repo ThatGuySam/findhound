@@ -390,7 +390,7 @@ impl Render for Model {
                         .cursor_pointer()
                         .text_xs()
                         .rounded_md()
-                        .bg(rgb(0x303035))
+                        .bg(rgb(0x111114))
                         .hover(|el| el.bg(rgb(0x52525b)))
                         .tooltip(move |_, cx| cx.new(|_| Hint(hint.clone())).into())
                         .tooltip_show_delay(std::time::Duration::from_millis(150))

@@ -129,6 +129,25 @@ test "clicking a result opens it, also on a highlighted word" {
         assert s.target == "1/0:0"
     }
 }
+test "pointing at a button names it inside the row and moves nothing" {
+    let s = State { number: 1, hits: [0], data: "one\tDemo\tGo to\tApp\t\tk0\t\t,,,,,Go to its open tab in Rex,App,,\t\n" }
+    let w = fresh(mut s)
+    let sh = ui.FakeShell {}
+    for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
+    let line = results_list().child("row0").child("line")
+    let assert .Some(button) = w.rect_of(line.child("action0-0"))
+    let assert .Some(footer) = w.rect_of(ui.key("root").child("footer"))
+    assert w.rect_of(line.child("tip")) is .None
+    w.input_with(mut s, ui.Input.Move { x: button.x + 5.0, y: button.y + 5.0 }, draw, on)
+    for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
+    let assert .Some(tip) = w.rect_of(line.child("tip"))
+    let assert .Some(row) = w.rect_of(line)
+    let assert .Some(now) = w.rect_of(line.child("action0-0"))
+    let assert .Some(after) = w.rect_of(ui.key("root").child("footer"))
+    assert tip.w > 40.0 && tip.x > row.x && tip.x + tip.w <= now.x + 0.01
+    assert tip.y >= row.y && tip.y + tip.h <= row.y + row.h
+    assert now.x == button.x && after.y == footer.y
+}
 test "typing, Backspace and the caret work in a fresh window" {
     let s = found(3)
     let w = fresh(mut s)
@@ -242,14 +261,14 @@ test "placeholders and their button use the same slots as results" {
         let assert .Some(r) = w.rect_of(results_list().child("wait${i}"))
         places.push(r)
     }
-    let assert .Some(hint) = w.rect_of(ui.key("root").child("hint"))
+    let assert .Some(hint) = w.rect_of(ui.key("root").child("footer"))
     change(mut s, rows(9, "result"))
     let _ = key(mut w, mut s, .Up)
     for i in 0..PLACEHOLDERS+1 {
         let assert .Some(r) = w.rect_of(results_list().child("row${i}"))
         assert r.x == places[i].x && r.y == places[i].y && r.w == places[i].w && r.h == places[i].h
     }
-    let assert .Some(after) = w.rect_of(ui.key("root").child("hint"))
+    let assert .Some(after) = w.rect_of(ui.key("root").child("footer"))
     assert hint.y == after.y
 }
 test "the button shows only when other computers are the reason" {
