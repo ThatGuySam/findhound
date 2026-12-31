@@ -6,4 +6,8 @@ umask 077
 status=0
 python3 sources.py "$@" | python3 store.py ingest local || status=$?
 python3 configure.py sync
+# Computers added with ./peer are copied again. One that is asleep keeps its records.
+python3 store.py peers | while read -r host flags; do
+  ./peer "$host" $flags </dev/null || echo "$host not updated" >&2
+done
 exit "$status"

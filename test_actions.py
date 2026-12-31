@@ -131,6 +131,17 @@ class Actions(unittest.TestCase):
                 other = "codex://threads/session2"
                 self.assertEqual(actions.command("Codex", "App", other, {})[-1], other)
 
+    def test_places(self):
+        def run(*args):
+            return actions.command(*args, {"terminal": "Terminal"})
+
+        self.assertIn("ssh server", run("Devices", "Terminal", "server")[-1])
+        for name in ("a;b", "-oProxyCommand=x", ""):
+            with self.assertRaises(ValueError):
+                run("Devices", "Terminal", name)
+        self.assertEqual(run("Devices", "Copy IP", "100.64.0.2"), ["/usr/bin/pbcopy"])
+        self.assertEqual(run("Projects", "Folder", "file:///x")[-1], "file:///x")
+
     def test_details_explains_without_opening(self):
         cmd = actions.command("Codex", "Details", "It was moved.", {})
         self.assertEqual(cmd[-2:], [actions.DETAILS, "It was moved."])

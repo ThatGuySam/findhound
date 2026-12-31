@@ -13,6 +13,9 @@ app, on the web or in your terminal.
 - **Search as you type.** Results rank by match and recency.
 - **Filter with tags.** Try `status:settled`, `repo:planner` or
   `-status:archived` next to your words.
+- **Find more than chats.** Projects, sections, files your chats made,
+  sites you deployed and your Tailscale devices are
+  [results too](docs/reference.md#projects-sections-sites-and-devices).
 - **Reopen, don't just read.** Terminal resumes a Codex, Claude Code,
   Antigravity or OpenCode session in the folder where it started.
 - **One local store.** The apps, the command line and the browser view read
@@ -26,7 +29,9 @@ your report.
 
 Recall keeps its index in one SQLite file on your Mac. It has no account and
 no telemetry, and an ordinary search never leaves your Mac. The index holds titles, excerpts of
-your messages, and names, paths and short excerpts of files under ~/Code. Treat it as
+your messages, and names, paths and short excerpts of files under ~/Code. It also lists files your
+chats created elsewhere, addresses you deployed to, and the names and IP
+addresses of your Tailscale devices. Treat it as
 carefully as the conversations themselves.
 
 Two optional commands do send data, and only after you approve the content:

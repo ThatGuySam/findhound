@@ -52,7 +52,26 @@ build, add these repository secrets:
 
 ## Check search parity
 
-From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. Empty batches are valid.
+From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid.
+
+## What a result shows
+
+[preview.rs](../src/preview.rs) writes the title line for every client, and the
+clients put a background behind the words it marks. The browser gets the same
+line as `preview` in the JSON.
+
+- **Name.** Attachment paths are dropped, other local paths shrink to the file
+  name, and the notice that opens a continued Claude Code session gives way to
+  the request in its summary. Searching still uses the original words.
+- **Match.** If the title holds the match, it is highlighted there. If the
+  conversation text covers more of the query, the line keeps the start of the
+  name and quotes the text around the match. The quote comes from the stored
+  excerpt, so a word beyond the excerpt limit cannot be shown.
+- **Long names.** Without a match they lose their end. File names lose their
+  middle, because the end holds the version and type.
+
+A result that matched only on a tag, source or ID has no highlight. The tag is
+on the line below.
 
 ## Destination icons
 
@@ -155,6 +174,7 @@ answers `settings` and `set` with every row as it now stands, so a refused
 change shows its real state and a message. To add a setting, add its row there.
 
 To inspect it off-screen, add `RECALL_VIEW=settings` to the demo commands above.
+Add `RECALL_QUERY=conference` instead to see a search.
 Run `../toolchain/toolchains/v0.0.28/blood test` in `blood` for its key and
 click tests. `RECALL_DEMO=1 RECALL_TEST=1 ./recall-blood` also changes a sample
 setting and searches again, to check that replies stay in step.

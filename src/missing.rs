@@ -76,7 +76,8 @@ pub fn mark(index: &mut Index, home: &Path) {
             l.values()
                 .any(|v| v.as_str().unwrap_or("").starts_with("https://"))
         });
-        if web {
+        // Another computer's files can't be checked from here.
+        if web || m["away"] == true {
             continue;
         }
         let id = m["uid"].as_str().unwrap_or("");

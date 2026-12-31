@@ -57,13 +57,29 @@ def checkout(path):
     return None, ""
 
 
+def worktree(path):
+    """A second checkout, whose files repeat the first. Submodules are not."""
+    try:
+        return "/worktrees/" in (Path(path) / ".git").read_text(errors="replace")
+    except OSError:
+        return False
+
+
 def repo(path):
     return checkout(path)[1]
+
+
+# Agents run many one-off sessions here. They are not projects.
+SCRATCH = ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
 
 
 def folder(path):
     """Name of the project folder, shared by all worktrees of a repository."""
     if not path or Path(path) in (HOME, Path("/")):
+        return ""
+    if f"{path}/".startswith(SCRATCH) or {"scratchpad", "scratch-workspaces"} & set(
+        Path(path).parts
+    ):
         return ""
     return (checkout(path)[0] or Path(path)).name
 

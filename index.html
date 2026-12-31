@@ -205,6 +205,12 @@
     #menu[hidden] {
       display: none;
     }
+    mark {
+      background: #ffe08a;
+      color: #192532;
+      border-radius: 3px;
+      corner-shape: superellipse(1.5);
+    }
     .primary:hover {
       background: #145eb9;
     }
@@ -361,6 +367,10 @@
       Antigravity: ["Λ", "#7455af"],
       T3: ["T³", "#a14c75"],
       Muse: ["M", "#446954"],
+      Projects: ["▣", "#3f6f8f"],
+      Sections: ["≡", "#5b6b7a"],
+      Sites: ["↗", "#2f7d6b"],
+      Devices: ["▭", "#5a5f8a"],
     };
     const preview =
       location.protocol === "file:" || location.search === "?demo";
@@ -410,6 +420,21 @@
       if (cls) n.className = cls;
       return n;
     }
+    // The server sends the line in pieces and says which ones matched.
+    function title(row) {
+      const b = node("b", "");
+      for (const [text, matched] of row.preview)
+        b.append(matched ? node("mark", text) : text);
+      return b;
+    }
+    // Sample records have no server, so mark the words that start like the query.
+    function samplePreview(text, query) {
+      const terms = query.replace(/\S+:("[^"]*"?|\S*)/g, "").match(/[\p{L}\p{N}]+/gu);
+      if (!terms) return [[text, false]];
+      return text
+        .split(new RegExp("(?<![\\p{L}\\p{N}])(" + terms.join("|") + ")", "giu"))
+        .map((part, i) => [part, i % 2 === 1]);
+    }
     function actions(row) {
       const links = Object.entries(row.links).filter(
         ([label, url]) =>
@@ -424,15 +449,31 @@
           Number(a === "File") - Number(b === "File") ||
           Number(b.endsWith("web")) - Number(a.endsWith("web")),
       );
+      const { Show, SSH, IP } = row.links;
+      const show = Show ? [["Show all", Show]] : [];
       return [
+        ...(row.source === "Devices" ? [] : show),
         ...links.map(([label, url]) => [
-          label === "File" ? "Copy path" : label,
+          label === "File" || label === "Folder"
+            ? "Copy path"
+            : label === "Original" && row.source === "Sites"
+              ? "Open site"
+              : label,
           url,
         ]),
+        ...(SSH ? [["Copy SSH command", "ssh " + SSH]] : []),
+        ...(IP ? [["Copy IP", IP]] : []),
+        ...(row.source === "Devices" ? show : []),
         ["Copy ID", row.uid],
       ];
     }
     function choose([label, url]) {
+      if (label === "Show all") {
+        q.value = url + " ";
+        update();
+        q.focus();
+        return;
+      }
       if (preview) {
         el("hint").textContent = "Preview · " + label;
         el("demo").textContent = "Preview action · " + label;
@@ -515,7 +556,7 @@
         icon.style.setProperty("--color", color);
         const desc = node("span", "", "desc");
         desc.append(
-          node("b", row.title === row.uid ? "Untitled" : row.title),
+          title(row),
           node(
             "small",
             [
@@ -609,6 +650,9 @@
                     body: JSON.stringify(payload),
                   })
                 ).json();
+            if (preview)
+              for (const r of data.hits)
+                r.preview = samplePreview(r.title, payload.q);
             if (seq === revision) render(data);
           } catch {
             if (seq === revision)

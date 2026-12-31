@@ -1,6 +1,7 @@
 mod live;
 mod missing;
 mod palette;
+mod preview;
 mod store;
 mod tags;
 use serde_json::{json, Value};
@@ -14,11 +15,16 @@ use std::{
 };
 use tiny_http::{Header, Method, Response, Server};
 
+// Results that are not conversations. They must match every word, so that a long
+// question still finds chats first.
+const PLACES: [&str; 4] = ["Projects", "Sections", "Sites", "Devices"];
+
 struct Doc {
     meta: Value,
     title: String,
     body: String,
     thread: bool,
+    place: bool,
     updated: i64,
 }
 #[derive(Default)]
@@ -134,13 +140,21 @@ impl Index {
                     .entry(name.clone())
                     .or_default() += 1;
                 // Status words are too common in prose. Match those only through a filter.
-                if key != "status" {
+                // One project can have dozens of sites, which would bury its chats.
+                if key != "status" && m["source"] != "Sites" {
                     body.push(' ');
                     body.push_str(&value.to_lowercase());
                 }
             }
         }
-        m.as_object_mut().unwrap().remove("text");
+        // Searching uses the original words. Results show a tidier version.
+        if m["source"] != "Files" {
+            let text = m["text"].as_str().unwrap_or("");
+            let name = preview::name(m["title"].as_str().unwrap_or(""), text);
+            let text = preview::tidy(text);
+            m["title"] = Value::String(name);
+            m["text"] = Value::String(text);
+        }
         *self
             .counts
             .entry(m["source"].as_str().unwrap().to_owned())
@@ -171,6 +185,7 @@ impl Index {
         }
         self.docs.push(Doc {
             thread: m["source"] != "Files",
+            place: PLACES.iter().any(|p| m["source"] == *p),
             updated: m["updated"].as_i64().unwrap_or_default(),
             meta: m,
             title,
@@ -234,7 +249,12 @@ impl Index {
                 continue;
             }
             let thread = d.thread;
-            if !thread && (count.count_ones() as usize) < long_count {
+            // Recent lists work. A project is as new as its last chat and would repeat it.
+            if d.place && terms.is_empty() && source.is_empty() && filters.is_empty() {
+                continue;
+            }
+            let strict = !thread || d.place;
+            if strict && (count.count_ones() as usize) < long_count {
                 continue;
             }
             let mut score = 0;
@@ -261,7 +281,7 @@ impl Index {
                     }
                     matched += 1;
                 }
-                if matched == 0 || (!thread && matched < terms.len()) {
+                if matched == 0 || (strict && matched < terms.len()) {
                     continue;
                 }
                 if matched == terms.len() {
@@ -365,6 +385,7 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 } else {
                     idx.search(query, source, 80)
                 };
+                let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &text)).collect();
                 (
                     "application/json",
                     json!({"counts":idx.counts,"facets":idx.facets,"hits":hits,"error":error})
@@ -438,7 +459,7 @@ fn main() -> io::Result<()> {
             "Conference planning",
             "Venue shortlist",
             "Volunteer schedule",
-            "Project notes",
+            "@\"/Users/demo/.claude/uploads/0ee8f2fc/a1b2c3d4-notes.png\" Turn these notes into a project plan",
             "Design review",
             "Travel receipts",
             "Speaker checklist",
@@ -465,6 +486,11 @@ fn main() -> io::Result<()> {
                     json!({"Codex":"codex://threads/example","File":"file:///dev/null"}),
                 ),
             };
+            let text = match n {
+                1 => "The library hall is free, so ask about a conference rate for March",
+                4 => "Compare the badge layouts before the conference printer closes",
+                _ => "",
+            };
             // One row carries more than fits, so offscreen renders show how it is cut.
             let tags = match n {
                 7 => {
@@ -476,7 +502,7 @@ fn main() -> io::Result<()> {
                 5 => json!({}),
                 _ => json!({"project":"Conference","status":"active"}),
             };
-            let mut doc = json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags});
+            let mut doc = json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags,"text":text});
             if n == 2 {
                 doc["missing"] = json!(missing::EXAMPLE);
             }
@@ -523,7 +549,12 @@ fn main() -> io::Result<()> {
                 times.get(times.len() * 95 / 100)
             );
         }
-        "search" => println!("{}", json!(index.search(&args[1..].join(" "), "", 80))),
+        "search" => {
+            let query = args[1..].join(" ");
+            let hits = index.search(&query, "", 80);
+            let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &query)).collect();
+            println!("{}", json!(hits))
+        }
         _ => return Err(io::Error::other("Unknown command, see recall help")),
     }
     Ok(())
@@ -639,4 +670,29 @@ fn metadata_filters() {
     assert!(titles("settled").is_empty());
     assert_eq!(titles("calendar status:").len(), 3);
     assert_eq!(i.facets["repo"]["Demo/recall"], 2);
+}
+
+#[test]
+fn places_need_every_word() {
+    let mut i = Index::default();
+    for (source, title, text) in [
+        ("T3", "Plan the shop launch", ""),
+        ("Projects", "Shop", "T3"),
+        ("Sites", "shop.example.com", "shop"),
+    ] {
+        i.add(json!({"source":source,"host":"Desk","title":title,"text":text,"updated":1,"tags":{"project":"Storefront"}}));
+    }
+    let sources = |q: &str| {
+        i.search(q, "", 8)
+            .iter()
+            .map(|m| m["source"].as_str().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(sources("shop")[0], "Projects");
+    assert_eq!(sources("example site shop launch"), ["T3"]);
+    assert_eq!(sources(""), ["T3"]);
+    assert_eq!(sources("project:storefront").len(), 3);
+    assert!(!sources("storefront").contains(&"Sites"));
+    assert_eq!(sources("source:sites"), ["Sites"]);
+    assert_eq!(sources("device:desk -source:t3").len(), 2);
 }

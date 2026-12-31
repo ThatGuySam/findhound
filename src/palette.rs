@@ -1,43 +1,26 @@
 // Local line protocol. One query per line, tab-delimited rows, NUL ends each reply.
-use super::{live::Open, missing, store, store::Live, Index, Value};
+use super::{
+    live::Open,
+    missing,
+    preview::{self, clean},
+    store,
+    store::Live,
+    Index, Value,
+};
 use std::io::{self, BufRead, Write};
-
-fn clean(s: &str) -> String {
-    s.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace('\0', "")
-}
 
 fn row(doc: &Value, query: &str) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
-    let title = clean(get("title"));
-    let title = if title.is_empty() || title == get("uid") {
-        format!("Untitled · {}", get("source"))
-    } else {
-        title
-    };
-    // Show the matching portion of a long title, retaining the original casing.
-    let lower = title.to_lowercase();
-    let q = super::tags::parse(query).0.to_lowercase();
-    let offset = super::words(&q)
-        .filter(|term| term.chars().count() >= 3)
-        .filter_map(|term| lower.find(term))
-        .min()
-        .unwrap_or(0);
-    let count = title.chars().count();
-    let start = lower[..offset]
-        .chars()
-        .count()
-        .saturating_sub(20)
-        .min(count.saturating_sub(60));
-    let mut display = title.chars().skip(start).take(60).collect::<String>();
-    if start > 0 {
-        display.insert(0, '…');
+    // Byte ranges of the matched words. They follow the icons, where older clients skip them.
+    let (mut display, mut marks) = (String::new(), vec![]);
+    for (part, matched) in preview::line(doc, query) {
+        let start = display.len();
+        display.push_str(&part);
+        if matched {
+            marks.push(format!("{start}-{}", display.len()));
+        }
     }
-    if start + 60 < count {
-        display.push('…');
-    }
+    let marks = marks.join(" ");
     let links = actions(doc);
     let label = |i: usize| links.get(i).map(|x| x.0).unwrap_or("");
     let icons: String = (0..4)
@@ -58,7 +41,11 @@ fn row(doc: &Value, query: &str) -> String {
         365..=36500 => format!("{}y", age / 365),
         _ => "".into(),
     };
-    let mut detail = clean(get("source"));
+    let source = clean(get("source"));
+    let mut detail = match source.as_str() {
+        "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
+        _ => source,
+    };
     let missing = clean(missing::reason(doc));
     if let Some(target) = doc["open"].as_str() {
         let place = match target {
@@ -88,7 +75,7 @@ fn row(doc: &Value, query: &str) -> String {
         }
     }
     format!(
-        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}\t{missing}\n",
+        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}{marks}\t{missing}\n",
         label(0),
         label(1),
         label(2),
@@ -111,7 +98,8 @@ fn icon(source: &str, label: &str, value: &str) -> String {
     };
     match label {
         "App" | "Launch" => format!("app-{app}"),
-        "Terminal" => format!("cli-{app}"),
+        "Terminal" if app != "other" => format!("cli-{app}"),
+        "Folder" => "file-other".into(),
         "Editor" => "app-vscode".into(),
         "Web" => {
             let site = value.strip_prefix("https://").unwrap_or("");
@@ -165,6 +153,12 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
         links.push(("Details", missing));
         return links;
     }
+    // A project or section is mostly a way to its chats, so that comes first.
+    if matches!(source, "Projects" | "Sections") {
+        if let Some(v) = get("Show") {
+            links.push(("Show all", v))
+        }
+    }
     if let Some(v) = get("Codex").filter(|s| s.starts_with("codex://threads/")) {
         links.push(("App", v))
     }
@@ -189,6 +183,20 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     if matches!(source, "T3" | "Antigravity" | "OpenCode") {
         links.push(("Launch", ""));
         links.push(("Copy ID", id));
+    }
+    if let Some(v) = get("SSH") {
+        links.push(("Terminal", v))
+    }
+    if source == "Devices" {
+        if let Some(v) = get("Show") {
+            links.push(("Show all", v))
+        }
+    }
+    if let Some(v) = get("IP") {
+        links.push(("Copy IP", v))
+    }
+    if let Some(v) = get("Folder").filter(|v| v.starts_with("file://")) {
+        links.push(("Folder", v))
     }
     if let Some(v) = get("VS Code") {
         links.push(("Editor", v))
@@ -336,6 +344,15 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 out.flush()?;
                 continue;
             }
+            // The client asks for the search behind Show all, then runs it.
+            if let Some(i) = control.strip_prefix("show:") {
+                let doc = i.parse::<usize>().ok().and_then(|i| last.get(i));
+                let show = doc.and_then(|d| d["links"]["Show"].as_str()).unwrap_or("");
+                writeln!(out, "{}", clean(show))?;
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
             if let Some((a, b)) = control.split_once(':') {
                 if let (Ok(i), Ok(j)) = (a.parse::<usize>(), b.parse::<usize>()) {
                     if let Some(doc) = last.get(i) {
@@ -398,6 +415,9 @@ fn safe_protocol() {
     let m = serde_json::json!({"source":"Demo","title":format!("{} Dana\tNotes","x".repeat(190)),"links":{"Original":"https://example.org/\ninvalid"},"uid":"example","key":"k"});
     let out = row(&m, "dana");
     assert!(out.contains("Dana Notes"));
+    let range = out.trim_end().rsplit(',').next().unwrap();
+    let (a, b) = range.split_once('-').unwrap();
+    assert_eq!(&out[a.parse().unwrap()..b.parse().unwrap()], "Dana");
     assert_eq!(out.lines().count(), 1);
     assert_eq!(out.split('\t').nth(2), Some("Copy ID"));
 }
@@ -484,6 +504,19 @@ fn recent_searches_show_names() {
     assert!(twins.iter().any(|(_, q)| *q == id(2) || *q == id(3)));
     // A name that would not find the conversation keeps searching by ID.
     assert_eq!(show(&[id(5)]), [pair("status:done calendar", &id(5))]);
+}
+
+#[test]
+fn places_have_their_own_actions() {
+    let labels = |m: &Value| actions(m).iter().map(|a| a.0).collect::<Vec<_>>();
+    let m = serde_json::json!({"source":"Projects","uid":"shop","title":"Shop","links":{"Show":"project:Shop","Folder":"file:///shop","VS Code":"vscode://file/shop"}});
+    assert_eq!(labels(&m), ["Show all", "Folder", "Editor"]);
+    assert!(row(&m, "").contains("\tProject\t"));
+    let m = serde_json::json!({"source":"Sites","uid":"shop.example.com","title":"shop.example.com","links":{"Original":"https://shop.example.com/","File":"file:///shop/wrangler.jsonc"}});
+    assert_eq!(labels(&m), ["Web", "File"]);
+    assert!(row(&m, "").starts_with("shop.example.com"));
+    let m = serde_json::json!({"source":"Devices","uid":"server","links":{"SSH":"server","IP":"100.64.0.2","Show":"device:server"}});
+    assert_eq!(labels(&m), ["Terminal", "Show all", "Copy IP"]);
 }
 
 #[test]

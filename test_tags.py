@@ -17,6 +17,7 @@ class Tags(unittest.TestCase):
     def setUp(self):
         sources.seen.clear()
         tags.checkout.cache_clear()
+        self.enterContext(patch.object(tags, "SCRATCH", ("/scratch/",)))
         self.out = io.StringIO()
         self.enterContext(contextlib.redirect_stdout(self.out))
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
