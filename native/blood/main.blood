@@ -372,7 +372,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets { left: 18.0, right: 18.0, top: 36.0, bottom: 16.0 } })
     // The same colours as native/search.rs.
     let normal = v.style(ui.Style { bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
-    let normal_over = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x2f2f37u32, 1.0)), radius: 9.0, corners: .Squircle })
+    let normal_over = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x3a3a44u32, 1.0)), radius: 9.0, corners: .Squircle })
     let selected = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x284779u32, 1.0)), radius: 9.0, corners: .Squircle })
     let selected_over = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x33598fu32, 1.0)), radius: 9.0, corners: .Squircle })
     let chip = v.style(ui.Style { bg: .Some(t.bg), hover_bg: .Some(ui.Color.from_rgb(0x52525bu32, 1.0)), inherit_hover: true, radius: 6.0, corners: .Squircle })

@@ -235,6 +235,16 @@ fn settings_page(data: &search::Search, rows: &[search::Setting], icons: &Icons)
     }
     page.child(list)
 }
+/// The keys of the results list, in the search box and when a button has focus.
+fn browse(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
+    match e.key {
+        Key::Up => s.search.get_mut().shift(-1),
+        Key::Down => s.search.get_mut().shift(1),
+        Key::Escape => tx.close_window(),
+        _ => return false,
+    }
+    true
+}
 fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
     let data = s.search.get_mut();
     let comma = e.is_command(',');
@@ -242,7 +252,7 @@ fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
         if comma {
             open_settings(s);
         }
-        return comma;
+        return comma || browse(s, e, tx);
     }
     let key = match &e.key {
         _ if comma => "escape",
@@ -300,15 +310,7 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
         .color(t.text)
         .placeholder("Search threads and files", t.text_secondary)
         .on_edit(|s: &mut Model| &mut s.edit)
-        .on_input_key(|s: &mut Model, e: &KeyEvent, tx: &mut Tx| {
-            match e.key {
-                Key::Up => s.search.get_mut().shift(-1),
-                Key::Down => s.search.get_mut().shift(1),
-                Key::Escape => tx.close_window(),
-                _ => return false,
-            }
-            true
-        })
+        .on_input_key(browse)
         .on_submit(|s: &mut Model, _: &mut Tx| {
             let pos = s.search.get_mut().pos;
             open(s, pos, 0)
@@ -426,6 +428,7 @@ fn view(s: &Model, cx: &mut Cx<Model>) -> El {
                     .fill(t.bg)
                     .hover_fill(rune::hex("#52525b").unwrap())
                     .child(face)
+                    .focusable(true)
                     .label(r.names[j].clone())
                     .help(r.hint(j).to_string())
                     .on_press(move |s: &mut Model| open(s, i, j)),

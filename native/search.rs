@@ -76,7 +76,7 @@ impl Item {
 }
 /// Row backgrounds. The pointer lightens a row without looking like the selection.
 pub const ROW: u32 = 0x1c1c20;
-pub const ROW_HOVER: u32 = 0x2f2f37;
+pub const ROW_HOVER: u32 = 0x3a3a44;
 pub const PICKED: u32 = 0x284779;
 pub const PICKED_HOVER: u32 = 0x33598f;
 impl Drop for Search {
