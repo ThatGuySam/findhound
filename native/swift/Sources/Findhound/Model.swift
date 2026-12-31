@@ -194,6 +194,10 @@ final class Model {
     }
 
     /// Return always means the latest search, so it waits if the results are not there yet.
+    var canComplete: Bool {
+        !asking && wanted == nil && shownQuery == query && current?.actions.first?.label == "Complete"
+    }
+
     func enter(_ action: Int) {
         if asking || wanted != nil { return queued = action }
         if case .loading = phase { return queued = action }
@@ -272,7 +276,7 @@ final class Model {
         guard !item.actions.isEmpty else { return }
         let action = item.actions.indices.contains(action) ? action : 0
         // Show all lists what belongs to a project, section or device.
-        if item.actions[action].label == "Show all" {
+        if ["Show all", "Complete"].contains(item.actions[action].label) {
             engine.ask("show:\(number)/\(row)") { reply in
                 DispatchQueue.main.async {
                     let next = (reply ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

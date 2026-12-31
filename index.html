@@ -443,6 +443,7 @@
         "run: findhound config locate APP FOLDER",
       );
     function actions(row) {
+      if (row.source === "Shortcut") return [["Complete", row.title]];
       const links = Object.entries(row.links).filter(
         ([label, url]) =>
           !(row.missing && label !== "File") &&
@@ -476,6 +477,13 @@
       ];
     }
     function choose([label, url]) {
+      if (label === "Complete") {
+        q.value = url;
+        update();
+        q.focus();
+        q.setSelectionRange(url.length, url.length);
+        return;
+      }
       if (label === "Show all") {
         q.value = url + " ";
         update();
@@ -522,7 +530,8 @@
       );
     }
     function render(data) {
-      hits = data.hits;
+      const shortcuts = data.suggestions || [];
+      hits = [...shortcuts, ...data.hits];
       if (source.length === 1)
         for (const name of new Set([
           ...Object.keys(apps),
@@ -538,7 +547,8 @@
       el("label").textContent = q.value
         ? hits.length + (hits.length === 30 ? "+" : "") + " found"
         : "Recent";
-      el("hint").textContent = "↑ ↓  Navigate";
+      if (shortcuts.length) el("label").textContent = data.hits.length + " found";
+      el("hint").textContent = shortcuts.length ? "↑ ↓  Navigate · Tab  Complete" : "↑ ↓  Navigate";
       el("more").disabled = el("open").disabled = !hits.length;
       if (!hits.length) {
         el("open").textContent = "Open";
@@ -559,7 +569,9 @@
         b.id = "r" + i;
         b.setAttribute("role", "option");
         b.tabIndex = -1;
-        const [mark, color] = apps[row.source] || ["?", "#555"];
+        const [mark, color] = row.source === "Shortcut"
+          ? ["⇥", "#40549b"]
+          : apps[row.source] || ["?", "#555"];
         const icon = node("span", mark, "icon");
         icon.style.setProperty("--color", color);
         const desc = node("span", "", "desc");
@@ -594,6 +606,7 @@
           ),
         );
         b.onclick = () => {
+          if (row.source === "Shortcut") return choose(actions(row)[0]);
           select(i);
           q.focus();
         };
@@ -694,6 +707,12 @@
         else toggle(false);
       }
       if (!hits.length || el("open").disabled) return;
+      if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.metaKey &&
+          !e.altKey && !e.isComposing && hits[selected]?.source === "Shortcut") {
+        e.preventDefault();
+        choose(actions(hits[selected])[0]);
+        return;
+      }
       if (e.key === "Enter") {
         e.preventDefault();
         if (e.altKey) {

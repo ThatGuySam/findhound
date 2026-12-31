@@ -1,11 +1,13 @@
 mod app;
 mod compare;
+mod completion;
 mod fast;
 mod list;
 mod live;
 mod missing;
 mod palette;
 mod preview;
+mod review;
 mod saved;
 mod store;
 mod tags;
@@ -409,7 +411,17 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 let mut error = "";
                 let idx = live.loaded();
                 let (text, filters) = tags::parse(query);
-                let hits = if matches!(mode, "semantic" | "remote") && !text.is_empty() {
+                let reviews;
+                let hits = if let Some(filter) = review::filter(query) {
+                    reviews = review::hits(filter).unwrap_or_else(|_| {
+                        error = "Claude review unavailable. Run findhound audit --scan.";
+                        vec![]
+                    });
+                    reviews
+                        .iter()
+                        .filter(|d| source.is_empty() || d["source"] == source)
+                        .collect()
+                } else if matches!(mode, "semantic" | "remote") && !text.is_empty() {
                     let output = Command::new("local/env/bin/python")
                         .args(["vectors.py", mode, &text])
                         .env("FINDER_KEYS", "1")
@@ -443,7 +455,7 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &text)).collect();
                 (
                     "application/json",
-                    json!({"counts":idx.counts,"facets":idx.facets,"hits":hits,"error":error})
+                    json!({"counts":idx.counts,"facets":idx.facets,"hits":hits,"suggestions":completion::suggestions(query),"error":error})
                         .to_string(),
                 )
             }
@@ -471,6 +483,9 @@ Find your AI conversations and jump back into them.
   findhound gui [PORT]          Search in your browser, on this computer only
   findhound store               Show where the index is and what is in it
   findhound config --help       Add ChatGPT and Claude exports, and other settings
+  findhound completions SHELL   Print Bash or Zsh completion definitions
+  findhound audit --scan        Check local Claude Code transcripts
+  findhound search audit:claude  Review flagged replies and edits
 
 Search lists 10 results. These options go before the words:
   --limit N                  List up to N results, at most 80. --all is 80
@@ -516,7 +531,11 @@ fn search(args: &[String]) -> io::Result<()> {
         from += 1;
     }
     let query = args[from..].join(" ");
-    let mut hits = store::Live::once(&query, 80)?.ok_or_else(|| io::Error::other(store::EMPTY))?;
+    let mut hits = if let Some(filter) = review::filter(&query) {
+        review::hits(filter)?
+    } else {
+        store::Live::once(&query, 80)?.ok_or_else(|| io::Error::other(store::EMPTY))?
+    };
     let mut out = io::stdout().lock();
     if json || !fields.is_empty() {
         hits.truncate(limit.unwrap_or(80));
@@ -555,6 +574,9 @@ fn main() {
 
 fn run() -> io::Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
+    if completion::handle(&args) {
+        return Ok(());
+    }
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     // Every helper started from here uses the same store.
     env::set_var("RECALL_HOME", std::path::absolute(store::home())?);
@@ -573,8 +595,9 @@ fn run() -> io::Result<()> {
     if cmd == "app" {
         return app::open();
     }
-    if matches!(cmd, "config" | "store" | "resume") {
+    if matches!(cmd, "config" | "store" | "resume" | "audit") {
         let script = match cmd {
+            "audit" => "review.py",
             "config" => "configure.py",
             "store" => "store.py",
             _ => "resume.py",

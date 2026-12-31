@@ -54,6 +54,9 @@ const CLAUDE: &str = "claude://claude.ai/epitaxy/";
 /// The second line of a result: where it is from, how old it is and its tags.
 pub(super) fn detail(doc: &Value) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
+    if get("source") == "Shortcut" {
+        return clean(get("host"));
+    }
     let age = super::age_days(doc["updated"].as_i64().unwrap_or(0));
     let date = match age {
         0 => "today".into(),
@@ -64,6 +67,14 @@ pub(super) fn detail(doc: &Value) -> String {
         _ => "".into(),
     };
     let source = clean(get("source"));
+    if doc["rule"].is_string() {
+        return format!(
+            "{} · {} · {}",
+            source,
+            clean(get("host")),
+            clean(get("date"))
+        );
+    }
     let mut detail = match source.as_str() {
         "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
         _ => source,
@@ -159,7 +170,7 @@ fn icon(source: &str, label: &str, value: &str) -> String {
         "Details" => "act-details".into(),
         "Choose folder" => "act-folder".into(),
         "Copy ID" | "Copy IP" => "act-copy".into(),
-        "Show all" => "act-show".into(),
+        "Show all" | "Complete" => "act-show".into(),
         "Editor" => "app-vscode".into(),
         "Web" => {
             let site = value.strip_prefix("https://").unwrap_or("");
@@ -204,6 +215,9 @@ fn hint(doc: &Value, label: &str, value: &str) -> String {
 }
 
 pub(super) fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
+    if doc["source"] == "Shortcut" {
+        return vec![("Complete", doc["links"]["Show"].as_str().unwrap_or(""))];
+    }
     let missing = missing::reason(doc);
     let mut links = vec![];
     // Already open somewhere, so going there comes before opening it again.
@@ -531,6 +545,15 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         let here = filters.iter().any(|f| f.stays_here());
         let wanted = if here { Ready::Here } else { Ready::All };
         let docs = loop {
+            if let Some(filter) = super::review::filter(&query) {
+                match super::review::hits(filter) {
+                    Ok(reviews) => break reviews,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        break vec![];
+                    }
+                }
+            }
             let mut ready = live.wait(wanted, Duration::ZERO);
             if ready < wanted && blank && newest.is_none() {
                 // The saved index is usually open before the newest rows could be read.
@@ -569,6 +592,9 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 break vec![];
             }
         };
+        let mut combined = super::completion::suggestions(&query);
+        combined.extend(docs);
+        let docs = combined;
         for m in &docs {
             out.write_all(row(m, &query).as_bytes())?;
         }

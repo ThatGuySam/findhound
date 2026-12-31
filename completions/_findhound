@@ -1,0 +1,8 @@
+#compdef findhound finder
+local -a before choices
+local i
+for (( i=2; i<CURRENT; i++ )); do
+    before+=("${words[i]}")
+done
+choices=("${(@f)$("${words[1]}" complete "${before[@]}" "$PREFIX")}")
+compadd -- "${(@)choices:#}"

@@ -63,9 +63,12 @@ expect it to ask again after an upgrade before Findhound may control a terminal.
 
 The [CLI workflow](../.github/workflows/cli.yml) runs when `Cargo.toml` changes. It
 builds the download, then installs and opens it on clean Macs. Its `homebrew`
-artifact holds the download and `findhound.rb`. To publish them, make a release in
-the tap named like `findhound-0.1.0`, attach the download, and save the formula
-as `Formula/findhound.rb`. People then run `brew install thatguysam/tap/findhound`.
+artifact holds the download and `findhound.rb`.
+
+To publish a version, raise it in `Cargo.toml` and run the workflow by hand on `main`
+with "publish" on. If every install passes, it makes a release here, such as
+`findhound-0.1.0`, with the download and `findhound.rb`. Then copy that file to
+`Formula/findhound.rb` in the tap. People run `brew install thatguysam/tap/findhound`.
 
 ### Moving to a signed app
 

@@ -14,12 +14,12 @@ import tomllib
 # To rename the command, change this and the file name in the tap.
 NAME = "findhound"
 BUNDLE = "Findhound"
-TAP = "ThatGuySam/homebrew-tap"
+REPO = "ThatGuySam/findhound"
 
 FORMULA = """\
 class {name} < Formula
   desc "Search AI conversations from every app and jump back into them"
-  homepage "https://github.com/{tap}"
+  homepage "https://github.com/{repo}"
   url "{url}"
   sha256 "{sha}"
 
@@ -33,15 +33,16 @@ class {name} < Formula
     if Hardware::CPU.arm?
       prefix.install "{bundle}.app"
       bin.install_symlink prefix/"{bundle}.app/Contents/MacOS/finder" => "{command}"
-      return
+    else
+      (libexec/"bin").install "{bundle}.app/Contents/MacOS/finder"
+      (libexec/"Resources").install "{bundle}.app/Contents/Resources/app"
+      python = formula_opt_bin("python@{python}")/"python{python}"
+      # Not install_symlink, which would pin the link to today's Python version.
+      (libexec/"Resources/python/bin").mkpath
+      ln_s python, libexec/"Resources/python/bin/python3"
+      bin.install_symlink libexec/"bin/finder" => "{command}"
     end
-    (libexec/"bin").install "{bundle}.app/Contents/MacOS/finder"
-    (libexec/"Resources").install "{bundle}.app/Contents/Resources/app"
-    python = formula_opt_bin("python@{python}")/"python{python}"
-    # Not install_symlink, which would pin the link to today's Python version.
-    (libexec/"Resources/python/bin").mkpath
-    ln_s python, libexec/"Resources/python/bin/python3"
-    bin.install_symlink libexec/"bin/finder" => "{command}"
+    generate_completions_from_executable(bin/"{command}", "completions", shells: [:bash, :zsh])
   end
 
   def caveats
@@ -87,8 +88,8 @@ def formula(version, sha, url=None, name=NAME, bundle=BUNDLE, python="3.14"):
         name="".join(part.capitalize() for part in name.split("-")),
         command=name,
         bundle=bundle,
-        tap=TAP,
-        url=url or f"https://github.com/{TAP}/releases/download/{file}/{file}.tar.gz",
+        repo=REPO,
+        url=url or f"https://github.com/{REPO}/releases/download/{file}/{file}.tar.gz",
         sha=sha,
         python=python,
     )

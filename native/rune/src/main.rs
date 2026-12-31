@@ -238,6 +238,9 @@ fn settings_page(data: &search::Search, rows: &[search::Setting], icons: &Icons)
 /// The keys of the results list, in the search box and when a button has focus.
 fn browse(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
     match e.key {
+        Key::Tab if e.mods == Default::default() && s.edit.focused && s.search.get_mut().can_complete() => {
+            open(s, |data| data.enter(0))
+        }
         Key::Up => s.search.get_mut().shift(-1),
         Key::Down => s.search.get_mut().shift(1),
         Key::Escape => tx.close_window(),

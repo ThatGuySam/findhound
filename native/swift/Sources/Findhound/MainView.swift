@@ -308,9 +308,9 @@ struct Footer: View {
 
     private var count: String {
         guard model.phase == .results, !model.hits.isEmpty else { return "" }
-        // The palette sends at most 80.
-        if model.hits.count >= 80 { return model.query.isEmpty ? "Newest 80" : "Best 80" }
-        return model.hits.count == 1 ? "1 result" : "\(model.hits.count) results"
+        let records = model.hits.drop(while: { $0.actions.first?.label == "Complete" }).count
+        if records >= 80 { return model.query.isEmpty ? "Newest 80" : "Best 80" }
+        return records == 1 ? "1 result" : "\(records) results"
     }
 
     private func hint(_ text: String, keys: [String], run: @escaping () -> Void) -> some View {

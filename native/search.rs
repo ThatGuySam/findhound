@@ -301,6 +301,12 @@ impl Search {
         }
         self.failed = false;
     }
+    pub fn can_complete(&self) -> bool {
+        self.loading.is_none()
+            && self.hits.get(self.pos).and_then(|item| item.actions.first())
+                .is_some_and(|a| a == "Complete")
+    }
+
     pub fn shift(&mut self, d: isize) {
         self.pos = (self.pos as isize + d).rem_euclid(self.hits.len().max(1) as isize) as usize;
     }
@@ -552,7 +558,7 @@ impl Search {
             0
         };
         // Show all lists what belongs to a project, section or device.
-        if item.actions.get(action).is_some_and(|a| a == "Show all") {
+        if item.actions.get(action).is_some_and(|a| a == "Show all" || a == "Complete") {
             return self.search_reply(&format!("show:{number}/{row}"));
         }
         let stdin = self.process.stdin.as_mut().unwrap();
