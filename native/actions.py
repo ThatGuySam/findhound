@@ -102,7 +102,6 @@ ALERT = """on run argv
 end run"""
 DETAILS = "This conversation can't be opened"
 APPS = {
-    "Claude Code": "Claude",
     "ChatGPT": "ChatGPT",
     "Claude Cloud": "Claude",
     "T3": "T3 Code (Nightly)",
@@ -255,6 +254,24 @@ def terminal(run, folder, p):
     return ["/usr/bin/osascript", "-e", TERMINAL, "--", shell[-1]]
 
 
+def check_claude(link):
+    """Raise unless the Claude app still lists this session. The link never fails."""
+    uid = link.removeprefix(live.CLAUDE)
+    if not re.fullmatch(rf"local_{live.UUID}", uid):
+        raise ValueError("Invalid session link")
+    folder = Path.home() / "Library/Application Support/Claude/claude-code-sessions"
+    for path in folder.glob("*/*/local_*.json"):
+        record = live.read(path)
+        if record.get("sessionId") == uid:
+            if record.get("isArchived"):
+                raise ValueError(
+                    "This session is archived in the Claude app. Unarchive it there, "
+                    "or use Terminal."
+                )
+            return
+    raise ValueError("The Claude app no longer lists this session. Use Terminal.")
+
+
 def go(target):
     """Show an open Rex tab. Its own process keeps Rex errors readable in reason()."""
     if not re.fullmatch(r"rex:[\w:-]+/[\w:-]+", target):
@@ -275,6 +292,8 @@ def open_tab(source, uid):
 
 def destination(source, label, value, uid, p):
     """Prefer a tab that is already open. The list on screen can be out of date."""
+    if label == "Go to" and value.startswith(live.CLAUDE):
+        return command(source, "App", value, p)
     if label == "Go to" and source not in RESUME:
         return go(value)
     if label in ("Terminal", "Resume", "Go to") and source in RESUME:
@@ -313,6 +332,9 @@ def command(source, label, value, p):
         if not (Path(app).stem == browser and os.path.isdir(app)):
             app = browser
         return ["/usr/bin/open", *(["-a", app] if browser != DEFAULT else []), value]
+    if label == "App" and value.startswith(live.CLAUDE):
+        check_claude(value)
+        return ["/usr/bin/open", value]
     if (
         label == "App"
         and source == "Claude Cloud"

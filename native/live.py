@@ -25,6 +25,8 @@ REX = Path(
 )
 APP = "com.superlogical.rex"
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+# The route the Claude app uses for its own sessions. Anthropic does not document it.
+CLAUDE = "claude://claude.ai/epitaxy/"
 # How each agent names its conversation on the command line.
 ARGUMENT = {
     "claude": ("Claude Code", rf"(?:--resume|-r|--session-id)[ =]({UUID})"),
@@ -200,10 +202,12 @@ def app_items():
         if r.get("entrypoint") == "claude-desktop" and r.get("sessionId")
     ]
     running = processes({r["pid"] for r in records})
+    # The app's own ID for a session leads to it. The transcript's ID does not.
     found = [
-        ("Claude Code", r["sessionId"], r.get("name"), "claude-app")
+        ("Claude Code", r["sessionId"], r.get("name"), CLAUDE + r["hostSessionId"])
         for r in records
         if "claude" in running.get(r["pid"], (0, ""))[1].lower()
+        and re.fullmatch(rf"local_{UUID}", r.get("hostSessionId") or "")
     ]
     route = rows(
         home / ".codex/.codex-global-state.sqlite",

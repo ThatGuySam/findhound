@@ -97,13 +97,45 @@ class Live(unittest.TestCase):
 
     def test_desktop_apps(self):
         self.record(
-            1, sessionId=IDS[1], entrypoint="claude-desktop", name="App session"
+            1,
+            sessionId=IDS[1],
+            hostSessionId="local_" + IDS[7],
+            entrypoint="claude-desktop",
         )
-        self.record(2, sessionId=IDS[2], entrypoint="claude-desktop")
+        host = "local_" + IDS[8]
+        self.record(
+            2, sessionId=IDS[2], hostSessionId=host, entrypoint="claude-desktop"
+        )
         self.record(3, sessionId=IDS[3], entrypoint="sdk-cli")
         with patch.object(live, "processes", return_value={1: (0, "/x/claude")}):
             found = live.app_items()
-        self.assertEqual([i["uid"] for i in found], [IDS[1]])
+        link = f"claude://claude.ai/epitaxy/local_{IDS[7]}"
+        self.assertEqual([(i["uid"], i["open"]) for i in found], [(IDS[1], link)])
+
+    def test_claude_sessions_open_by_link(self):
+        support = self.home / "Library/Application Support/Claude"
+        folder = support / "claude-code-sessions/a/b"
+        folder.mkdir(parents=True)
+        for n, archived in ((1, False), (2, True)):
+            name = "local_" + IDS[n]
+            record = {"sessionId": name, "isArchived": archived}
+            (folder / f"{name}.json").write_text(json.dumps(record))
+
+        def press(label, name):
+            return actions.destination(
+                "Claude Code", label, live.CLAUDE + name, IDS[5], {}
+            )
+
+        for label in ("App", "Go to"):
+            link = f"claude://claude.ai/epitaxy/local_{IDS[1]}"
+            self.assertEqual(press(label, "local_" + IDS[1]), ["/usr/bin/open", link])
+        for name, words in (
+            ("local_" + IDS[2], "archived"),
+            ("local_" + IDS[3], "no longer lists"),
+            ("local_x?q=1", "Invalid"),
+        ):
+            with self.assertRaisesRegex(ValueError, words):
+                press("App", name)
 
     def test_without_rex_nothing_is_open(self):
         self.assertEqual(live.items(), [])
