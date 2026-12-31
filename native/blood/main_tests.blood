@@ -80,6 +80,14 @@ fn fresh(mut s: State) -> ui.Scene<Msg> {
     ui.dispatch_with(mut w, mut s, .Focus, draw, on)
     w
 }
+test "clicking a result opens it" {
+    let s = found(3)
+    let w = fresh(mut s)
+    let _ = key(mut w, mut s, .Up)
+    let assert .Some(item) = w.control(results_list().child("row0").child("item0"))
+    w.dispatch_pick_with(mut s, item, draw, on)
+    assert s.target == "0:0"
+}
 test "typing, Backspace and the caret work in a fresh window" {
     let s = found(3)
     let w = fresh(mut s)

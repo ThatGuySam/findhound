@@ -279,7 +279,8 @@ fn draw_title(s: State, start: u64, title: str, top: str, mut v: ui.View<Msg>) {
         let end = if n < kept { n } else { kept }
         if digits && first >= from && first < end {
             if first > from { v.text("plain${from}", std.text.from_utf8_lossy(text[from..first]), ui.StyleId.none()) }
-            v.text("mark${first}", std.text.from_utf8_lossy(text[first..end]), mark)
+            // Text ignores a background, so the box around it carries the colour.
+            v.row("mark${first}", ui.Box { w: .Hug, style: mark }) { mut v => v.text("word", std.text.from_utf8_lossy(text[first..end]), ui.StyleId.none()) }
             from = end
         }
         n = 0
