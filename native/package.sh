@@ -39,13 +39,7 @@ install -m 755 native/rune/target/release/recall-rune "$contents/MacOS/$NAME"
 xcrun swiftc -O -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
 
 resources=$contents/Resources
-# Tracked files only, without tests and development tools.
-git ls-files -z -- '*.py' refresh peer index.html native/icons |
-  grep -zvE '(^|/)(test_[^/]*|parity|record|cask|formula|traces|vectors)\.py$' |
-  while IFS= read -r -d '' file; do
-    mkdir -p "$resources/app/$(dirname "$file")"
-    cp -p "$file" "$resources/app/$file"
-  done
+native/scripts.sh "$resources/app"
 
 uv python install --install-dir "$dist/python" --no-bin "$PYTHON"
 cp -R "$(echo "$dist"/python/cpython-"$PYTHON".*)" "$resources/python"

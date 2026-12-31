@@ -26,20 +26,20 @@ class Cask(unittest.TestCase):
 
 
 class Formula(unittest.TestCase):
-    def test_builds_one_commit(self):
-        out = formula("0.1.0", "a" * 40, "find-again")
+    def test_points_at_the_public_download(self):
+        out = formula("0.1.0", "a" * 64, name="find-again")
         for part in (
             "class FindAgain < Formula",
-            'revision: "' + "a" * 40,
-            'version "0.1.0"',
+            "/releases/download/find-again-cli-0.1.0/find-again-cli-0.1.0.tar.gz",
+            'sha256 "' + "a" * 64,
             'libexec/"bin/finder" => "find-again"',
         ):
             self.assertIn(part, out)
 
     def test_refuses_odd_input(self):
-        for version, commit in (("1", "a" * 40), ("0.1.0", "main")):
+        for version, sha in (("1", "a" * 64), ("0.1.0", "none")):
             with self.assertRaises(ValueError):
-                formula(version, commit)
+                formula(version, sha)
 
 
 if __name__ == "__main__":

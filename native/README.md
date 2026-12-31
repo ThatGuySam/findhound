@@ -23,15 +23,15 @@ contains your home folder's path.
 
 ### Command line only
 
-The command line version needs no Apple signing, because Homebrew builds it from
-source on each Mac. This prints its formula for one version and commit, which
-goes in `Formula/recall.rb` in the tap:
+The command line version needs no Apple signing, because Homebrew doesn't have
+macOS check the files of a formula the way it does for an app. The
+[CLI workflow](../.github/workflows/cli.yml) runs when `native/VERSION` changes.
+On a clean Mac it builds the download with `cli.sh`, installs it with Homebrew and
+runs a search. The run keeps the download and its formula.
 
-```sh
-python3 native/formula.py 0.1.0 "$(git rev-parse origin/main)"
-```
-
-Homebrew clones this repository, so the commit must be public. No tag is needed.
+To publish them, make a release in the tap named like the download, such as
+`recall-cli-0.1.0`, attach the download, and save the formula as
+`Formula/recall.rb`. People then run `brew install thatguysam/tap/recall`.
 
 ### The app
 

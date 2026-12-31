@@ -1,0 +1,53 @@
+# Build the command line version and install it with Homebrew on a clean Mac.
+# It publishes nothing. See native/README.md.
+name: CLI
+on:
+  push:
+    paths: [native/VERSION, native/cli.sh, native/formula.py, native/scripts.sh, .github/workflows/cli.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-apple-darwin
+          rustup default 1.100.1
+          native/cli.sh "$(cat native/VERSION)"
+      - name: Install with Homebrew
+        run: |
+          version=$(cat native/VERSION)
+          name=$(python3 native/formula.py name)
+          file=$PWD/dist/$name-cli-$version.tar.gz
+          sha=$(shasum -a 256 "$file" | cut -d' ' -f1)
+          python3 native/formula.py "$version" "$sha" > "dist/$name.rb"
+          brew tap-new --no-git test/local
+          tap=$(brew --repository test/local)
+          cp "dist/$name.rb" "$tap/Formula/$name.rb"
+          brew style "test/local/$name"
+          python3 native/formula.py "$version" "$sha" "file://$file" > "$tap/Formula/$name.rb"
+          time brew install "test/local/$name"
+          brew test "test/local/$name"
+          file "$(brew --prefix)/opt/$name/libexec/bin/finder"
+      - name: First use
+        run: |
+          name=$(python3 native/formula.py name)
+          "$name" --help
+          "$name" search venue || true
+          mkdir -p ~/.claude/projects/x
+          echo '{"type":"user","cwd":"/tmp","message":{"content":"Plan the venue visit"}}' > ~/.claude/projects/x/11111111-1111-4111-8111-111111111111.jsonl
+          "$name" refresh
+          "$name" search venue | tee /tmp/found
+          grep -q "Plan the venue visit" /tmp/found
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: |
+            dist/*.tar.gz
+            dist/*.rb
