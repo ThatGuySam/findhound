@@ -177,9 +177,20 @@ class Tags(unittest.TestCase):
         )
         folder.mkdir(parents=True)
         (folder / "local_1.json").write_text(
-            json.dumps({"cliSessionId": uid, "isArchived": False, "isStarred": True})
+            json.dumps(
+                {
+                    "sessionId": "local_" + uid,
+                    "cliSessionId": uid,
+                    "isArchived": False,
+                    "isStarred": True,
+                }
+            )
         )
         sources.transcript(path, "Claude Code")
+        self.assertIn(
+            f'"Claude app": "claude://claude.ai/epitaxy/local_{uid}"',
+            self.out.getvalue(),
+        )
         self.assertEqual(
             self.tags()[uid],
             {
