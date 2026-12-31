@@ -18,6 +18,9 @@ The packaged app uses the same store as a checkout. It has no build or refresh
 step, so it draws its icons and scans for new conversations each time it opens.
 Search by meaning is not included.
 
+Share only disk images built by the workflow below. One built on your own Mac
+contains your home folder's path.
+
 To publish a version:
 
 1. Push a tag, such as `git tag v0.1.0 && git push origin v0.1.0`. The

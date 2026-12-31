@@ -52,6 +52,8 @@ cp -R "$(echo "$dist"/python/cpython-"$PYTHON".*)" "$resources/python"
 (
   cd "$resources/python"
   rm -rf include share lib/pkgconfig lib/tcl* lib/tk* lib/itcl* lib/thread* lib/libtcl* lib/libtk*
+  # Python is linked into bin/python3, so nothing here loads the shared copy.
+  rm -f lib/libpython*.dylib
   cd "lib/python$PYTHON"
   rm -rf test idlelib tkinter turtledemo ensurepip lib2to3 site-packages config-* lib-dynload/_tkinter*
   # Only python3 is used. The rest are scripts with fixed paths.
@@ -62,9 +64,11 @@ cp -R "$(echo "$dist"/python/cpython-"$PYTHON".*)" "$resources/python"
 python=$resources/python/bin/python3
 # Compile now, because nothing may be written into the app once it is signed.
 find "$resources" -name __pycache__ -prune -exec rm -rf {} +
+# Set first, or the modules compileall itself imports would be cached with the
+# build folder's path and then skipped.
+export PYTHONDONTWRITEBYTECODE=1
 "$python" -m compileall -q --invalidation-mode unchecked-hash \
   -s "$resources" "$resources/python/lib/python$PYTHON" "$resources/app"
-export PYTHONDONTWRITEBYTECODE=1
 "$python" -c 'import sqlite3, ssl, plistlib, zipfile, fcntl, hashlib'
 
 cat > "$contents/Info.plist" <<PLIST
