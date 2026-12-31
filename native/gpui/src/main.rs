@@ -8,6 +8,7 @@ struct Model {
     data: search::Search,
     focus: FocusHandle,
     icons: std::path::PathBuf,
+    scroll: gpui::ScrollHandle,
 }
 const ACCENT: u32 = 0x2f6bd6;
 const MUTED: u32 = 0xbcbcc5;
@@ -15,10 +16,23 @@ const CONTROL: u32 = 0x303035;
 const HOVER: u32 = 0x52525b;
 
 impl Model {
-    fn button(id: impl Into<gpui::ElementId>, label: &str, on: bool) -> gpui::Stateful<gpui::Div> {
+    /// An app icon, or nothing when none was drawn for it.
+    fn icon(&self, name: &str) -> Option<gpui::Img> {
+        let path = self.icons.join(format!("{name}.png"));
+        (!name.is_empty() && path.is_file()).then(|| img(path).flex_none().w(px(24.)).h(px(20.)))
+    }
+    fn button(
+        id: impl Into<gpui::ElementId>,
+        label: &str,
+        on: bool,
+        icon: Option<gpui::Img>,
+    ) -> gpui::Stateful<gpui::Div> {
         let hover = if on { ACCENT } else { HOVER };
         div()
             .id(id)
+            .flex()
+            .items_center()
+            .gap(px(4.))
             .cursor_pointer()
             .text_xs()
             .px_2()
@@ -26,6 +40,7 @@ impl Model {
             .rounded_md()
             .bg(rgb(if on { ACCENT } else { CONTROL }))
             .hover(move |el| el.bg(rgb(hover)))
+            .children(icon)
             .child(label.to_string())
     }
     fn settings_row(
@@ -47,20 +62,33 @@ impl Model {
             .when(self.data.keys && i == self.data.setting, |el| {
                 el.bg(rgb(0x2b2b31))
             })
-            .child(div().text_sm().flex_none().child(r.label.clone()));
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap_2()
+                    .text_sm()
+                    .when(r.kind == "switch", |el| el.children(self.icon(r.icon(0))))
+                    .child(r.label.clone()),
+            );
         match r.kind.as_str() {
             "choice" => {
                 let mut choices = div().flex().flex_wrap().justify_end().gap_1();
                 for (j, option) in r.options.iter().enumerate() {
                     let value = option.clone();
                     choices = choices.child(
-                        Self::button(("choice", 16 * i + j), option, *option == r.value).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.data.keys = false;
-                                this.data.set(i, &value);
-                                cx.notify()
-                            }),
-                        ),
+                        Self::button(
+                            ("choice", 256 * i + j),
+                            option,
+                            *option == r.value,
+                            self.icon(r.icon(j)),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.data.keys = false;
+                            this.data.set(i, &value);
+                            cx.notify()
+                        })),
                     );
                 }
                 row = row.child(choices);
@@ -88,7 +116,7 @@ impl Model {
             }
             _ => {
                 if let Some(label) = r.options.first() {
-                    row = row.child(Self::button(("press", i), label, false).on_click(
+                    row = row.child(Self::button(("press", i), label, false, None).on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.data.keys = false;
                             this.data.press(i);
@@ -105,6 +133,7 @@ impl Model {
             .id("settings-page")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .bg(rgb(0x101012))
             .text_color(rgb(0xf3f6ff))
             .flex()
@@ -117,6 +146,12 @@ impl Model {
                     "q" if k.modifiers.platform => cx.quit(),
                     "," if k.modifiers.platform => this.data.close_settings(),
                     key => this.data.settings_key(key),
+                }
+                // The page holds a title, then a heading and a group per section.
+                if let Some(rows) = &this.data.settings {
+                    let heads = rows.iter().take(this.data.setting);
+                    let n = heads.filter(|r| matches!(r.kind.as_str(), "section" | "error"));
+                    this.scroll.scroll_to_item(2 * n.count());
                 }
                 cx.notify()
             }))
@@ -393,6 +428,7 @@ fn main() {
                     focus: cx.focus_handle(),
                     data: search::Search::load(),
                     icons: search::icon_dir(),
+                    scroll: Default::default(),
                 })
             })
             .unwrap();
@@ -422,6 +458,7 @@ fn main() {
                         focus,
                         data: search::Search::load(),
                         icons: search::icon_dir(),
+                        scroll: Default::default(),
                     }
                 })
             },

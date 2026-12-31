@@ -3,7 +3,7 @@ namespace recall
 @derive(Eq, Show)
 enum Msg { Edit(str), Prev, Next, Go(u64, u64), Enter(u64), Exit, Focus, Settings, Done, Recent, Set(u64, u64), Press(u64), Flip, Move(bool), Shift(bool) }
 /// One row of the settings page, as native/settings.py wrote it.
-struct Setting { kind: str, id: str, label: str, detail: str, value: str, options: Vec<str> }
+struct Setting { kind: str, id: str, label: str, detail: str, value: str, options: Vec<str>, icons: Vec<str> }
 struct State {
     dirty: bool = false
     failed: bool = false
@@ -20,6 +20,8 @@ struct State {
     settings: bool = false
     rows: Vec<Setting> = []
     setting: u64 = 0
+    /// Bring the current settings row into view on the next frame.
+    follow_setting: bool = false
     /// Highlight the current settings row once arrow keys are in use.
     keys: bool = false
     icon_names: Vec<str> = []
@@ -49,15 +51,22 @@ fn icon(s: State, start: u64, n: u64) -> ui.ImageId {
     for _ in 0..n { a = std.bytes.find_byte(data, a, data.len(), ',') + 1 }
     let b = std.bytes.find_byte(data, a, data.len(), ',')
     let name = std.text.from_utf8_lossy(data[a..b])
+    named_icon(s, name)
+}
+fn named_icon(s: State, name: str) -> ui.ImageId {
     for i in 0..s.icon_names.len() {
         if s.icon_names[i] == name { return s.icon_images[i] }
     }
     ui.ImageId.none()
 }
+/// The icon of one option on the settings page, or of the whole row.
+fn setting_icon(s: State, i: u64, n: u64) -> ui.ImageId {
+    if n < s.rows[i].icons.len() { named_icon(s, s.rows[i].icons[n]) } else { ui.ImageId.none() }
+}
 // Icons are 24 by 20 points at 3x, stacked in one RGBA sheet by icons.swift.
-fn load_icons(mut s: State, mut sh: ui.Window, dir: str) needs { ui.WindowHost, std.sys.Fs } {
-    let names = try { std.sys.Fs.read("${dir}/index.txt")? } catch { std.sys.IoError { .. } => return }
-    let sheet = try { std.sys.Fs.read("${dir}/sheet.rgba")? } catch { std.sys.IoError { .. } => return }
+fn load_icons(mut s: State, mut sh: ui.Window, index: str, sheet_path: str) needs { ui.WindowHost, std.sys.Fs } {
+    let names = try { std.sys.Fs.read(index)? } catch { std.sys.IoError { .. } => return }
+    let sheet = try { std.sys.Fs.read(sheet_path)? } catch { std.sys.IoError { .. } => return }
     let bytes: u64 = 72 * 60 * 4
     let data = names.view_of()
     let at: u64 = 0
@@ -65,8 +74,11 @@ fn load_icons(mut s: State, mut sh: ui.Window, dir: str) needs { ui.WindowHost, 
     while at < data.len() && (n + 1) * bytes <= sheet.len() {
         let start = at
         let end = std.bytes.next_line(data, mut at)
-        s.icon_names.push(std.text.from_utf8_lossy(data[start..end]))
-        s.icon_images.push(sh.upload_image(sheet.view_of()[n*bytes..(n+1)*bytes], 72, 60))
+        let name = std.text.from_utf8_lossy(data[start..end])
+        if named_icon(s, name).is_none() {
+            s.icon_images.push(sh.upload_image(sheet.view_of()[n*bytes..(n+1)*bytes], 72, 60))
+            s.icon_names.push(move name)
+        }
         n = n + 1
     }
 }
@@ -117,9 +129,18 @@ fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
             if option.is_empty() { break }
             options.push(move option)
         }
+        let icons: Vec<str> = []
+        let names = column(reply, start, 6 + options.len())
+        let list = std.bytes.of_str(names)
+        let a: u64 = 0
+        while a < list.len() {
+            let b = std.bytes.find_byte(list, a, list.len(), ',')
+            icons.push(std.text.from_utf8_lossy(list[a..b]))
+            a = b + 1
+        }
         s.rows.push(Setting {
             kind: column(reply, start, 0), id: column(reply, start, 1), label: column(reply, start, 2)
-            detail: column(reply, start, 3), value: column(reply, start, 4), options: move options
+            detail: column(reply, start, 3), value: column(reply, start, 4), options: move options, icons: move icons
         })
     }
 }
@@ -138,11 +159,17 @@ fn set(mut s: State, i: u64, value: str) {
     s.setting = i
     s.target = "set\t${s.rows[i].id}\t${value}"
 }
-/// Flip a switch or press a button. Choices need a value, so they stay put.
+/// An option that asks for something else, such as More…
+fn asks(option: str) -> bool { option.ends_with("…") }
+/// Flip a switch, press a button or ask for more choices.
 fn press(mut s: State, i: u64) {
     if i >= s.rows.len() { return }
     if s.rows[i].kind == "switch" { set(mut s, i, if s.rows[i].value == "on" { "off" } else { "on" }) }
     else if s.rows[i].kind == "button" && s.rows[i].options.len() > 0 { set(mut s, i, "") }
+    else if s.rows[i].kind == "choice" && s.rows[i].options.len() > 0 {
+        let last = s.rows[i].options[s.rows[i].options.len()-1].clone()
+        if asks(last) { set(mut s, i, last) }
+    }
 }
 fn draw_setting(s: State, i: u64, mut v: ui.View<Msg>) {
     let t = ui.Theme.dark()
@@ -152,11 +179,14 @@ fn draw_setting(s: State, i: u64, mut v: ui.View<Msg>) {
     let line = v.style(ui.Style { bg: shade, radius: 9.0, corners: .Squircle, pad: ui.Insets { left: 12.0, right: 12.0, top: 7.0, bottom: 7.0 } })
     if r.kind == "switch" {
         v.stack("setting${i}", ui.Box { h: .Fixed(40.0) }) { mut v =>
-            let whole = v.style(ui.Style { bg: .Some(shade ?? ui.Color.clear()), hover_bg: .Some(ui.Color.from_rgb(0x2b2b31u32, 1.0)), radius: 9.0, corners: .Squircle, pad: ui.Insets { left: 12.0, top: 11.0 } })
+            let image = setting_icon(s, i, 0)
+            let whole = v.style(ui.Style { bg: .Some(shade ?? ui.Color.clear()), hover_bg: .Some(ui.Color.from_rgb(0x2b2b31u32, 1.0)), radius: 9.0, corners: .Squircle, pad: ui.Insets { left: if image.is_none() { 12.0 } else { 44.0 }, top: 11.0 } })
             v.button_box("switch", r.label, .Fill, .Fill, whole, .Press(i))
             v.describe_switch(r.value == "on")
-            v.row("overlay", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { right: 12.0 } }) { mut v =>
+            v.row("overlay", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 12.0, right: 12.0 } }) { mut v =>
                 v.decorative()
+                if !image.is_none() { v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image) }
+                v.spacer("gap", .Fill, .Hug)
                 let track = v.style(ui.Style { corners: .Capsule, bg: .Some(if r.value == "on" { accent } else { ui.Color.from_rgb(0x52525bu32, 1.0) }) })
                 v.row("track", ui.Box { w: .Fixed(34.0), h: .Fixed(20.0), style: track, align: .Center, justify: if r.value == "on" { ui.Justify.End } else { ui.Justify.Start }, pad: ui.Insets { left: 2.0, right: 2.0 } }) { mut v =>
                     let knob = v.style(ui.Style { corners: .Capsule, bg: .Some(ui.Color.from_rgb(0xffffffu32, 1.0)) })
@@ -179,7 +209,7 @@ fn draw_setting(s: State, i: u64, mut v: ui.View<Msg>) {
                 let start = j
                 let used: f32 = 0.0
                 while j < r.options.len() {
-                    used += v.measure_text(r.options[j], small) + 20.0
+                    used += v.measure_text(r.options[j], small) + if setting_icon(s, i, j).is_none() { 20.0 } else { 48.0 }
                     if used > room && j > start { break }
                     j += 1
                 }
@@ -187,7 +217,19 @@ fn draw_setting(s: State, i: u64, mut v: ui.View<Msg>) {
                 v.row("line${start}", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
                     for k in start..end {
                         let on = r.kind == "choice" && r.options[k] == r.value
-                        v.button_styled("option${k}", r.options[k], if on { chosen } else { plain }, if r.kind == "choice" { Msg.Set(i, k) } else { Msg.Press(i) })
+                        let look = if on { chosen } else { plain }
+                        let image = setting_icon(s, i, k)
+                        if image.is_none() {
+                            v.button_styled("option${k}", r.options[k], look, if r.kind == "choice" { Msg.Set(i, k) } else { Msg.Press(i) })
+                        } else {
+                            v.row("option${k}", ui.Box { w: .Hug, h: .Fixed(26.0), gap: 4.0, align: .Center, style: look }) { mut v =>
+                                v.on_click(.Set(i, k))
+                                v.describe_label(r.options[k])
+                                v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image)
+                                v.decorative()
+                                v.text("label", r.options[k], ui.StyleId.none())
+                            }
+                        }
                         if r.kind == "choice" { v.describe_radio(on) }
                     }
                 }
@@ -349,6 +391,20 @@ fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     let to = if top < now { top } else if top + 50.0 > now + view.height { top + 50.0 - view.height } else { now }
     if to != now && scene.eph.scroll_by(results_list(), to - now, view.most, scene.now_ns) { scene.invalidate() }
 }
+/// Scroll just far enough to show the whole current settings row.
+fn follow_setting(mut scene: ui.Scene<Msg>, mut s: State) {
+    if !s.follow_setting || !s.settings { return }
+    let i = s.setting
+    let start = i
+    while start > 0 && !heading(s.rows[start-1]) { start = start - 1 }
+    let list = ui.key("settings-page").child("rows")
+    let .Some(row) = scene.rect_of(list.child("group${start}").child("setting${i}")) else { return }
+    let .Some(view) = scene.rect_of(list) else { return }
+    let .Some(range) = scene.scroll_range_of(list) else { s.follow_setting = false; return }
+    s.follow_setting = false
+    let by = if row.y < view.y { row.y - view.y } else if row.y + row.h > view.y + view.h { row.y + row.h - view.y - view.h } else { 0.0 }
+    if by != 0.0 && scene.eph.scroll_by(list, by, range.most, scene.now_ns) { scene.invalidate() }
+}
 fn choose(mut s: State, i: u64, alt: u64) {
     if i >= s.hits.len() { return }
     s.target = "${i}:${alt}"
@@ -374,7 +430,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         }
         .Press(i) => { s.keys = false; press(mut s, i) }
         .Flip => { let i = s.setting; press(mut s, i) }
-        .Move(down) => { s.keys = true; move_setting(mut s, down) }
+        .Move(down) => { s.keys = true; move_setting(mut s, down); s.follow_setting = true }
         .Shift(right) => {
             s.keys = true
             let i = s.setting
@@ -382,7 +438,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
                 for k in 0..s.rows[i].options.len() {
                     if s.rows[i].options[k] != s.rows[i].value { continue }
                     let next = if right { k + 1 } else if k > 0 { k - 1 } else { k }
-                    if next != k && next < s.rows[i].options.len() { let value = s.rows[i].options[next].clone(); set(mut s, i, value) }
+                    if next != k && next < s.rows[i].options.len() && !asks(s.rows[i].options[next]) { let value = s.rows[i].options[next].clone(); set(mut s, i, value) }
                     break
                 }
             }
@@ -428,13 +484,15 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui
     let sh = ui.Window.open(750.0, 568.0, "Recall · Blood", .Dark, .Standard {})
     if !sh.is_open() { return 2u8 }
     defer sh.close()
-    load_icons(mut s, mut sh, icons)
+    load_icons(mut s, mut sh, "${icons}/index.txt", "${icons}/sheet.rgba")
     let scene = ui.Scene.new<Msg>(750.0, 568.0)
     let ev = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     ui.dispatch_with(mut scene, mut s, .Focus, draw, on)
     loop {
         if !s.target.is_empty() {
             send(mut s, mut child)
+            // Opening settings, or adding a browser there, can draw icons for new apps.
+            if s.settings { load_icons(mut s, mut sh, "${icons}/apps.txt", "${icons}/apps.rgba") }
             scene.invalidate()
         }
         if s.dirty {
@@ -448,6 +506,7 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui
             scene.invalidate()
         }
         follow(mut scene, mut s)
+        follow_setting(mut scene, mut s)
         let kind = scene.step_host_with(s, mut sh, draw)
         if !(kind is ui.engine.FrameKind.Idle) {
             let _ = sh.present(mut scene, kind, scene.wants_frame())

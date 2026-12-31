@@ -1,13 +1,14 @@
 """Bounded local catch-up. No network access, model invocations or uploads."""
 
 import argparse
-from contextlib import closing, redirect_stdout
+from contextlib import ExitStack, closing, redirect_stdout
 import fcntl
 import io
 import json
 import os
 from pathlib import Path
 import plistlib
+import sqlite3
 import subprocess
 import sys
 import sources as s
@@ -15,7 +16,7 @@ import store
 
 LABEL = "lc.sam.recall.index"
 PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
-KINDS = ("codex", "claude-code", "opencode")
+KINDS = ("codex", "claude-code", "opencode", "t3", "antigravity")
 
 
 # Each collector yields an origin, a version, a loader and a function that returns
@@ -112,6 +113,46 @@ def opencode():
             yield uid, when, load, tags
 
 
+def newest(rows):
+    """Newest first, with one row per ID. T3 keeps older copies of some threads."""
+    done = set()
+    for row in sorted(rows, key=lambda r: s.stamp(r[2]), reverse=True):
+        if row[0] not in done:
+            done.add(row[0])
+            yield row
+
+
+def t3():
+    paths = sorted(s.HOME.glob(".t3*/userdata/state*.sqlite"), reverse=True)
+    if not paths:
+        raise FileNotFoundError("No T3 history on this computer")
+    with ExitStack() as stack:
+        rows = []
+        for path in paths:
+            rows += s.t3_rows(stack.enter_context(closing(s.connect(path))))
+        for uid, title, when, prompts, project, fields in newest(rows):
+
+            def tags(_=None):
+                return s.t3_tags(project, fields)
+
+            def load():
+                body = " ".join((text or "")[:1500] for (text,) in prompts())
+                return capture(s.emit, "T3", uid, title, when, body, tags=tags())
+
+            yield uid, when, load, tags
+
+
+def antigravity():
+    if not any(s.HOME.glob(".gemini/antigravity*/conversation_summaries.db")):
+        raise FileNotFoundError("No Antigravity history on this computer")
+    for uid, title, when, preview, tags in newest(s.antigravity_rows()):
+
+        def load():
+            return capture(s.emit, "Antigravity", uid, title, when, preview, tags=tags)
+
+        yield uid, when, load, lambda _: tags
+
+
 def tick(kind, batch):
     with store.opened() as db:
         update(db, kind, batch)
@@ -130,6 +171,8 @@ def update(db, kind, batch):
         "codex": codex,
         "claude-code": claude,
         "opencode": opencode,
+        "t3": t3,
+        "antigravity": antigravity,
     }[kind]():
         if empty.get(origin) == version:
             continue
@@ -164,7 +207,7 @@ def main(args):
     parser.add_argument("--batch", type=int, default=12)
     a = parser.parse_args(args)
     if not 1 <= a.batch <= 50 or any(k not in KINDS for k in a.sources):
-        parser.error("Use codex, claude-code or opencode and a batch from 1 to 50")
+        parser.error(f"Use {', '.join(KINDS)} and a batch from 1 to 50")
     if a.action in ("enable", "run", "clear") and not a.sources:
         parser.error("Choose local sources explicitly")
     os.umask(0o077)
@@ -213,12 +256,20 @@ def main(args):
         store.ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
         with (store.ROOT / ".depth-lock").open("a") as f:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            failed = False
             for kind in dict.fromkeys(a.sources):
                 if a.action == "clear":
                     with store.opened() as db, store.change(db):
                         store.remove(db, "depth:" + kind)
-                else:
+                    continue
+                try:
                     tick(kind, a.batch)
+                except (OSError, sqlite3.Error, ValueError, KeyError, TypeError) as err:
+                    # The other sources still run. An app can be on before its first use.
+                    print(kind, "unavailable:", type(err).__name__, file=sys.stderr)
+                    failed = True
+            if failed:
+                sys.exit(1)
 
 
 if __name__ == "__main__":

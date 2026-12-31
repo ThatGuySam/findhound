@@ -463,7 +463,8 @@ def cloud():
         )
 
 
-def antigravity():
+def antigravity_rows():
+    """Yield (id, title, updated, preview, tags)."""
     projects = {}
     for path in (HOME / ".gemini/config/projects").glob("*.json"):
         row = read_json(path)
@@ -488,20 +489,22 @@ def antigravity():
                         for u in folders
                         if isinstance(u, str) and u.startswith("file://")
                     ]
-                    emit(
-                        "Antigravity",
-                        uid,
-                        title,
-                        when,
-                        preview,
-                        tags=t.make(
-                            project=projects.get(project), repo=map(t.repo, folders)
-                        ),
+                    tags = t.make(
+                        project=projects.get(project), repo=map(t.repo, folders)
                     )
+                    yield uid, title, when, preview, tags
+
+
+def antigravity():
+    for uid, title, when, preview, tags in antigravity_rows():
+        emit("Antigravity", uid, title, when, preview, tags=tags)
 
 
 def t3_rows(db):
-    """Yield (id, title, updated, prompts, project, folder, fields) from either layout."""
+    """Yield (id, title, updated, prompts, project, fields) from either layout.
+
+    Calling prompts reads them, newest first.
+    """
     v2 = "orchestration_v2_projection_"
     projects = {}
     if columns(db, "projection_projects"):
@@ -516,7 +519,7 @@ def t3_rows(db):
         for uid, title, when, project, archived, raw in db.execute(
             f"SELECT thread_id,title,updated_at,project_id,archived_at,payload_json FROM {v2}threads WHERE deleted_at IS NULL"
         ):
-            prompts = db.execute(
+            prompts = lambda uid=uid: db.execute(
                 f"SELECT json_extract(payload_json,'$.text') FROM {v2}messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
                 (uid,),
             )
@@ -537,7 +540,7 @@ def t3_rows(db):
         for uid, title, when, project, *values in db.execute(
             f"SELECT thread_id,title,updated_at,{project},{picked} FROM projection_threads WHERE deleted_at IS NULL"
         ):
-            prompts = db.execute(
+            prompts = lambda uid=uid: db.execute(
                 "SELECT text FROM projection_thread_messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
                 (uid,),
             )
@@ -582,7 +585,7 @@ def t3():
                     uid,
                     title,
                     when,
-                    " ".join((x[0] or "")[:800] for x in prompts),
+                    " ".join((x[0] or "")[:800] for x in prompts()),
                     tags=t3_tags(project, fields),
                 )
 
@@ -615,7 +618,9 @@ def files(roots=None):
             dirs[:] = [
                 d
                 for d in dirs
-                if not d.startswith(".") and d not in skip and not private(Path(base) / d)
+                if not d.startswith(".")
+                and d not in skip
+                and not private(Path(base) / d)
             ]
             for name in names:
                 p = Path(base) / name

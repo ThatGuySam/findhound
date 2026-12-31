@@ -5,11 +5,11 @@ fn sample() -> State {
         settings: true
         setting: 1
         rows: [
-            Setting { kind: "section", id: "open", label: "Opening", detail: "", value: "", options: [] }
-            Setting { kind: "choice", id: "browser", label: "Open links in", detail: "", value: "Safari", options: ["System default", "Safari", "Arc"] }
-            Setting { kind: "section", id: "history", label: "Search history", detail: "", value: "", options: [] }
-            Setting { kind: "switch", id: "remember", label: "Remember searches", detail: "", value: "on", options: [] }
-            Setting { kind: "button", id: "clear", label: "No saved searches", detail: "", value: "", options: [] }
+            Setting { kind: "section", id: "open", label: "Opening", detail: "", value: "", options: [], icons: [] }
+            Setting { kind: "choice", id: "browser", label: "Open links in", detail: "", value: "Safari", options: ["System default", "Safari", "Arc", "More…"], icons: ["web-other", "a", "b", ""] }
+            Setting { kind: "section", id: "history", label: "Search history", detail: "", value: "", options: [], icons: [] }
+            Setting { kind: "switch", id: "remember", label: "Remember searches", detail: "", value: "on", options: [], icons: [] }
+            Setting { kind: "button", id: "clear", label: "No saved searches", detail: "", value: "", options: [], icons: [] }
         ]
     }
 }
@@ -28,7 +28,10 @@ test "settings keys move, choose, flip and close" {
     assert key(mut w, mut s, .Right) == "set\tbrowser\tArc"
     assert key(mut w, mut s, .Left) == "set\tbrowser\tSystem default"
     assert key(mut w, mut s, .Up) == "" && s.setting == 1
-    assert key(mut w, mut s, .Space) == ""
+    assert key(mut w, mut s, .Space) == "set\tbrowser\tMore…"
+    // Arrows stop at the last real choice instead of asking for more.
+    s.rows[1].value = "Arc"
+    assert key(mut w, mut s, .Right) == ""
     assert key(mut w, mut s, .Down) == "" && s.setting == 3 && s.keys
     assert key(mut w, mut s, .Right) == ""
     assert key(mut w, mut s, .Space) == "set\tremember\toff"
@@ -65,6 +68,33 @@ test "clicking an option or a switch queues its change" {
     let assert .Some(remember) = w.control(rows.child("group3").child("setting3").child("switch"))
     w.dispatch_pick_with(mut s, remember, draw, on)
     assert s.target == "set\tremember\toff" && !s.keys
+}
+test "an option with an icon can be clicked" {
+    let w = ui.Scene.new<Msg>(750.0, 568.0)
+    let s = sample()
+    s.icon_names.push("b")
+    s.icon_images.push(ui.ImageId { index: 1u32 })
+    let _ = key(mut w, mut s, .Up)
+    let option = ui.key("settings-page").child("rows").child("group1").child("setting1").child("options").child("line0").child("option2")
+    let assert .Some(arc) = w.control(option)
+    w.dispatch_pick_with(mut s, arc, draw, on)
+    assert s.target == "set\tbrowser\tArc"
+}
+test "settings scroll to keep the current row in view" {
+    let w = ui.Scene.new<Msg>(750.0, 568.0)
+    let s = sample()
+    for i in 0..12 { s.rows.push(Setting { kind: "switch", id: "app${i}", label: "App ${i}", detail: "", value: "off", options: [], icons: [] }) }
+    let list = ui.key("settings-page").child("rows")
+    let _ = key(mut w, mut s, .Up)
+    for _ in 0..14 { let _ = key(mut w, mut s, .Down); follow_setting(mut w, mut s) }
+    let _ = key(mut w, mut s, .Right)
+    let assert .Some(view) = w.rect_of(list)
+    let assert .Some(row) = w.rect_of(list.child("group3").child("setting${s.setting}"))
+    assert s.setting == 16 && w.scroll_of(list) > 0.0 && row.y + row.h <= view.y + view.h + 0.01
+    for _ in 0..14 { let _ = key(mut w, mut s, .Up); follow_setting(mut w, mut s) }
+    let _ = key(mut w, mut s, .Up)
+    let assert .Some(first) = w.rect_of(list.child("group1").child("setting1"))
+    assert s.setting == 1 && first.y >= view.y - 0.01
 }
 fn found(n: u64) -> State {
     let s = State {}

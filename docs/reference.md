@@ -117,8 +117,8 @@ The store contains private paths, settings and excerpts.
 
 ## Incremental indexing on macOS
 
-Choose the local histories to include. The schedule is off until enabled. The
-following examples use codex, claude-code and opencode. Omit any unwanted source.
+Choose the local histories to include: codex, claude-code, opencode, t3 or
+antigravity. The schedule is off until enabled. Omit any unwanted source.
 
 ```sh
 recall config background run codex --batch 12
@@ -132,8 +132,9 @@ The per-user LaunchAgent runs at load and every 15 minutes with background
 priority. It checks newest records first and reads up to the batch size of
 changed or unindexed sessions per source. It keeps up to 2,000 per source,
 with up to 32,000 characters of user text per session. Codex reads at most
-160 prompts, OpenCode reads 64 text parts and Claude Code skips files over
-32 MB. The schedule uses local data only. It does not call an agent, pull
+160 prompts, OpenCode reads 64 text parts, T3 reads 20 prompts and Claude Code
+skips files over 32 MB. Antigravity keeps only a title and preview. A source
+that fails does not stop the others. The schedule uses local data only. It does not call an agent, pull
 cloud history or embed. Stop the schedule before clearing.
 Existing base snapshots and vectors have separate lifecycles.
 
