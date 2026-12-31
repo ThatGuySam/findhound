@@ -217,6 +217,14 @@ impl Model {
 }
 impl Render for Model {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.data.retry();
+        if self.data.loading.is_some() {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(search::RETRY).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
+        }
         let s = &self.data;
         if let Some(rows) = &s.settings {
             return self.settings_page(rows, cx).into_any_element();
@@ -230,6 +238,8 @@ impl Render for Model {
             .p_4()
             .gap_1()
             .track_focus(&self.focus)
+            .capture_any_mouse_down(cx.listener(|this, _, _, _| this.data.press_changed(true)))
+            .capture_any_mouse_up(cx.listener(|this, _, _, _| this.data.press_changed(false)))
             .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, _, cx| {
                 let dy = e.delta.pixel_delta(px(20.)).y;
                 let s = &mut this.data;
@@ -251,7 +261,7 @@ impl Render for Model {
                     "up" => s.shift(-1),
                     "down" => s.shift(1),
                     "enter" => {
-                        s.open(s.pos, k.modifiers.alt as usize);
+                        s.enter(k.modifiers.alt as usize);
                         // Show all replaces the search.
                         q = s.query.clone();
                     }
@@ -336,7 +346,7 @@ impl Render for Model {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.data.open(i, 0);
+                    this.data.click(i, None);
                     cx.notify()
                 }))
                 .when(!r.missing.is_empty(), |el| {
@@ -389,7 +399,7 @@ impl Render for Model {
                         })
                         .child(label.clone())
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.data.open(i, j);
+                            this.data.click(i, Some(j));
                             cx.notify()
                         })),
                 );
@@ -407,7 +417,29 @@ impl Render for Model {
                     .child(buttons),
             );
         }
-        if s.hits.is_empty() {
+        if let Some(loading) = s.loading {
+            let glow = 0.10 + 0.08 * s.pulse();
+            let bar = |w: f32, h: f32| {
+                let color = gpui::rgba(0xffffff00 | (glow * 255.) as u32);
+                div().w(px(w)).h(px(h)).rounded_sm().bg(color)
+            };
+            // The same places as the results, so that nothing moves when they arrive.
+            let slot = || div().flex().items_center().h(px(53.)).px_3().rounded_lg();
+            for i in 0..search::PLACEHOLDERS {
+                let width = 190. + (i * 67 % 130) as f32;
+                let lines = div().flex().flex_col().gap(px(7.));
+                let lines = lines.child(bar(width, 11.)).child(bar(120., 8.));
+                page = page.child(slot().bg(rgb(0x1c1c20)).child(lines));
+            }
+            if loading.others {
+                let button = Self::button("this-device", "Search this device only", false, None)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.data.click_this_device();
+                        cx.notify()
+                    }));
+                page = page.child(slot().justify_center().child(button));
+            }
+        } else if s.hits.is_empty() {
             page = page.child(if s.failed {
                 "Search unavailable"
             } else {

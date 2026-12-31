@@ -43,7 +43,8 @@ repeats that copy.
 
 These are results of their own, beside chats and files. They must match every
 word you type, and they stay out of the Recent list. `source:sites` lists one
-kind, and `device:server` lists what was copied from one computer.
+kind, and `device:server` lists what was copied from one computer. `device:this`
+leaves out everything copied from others.
 
 | Result | Where it comes from | Opens |
 | --- | --- | --- |

@@ -1,7 +1,16 @@
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdout, Command, Stdio},
+    time::{Duration, Instant},
 };
+/// A press this soon after the list changes was aimed at what was there before.
+/// Nobody can see a new row, move to it and press in this time.
+const LATE: Duration = Duration::from_millis(200);
+/// Placeholder rows while a search waits. The button takes the slot after them.
+pub const PLACEHOLDERS: usize = 6;
+/// How often to ask again while a search waits.
+pub const RETRY: Duration = Duration::from_millis(50);
+#[derive(Clone)]
 pub struct Item {
     pub title: String,
     /// Byte ranges of the title that matched the search.
@@ -38,9 +47,49 @@ impl Setting {
         matches!(self.kind.as_str(), "choice" | "switch" | "button")
     }
 }
+/// A search that waits for records to load.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loading {
+    /// Leaving out other computers would help.
+    pub others: bool,
+}
+/// What the results area showed, and since when.
+#[derive(Clone)]
+struct Shown {
+    since: Instant,
+    /// Counts the replies to searches, as the palette does.
+    number: usize,
+    /// The first row on screen.
+    top: usize,
+    hits: Vec<Item>,
+    loading: Option<Loading>,
+}
+/// What a press was aimed at.
+#[derive(Debug, PartialEq)]
+enum Aim {
+    Open {
+        number: usize,
+        row: usize,
+        action: usize,
+    },
+    ThisDevice,
+    Nothing,
+}
 pub struct Search {
     process: Child,
     reply: BufReader<ChildStdout>,
+    number: usize,
+    since: Instant,
+    /// Lists that were on screen until a moment ago, oldest first.
+    past: Vec<Shown>,
+    /// When the mouse button went down, and whether it still is.
+    pressed: Option<Instant>,
+    released: Option<Instant>,
+    held: bool,
+    /// Return was pressed while the search waits. Holds the action to run.
+    queued: Option<usize>,
+    /// Some while placeholders stand in for the results.
+    pub loading: Option<Loading>,
     pub hits: Vec<Item>,
     pub pos: usize,
     pub query: String,
@@ -77,6 +126,14 @@ impl Search {
         let mut s = Self {
             process,
             reply,
+            number: 0,
+            since: Instant::now(),
+            past: vec![],
+            pressed: None,
+            released: None,
+            held: false,
+            queued: None,
+            loading: None,
             hits: vec![],
             pos: 0,
             query: String::new(),
@@ -104,10 +161,62 @@ impl Search {
         s
     }
     pub fn filter(&mut self, q: &str) {
+        self.queued = None;
+        let now = Instant::now();
+        let top = self.visible().start;
+        let old = Shown {
+            since: self.since,
+            number: self.number,
+            top,
+            hits: std::mem::take(&mut self.hits),
+            loading: self.loading,
+        };
+        // Before the first reply there was no list.
+        if old.number > 0 {
+            self.past.push(old);
+        }
+        self.since = now;
+        // Keep the lists shown within the last moment and the one before them.
+        let recent = |s: &Shown| now.duration_since(s.since) < 2 * LATE;
+        let keep = self.past.iter().position(recent);
+        let first = keep.unwrap_or(self.past.len()).saturating_sub(1);
+        self.past.drain(..first);
+        self.ask(q);
+    }
+    /// While a search waits, ask again. Results replace the placeholders once, and not
+    /// under a pressed mouse button.
+    pub fn retry(&mut self) {
+        // The click itself can arrive just after the button comes up.
+        let held = self.held || self.released.is_some_and(|t| t.elapsed() < RETRY);
+        if self.loading.is_none() || held || self.settings.is_some() {
+            return;
+        }
+        let old = Shown {
+            since: self.since,
+            number: self.number,
+            top: 0,
+            hits: vec![],
+            loading: self.loading,
+        };
+        let query = self.query.clone();
+        self.ask(&query);
+        if self.loading != old.loading {
+            self.past.push(old);
+            self.since = Instant::now();
+        }
+        if self.loading.is_none() {
+            if let Some(action) = self.queued.take() {
+                self.enter(action);
+            }
+        }
+    }
+    fn ask(&mut self, q: &str) {
         self.query = q.into();
         self.pos = 0;
         self.hits.clear();
+        self.loading = None;
         self.failed = true;
+        self.number += 1;
         let mut buf = Vec::new();
         if writeln!(
             self.process.stdin.as_mut().unwrap(),
@@ -122,6 +231,12 @@ impl Search {
         }
         for line in String::from_utf8_lossy(&buf).lines() {
             let v: Vec<_> = line.split('\t').collect();
+            if let ["", "loading", others] = v[..] {
+                self.loading = Some(Loading {
+                    others: others == "1",
+                });
+                continue;
+            }
             if v.len() != 9 {
                 self.hits.clear();
                 return;
@@ -309,20 +424,117 @@ impl Search {
         }
         true
     }
-    pub fn open(&mut self, i: usize, slot: usize) {
-        if let Some(item) = self.hits.get(i) {
-            let slot = if slot >= item.actions.len() { 0 } else { slot };
-            // Show all lists what belongs to a project, section or device.
-            if item.actions.get(slot).is_some_and(|a| a == "Show all") {
-                return self.search_reply(&format!("show:{i}"));
-            }
-            let _ = writeln!(self.process.stdin.as_mut().unwrap(), "\t{i}:{slot}");
+    /// The mouse button went down or up on a row or button.
+    pub fn press_changed(&mut self, down: bool) {
+        self.held = down;
+        let now = Some(Instant::now());
+        if down {
+            (self.pressed, self.released) = (now, None);
+        } else {
+            self.released = now;
         }
+    }
+    /// Return runs the first action of the picked row, or another one. It always means
+    /// the latest search, so it waits if the results are not there yet.
+    pub fn enter(&mut self, action: usize) {
+        if self.loading.is_some() {
+            self.queued = Some(action);
+        } else {
+            self.run(self.number, self.pos, action);
+        }
+    }
+    /// A click on a row that is on screen now, or on one of its buttons. It counts for
+    /// what was there when the button went down, if the list has just changed.
+    pub fn click(&mut self, row: usize, button: Option<usize>) {
+        // A press that was let go elsewhere has nothing to do with this click, which can
+        // also come from the keyboard.
+        let stale = self.released.is_some_and(|t| t.elapsed() > LATE);
+        let pressed = self.pressed.take().filter(|_| !stale);
+        let at = pressed.unwrap_or_else(Instant::now);
+        self.held = false;
+        match self.aim(at, row, button) {
+            Aim::Open {
+                number,
+                row,
+                action,
+            } => self.run(number, row, action),
+            Aim::ThisDevice => {
+                let query = format!("{} device:this", self.query.trim());
+                self.filter(query.trim())
+            }
+            Aim::Nothing => {}
+        }
+    }
+    /// A click on Search this device only.
+    pub fn click_this_device(&mut self) {
+        self.click(PLACEHOLDERS, None)
+    }
+    fn aim(&self, at: Instant, row: usize, button: Option<usize>) -> Aim {
+        let slot = row - self.visible().start.min(row);
+        let settled = |since: Instant| at.saturating_duration_since(since) >= LATE;
+        // The latest list that had been there long enough, or else the oldest one.
+        let past = if settled(self.since) {
+            None
+        } else {
+            let found = self.past.iter().rev().find(|s| settled(s.since));
+            found.or(self.past.first())
+        };
+        let (number, top, hits, loading) = match past {
+            Some(s) => (s.number, s.top, &s.hits, s.loading),
+            None => (self.number, self.visible().start, &self.hits, self.loading),
+        };
+        if let Some(loading) = loading {
+            return if slot == PLACEHOLDERS && loading.others {
+                Aim::ThisDevice
+            } else {
+                Aim::Nothing
+            };
+        }
+        let row = top + slot;
+        let Some(item) = hits.get(row) else {
+            return Aim::Nothing;
+        };
+        // Buttons line up on the right, so count from there.
+        let shown = self.hits.get(self.visible().start + slot);
+        let action = button.map_or(0, |b| {
+            let count = shown.map_or(b + 1, |s| s.actions.len());
+            (item.actions.len() + b).saturating_sub(count)
+        });
+        Aim::Open {
+            number,
+            row,
+            action,
+        }
+    }
+    fn run(&mut self, number: usize, row: usize, action: usize) {
+        let past = self.past.iter().find(|s| s.number == number);
+        let hits = past.map_or(&self.hits, |s| &s.hits);
+        let Some(item) = hits.get(row) else { return };
+        let action = if action < item.actions.len() {
+            action
+        } else {
+            0
+        };
+        // Show all lists what belongs to a project, section or device.
+        if item.actions.get(action).is_some_and(|a| a == "Show all") {
+            return self.search_reply(&format!("show:{number}/{row}"));
+        }
+        let stdin = self.process.stdin.as_mut().unwrap();
+        let _ = writeln!(stdin, "\t{number}/{row}:{action}");
+    }
+    /// How bright the placeholders are now, from 0 to 1.
+    pub fn pulse(&self) -> f32 {
+        let turn = self.since.elapsed().as_secs_f32() / 1.4;
+        0.5 - 0.5 * (turn * std::f32::consts::TAU).cos()
     }
 }
 #[test]
 fn check() {
     let mut s = Search::load();
+    while s.loading.is_some() {
+        std::thread::sleep(RETRY);
+        s.retry();
+    }
     assert!(!s.failed);
     assert!(!s.hits.is_empty());
     s.shift(-1);
@@ -333,7 +545,9 @@ fn check() {
 #[test]
 fn settings() {
     // Demo mode answers from fixed sample rows and saves nothing.
-    if std::env::var("RECALL_DEMO").as_deref() != Ok("1") {
+    if std::env::var("RECALL_DEMO").as_deref() != Ok("1")
+        || std::env::var_os("RECALL_SLOW").is_some()
+    {
         return;
     }
     let mut s = Search::load();
@@ -365,4 +579,82 @@ fn settings() {
     assert_eq!((s.setting, value(&s, &id(&s))), (i, "on".into()));
     s.settings_key("escape");
     assert!(s.settings.is_none() && !s.hits.is_empty());
+}
+#[test]
+fn late_clicks() {
+    if std::env::var("RECALL_DEMO").as_deref() != Ok("1")
+        || std::env::var_os("RECALL_SLOW").is_some()
+    {
+        return;
+    }
+    let ms = Duration::from_millis;
+    let mut s = Search::load();
+    let open = |number, row, action| Aim::Open {
+        number,
+        row,
+        action,
+    };
+    let first = s.number;
+    let start = s.since;
+    // Nothing came before the first list.
+    assert_eq!(s.aim(start, 1, None), open(first, 1, 0));
+    std::thread::sleep(LATE);
+    s.filter("conference");
+    let (now, second) = (s.since, s.number);
+    assert_eq!(second, first + 1);
+    // Just after the change, the press was aimed at the first list. Later it was not.
+    assert_eq!(s.aim(now + ms(50), 1, None), open(first, 1, 0));
+    assert_eq!(s.aim(now + ms(250), 1, None), open(second, 1, 0));
+    // The same button from the right, or the row itself where there was no button.
+    let (old, new) = (s.past.last().unwrap().hits.clone(), s.hits.clone());
+    for (row, item) in new.iter().enumerate() {
+        for button in 0..item.actions.len() {
+            let right = item.actions.len() - button;
+            let was = old[row].actions.len().saturating_sub(right);
+            assert_eq!(s.aim(now, row, Some(button)), open(first, row, was));
+        }
+    }
+    // Typing fast does not bring back a list that nobody had time to see.
+    s.filter("conf");
+    assert_eq!(s.aim(s.since + ms(20), 0, None), open(first, 0, 0));
+    // Placeholders open nothing, and their button keeps working for a moment.
+    std::thread::sleep(LATE);
+    s.past.push(Shown {
+        since: s.since,
+        number: s.number,
+        top: 0,
+        hits: vec![],
+        loading: Some(Loading { others: true }),
+    });
+    s.since = Instant::now();
+    assert_eq!(s.aim(s.since, 0, None), Aim::Nothing);
+    assert_eq!(s.aim(s.since, PLACEHOLDERS, Some(0)), Aim::ThisDevice);
+}
+#[test]
+fn waiting_for_other_computers() {
+    // Run with RECALL_DEMO=1 RECALL_SLOW=400, which loads the sample data in two steps.
+    if std::env::var_os("RECALL_SLOW").is_none() {
+        return;
+    }
+    let mut s = Search::load();
+    s.filter("conference");
+    assert_eq!(s.loading, Some(Loading { others: true }));
+    // Nothing changes under a pressed button.
+    s.press_changed(true);
+    std::thread::sleep(Duration::from_millis(1000));
+    s.retry();
+    assert!(s.loading.is_some());
+    s.press_changed(false);
+    s.retry();
+    assert!(s.loading.is_none() && !s.hits.is_empty());
+    let mut s = Search::load();
+    s.filter("conference");
+    std::thread::sleep(LATE);
+    s.click_this_device();
+    assert_eq!(s.query, "conference device:this");
+    while s.loading.is_some() {
+        std::thread::sleep(RETRY);
+        s.retry();
+    }
+    assert!(!s.hits.is_empty());
 }
