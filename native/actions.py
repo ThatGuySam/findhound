@@ -13,6 +13,11 @@ import sys
 import tempfile
 from urllib.parse import unquote, urlsplit
 
+try:
+    from native import live
+except ImportError:  # Run as a script, the folder on the path is this one.
+    import live
+
 APP = Path(__file__).resolve().parents[1]
 # The finder binary passes the shared data folder. See home() in store.py.
 ROOT = Path(os.environ.get("RECALL_HOME") or APP / "local")
@@ -69,6 +74,7 @@ ALERT = """on run argv
 end run"""
 DETAILS = "This conversation can't be opened"
 APPS = {
+    "Claude Code": "Claude",
     "ChatGPT": "ChatGPT",
     "Claude Cloud": "Claude",
     "T3": "T3 Code (Nightly)",
@@ -186,6 +192,36 @@ def session(source, value):
     return value, folder
 
 
+def go(target):
+    """Show an open Rex tab. Its own process keeps Rex errors readable in reason()."""
+    if not re.fullmatch(r"rex:[\w:-]+/[\w:-]+", target):
+        raise ValueError("Invalid Rex tab")
+    return [sys.executable, str(APP / "native/live.py"), "go", target]
+
+
+def open_tab(source, uid):
+    """Return the Rex tab that shows this conversation now, if there is one."""
+    try:
+        for item in live.rex_items():
+            if (item["source"], item["uid"]) == (source, uid):
+                return item["open"]
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        pass  # Not knowing what is open must not stop anything from opening.
+    return ""
+
+
+def destination(source, label, value, uid, p):
+    """Prefer a tab that is already open. The list on screen can be out of date."""
+    if label == "Go to" and source not in RESUME:
+        return go(value)
+    if label in ("Terminal", "Resume", "Go to") and source in RESUME:
+        uid = uid or value
+        if tab := open_tab(source, uid):
+            return go(tab)
+        label, value = "Terminal", uid
+    return command(source, label, value, p)
+
+
 def command(source, label, value, p):
     # Apps built before December 31 still send the old Resume label.
     if label in ("Terminal", "Resume"):
@@ -247,8 +283,9 @@ def main():
         labels = json.loads(sys.argv[2])
         print(dialog("Recent searches", labels) if labels else "")
     else:
-        source, label, value, query = json.load(sys.stdin)
-        cmd = command(source, label, value, prefs())
+        # Finders built before December 31 do not send the ID.
+        source, label, value, query, *uid = json.load(sys.stdin)
+        cmd = destination(source, label, value, uid[0] if uid else "", prefs())
         if not os.getenv("RECALL_DRY_RUN"):
             subprocess.run(
                 cmd,
