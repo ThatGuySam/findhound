@@ -31,7 +31,17 @@ fn column(data: [u8], start: u64, n: u64) -> str {
     let b = std.bytes.find_byte(data, a, data.len(), '\t')
     std.text.from_utf8_lossy(data[a..b])
 }
-// The last column lists one icon name per action, each followed by a comma.
+/// Why nothing can open this conversation. Empty when it can be opened.
+fn missing(data: [u8], start: u64) -> str {
+    let end = std.bytes.find_byte(data, start, data.len(), '\n')
+    let a = start
+    for _ in 0..8 {
+        a = std.bytes.find_byte(data, a, end, '\t') + 1
+        if a > end { return "" }
+    }
+    std.text.from_utf8_lossy(data[a..end])
+}
+// The eighth column lists one icon name per action, each followed by a comma.
 fn icon(s: State, start: u64, n: u64) -> ui.ImageId {
     let data = std.bytes.of_str(s.data)
     let a = start
@@ -257,8 +267,8 @@ fn cut(mut v: ui.View<Msg>, text: str, room: f32) -> str {
     ""
 }
 /// The title in pieces, with a background behind each matched word. The ranges follow the
-/// fourth comma of the last column, as in 3-7 12-15, and count bytes of the whole title.
-fn draw_title(s: State, start: u64, title: str, top: str, mut v: ui.View<Msg>) {
+/// fourth comma of the eighth column, as in 3-7 12-15, and count bytes of the whole title.
+fn draw_title(s: State, start: u64, title: str, top: str, ink: ui.StyleId, mut v: ui.View<Msg>) {
     let mark = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x7a5600u32, 1.0)), radius: 3.0, corners: .Squircle })
     let data = std.bytes.of_str(s.data)
     let text = std.bytes.of_str(top)
@@ -278,14 +288,14 @@ fn draw_title(s: State, start: u64, title: str, top: str, mut v: ui.View<Msg>) {
         if c == '-' { first = n; n = 0; continue }
         let end = if n < kept { n } else { kept }
         if digits && first >= from && first < end {
-            if first > from { v.text("plain${from}", std.text.from_utf8_lossy(text[from..first]), ui.StyleId.none()) }
+            if first > from { v.text("plain${from}", std.text.from_utf8_lossy(text[from..first]), ink) }
             v.text("mark${first}", std.text.from_utf8_lossy(text[first..end]), mark)
             from = end
         }
         n = 0
         if c != ' ' { break }
     }
-    if from < text.len() { v.text("plain${from}", std.text.from_utf8_lossy(text[from..text.len()]), ui.StyleId.none()) }
+    if from < text.len() { v.text("plain${from}", std.text.from_utf8_lossy(text[from..text.len()]), ink) }
 }
 fn draw(s: State, mut v: ui.View<Msg>) {
     if s.settings { draw_settings(s, mut v); return }
@@ -317,7 +327,9 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             let a = s.hits[i]
             let title = column(s.data, a, 0)
             let source = column(s.data, a, 1)
+            let why = missing(std.bytes.of_str(s.data), a)
             let style = if i == s.picked { selected } else { normal }
+            let ink = if why.is_empty() { ui.StyleId.none() } else { muted }
             v.row("row${i}", ui.Box { h: .Fixed(50.0), gap: 6.0, align: .Center }) { mut v =>
                 // Window padding 36, row padding 20 and 8 for rounding, then each action with its icon and gap.
                 let room = v.width() - 64.0
@@ -332,9 +344,11 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 v.col("item${i}", ui.Box { w: .Fill, h: .Fill, justify: .Center, style: style }) { mut v =>
                     v.on_click(.Go(i, 0))
                     v.describe_label("${top}\n${below}")
-                    v.row("title", ui.Box { w: .Hug }) { mut v => draw_title(s, a, title, top, mut v) }
+                    v.row("title", ui.Box { w: .Hug }) { mut v => draw_title(s, a, title, top, ink, mut v) }
                     v.text("detail", below, ui.StyleId.none())
                 }
+                let item = v.scope_id().child("item${i}")
+                if !why.is_empty() && v.hover_within(item) { hint = why.clone() }
                 for j in 0..4 {
                     let action = column(s.data, a, if j == 3 { 6u64 } else { j+2 })
                     if !action.is_empty() {
@@ -350,7 +364,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                             }
                             v.text("label", action, ui.StyleId.none())
                         }
-                        if v.hover_within(id) { hint = "${action} · ${source}" }
+                        if v.hover_within(id) { hint = if action == "Details" { why.clone() } else { "${action} · ${source}" } }
                     }
                 }
             }

@@ -207,3 +207,6 @@ python3 -m unittest
 ```
 
 [native/README.md](../native/README.md) covers checks for the Mac apps.
+
+On a Mac the native apps also list open Rex tabs, mark what is already open and
+go there first. See [what is open now](../native/README.md#what-is-open-now).

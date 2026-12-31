@@ -1,5 +1,5 @@
 // Reads the catalog written by store.py. Every client goes through this file.
-use super::Index;
+use super::{missing, Index};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
@@ -96,6 +96,8 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
             "tags": tags, "text": text(8)?,
         }));
     }
+    let user = env::var_os("HOME").unwrap_or_default();
+    missing::mark(&mut index, Path::new(&user));
     Ok((version, index))
 }
 

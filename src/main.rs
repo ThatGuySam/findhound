@@ -1,3 +1,5 @@
+mod live;
+mod missing;
 mod palette;
 mod preview;
 mod store;
@@ -26,6 +28,8 @@ struct Index {
     postings: HashMap<String, Vec<usize>>,
     counts: BTreeMap<String, usize>,
     facets: BTreeMap<&'static str, BTreeMap<String, usize>>,
+    // Conversation position by source and ID, to match what is open now.
+    ids: HashMap<(String, String), usize>,
     // First spelling of each tag. Git remotes differ in letter case for one repository.
     spellings: HashMap<String, String>,
     // Words that dictation gets wrong, from overrides.json, with what was meant.
@@ -168,6 +172,11 @@ impl Index {
                 self.postings.insert(key.to_owned(), vec![i]);
             }
         }
+        if m["source"] != "Files" {
+            if let (Some(source), Some(uid)) = (m["source"].as_str(), m["uid"].as_str()) {
+                self.ids.entry((source.into(), uid.into())).or_insert(i);
+            }
+        }
         self.docs.push(Doc {
             thread: m["source"] != "Files",
             updated: m["updated"].as_i64().unwrap_or_default(),
@@ -176,7 +185,16 @@ impl Index {
             body,
         })
     }
+    fn find(&self, source: &str, uid: &str) -> Option<&Value> {
+        let i = self.ids.get(&(source.to_owned(), uid.to_owned()))?;
+        Some(&self.docs[*i].meta)
+    }
     fn search(&self, q: &str, source: &str, limit: usize) -> Vec<&Value> {
+        let hits = self.ranked(q, source, limit);
+        hits.into_iter().map(|(_, _, doc)| doc).collect()
+    }
+    // Score, time and record, best first.
+    fn ranked(&self, q: &str, source: &str, limit: usize) -> Vec<(usize, i64, &Value)> {
         let (q, filters) = tags::parse(q);
         let q = q.trim().to_lowercase();
         let terms: Vec<_> = words(&q).take(16).collect();
@@ -275,6 +293,9 @@ impl Index {
                     score += 12 + (6usize.saturating_sub(d.body.len() / 200))
                 }
             }
+            if !missing::reason(&d.meta).is_empty() {
+                score = score.saturating_sub(missing::PENALTY)
+            }
             hits.push((score, d.updated, i));
         }
         if hits.len() > limit {
@@ -283,7 +304,7 @@ impl Index {
         }
         hits.sort_unstable_by(|a, b| b.cmp(a));
         hits.into_iter()
-            .map(|(_, _, i)| &self.docs[i].meta)
+            .map(|(score, updated, i)| (score, updated, &self.docs[i].meta))
             .collect()
     }
 }
@@ -455,7 +476,14 @@ fn main() -> io::Result<()> {
                 5 => json!({}),
                 _ => json!({"project":"Conference","status":"active"}),
             };
-            index.add(json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags,"text":text}));
+            let mut doc = json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags,"text":text});
+            if n == 2 {
+                doc["missing"] = json!(missing::EXAMPLE);
+            }
+            if n == 5 {
+                doc["open"] = json!("rex:sample/tab");
+            }
+            index.add(doc);
         }
         return palette::run(store::Live::fixed(index));
     }
@@ -567,6 +595,24 @@ fn freshness_respects_specificity() {
         i.search("dana monroe mailbox", "", 8)[0]["title"],
         "Annual meeting"
     );
+}
+
+#[test]
+fn missing_files_rank_lower() {
+    let mut i = Index::default();
+    for (title, text, gone) in [
+        ("Venue visit", "", "gone"),
+        ("Venue", "", ""),
+        ("Notes", "venue", ""),
+        ("Calendar shortlist", "", "gone"),
+        ("Calendar", "", ""),
+    ] {
+        i.add(json!({"source":"Codex","title":title,"text":text,"missing":gone}));
+    }
+    let first = |q: &str| i.search(q, "", 8)[0]["title"].as_str().unwrap().to_string();
+    assert_eq!(i.search("venue", "", 8)[2]["title"], "Venue visit");
+    // A clearly better match still leads.
+    assert_eq!(first("calendar shortlist"), "Calendar shortlist");
 }
 
 #[test]

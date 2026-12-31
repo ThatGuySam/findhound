@@ -312,14 +312,18 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
         } else {
             t.control_off
         };
-        let label = col()
+        let mut label = col()
             .grow(1.)
             .min_w(0.)
             .gap(2.)
             .child(
                 text(r.title.clone())
                     .font(type_::BODY)
-                    .color(t.text)
+                    .color(if r.missing.is_empty() {
+                        t.text
+                    } else {
+                        t.text_secondary
+                    })
                     .truncate()
                     .text_highlights(r.marks.iter().map(|m| {
                         let mark = rune::hex(&format!("#{:06x}", search::MARK)).unwrap();
@@ -337,6 +341,9 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                     .truncate(),
             )
             .on_press(move |s: &mut Model| s.search.borrow_mut().open(i, 0));
+        if !r.missing.is_empty() {
+            label = label.help(r.missing.clone());
+        }
         let mut line = row()
             .key(format!("hit{i}"))
             .w_full()
@@ -361,7 +368,11 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                     .radius(6.)
                     .fill(t.bg)
                     .child(text(action.clone()).font(type_::LABEL).color(t.text))
-                    .help(format!("{} · {}", action, r.source))
+                    .help(if action == "Details" {
+                        r.missing.clone()
+                    } else {
+                        format!("{} · {}", action, r.source)
+                    })
                     .on_press(move |s: &mut Model| s.search.get_mut().open(i, j)),
             );
         }
