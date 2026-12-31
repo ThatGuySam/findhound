@@ -510,6 +510,8 @@ fn placeholders_turn_into_results_in_place() {
         return;
     }
     let env = rune::Env::new(true, 1.0);
+    // Loading fonts can take longer than the sample data does, so draw once first.
+    rune::Runtime::new(create(), view, (720., 558.), rune::Env::new(true, 1.0)).frame(0.05);
     let mut rt = rune::Runtime::new(create(), view, (720., 558.), env);
     let place = |rt: &rune::Runtime<Model>, key: &str| {
         let all = rt.elements();
