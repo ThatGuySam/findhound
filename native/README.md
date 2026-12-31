@@ -261,7 +261,8 @@ setting and searches again, to check that replies stay in step.
 
 If Recall can't read an app any more and can't fix that itself, a result marked
 "Needs you" comes first until you type. Its hover text and Details say what
-happened and what to do. It disappears after the next scan that works. See
+happened and what to do. When an app's folder is missing, Choose folder opens a
+picker, and Settings shows the same button under that app. It disappears after the next scan that works. See
 [when another app changes](../docs/reference.md#when-another-app-changes).
 
 ## Conversations whose file is missing

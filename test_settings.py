@@ -111,6 +111,28 @@ class Settings(unittest.TestCase):
             settings.change("browser", "Other app…")  # A click that was waiting.
         run.assert_not_called()
 
+    def test_an_app_that_moved_asks_for_its_folder(self):
+        with patch.object(settings.store, "ROOT", self.root):
+            with settings.store.opened() as db, settings.store.change(db):
+                problem = settings.locate.explain("t3")
+                settings.store.note(db, "local:T3", error=problem)
+                settings.store.note(db, "local:Codex", error="Busy.")
+            keys = [r[1] for r, _ in self.rows()]
+            self.assertEqual(keys[keys.index("t3") + 1], "folder-t3")
+            self.assertNotIn("folder-codex", keys)
+            self.assertEqual(self.row("folder-t3")[2], "T3 Code's folder was not found")
+            # Without the Mac picker, say what else works.
+            section, message = settings.change("folder-t3", "")
+            self.assertEqual(section, "index")
+            self.assertIn("recall config locate t3", message)
+            self.enterContext(patch.object(settings, "FINDER", self.root / "tool"))
+            settings.FINDER.touch()
+            with patch.object(settings, "pick", return_value=None):
+                self.assertIsNone(settings.change("folder-t3", ""))
+            self.assertIn("folder-t3", [r[1] for r, _ in self.rows()])
+        with self.assertRaises(ValueError):
+            settings.change("folder-safari", "")
+
     def test_ai_apps_are_found_and_sorted_by_use(self):
         self.assertEqual(self.listed(), [])
         self.history(".codex/state_5.sqlite", 100)

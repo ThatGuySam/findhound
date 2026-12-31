@@ -519,6 +519,19 @@ def play(case):
         return wrong
 
 
+# Where add() finds the database or folder of an app that moved.
+MOVED = {
+    "codex": lambda new: {
+        "db": new / "state_5.sqlite",
+        "text": new / "thread_history_1.sqlite",
+    },
+    "claude-code": lambda new: {"root": new},
+    "t3": lambda new: {"db": new / "userdata/statev2.sqlite"},
+    "opencode": lambda new: {"db": new / "opencode.db"},
+    "antigravity": lambda new: {"db": new / "conversation_summaries.db"},
+}
+
+
 class Chaos(unittest.TestCase):
     def test_every_way_an_app_can_break(self):
         with ThreadPoolExecutor(os.cpu_count()) as pool:
@@ -585,6 +598,50 @@ class Chaos(unittest.TestCase):
             text, _ = w.found()
             self.assertNotIn(word("claude", 5), text)
             self.assertIn(word("claude", 0), text)
+
+    def test_choosing_a_folder_brings_every_app_back(self):
+        """Documents is never searched, so only a person can say it moved there."""
+        places = {
+            "codex": (".codex", ""),
+            "claude-code": (".claude", "projects"),
+            "t3": (".t3", "userdata"),
+            "opencode": (".local/share/opencode", ""),
+            "antigravity": (".gemini/antigravity", ""),
+        }
+        ask = """
+import sys
+sys.path.insert(0, "native")
+import settings
+settings.FINDER = settings.Path(sys.executable)
+settings.pick = lambda *_: sys.argv[2]
+wait = settings.subprocess.Popen
+settings.subprocess.Popen = lambda *a, **k: wait(*a, **k).wait()
+print(settings.change("folder-" + sys.argv[1], ""), settings.lost_folders())
+"""
+        for kind, (old, inside) in places.items():
+            with self.subTest(kind), tempfile.TemporaryDirectory() as folder:
+                w = World(Path(folder).resolve())
+                w.read()
+                w.read()
+                new = w.home / "Documents/moved" / kind
+                new.parent.mkdir(parents=True)
+                (w.home / old).rename(new)
+                w.read()
+                self.assertIn("Choose folder", " ".join(w.found()[1]))
+                wrong = w.home / "Documents/other"
+                wrong.mkdir()
+                said = w.python("-c", ask, kind, str(wrong)).stdout
+                self.assertIn("conversations in", said)
+                self.assertIn("was not found", said)
+                app = kind.split("-")[0]
+                w.add(app, 77, **MOVED[kind](new))
+                before = w.apps()
+                done = w.python("-c", ask, kind, str(new / inside))
+                self.assertEqual(done.stdout, "None {}\n", done.stderr)
+                text, errors = w.found()
+                self.assertEqual([e for e in errors if "\n" in e], [])
+                self.assertEqual({word(app, n) for n in w.chats[app]} - text, set())
+                self.assertEqual(w.apps(), before)
 
     def test_every_database_error_loses_nothing(self):
         """Fail each database call of a scan once, as a full disk or a lock would."""

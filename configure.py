@@ -70,6 +70,46 @@ def export(chat, kind, path):
     s.emit(source, uid, title, updated, " ".join(reversed(parts)), path, tags=tags)
 
 
+PARTS = {
+    "codex": "Codex",
+    "claude-code": "Claude Code",
+    "t3": "T3",
+    "antigravity": "Antigravity",
+}
+
+
+def snapshots(kind):
+    """The scans of one app on this computer."""
+    found = ["depth:" + kind]
+    return [*found, "local:" + PARTS[kind]] if kind in PARTS else found
+
+
+def solved(kind):
+    """Someone chose the folder, so stop asking. The next scan speaks up if it failed."""
+    with store.opened() as db, store.change(db):
+        for name in snapshots(kind):
+            db.execute("UPDATE snapshots SET error=NULL WHERE name=?", (name,))
+
+
+def rescan(kind):
+    """Read one app again, without waiting for the next refresh."""
+    here = Path(__file__).resolve().parent
+    if kind in PARTS:
+        scan = subprocess.run(
+            [sys.executable, str(here / "sources.py"), "--only", PARTS[kind]],
+            stdout=subprocess.PIPE,
+        )
+        with store.opened() as db:
+            store.ingest(db, "local", scan.stdout.decode().splitlines())
+    with store.opened() as db:
+        known = db.execute(
+            "SELECT 1 FROM snapshots WHERE name=?", ("depth:" + kind,)
+        ).fetchone()
+    if known or kind not in PARTS:
+        run = [sys.executable, str(here / "background.py"), "run", kind]
+        subprocess.run([*run, "--batch", "50"])
+
+
 def wrangler(config, *args):
     cached = (
         Path.home() / ".npm/_npx/32026684e21afda6/node_modules/wrangler/bin/wrangler.js"
@@ -218,6 +258,11 @@ def main():
             print("Recall will read", locate.locate(a.app, a.folder))
         except (OSError, ValueError) as err:
             raise SystemExit(str(err)) from None
+        solved(a.app)
+        rescan(a.app)
+        return
+    if sys.argv[1:2] == ["rescan"]:  # After settings.py saved a folder.
+        rescan(sys.argv[2])
         return
     parser = argparse.ArgumentParser(
         prog="recall config",

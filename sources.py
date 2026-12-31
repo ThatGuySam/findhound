@@ -1201,6 +1201,7 @@ def run():
             mark(end=name)
         return
     whole = True
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     for name, fn in [
         ("Codex", codex),
         ("Cloud", cloud),
@@ -1211,7 +1212,10 @@ def run():
         ("Claude Code", claude_code),
         *([("Rollouts", rollouts)] if "--rollouts" in sys.argv else []),
     ]:
-        whole = part(name, fn) and whole
+        if only in (None, name):
+            whole = part(name, fn) and whole
+    if only:
+        return
     # These are gathered from everything above. After an incomplete scan the store
     # adds what was found and removes nothing.
     for name, fn in [

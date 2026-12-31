@@ -11,6 +11,9 @@
 //
 // recall-apps pick
 // Shows the macOS app picker and prints the chosen path. Cancel exits with 1.
+//
+// recall-apps pick folder MESSAGE
+// The same for a folder. Most apps keep their data in a hidden one.
 import AppKit
 import UniformTypeIdentifiers
 
@@ -18,9 +21,18 @@ if CommandLine.arguments.dropFirst().first == "pick" {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let panel = NSOpenPanel()
-    panel.message = "Choose a browser"
-    panel.allowedContentTypes = [.applicationBundle]
-    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    let words = Array(CommandLine.arguments.dropFirst(2))
+    if words.first == "folder" {
+        panel.message = words.count > 1 ? words[1] : "Choose a folder"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.showsHiddenFiles = true
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+    } else {
+        panel.message = "Choose a browser"
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    }
     // macOS may refuse to bring this process forward, so float above Recall instead.
     app.activate(ignoringOtherApps: true)
     panel.level = .modalPanel
@@ -238,6 +250,7 @@ if listing {
         ("go-opencode", opencode), ("go-rex", rex),
         ("app-finder", Mark(app: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))),
         ("act-details", Mark(symbol: "info.circle", tint: 0xe6e9ef)),
+        ("act-folder", Mark(symbol: "folder", tint: 0xe6e9ef)),
         ("act-copy", Mark(symbol: "doc.on.doc", tint: 0xe6e9ef)),
         ("act-show", Mark(symbol: "list.bullet", tint: 0xe6e9ef)),
         ("file-other", Mark(symbol: "text.alignleft")),

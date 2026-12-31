@@ -600,6 +600,8 @@ def status(db):
         print(f"{count:>8}  {when}  {name}" + (until if old else ""))
         for line in (error or "").splitlines():
             print(" " * 28 + line)
+        if "Choose folder" in (error or ""):
+            print(" " * 28 + "Or run: recall config locate APP FOLDER")
     kept = db.execute("SELECT count(*) FROM lost").fetchone()[0]
     if kept:
         print(

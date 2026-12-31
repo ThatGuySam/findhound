@@ -436,6 +436,12 @@
         .split(new RegExp("(?<![\\p{L}\\p{N}])(" + terms.join("|") + ")", "giu"))
         .map((part, i) => [part, i % 2 === 1]);
     }
+    // This page has no folder picker, so it gives the command instead.
+    const why = (row) =>
+      row.missing.replace(
+        /click Choose folder here or in Settings\./i,
+        "run: recall config locate APP FOLDER",
+      );
     function actions(row) {
       const links = Object.entries(row.links).filter(
         ([label, url]) =>
@@ -450,7 +456,7 @@
           Number(a === "File") - Number(b === "File") ||
           Number(b.endsWith("web")) - Number(a.endsWith("web")),
       );
-      if (row.source === "Recall") return [["Copy details", row.missing]];
+      if (row.source === "Recall") return [["Copy details", why(row)]];
       const { Show, SSH, IP } = row.links;
       const show = Show ? [["Show all", Show]] : [];
       return [
@@ -591,7 +597,7 @@
           select(i);
           q.focus();
         };
-        if (row.missing) b.title = row.missing;
+        if (row.missing) b.title = why(row);
         b.ondblclick = () => el("open").click();
         list.append(b);
       });
