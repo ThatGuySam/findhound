@@ -1,0 +1,17 @@
+#!/bin/bash
+# Pull only from an explicitly named online Tailscale peer using existing SSH trust.
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+host=${1:?Give an online Tailscale peer name}
+[[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]
+ip=$(tailscale status --json | python3 -c '
+import json, sys
+matches=[p["TailscaleIPs"][0] for p in json.load(sys.stdin)["Peer"].values()
+         if p["Online"] and p["DNSName"].split(".")[0].lower()==sys.argv[1].lower()]
+if len(matches)!=1: sys.exit("Expected one online Tailscale peer")
+print(matches[0])' "$host")
+# Send the collector to a temporary folder there and remove it afterwards.
+tar c sources.py store.py tags.py | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias="$host" -o ConnectTimeout=6 "$ip" \
+  'd=$(mktemp -d) && trap "rm -r $d" EXIT && tar x -C "$d" && python3 "$d/sources.py"' |
+  python3 store.py ingest "peer:$host"

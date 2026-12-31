@@ -1,0 +1,209 @@
+# Reference
+
+How Recall stores, tags, searches and collects your conversations. Start with
+the [README](../README.md).
+
+## One store per machine
+
+The CLI, Blood, Rune, GPUI and the browser server read one SQLite file,
+`recall.sqlite`. The location does not depend on which checkout the binary
+was built from.
+
+| System | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/Recall/local` |
+| Linux | `~/.local/share/recall`, or under `XDG_DATA_HOME` |
+| Any, for tests | The folder in `RECALL_HOME` |
+
+[store.py](../store.py) does all the writing and [src/store.rs](../src/store.rs) all
+the reading. Preferences, search history, embeddings, approved keys and
+evaluation pairs live there too. The embedding model and Python environment
+stay in the checkout.
+
+- **Open apps stay current.** Each change raises a version number. Open
+  windows and the web server check it every second and swap in the new index
+  while the old one keeps answering. The next search uses it.
+- **A failed scan does not remove anything.** Every source is replaced in one
+  transaction, and only after its scan finishes. If a scan stops, comes back
+  empty or cannot read a file or folder, the last good records stay.
+- **Duplicates merge.** The newest copy of a conversation supplies the title,
+  date and links. If a preferred copy is older, its text stays searchable.
+  Preference runs from named sources to background batches, cloud launches,
+  the local refresh and then other machines.
+- **Tags have a place.** Each record holds a `tags` object for project, repo,
+  section and status. A copy without tags does not erase another copy's tags.
+
+`recall store` prints the file in use, its version and the record count, last
+good scan and any problem for each source. Each machine keeps its own
+store. `peer HOST` copies records from another machine on request.
+
+
+## Tags and filters
+
+Each conversation can carry `project`, `repo`, `section`, `status` and `label`
+tags. A row shows them after its date, and any client accepts them in the search
+box. Combine filters with words, quote values with spaces and put - in front to
+exclude. The browser also has an Add tag menu.
+
+```sh
+recall search status:settled repo:planner
+recall search 'project:"Autumn conference" -status:archived calendar'
+```
+
+Filters match part of a value, and status matches from its start. Every filter
+must match. Project, repo, section and label also count as ordinary search words.
+Status does not, because words like active are common in prose. A repo is
+owner/name from the Git remote, shared by all worktrees. Status is `active`,
+`settled`, `snoozed` or `archived`, plus `pinned`. It is left out when the source
+does not record it. Files have no tags.
+
+| Source | Project | Repo | Section | Status |
+| --- | --- | --- | --- | --- |
+| T3 | Project | Worktree, project folder, linked pull requests | Group | Settled, snoozed, archived, pinned |
+| Codex | Project | Git remote or folder | Sidebar section | Archived, pinned |
+| Claude Code | Folder | Folder, linked pull requests | None | Archived or starred, desktop sessions only |
+| ChatGPT exports | Project, when its name is known locally | None | None | Archived, starred |
+| Antigravity | Project | Workspace folders | None | None |
+| OpenCode | Folder | Folder | None | Active |
+| Claude exports | Rendered Markdown with a Project line only | None | None | None |
+
+Claude data exports list projects without saying which chats belong to them.
+T3's own tags become labels. Rows passed to `sources.py --import` may include a
+`tags` object with the same keys. Tags are a snapshot, so refresh after changing
+a status. The rules live in [tags.py](../tags.py) and [src/tags.rs](../src/tags.rs).
+
+## Configure additional sources
+
+The CLI saves a private snapshot per name in the shared store. The browser
+source filter lists each trace bucket separately. Source management is CLI-only.
+
+```sh
+recall config add chatgpt personal ~/Downloads/chatgpt.zip
+recall config add claude work ~/Downloads/claude/conversations.json
+recall config add codex archive ~/.codex/archived_sessions
+recall config add claude-code projects ~/.claude/projects
+recall config add files notes ~/Documents/Notes
+recall config add trace dev ~/traces --id traceId --title name --text request.prompt --text response.text --time timestamp
+recall config list
+recall config sync dev
+recall config remove dev
+```
+
+Use trusted inputs. Each export can be a ZIP, a JSON array or a folder
+containing conversations*.json shards. Configured exports include both sides
+of text chats. Recall stores up to 6,000 body characters per record, so older
+messages in long conversations may be missing. Local agent transcripts index
+user prompts only. Zstandard files require zstd. For generic JSON, JSONL or
+NDJSON traces, defaults are id, title, text and updated (seconds or ISO dates).
+Use dotted field paths for nested values. Repeat --text for multiple fields.
+Events with the same ID and different selected content or times remain distinct.
+
+For Cloudflare, supply a trusted Wrangler config with a D1 trace_batches table
+and an R2 bucket containing OTLP JSON. Authenticate
+Wrangler locally. Only span names, IDs, start times and explicitly selected
+string attributes are indexed. Avoid selecting fields containing secrets.
+
+```sh
+recall config add r2 team ./wrangler.jsonc --database my-index --bucket my-archive --limit 5 --attribute service.name
+recall config sync team
+```
+
+Add replaces that name. A failed read or empty import keeps the previous
+snapshot. An R2 sync replaces the window with the newest 1–100 objects.
+Unnamed config sync and refresh skip R2. Removing a name removes its snapshot
+only. A duplicate may remain in another source. Embeddings require a separate
+embed pass, and cloud upload still requires explicitly approved keys.
+The store contains private paths, settings and excerpts.
+
+## Incremental indexing on macOS
+
+Choose the local histories to include. The schedule is off until enabled. The
+following examples use codex, claude-code and opencode. Omit any unwanted source.
+
+```sh
+recall config background run codex --batch 12
+recall config background enable codex claude-code opencode --batch 12
+recall config background status
+recall config background stop
+recall config background clear codex claude-code opencode
+```
+
+The per-user LaunchAgent runs at load and every 15 minutes with background
+priority. It checks newest records first and reads up to the batch size of
+changed or unindexed sessions per source. It keeps up to 2,000 per source,
+with up to 32,000 characters of user text per session. Codex reads at most
+160 prompts, OpenCode reads 64 text parts and Claude Code skips files over
+32 MB. The schedule uses local data only. It does not call an agent, pull
+cloud history or embed. Stop the schedule before clearing.
+Existing base snapshots and vectors have separate lifecycles.
+
+## One-off assisted import
+
+```sh
+recall config assist conference ~/Downloads/notes.txt
+```
+
+The first call only previews the destination, size, file and a confirmation
+digest. Only repeat with the displayed --send-digest if the entire text is
+approved for Anthropic. This sends up to 48 KB of plain text or Markdown to
+Claude Code using the user's account and quota. One turn with tools disabled
+can extract up to 20 excerpts. Recall checks each returned title and excerpt
+against the original text before indexing. Review the result for context.
+This does not log into a website or give an agent ongoing access. The
+snapshot is named assisted:NAME in the store. No account import runs on a timer.
+
+## Refresh options
+
+`recall refresh` reads every local source again. Add `--all-codex` to include
+guardian reviews and `--rollouts` for JSONL and Zstandard Codex files.
+`FINDER_ROOTS` is a colon-separated list of folders to use instead of ~/Code.
+File search covers the names and paths of common code files, and the first
+2,500 characters of Markdown and text files under 500 KB. It skips hidden
+paths, build folders, folders named private or ending in -private, and file
+names that suggest a secret or password.
+
+For history that has no reader yet, pass trusted newline-delimited JSON to
+`python3 sources.py --import | python3 store.py ingest import`. Each row needs
+source, id and title. Optional fields are updated (Unix seconds), text, url
+and tags. The [sample data](../demo/sample.jsonl) uses this format, except
+that it gives an age in days in place of updated.
+
+`./peer HOST` reads the same sources on another machine in your Tailscale
+network over SSH. It uses your existing SSH trust. Only use machines you own.
+
+## Search by meaning
+
+Run `./setup` once for the local MiniLM model (sentence-transformers/all-MiniLM-L6-v2),
+then `recall embed 1000` to embed the newest records. Repeat in batches.
+The browser view then offers Meaning as a search mode. Everything runs on
+your CPU, and only embedded records are searched.
+
+Cloud vectors are optional and need your own Cloudflare Vectorize index with
+384 dimensions and cosine distance. Put approved record keys, one per line, in
+the `approved` file in the store folder, then run `recall sync`. Only vectors
+and opaque keys are uploaded, but embeddings can still convey private
+information. Removing a key stops later uploads and does not delete what is
+already in the cloud.
+
+## Overrides
+
+An optional `overrides.json` in the store folder holds settings that only fit
+your setup.
+
+| Key | Meaning |
+| --- | --- |
+| `aliases` | Words that dictation gets wrong, each with what was meant, such as `{"acmay": "acme"}` |
+| `allow_private` | Folder names ending in -private that may be indexed |
+| `archive` | A folder of ChatGPT and Claude exports to read on each refresh |
+| `queue` | A folder of cloud task launch receipts |
+| `vector_index` | Name of your Vectorize index. The default is `recall-v1` |
+
+## Tests
+
+```sh
+cargo test --locked
+cargo build --locked --release
+python3 -m unittest
+```
+
+[native/README.md](../native/README.md) covers checks for the Mac apps.

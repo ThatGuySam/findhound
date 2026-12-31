@@ -1,0 +1,173 @@
+// Reads the catalog written by store.py. Every client goes through this file.
+use super::Index;
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use serde_json::{json, Value};
+use std::{
+    env, fs, io,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Arc, RwLock},
+    thread,
+    time::Duration,
+};
+
+/// Keep in step with home() in store.py.
+pub fn home() -> PathBuf {
+    let set = |key: &str| env::var_os(key).filter(|v| !v.is_empty());
+    if let Some(path) = set("RECALL_HOME") {
+        return path.into();
+    }
+    let user = PathBuf::from(set("HOME").unwrap_or_default());
+    if cfg!(target_os = "macos") {
+        return user.join("Library/Application Support/Recall/local");
+    }
+    set("XDG_DATA_HOME")
+        .map_or(user.join(".local/share"), PathBuf::from)
+        .join("recall")
+}
+
+/// Apps started from Finder have a short PATH, so prefer Homebrew's Python there.
+pub fn python() -> &'static str {
+    let brew = "/opt/homebrew/bin/python3";
+    if Path::new(brew).exists() {
+        brew
+    } else {
+        "python3"
+    }
+}
+
+/// Misheard words and what was meant, from "aliases" in overrides.json.
+fn aliases() -> Vec<(String, String)> {
+    let raw = fs::read(home().join("overrides.json")).unwrap_or_default();
+    let all: Value = serde_json::from_slice(&raw).unwrap_or_default();
+    let lower = |s: &str| s.to_lowercase();
+    all["aliases"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(heard, meant)| Some((lower(heard), lower(meant.as_str()?))))
+        .collect()
+}
+
+fn open() -> rusqlite::Result<Connection> {
+    let db = Connection::open_with_flags(
+        home().join("recall.sqlite"),
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    db.busy_timeout(Duration::from_secs(30))?;
+    db.pragma_update(None, "query_only", true)?;
+    Ok(db)
+}
+
+fn generation(db: &Connection) -> rusqlite::Result<i64> {
+    db.query_row("SELECT generation FROM state", [], |r| r.get(0))
+}
+
+fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
+    // One transaction, so the version and the records describe the same moment.
+    let db = db.unchecked_transaction()?;
+    let version = generation(&db)?;
+    let mut index = Index {
+        aliases: aliases(),
+        ..Default::default()
+    };
+    let mut all = db.prepare(
+        "SELECT key,host,source,uid,title,updated,links,tags,text FROM catalog ORDER BY rank,snapshot,id",
+    )?;
+    let mut rows = all.query([])?;
+    while let Some(r) = rows.next()? {
+        let text = |i: usize| r.get::<_, String>(i);
+        let source = text(2)?;
+        let mut links: Value = serde_json::from_str(&text(6)?).unwrap_or_default();
+        if source == "Files" {
+            if let Some(path) = links["File"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("file://"))
+                .map(String::from)
+            {
+                links["VS Code"] = json!(format!("vscode://file{path}"));
+            }
+        }
+        let tags: Value = serde_json::from_str(&text(7)?).unwrap_or_default();
+        index.add(json!({
+            "key": text(0)?, "host": text(1)?, "source": source, "uid": text(3)?,
+            "title": text(4)?, "updated": r.get::<_, i64>(5)?, "links": links,
+            "tags": tags, "text": text(8)?,
+        }));
+    }
+    Ok((version, index))
+}
+
+/// Create the store or import files from before it existed.
+fn prepare() -> io::Result<()> {
+    let old = || -> Option<bool> {
+        let db = open().ok()?;
+        generation(&db).ok()?;
+        for folder in [home(), "local".into()] {
+            for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                let kind = path.extension().and_then(|v| v.to_str());
+                let name = entry.file_name();
+                if name.to_string_lossy().starts_with('.')
+                    || !(name == "rows" || matches!(kind, Some("rows" | "bucket")))
+                {
+                    continue;
+                }
+                let path = path.canonicalize().ok()?;
+                let m = fs::metadata(&path).ok()?;
+                let stamp = format!("{}:{}", m.len(), m.mtime() * 1_000_000_000 + m.mtime_nsec());
+                db.query_row(
+                    "SELECT 1 FROM imported WHERE path=? AND stamp=?",
+                    (path.to_str()?, stamp),
+                    |_| Ok(()),
+                )
+                .optional()
+                .ok()??;
+            }
+        }
+        Some(true)
+    };
+    if old().is_none() {
+        let done = Command::new(python())
+            .args(["store.py", "prepare"])
+            .status()?;
+        if !done.success() {
+            return Err(io::Error::other("Could not prepare the Recall store"));
+        }
+    }
+    Ok(())
+}
+
+/// The current index. A watcher swaps in a new one after each catalog change.
+#[derive(Clone)]
+pub struct Live(Arc<RwLock<Arc<Index>>>);
+
+impl Live {
+    pub fn fixed(index: Index) -> Self {
+        Self(Arc::new(RwLock::new(Arc::new(index))))
+    }
+    pub fn load(watch: bool) -> io::Result<Self> {
+        prepare()?;
+        let db = open().map_err(io::Error::other)?;
+        let (mut version, index) = read(&db).map_err(io::Error::other)?;
+        let live = Self::fixed(index);
+        if watch {
+            let target = live.clone();
+            thread::spawn(move || loop {
+                thread::sleep(Duration::from_secs(1));
+                if generation(&db).is_ok_and(|now| now != version) {
+                    // On a read error the old index stays and the next pass retries.
+                    if let Ok((now, index)) = read(&db) {
+                        version = now;
+                        *target.0.write().unwrap() = Arc::new(index);
+                    }
+                }
+            });
+        }
+        Ok(live)
+    }
+    pub fn get(&self) -> Arc<Index> {
+        self.0.read().unwrap().clone()
+    }
+}

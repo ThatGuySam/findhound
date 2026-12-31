@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+# A source that fails keeps its last good records. The exit status reports it.
+status=0
+python3 sources.py "$@" | python3 store.py ingest local || status=$?
+python3 configure.py sync
+exit "$status"

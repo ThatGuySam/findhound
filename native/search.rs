@@ -1,0 +1,307 @@
+use std::{
+    io::{BufRead, BufReader, Write},
+    process::{Child, ChildStdout, Command, Stdio},
+};
+pub struct Item {
+    pub title: String,
+    pub source: String,
+    pub actions: Vec<String>,
+    pub icons: Vec<String>,
+    key: String,
+}
+pub struct Setting {
+    pub kind: String,
+    pub id: String,
+    pub label: String,
+    pub detail: String,
+    pub value: String,
+    pub options: Vec<String>,
+}
+impl Setting {
+    pub fn on(&self) -> bool {
+        self.value == "on"
+    }
+    fn control(&self) -> bool {
+        matches!(self.kind.as_str(), "choice" | "switch" | "button")
+    }
+}
+pub struct Search {
+    process: Child,
+    reply: BufReader<ChildStdout>,
+    pub hits: Vec<Item>,
+    pub pos: usize,
+    pub query: String,
+    pub failed: bool,
+    /// Rows of the settings page. Some while it is open, empty if it failed to load.
+    pub settings: Option<Vec<Setting>>,
+    pub setting: usize,
+    /// Highlight the current settings row once arrow keys are in use.
+    pub keys: bool,
+}
+pub fn icon_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
+        .join("Library/Application Support/Recall/local/icons")
+}
+impl Drop for Search {
+    fn drop(&mut self) {
+        self.process.stdin.take();
+        let _ = self.process.wait();
+    }
+}
+impl Search {
+    pub fn load() -> Self {
+        let path = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
+            .join("Library/Application Support/Recall/target/release/finder");
+        let mut process = Command::new(path)
+            .arg("palette")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("Install Recall CLI");
+        let reply = BufReader::new(process.stdout.take().unwrap());
+        let mut s = Self {
+            process,
+            reply,
+            hits: vec![],
+            pos: 0,
+            query: String::new(),
+            failed: false,
+            settings: None,
+            setting: 0,
+            keys: false,
+        };
+        // Start in a given state, for offscreen renders. See demo/record.py.
+        s.filter(&std::env::var("RECALL_QUERY").unwrap_or_default());
+        if std::env::var("RECALL_VIEW").as_deref() == Ok("settings") {
+            s.open_settings();
+        }
+        for key in std::env::var("RECALL_KEYS").unwrap_or_default().split_whitespace() {
+            match key {
+                _ if s.settings.is_some() => s.settings_key(key),
+                "down" => s.shift(1),
+                "up" => s.shift(-1),
+                _ => {}
+            }
+        }
+        s
+    }
+    pub fn filter(&mut self, q: &str) {
+        self.query = q.into();
+        self.pos = 0;
+        self.hits.clear();
+        self.failed = true;
+        let mut buf = Vec::new();
+        if writeln!(
+            self.process.stdin.as_mut().unwrap(),
+            "{}",
+            q.replace(['\r', '\n', '\t'], " ")
+        )
+        .is_err()
+            || self.reply.read_until(0, &mut buf).is_err()
+            || buf.pop() != Some(0)
+        {
+            return;
+        }
+        for line in String::from_utf8_lossy(&buf).lines() {
+            let v: Vec<_> = line.split('\t').collect();
+            if v.len() != 8 {
+                self.hits.clear();
+                return;
+            }
+            self.hits.push(Item {
+                title: v[0].into(),
+                source: v[1].into(),
+                actions: [v[2], v[3], v[4], v[6]]
+                    .into_iter()
+                    .filter(|x| !x.is_empty())
+                    .map(String::from)
+                    .collect(),
+                icons: v[7].split(',').map(String::from).collect(),
+                key: v[5].into(),
+            });
+        }
+        self.failed = false;
+    }
+    pub fn shift(&mut self, d: isize) {
+        self.pos = (self.pos as isize + d).rem_euclid(self.hits.len().max(1) as isize) as usize;
+    }
+    pub fn row(&self, i: usize) -> &Item {
+        &self.hits[i]
+    }
+    pub fn visible(&self) -> std::ops::Range<usize> {
+        let start = self
+            .pos
+            .saturating_sub(5)
+            .min(self.hits.len().saturating_sub(8));
+        start..(start + 8).min(self.hits.len())
+    }
+    fn ask_settings(&mut self, line: &str) {
+        let mut data = vec![];
+        let ok = writeln!(self.process.stdin.as_mut().unwrap(), "\t{line}").is_ok()
+            && self.reply.read_until(0, &mut data).is_ok()
+            && data.pop() == Some(0);
+        let text = String::from_utf8_lossy(if ok { &data } else { &[] });
+        let rows = text.lines().filter_map(|line| {
+            let mut v = line.split('\t').map(String::from);
+            Some(Setting {
+                kind: v.next()?,
+                id: v.next()?,
+                label: v.next()?,
+                detail: v.next()?,
+                value: v.next()?,
+                options: v.take_while(|o| !o.is_empty()).collect(),
+            })
+        });
+        self.settings = Some(rows.collect());
+    }
+    pub fn open_settings(&mut self) {
+        self.ask_settings("settings");
+        self.keys = false;
+        self.setting = 0;
+        self.move_setting(1);
+    }
+    pub fn close_settings(&mut self) {
+        self.settings = None;
+    }
+    /// Apply a change. The reply holds the settings as they now stand.
+    pub fn set(&mut self, i: usize, value: &str) {
+        let Some(id) = self
+            .settings
+            .as_ref()
+            .and_then(|r| r.get(i))
+            .map(|r| r.id.clone())
+        else {
+            return;
+        };
+        self.setting = i;
+        self.ask_settings(&format!("set\t{id}\t{value}"));
+    }
+    /// Flip a switch or press a button. Choices need a value, so they stay put.
+    pub fn press(&mut self, i: usize) {
+        let Some(row) = self.settings.as_ref().and_then(|r| r.get(i)) else {
+            return;
+        };
+        let value = match row.kind.as_str() {
+            "switch" if row.on() => "off",
+            "switch" => "on",
+            "button" if !row.options.is_empty() => "",
+            _ => return,
+        };
+        self.set(i, value);
+    }
+    fn move_setting(&mut self, d: isize) {
+        let rows = self.settings.as_deref().unwrap_or_default();
+        let mut i = self.setting as isize;
+        loop {
+            i += d;
+            match usize::try_from(i).ok().and_then(|i| rows.get(i)) {
+                Some(row) if row.control() => {
+                    self.setting = i as usize;
+                    return;
+                }
+                Some(_) => {}
+                None => return,
+            }
+        }
+    }
+    pub fn settings_key(&mut self, key: &str) {
+        self.keys |= matches!(key, "up" | "down" | "left" | "right" | "enter" | "space");
+        match key {
+            "escape" => self.close_settings(),
+            "up" => self.move_setting(-1),
+            "down" => self.move_setting(1),
+            "enter" | "space" => self.press(self.setting),
+            "left" | "right" => {
+                let Some(row) = self.settings.as_ref().and_then(|r| r.get(self.setting)) else {
+                    return;
+                };
+                let at = row.options.iter().position(|o| *o == row.value);
+                let next = at.and_then(|at| {
+                    if key == "left" {
+                        at.checked_sub(1)
+                    } else {
+                        Some(at + 1)
+                    }
+                });
+                if let Some(value) = next.and_then(|n| row.options.get(n)).cloned() {
+                    if row.kind == "choice" {
+                        self.set(self.setting, &value);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    pub fn recent(&mut self) {
+        let mut data = vec![];
+        if writeln!(self.process.stdin.as_mut().unwrap(), "\trecent").is_ok()
+            && self.reply.read_until(0, &mut data).is_ok()
+            && data.pop() == Some(0)
+        {
+            let q = String::from_utf8_lossy(&data);
+            if !q.trim().is_empty() {
+                self.filter(q.trim())
+            }
+        }
+    }
+    pub fn probe() -> bool {
+        if std::env::var_os("RECALL_PROBE").is_none() {
+            return false;
+        }
+        let mut s = Self::load();
+        for q in std::io::stdin().lock().lines() {
+            s.filter(&q.unwrap());
+            assert!(!s.failed);
+            println!(
+                "{}",
+                s.hits
+                    .iter()
+                    .map(|h| h.key.as_str())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+        }
+        true
+    }
+    pub fn open(&mut self, i: usize, slot: usize) {
+        if let Some(item) = self.hits.get(i) {
+            let slot = if slot >= item.actions.len() { 0 } else { slot };
+            let _ = writeln!(self.process.stdin.as_mut().unwrap(), "\t{i}:{slot}");
+        }
+    }
+}
+#[test]
+fn check() {
+    let mut s = Search::load();
+    assert!(!s.failed);
+    assert!(!s.hits.is_empty());
+    s.shift(-1);
+    assert_eq!(s.pos + 1, s.hits.len());
+    s.filter("zzzzzzabsent8438581");
+    assert!(!s.failed && s.hits.is_empty());
+}
+#[test]
+fn settings() {
+    // Demo mode answers from fixed sample rows and saves nothing.
+    if std::env::var("RECALL_DEMO").as_deref() != Ok("1") {
+        return;
+    }
+    let mut s = Search::load();
+    s.open_settings();
+    let value = |s: &Search, id: &str| {
+        let rows = s.settings.as_ref().unwrap();
+        rows.iter().find(|r| r.id == id).unwrap().value.clone()
+    };
+    assert_eq!(value(&s, "browser"), "System default");
+    s.settings_key("left");
+    assert_eq!(value(&s, "browser"), "System default");
+    s.settings_key("right");
+    assert_eq!(value(&s, "browser"), "Safari");
+    s.settings_key("up");
+    s.settings_key("down");
+    s.settings_key("down");
+    s.settings_key("space");
+    assert_eq!(value(&s, "remember"), "off");
+    s.settings_key("escape");
+    assert!(s.settings.is_none() && !s.hits.is_empty());
+}

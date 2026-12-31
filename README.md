@@ -1,0 +1,119 @@
+# Recall
+
+Find any AI conversation you have had, whichever app you had it in, and jump
+back into it.
+
+![Searching sample conversations, filtering by status and changing a setting](demo/recall.gif)
+
+Recall puts your history from Codex, Claude Code, T3, Antigravity and OpenCode
+in one search box, along with ChatGPT and Claude
+[data exports](#chatgpt-and-claude-history). Pick a result to open it in its
+app, on the web or in your terminal.
+
+- **Search as you type.** Results rank by match and recency.
+- **Filter with tags.** Try `status:settled`, `repo:planner` or
+  `-status:archived` next to your words.
+- **Reopen, don't just read.** Terminal resumes a Codex, Claude Code,
+  Antigravity or OpenCode session in the folder where it started.
+- **One local store.** The apps, the command line and the browser view read
+  the same database.
+
+This is an early beta. Expect rough edges, and please
+[report what breaks](../../issues). Leave private titles and searches out of
+your report.
+
+## Your data
+
+Recall keeps its index in one SQLite file on your Mac. It has no account and
+no telemetry, and an ordinary search never leaves your Mac. The index holds titles, excerpts of
+your messages, and names, paths and short excerpts of files under ~/Code. Treat it as
+carefully as the conversations themselves.
+
+Two optional commands do send data, and only after you approve the content:
+[assisted import](docs/reference.md#one-off-assisted-import) and
+[cloud vectors](docs/reference.md#search-by-meaning).
+
+## Install on a Mac
+
+You need Xcode, [Rust](https://rustup.rs) 1.100 or later and Python 3.12 or
+later from [Homebrew](https://brew.sh). The apps look for Recall in this
+folder, so clone it there.
+
+```sh
+git clone https://github.com/ThatGuySam/sams-thread-search "$HOME/Library/Application Support/Recall"
+cd "$HOME/Library/Application Support/Recall"
+cargo build --locked --release
+./refresh
+```
+
+`./refresh` builds the index. Set `FINDER_ROOTS` first to index a folder other
+than ~/Code, or set it to nothing to leave files out:
+
+```sh
+FINDER_ROOTS= ./refresh
+```
+
+Then build the app. This compiles its interface library, so the first time is
+slow.
+
+```sh
+cd native
+./build-macos.sh Rune
+./install Rune
+```
+
+Open **Recall Rune** from the Applications folder in your home folder. The first
+time you use Terminal, macOS asks to let Recall control your terminal app.
+
+Rune is the one to start with. GPUI and Blood are the same app built with two
+other interface libraries, for comparison. Use their names in place of Rune to
+try them.
+
+### Command line
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "$HOME/Library/Application Support/Recall/target/release/finder" ~/.local/bin/recall
+recall search calendar import
+recall store
+recall gui
+```
+
+Make sure `~/.local/bin` is on your PATH. `recall store` shows what is
+indexed. `recall gui` serves a browser view at http://127.0.0.1:9473 for this
+machine only.
+
+### Stay up to date
+
+Run `recall refresh` to pick up new conversations. To do it automatically,
+open Settings in the app and turn on background indexing for the sources you
+want. To update Recall itself, run `git pull` and repeat the build steps.
+
+### ChatGPT and Claude history
+
+These come from the data exports that both services offer. Download one, then
+add it:
+
+```sh
+recall config add chatgpt personal ~/Downloads/chatgpt.zip
+recall config add claude personal ~/Downloads/claude/conversations.json
+```
+
+### Remove it
+
+```sh
+recall config background stop
+rm -r "$HOME/Library/Application Support/Recall" "$HOME/Applications/Recall Rune.app" ~/.local/bin/recall
+```
+
+This also deletes the index. Your conversations stay in their own apps.
+
+## Try it without your own data
+
+Open [index.html](index.html) in a browser for a demo with sample records.
+
+## More
+
+- [Reference](docs/reference.md) for sources, tags, exports and trace files
+- [Mac apps](native/README.md) for icons, settings and checks
+- [Demo recording](demo/record.py), which makes the GIF above

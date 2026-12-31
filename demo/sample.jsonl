@@ -1,0 +1,12 @@
+{"source":"Claude Code","id":"sample-01","title":"Fix the calendar import on mobile","days":0,"text":"The calendar import drops all-day events on phones.","tags":{"project":"Calendar","repo":"demo/calendar","status":"active"}}
+{"source":"Codex","id":"sample-02","title":"Add a waitlist to the event page","days":0,"text":"When an event is full, let people join a waitlist.","tags":{"project":"Autumn conference","repo":"demo/venue-website","section":"This week","status":"active"}}
+{"source":"ChatGPT","id":"sample-03","title":"Compare venues for 150 people","days":1,"text":"Compare capacity, price and parking for three venues.","tags":{"project":"Autumn conference","status":["active","pinned"]}}
+{"source":"T3","id":"sample-04","title":"Speed up the search results page","days":2,"text":"Search feels slow after a few hundred results.","tags":{"project":"Search","repo":"demo/search","status":"settled"}}
+{"source":"Claude Cloud","id":"sample-05","title":"Draft the volunteer schedule","days":3,"text":"Two shifts for each volunteer, with a break at lunch at the venue.","tags":{"project":"Autumn conference"}}
+{"source":"Codex","id":"sample-06","title":"Show the venue map on small screens","days":5,"text":"The map overlaps the address on small phones.","tags":{"project":"Autumn conference","repo":"demo/venue-website","status":"settled"}}
+{"source":"Antigravity","id":"sample-07","title":"Prototype the keyboard shortcuts","days":8,"text":"Arrow keys to move, Return to open.","tags":{"project":"Shortcuts","repo":"demo/launcher"}}
+{"source":"ChatGPT","id":"sample-08","title":"Email the venue about the deposit","days":12,"text":"Ask when the deposit is due and whether it can be refunded.","tags":{"project":"Autumn conference","status":"archived"}}
+{"source":"Claude Code","id":"sample-09","title":"Move the calendar to the new time zone data","days":20,"text":"Some calendar events shift by an hour in spring.","tags":{"project":"calendar","repo":"demo/calendar","status":"archived"}}
+{"source":"T3","id":"sample-10","title":"Clean up old feature flags","days":34,"text":"Remove flags that have been on for everyone since summer.","tags":{"project":"Search","repo":"demo/search","status":"settled"}}
+{"source":"OpenCode","id":"sample-11","title":"Write tests for the date parser","days":41,"text":"Cover leap days and two-digit years.","tags":{"project":"calendar","repo":"demo/calendar","status":"active"}}
+{"source":"ChatGPT","id":"sample-12","title":"Plan a rainy weekend with kids","days":60,"text":"Museums, baking and a film.","tags":{}}

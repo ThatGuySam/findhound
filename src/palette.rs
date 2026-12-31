@@ -1,0 +1,381 @@
+// Local line protocol. One query per line, tab-delimited rows, NUL ends each reply.
+use super::{store, store::Live, Index, Value};
+use std::io::{self, BufRead, Write};
+
+fn clean(s: &str) -> String {
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('\0', "")
+}
+
+fn row(doc: &Value, query: &str) -> String {
+    let get = |k: &str| doc[k].as_str().unwrap_or("");
+    let title = clean(get("title"));
+    let title = if title.is_empty() || title == get("uid") {
+        format!("Untitled · {}", get("source"))
+    } else {
+        title
+    };
+    // Show the matching portion of a long title, retaining the original casing.
+    let lower = title.to_lowercase();
+    let q = super::tags::parse(query).0.to_lowercase();
+    let offset = super::words(&q)
+        .filter(|term| term.chars().count() >= 3)
+        .filter_map(|term| lower.find(term))
+        .min()
+        .unwrap_or(0);
+    let count = title.chars().count();
+    let start = lower[..offset]
+        .chars()
+        .count()
+        .saturating_sub(20)
+        .min(count.saturating_sub(60));
+    let mut display = title.chars().skip(start).take(60).collect::<String>();
+    if start > 0 {
+        display.insert(0, '…');
+    }
+    if start + 60 < count {
+        display.push('…');
+    }
+    let links = actions(doc);
+    let label = |i: usize| links.get(i).map(|x| x.0).unwrap_or("");
+    let icons: String = (0..4)
+        .map(|i| {
+            links
+                .get(i)
+                .map(|(label, value)| icon(get("source"), label, value))
+                .unwrap_or_default()
+                + ","
+        })
+        .collect();
+    let age = super::age_days(doc["updated"].as_i64().unwrap_or(0));
+    let date = match age {
+        0 => "today".into(),
+        1 => "yesterday".into(),
+        2..=29 => format!("{age}d"),
+        30..=364 => format!("{}mo", age / 30),
+        365..=36500 => format!("{}y", age / 365),
+        _ => "".into(),
+    };
+    let mut detail = clean(get("source"));
+    for part in [
+        date,
+        clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
+    ] {
+        if !part.is_empty() {
+            detail.push_str("  ·  ");
+            detail.push_str(&part);
+        }
+    }
+    format!(
+        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}\n",
+        label(0),
+        label(1),
+        label(2),
+        clean(get("key")),
+        label(3)
+    )
+}
+
+// Names a file drawn by native/icons.swift. The prefix is where the action opens
+// (app, web, cli or file) and the rest is which app. Empty when nothing opens.
+fn icon(source: &str, label: &str, value: &str) -> String {
+    let app = match source {
+        "Codex" | "Codex Cloud" => "codex",
+        "ChatGPT" => "chatgpt",
+        "Claude Code" | "Claude Cloud" => "claude",
+        "Antigravity" => "antigravity",
+        "OpenCode" => "opencode",
+        "T3" => "t3",
+        _ => "other",
+    };
+    match label {
+        "App" | "Launch" => format!("app-{app}"),
+        "Terminal" => format!("cli-{app}"),
+        "Editor" => "app-vscode".into(),
+        "Web" => {
+            let site = value.strip_prefix("https://").unwrap_or("");
+            let site = if site.starts_with("chatgpt.com/codex") {
+                "codex"
+            } else if site.starts_with("chatgpt.com/") {
+                "chatgpt"
+            } else if site.starts_with("claude.ai/") {
+                "claude"
+            } else {
+                "other"
+            };
+            format!("web-{site}")
+        }
+        "File" => {
+            let kind = value.rsplit('.').next().unwrap_or("").to_lowercase();
+            let known = ["md", "txt", "json", "jsonl"].contains(&kind.as_str());
+            format!("file-{}", if known { &kind } else { "other" })
+        }
+        _ => String::new(),
+    }
+}
+
+fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
+    let mut links = vec![];
+    let source = doc["source"].as_str().unwrap_or("");
+    let id = doc["uid"].as_str().unwrap_or("");
+    let get = |key: &str| {
+        doc["links"][key]
+            .as_str()
+            .filter(|s| !s.chars().any(char::is_control))
+    };
+    if let Some(v) = get("Codex").filter(|s| s.starts_with("codex://threads/")) {
+        links.push(("App", v))
+    }
+    if let Some(v) = ["Original", "ChatGPT web", "Claude web", "Codex Cloud"]
+        .iter()
+        .filter_map(|k| get(k))
+        .find(|v| v.starts_with("https://"))
+    {
+        if matches!(source, "ChatGPT" | "Claude Cloud") {
+            links.push(("App", v))
+        }
+        links.push(("Web", v));
+    }
+    if matches!(source, "Codex" | "Claude Code" | "Antigravity" | "OpenCode")
+        && (6..=120).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        links.push(("Terminal", id))
+    }
+    if matches!(source, "T3" | "Antigravity" | "OpenCode") {
+        links.push(("Launch", ""));
+        links.push(("Copy ID", id));
+    }
+    if let Some(v) = get("VS Code") {
+        links.push(("Editor", v))
+    }
+    if let Some(v) = get("File") {
+        links.push(("File", v))
+    }
+    if links.is_empty() {
+        links.push(("Copy ID", id))
+    }
+    links
+}
+
+// Recent searches as (label, query). A search for a conversation ID is listed under
+// the conversation's name. It also runs as the name when that finds the same
+// conversation first, so the search box shows a name too.
+fn recent(index: &Index, history: &[String]) -> Vec<(String, String)> {
+    let mut list: Vec<(String, String)> = vec![];
+    for past in history {
+        let (mut label, mut query) = (past.clone(), past.clone());
+        if let Some(doc) = conversation(index, past) {
+            let name = clean(doc["title"].as_str().unwrap_or(""));
+            label = name.chars().take(60).collect();
+            if label.len() < name.len() {
+                label.push('…');
+            }
+            let first = index.search(&name, "", 1);
+            if first.first().is_some_and(|m| m["key"] == doc["key"]) {
+                query = name;
+            }
+        }
+        if list.iter().any(|(_, q)| *q == query) {
+            continue;
+        }
+        // Another conversation can have the same name.
+        if label != *past && (list.iter().any(|(l, _)| *l == label) || history.contains(&label)) {
+            let end = past.len().saturating_sub(6);
+            label = format!("{label} · {}", &past[end..]);
+        }
+        list.push((label, query));
+    }
+    list
+}
+
+// The named conversation whose ID was searched for. Short IDs could be ordinary words.
+fn conversation<'a>(index: &'a Index, query: &str) -> Option<&'a Value> {
+    let id = query.trim();
+    if id.len() < 16
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+    {
+        return None;
+    }
+    index.docs.iter().map(|d| &d.meta).find(|m| {
+        let uid = m["uid"].as_str().unwrap_or("");
+        let title = clean(m["title"].as_str().unwrap_or(""));
+        uid.eq_ignore_ascii_case(id) && !title.is_empty() && title != uid
+    })
+}
+
+fn history() -> Vec<String> {
+    std::fs::read(store::home().join("preferences.json"))
+        .ok()
+        .and_then(|data| serde_json::from_slice::<Value>(&data).ok())
+        .and_then(|p| serde_json::from_value(p["recent"].clone()).ok())
+        .unwrap_or_default()
+}
+
+fn python() -> &'static str {
+    let brew = "/opt/homebrew/bin/python3";
+    if std::path::Path::new(brew).exists() {
+        brew
+    } else {
+        "python3"
+    }
+}
+
+pub(super) fn run(live: Live) -> io::Result<()> {
+    use std::process::{Command, Stdio};
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    let mut last: Vec<Value> = Vec::new();
+    let mut previous = String::new();
+    let mut jobs: Vec<std::process::Child> = vec![];
+    for line in io::stdin().lock().lines() {
+        let mut query = line?;
+        jobs.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+        let mut adapter = Command::new(python());
+        adapter.arg("native/actions.py");
+        if let Some(control) = query.strip_prefix('\t') {
+            // Settings rows come from native/settings.py. An empty reply means it failed.
+            if control == "settings" || control.starts_with("set\t") {
+                let r = Command::new(python())
+                    .arg("native/settings.py")
+                    .args(control.split('\t').skip(1))
+                    .output()?;
+                if r.status.success() {
+                    out.write_all(&r.stdout)?;
+                }
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            if control == "recent" {
+                let list = recent(&live.get(), &history());
+                let labels: Vec<_> = list.iter().map(|(label, _)| label).collect();
+                let r = adapter
+                    .args(["recent", &serde_json::json!(labels).to_string()])
+                    .output()?;
+                let picked = String::from_utf8_lossy(&r.stdout);
+                let picked = picked.trim_end_matches('\n');
+                query = list
+                    .iter()
+                    .find(|(label, _)| label == picked)
+                    .map(|(_, query)| clean(query))
+                    .unwrap_or_default();
+                writeln!(out, "{query}")?;
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            if let Some((a, b)) = control.split_once(':') {
+                if let (Ok(i), Ok(j)) = (a.parse::<usize>(), b.parse::<usize>()) {
+                    if let Some(doc) = last.get(i) {
+                        if let Some((label, value)) = actions(doc).get(j) {
+                            let mut child = adapter
+                                .arg("open")
+                                .stdin(Stdio::piped())
+                                .stdout(Stdio::null())
+                                .spawn()?;
+                            let _ = serde_json::to_writer(
+                                child.stdin.take().unwrap(),
+                                &serde_json::json!([doc["source"], label, value, previous]),
+                            );
+                            jobs.push(child);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        // Copy the hits, so an action still matches the list on screen after a reload.
+        last = live
+            .get()
+            .search(&query, "", 80)
+            .into_iter()
+            .cloned()
+            .collect();
+        for m in &last {
+            out.write_all(row(m, &query).as_bytes())?;
+        }
+        previous = query;
+        out.write_all(&[0])?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn safe_protocol() {
+    let m = serde_json::json!({"source":"Demo","title":format!("{} Dana\tNotes","x".repeat(190)),"links":{"Original":"https://example.org/\ninvalid"},"uid":"example","key":"k"});
+    let out = row(&m, "dana");
+    assert!(out.contains("Dana Notes"));
+    assert_eq!(out.lines().count(), 1);
+    assert_eq!(out.split('\t').nth(2), Some("Copy ID"));
+}
+
+#[test]
+fn routes_prefer_threads_to_files() {
+    let m = serde_json::json!({"source":"ChatGPT","uid":"123456","links":{"File":"file:///archive.md","ChatGPT web":"https://chatgpt.com/c/123456"}});
+    assert_eq!(
+        actions(&m).iter().map(|a| a.0).collect::<Vec<_>>(),
+        ["App", "Web", "File"]
+    );
+    let m = serde_json::json!({"source":"Codex","uid":"123456","links":{"Codex":"codex://threads/123456"}});
+    assert_eq!(actions(&m)[1], ("Terminal", "123456"));
+}
+
+#[test]
+fn icons_follow_the_destination() {
+    let icons = |m: &Value| {
+        row(m, "")
+            .trim_end()
+            .split('\t')
+            .nth(7)
+            .unwrap()
+            .to_string()
+    };
+    let m = serde_json::json!({"source":"Claude Cloud","uid":"123456","links":{"File":"file:///a.MD","Claude web":"https://claude.ai/chat/123456"}});
+    assert_eq!(icons(&m), "app-claude,web-claude,file-md,,");
+    let m = serde_json::json!({"source":"Codex","uid":"123456","links":{"Codex":"codex://threads/123456","Codex Cloud":"https://chatgpt.com/codex/x"}});
+    assert_eq!(icons(&m), "app-codex,web-codex,cli-codex,,");
+    let m = serde_json::json!({"source":"Antigravity","uid":"123456"});
+    assert_eq!(icons(&m), "cli-antigravity,app-antigravity,,,");
+}
+
+#[test]
+fn recent_searches_show_names() {
+    let id = |n: u8| format!("0000000{n}-5fed-49c2-bd7e-00000000000{n}");
+    let mut index = Index::default();
+    for (n, title) in [
+        (1, "Venue shortlist".to_string()),
+        (2, "Weekly review".into()),
+        (3, "Weekly review".into()),
+        (4, id(4)),
+        (5, "status:done calendar".into()),
+    ] {
+        index.add(serde_json::json!({"key":n.to_string(),"source":"Codex","uid":id(n),"title":title,"text":"","updated":n}));
+    }
+    let show = |history: &[String]| recent(&index, history);
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    // Ordinary words, unknown IDs and conversations without a name stay as typed.
+    let plain = ["dana".to_string(), id(9), id(4)];
+    assert_eq!(show(&plain), plain.clone().map(|q| (q.clone(), q)));
+    assert_eq!(
+        show(&[id(1).to_uppercase()]),
+        [pair("Venue shortlist", "Venue shortlist")]
+    );
+    // The name was searched for as well.
+    assert_eq!(show(&["Venue shortlist".into(), id(1)]).len(), 1);
+    assert_eq!(show(&[id(1), "Venue shortlist".into()]).len(), 1);
+    // Both stay reachable when two conversations share a name.
+    let twins = show(&[id(2), id(3)]);
+    assert_eq!(twins.len(), 2);
+    assert_ne!(twins[0].0, twins[1].0);
+    assert!(twins.iter().all(|(l, _)| l.starts_with("Weekly review")));
+    assert!(twins.iter().any(|(_, q)| *q == id(2) || *q == id(3)));
+    // A name that would not find the conversation keeps searching by ID.
+    assert_eq!(show(&[id(5)]), [pair("status:done calendar", &id(5))]);
+}

@@ -1,0 +1,421 @@
+#[path = "../../search.rs"]
+mod search;
+use gpui::{
+    App, Bounds, Context, FocusHandle, KeyDownEvent, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, img, prelude::*, px, rgb, size,
+};
+struct Model {
+    data: search::Search,
+    focus: FocusHandle,
+    icons: std::path::PathBuf,
+}
+const ACCENT: u32 = 0x2f6bd6;
+const MUTED: u32 = 0xbcbcc5;
+const CONTROL: u32 = 0x303035;
+const HOVER: u32 = 0x52525b;
+
+impl Model {
+    fn button(id: impl Into<gpui::ElementId>, label: &str, on: bool) -> gpui::Stateful<gpui::Div> {
+        let hover = if on { ACCENT } else { HOVER };
+        div()
+            .id(id)
+            .cursor_pointer()
+            .text_xs()
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(rgb(if on { ACCENT } else { CONTROL }))
+            .hover(move |el| el.bg(rgb(hover)))
+            .child(label.to_string())
+    }
+    fn settings_row(
+        &self,
+        i: usize,
+        r: &search::Setting,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let mut row = div()
+            .id(("setting", i))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .min_h(px(40.))
+            .py(px(6.))
+            .px_3()
+            .rounded_lg()
+            .when(self.data.keys && i == self.data.setting, |el| {
+                el.bg(rgb(0x2b2b31))
+            })
+            .child(div().text_sm().flex_none().child(r.label.clone()));
+        match r.kind.as_str() {
+            "choice" => {
+                let mut choices = div().flex().flex_wrap().justify_end().gap_1();
+                for (j, option) in r.options.iter().enumerate() {
+                    let value = option.clone();
+                    choices = choices.child(
+                        Self::button(("choice", 16 * i + j), option, *option == r.value).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.data.keys = false;
+                                this.data.set(i, &value);
+                                cx.notify()
+                            }),
+                        ),
+                    );
+                }
+                row = row.child(choices);
+            }
+            "switch" => {
+                let track = div()
+                    .flex()
+                    .flex_none()
+                    .w(px(34.))
+                    .h(px(20.))
+                    .p(px(2.))
+                    .rounded_full()
+                    .bg(rgb(if r.on() { ACCENT } else { HOVER }))
+                    .when(r.on(), |el| el.justify_end())
+                    .child(div().size(px(16.)).rounded_full().bg(rgb(0xffffff)));
+                row = row
+                    .cursor_pointer()
+                    .hover(|el| el.bg(rgb(0x2b2b31)))
+                    .child(track)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.data.keys = false;
+                        this.data.press(i);
+                        cx.notify()
+                    }));
+            }
+            _ => {
+                if let Some(label) = r.options.first() {
+                    row = row.child(Self::button(("press", i), label, false).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.data.keys = false;
+                            this.data.press(i);
+                            cx.notify()
+                        }),
+                    ));
+                }
+            }
+        }
+        row.into_any_element()
+    }
+    fn settings_page(&self, rows: &[search::Setting], cx: &mut Context<Self>) -> impl IntoElement {
+        let mut page = div()
+            .id("settings-page")
+            .size_full()
+            .overflow_y_scroll()
+            .bg(rgb(0x101012))
+            .text_color(rgb(0xf3f6ff))
+            .flex()
+            .flex_col()
+            .p_4()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                let k = &e.keystroke;
+                match k.key.as_str() {
+                    "q" if k.modifiers.platform => cx.quit(),
+                    "," if k.modifiers.platform => this.data.close_settings(),
+                    key => this.data.settings_key(key),
+                }
+                cx.notify()
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_xl().p_3().child("Settings"))
+                    .child(
+                        div()
+                            .id("done")
+                            .cursor_pointer()
+                            .text_sm()
+                            .p_3()
+                            .child("Done")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.data.close_settings();
+                                cx.notify()
+                            })),
+                    ),
+            );
+        if rows.is_empty() {
+            page = page.child(
+                div()
+                    .px_3()
+                    .text_sm()
+                    .child("Settings could not be read. Your choices are unchanged."),
+            );
+        }
+        let mut group = div();
+        let mut open = false;
+        for (i, r) in rows.iter().enumerate() {
+            if matches!(r.kind.as_str(), "section" | "error") {
+                if open {
+                    page = page.child(std::mem::replace(&mut group, div()));
+                    open = false;
+                }
+                let error = r.kind == "error";
+                page = page.child(
+                    div()
+                        .px_3()
+                        .pt(px(if error { 8. } else { 16. }))
+                        .pb(px(8.))
+                        .text_xs()
+                        .text_color(rgb(if error { 0xff9a8f } else { MUTED }))
+                        .child(div().child(r.label.clone()))
+                        .when(!r.detail.is_empty(), |el| el.child(r.detail.clone())),
+                );
+                continue;
+            }
+            if !open {
+                group = div().flex().flex_col().rounded_lg().bg(rgb(0x1c1c20));
+                open = true;
+            }
+            group = group.child(self.settings_row(i, r, cx));
+        }
+        if open {
+            page = page.child(group);
+        }
+        page
+    }
+}
+impl Render for Model {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let s = &self.data;
+        if let Some(rows) = &s.settings {
+            return self.settings_page(rows, cx).into_any_element();
+        }
+        let mut page = div()
+            .size_full()
+            .bg(rgb(0x101012))
+            .text_color(rgb(0xf3f6ff))
+            .flex()
+            .flex_col()
+            .p_4()
+            .gap_1()
+            .track_focus(&self.focus)
+            .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, _, cx| {
+                let dy = e.delta.pixel_delta(px(20.)).y;
+                let s = &mut this.data;
+                if dy < px(0.) && s.pos + 1 < s.hits.len() {
+                    s.shift(1)
+                }
+                if dy > px(0.) && s.pos > 0 {
+                    s.shift(-1)
+                }
+                cx.notify()
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                let k = &e.keystroke;
+                let s = &mut this.data;
+                let mut q = s.query.clone();
+                match k.key.as_str() {
+                    "q" if k.modifiers.platform => cx.quit(),
+                    "," if k.modifiers.platform => s.open_settings(),
+                    "up" => s.shift(-1),
+                    "down" => s.shift(1),
+                    "enter" => s.open(s.pos, k.modifiers.alt as usize),
+                    "escape" => {
+                        if q.is_empty() {
+                            cx.quit()
+                        } else {
+                            q.clear()
+                        }
+                    }
+                    "backspace" => {
+                        if k.modifiers.platform {
+                            q.clear()
+                        } else {
+                            q.pop();
+                        }
+                    }
+                    "space" => q.push(' '),
+                    _ => {
+                        if !k.modifiers.platform && !k.modifiers.control {
+                            if let Some(ch) = &k.key_char {
+                                q.push_str(ch)
+                            } else if k.key.chars().count() == 1 {
+                                q.push_str(&k.key)
+                            }
+                        }
+                    }
+                }
+                if q != s.query {
+                    s.filter(&q)
+                }
+                cx.notify()
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_xl()
+                            .p_3()
+                            .child(if s.query.is_empty() {
+                                "Search threads and files…".to_string()
+                            } else {
+                                format!("{}│", s.query)
+                            }),
+                    )
+                    .child(
+                        div()
+                            .id("recent")
+                            .cursor_pointer()
+                            .text_sm()
+                            .child("Recent")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.data.recent();
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        div()
+                            .id("settings")
+                            .cursor_pointer()
+                            .text_sm()
+                            .child("Settings")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.data.open_settings();
+                                cx.notify()
+                            })),
+                    ),
+            );
+        for i in s.visible() {
+            let r = s.row(i);
+            let title = div()
+                .id(("result", i))
+                .flex_1()
+                .min_w_0()
+                .cursor_pointer()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .on_click(cx.listener(move |this, _, _, _| this.data.open(i, 0)))
+                .child(div().truncate().child(r.title.clone()))
+                .child(
+                    div()
+                        .truncate()
+                        .text_xs()
+                        .text_color(rgb(0xbcbcc5))
+                        .child(r.source.clone()),
+                );
+            let mut buttons = div().flex().gap_1();
+            for (j, label) in r.actions.iter().enumerate() {
+                let hint = format!("{} · {}", label, r.source);
+                let icon = self.icons.join(format!("{}.png", r.icons[j]));
+                buttons = buttons.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .id(("action", 4 * i + j))
+                        .cursor_pointer()
+                        .text_xs()
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .bg(rgb(0x303035))
+                        .hover(|el| el.bg(rgb(0x52525b)))
+                        .tooltip(move |_, cx| cx.new(|_| Hint(hint.clone())).into())
+                        .when(icon.is_file(), |el| {
+                            el.child(img(icon).w(px(24.)).h(px(20.)))
+                        })
+                        .child(label.clone())
+                        .on_click(cx.listener(move |this, _, _, _| this.data.open(i, j))),
+                );
+            }
+            page = page.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .h(px(53.))
+                    .px_3()
+                    .rounded_lg()
+                    .bg(rgb(if i == s.pos { 0x284779 } else { 0x1c1c20 }))
+                    .child(title)
+                    .child(buttons),
+            );
+        }
+        if s.hits.is_empty() {
+            page = page.child(if s.failed {
+                "Search unavailable"
+            } else {
+                "No matches"
+            })
+        }
+        page.into_any_element()
+    }
+}
+struct Hint(String);
+impl Render for Hint {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .bg(rgb(0x303035))
+            .text_color(rgb(0xffffff))
+            .p_2()
+            .rounded_md()
+            .child(self.0.clone())
+    }
+}
+fn main() {
+    if search::Search::probe() {
+        return;
+    }
+    #[cfg(feature = "snap")]
+    if let Ok(path) = std::env::var("RECALL_SNAP") {
+        assert_eq!(std::env::var("RECALL_DEMO").unwrap(), "1");
+        let mut cx = gpui::HeadlessAppContext::with_platform(
+            gpui_platform::current_platform(true).text_system(),
+            std::sync::Arc::new(()),
+            gpui_platform::current_headless_renderer,
+        );
+        let win = cx
+            .open_window(size(px(720.), px(550.)), |_, cx| {
+                cx.new(|cx| Model {
+                    focus: cx.focus_handle(),
+                    data: search::Search::load(),
+                    icons: search::icon_dir(),
+                })
+            })
+            .unwrap();
+        cx.run_until_parked();
+        cx.capture_screenshot(win.into())
+            .unwrap()
+            .save(path)
+            .unwrap();
+        return;
+    }
+    gpui_platform::application().run(|cx: &mut App| {
+        let bounds = Bounds::centered(None, size(px(720.), px(550.)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Recall · GPUI".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            |win, cx| {
+                cx.new(|cx| {
+                    let focus = cx.focus_handle();
+                    focus.focus(win, cx);
+                    Model {
+                        focus,
+                        data: search::Search::load(),
+                        icons: search::icon_dir(),
+                    }
+                })
+            },
+        )
+        .detach_and_log_err(cx);
+        cx.activate(true);
+    });
+}

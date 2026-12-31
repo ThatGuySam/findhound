@@ -1,0 +1,260 @@
+"""One store, every client. Synthetic records only."""
+
+import http.client
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+import store
+
+HERE = Path(__file__).resolve().parent
+FINDER = HERE / "target/release/finder"
+
+
+def row(uid, title="Sample", updated=10, source="Codex", text="", host="mac", **extra):
+    return dict(
+        key=f"{source}-{uid}-{title}",
+        host=host,
+        source=source,
+        uid=uid,
+        title=title,
+        updated=updated,
+        links={},
+        text=text,
+        **extra,
+    )
+
+
+def scan(part, *rows, end=True):
+    events = [{"begin": part}, *rows] + ([{"end": part}] if end else [])
+    return [json.dumps(e) for e in events]
+
+
+class Store(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(store, "ROOT", self.home / "store"))
+        self.enterContext(patch.object(store, "CHECKOUT", self.home / "checkout"))
+        self.enterContext(patch("sys.stderr"))
+
+    def titles(self, db):
+        return sorted(r["title"] for r in store.catalog(db))
+
+    def test_failed_scan_keeps_last_good_part(self):
+        with store.opened() as db:
+            store.ingest(
+                db,
+                "local",
+                scan("Codex", row("a", "A")) + scan("T3", row("b", "B", source="T3")),
+            )
+            bad = store.ingest(
+                db,
+                "local",
+                scan("Codex", end=False) + scan("T3", row("c", "C", source="T3")),
+            )
+            self.assertEqual(bad, ["local:Codex"])
+            self.assertEqual(self.titles(db), ["A", "C"])
+            # An empty scan and a cut-off transfer do not delete either.
+            self.assertEqual(store.ingest(db, "local", scan("Codex")), ["local:Codex"])
+            store.ingest(
+                db, "local", scan("Codex", row("z", "Z"))[:2] + ['{"key": "tr']
+            )
+            self.assertEqual(self.titles(db), ["A", "C"])
+
+    def test_unreadable_items_keep_old_copies(self):
+        with store.opened() as db:
+            store.ingest(
+                db,
+                "local",
+                scan(
+                    "Files",
+                    row("/gone/x", "X"),
+                    row("/here/y", "Y"),
+                    row("u", "U"),
+                    row("v", "V"),
+                ),
+            )
+            store.ingest(
+                db,
+                "local",
+                scan(
+                    "Files", {"missing": "/gone"}, {"failed": "u"}, row("/here/z", "Z")
+                ),
+            )
+            self.assertEqual(self.titles(db), ["U", "X", "Z"])
+
+    def test_copies_merge_without_losing_text_or_tags(self):
+        with store.opened() as db:
+            with store.change(db):
+                store.replace(
+                    db,
+                    "depth:codex",
+                    [
+                        row(
+                            "a",
+                            "Old",
+                            10,
+                            text="early words",
+                            tags={"project": "p", "status": "open"},
+                        )
+                    ],
+                )
+                store.replace(
+                    db, "local:Codex", [row("a", "New", 20, text="late words")]
+                )
+                store.replace(
+                    db, "peer:x:Codex", [row("a", "Other host", 5, host="linux")]
+                )
+                store.replace(
+                    db, "athena:Exports", [row("c", "Web", 1, "ChatGPT", host="linux")]
+                )
+                store.replace(db, "bucket:e", [row("c", "Web 2", 2, "ChatGPT")])
+            found = {r["title"]: r for r in store.catalog(db)}
+            self.assertEqual(sorted(found), ["New", "Other host", "Web 2"])
+            self.assertEqual(found["New"]["text"], "late words early words")
+            self.assertEqual(found["New"]["tags"], {"project": "p", "status": "open"})
+
+    def test_rollback(self):
+        with store.opened() as db:
+            with store.change(db):
+                store.replace(db, "local:T3", [row("a", "A")])
+            with self.assertRaises(KeyError), store.change(db):
+                store.replace(db, "local:T3", [row("b", "B"), {"source": "T3"}])
+            self.assertEqual(self.titles(db), ["A"])
+            self.assertEqual(
+                db.execute("SELECT generation FROM state").fetchone(), (1,)
+            )
+
+    def test_old_files_import_once_and_forget(self):
+        old = store.CHECKOUT
+        old.mkdir()
+        store.ROOT.mkdir()
+        lines = lambda *r: "".join(json.dumps(x) + "\n" for x in r)
+        (old / "rows").write_text(
+            lines(
+                row("a", "A", 5),
+                row("f", "F", source="Files"),
+                row("bad\ud83d", "Emoji"),
+            )
+        )
+        # The installed copy has a newer version of the same thread.
+        (store.ROOT / "rows").write_text(lines(row("a", "A2", 9), row("b", "B")))
+        (old / "demo.bucket").write_text(
+            lines({"name": "demo", "kind": "trace"}, row("t", "T"))
+        )
+        (old / "depth-codex.rows").write_text(
+            lines(row("d", "D", origin="d", version=3))
+        )
+        (old / "preferences.json").write_text("{}")
+        with store.opened() as db:
+            self.assertEqual(self.titles(db), ["A2", "B", "D", "Emoji", "F", "T"])
+            self.assertEqual(next(store.rows(db, "depth:codex"))["version"], 3)
+            with store.change(db):
+                store.remove(db, "bucket:demo")
+        self.assertFalse((old / "demo.bucket").exists())
+        self.assertTrue((store.ROOT / "preferences.json").exists())
+        with store.opened() as db:
+            self.assertEqual(self.titles(db), ["A2", "B", "D", "Emoji", "F"])
+            # The next complete scan replaces imported records.
+            store.ingest(db, "local", scan("Codex", row("n", "N")))
+            self.assertEqual(self.titles(db), ["D", "F", "N"])
+
+
+@unittest.skipUnless(FINDER.exists(), "Build the release binary first")
+class Clients(unittest.TestCase):
+    """The command, the pipe used by Blood, Rune and GPUI, and the web server."""
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.env = {**os.environ, "RECALL_HOME": str(self.home)}
+        # An installed copy has real files beside the code. Mark them as already
+        # imported, so only the synthetic records reach this store.
+        old = store.CHECKOUT.resolve()
+        with (
+            patch.object(store, "ROOT", self.home),
+            patch.object(store, "CHECKOUT", self.home / "none"),
+            store.opened() as db,
+        ):
+            for path in store.old_files(old):
+                info = path.stat()
+                stamp = f"{info.st_size}:{info.st_mtime_ns}"
+                db.execute("INSERT INTO imported VALUES (?,?)", (str(path), stamp))
+        self.ingest(row("a", "Alpha skyline"))
+
+    def ingest(self, *rows):
+        subprocess.run(
+            ["python3", HERE / "store.py", "ingest", "local"],
+            input="\n".join(scan("Codex", *rows)),
+            text=True,
+            env=self.env,
+            check=True,
+        )
+
+    def command(self, q, binary=FINDER):
+        out = subprocess.run(
+            [binary, "search", q], env=self.env, capture_output=True, check=True
+        )
+        return [h["key"] for h in json.loads(out.stdout)]
+
+    def pipe(self, proc, q):
+        proc.stdin.write((q + "\n").encode())
+        proc.stdin.flush()
+        reply = bytearray()
+        while (b := proc.stdout.read(1)) != b"\0":
+            self.assertTrue(b)
+            reply.extend(b)
+        return [line.split("\t")[5] for line in reply.decode().splitlines()]
+
+    def web(self, port, q):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("POST", "/search", json.dumps({"q": q}), {"X-Finder": "1"})
+        hits = json.load(c.getresponse())["hits"]
+        c.close()
+        return [h["key"] for h in hits]
+
+    def test_open_clients_follow_the_store(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        run = dict(stdout=subprocess.PIPE, env=self.env)
+        palettes = [
+            subprocess.Popen([FINDER, "palette"], stdin=subprocess.PIPE, **run)
+            for _ in range(3)
+        ]
+        server = subprocess.Popen([FINDER, "gui", str(port)], **run)
+        try:
+            server.stdout.readline()
+            self.assertEqual(self.command("skyline"), ["Codex-a-Alpha skyline"])
+            for p in palettes:
+                self.assertEqual(self.pipe(p, "skyline"), ["Codex-a-Alpha skyline"])
+            self.assertEqual(self.web(port, "skyline"), ["Codex-a-Alpha skyline"])
+
+            self.ingest(row("a", "Alpha skyline"), row("b", "Beta skyline", 20))
+            want = self.command("skyline")
+            self.assertEqual(len(want), 2)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                got = [self.pipe(p, "skyline") for p in palettes]
+                got.append(self.web(port, "skyline"))
+                if all(g == want for g in got):
+                    break
+                time.sleep(0.1)
+            self.assertEqual(got, [want] * 4)
+        finally:
+            for p in palettes:
+                p.stdin.close()
+                p.wait(5)
+                p.stdout.close()
+            server.terminate()
+            server.wait(5)
+            server.stdout.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

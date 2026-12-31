@@ -1,0 +1,581 @@
+mod palette;
+mod store;
+mod tags;
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    env,
+    fs::{self, File},
+    io::{self, BufRead, BufReader, Read},
+    process::Command,
+    time::Instant,
+};
+use tiny_http::{Header, Method, Response, Server};
+
+struct Doc {
+    meta: Value,
+    title: String,
+    body: String,
+    thread: bool,
+    updated: i64,
+}
+#[derive(Default)]
+struct Index {
+    docs: Vec<Doc>,
+    postings: HashMap<String, Vec<usize>>,
+    counts: BTreeMap<String, usize>,
+    facets: BTreeMap<&'static str, BTreeMap<String, usize>>,
+    // First spelling of each tag. Git remotes differ in letter case for one repository.
+    spellings: HashMap<String, String>,
+    // Words that dictation gets wrong, from overrides.json, with what was meant.
+    aliases: Vec<(String, String)>,
+}
+
+fn words(s: &str) -> impl Iterator<Item = &str> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+}
+fn exact_word(text: &str, term: &str) -> bool {
+    text.match_indices(term).any(|(i, _)| {
+        !text[..i].ends_with(char::is_alphanumeric)
+            && !text[i + term.len()..].starts_with(char::is_alphanumeric)
+    })
+}
+// Reuse a compiled substring search per query term. UTF-8 needles start on character boundaries.
+fn strength(text: &str, term: &memchr::memmem::Finder<'_>) -> usize {
+    let mut prefix = 0;
+    for i in term.find_iter(text.as_bytes()) {
+        if !text[..i].ends_with(char::is_alphanumeric) {
+            if !text[i + term.needle().len()..].starts_with(char::is_alphanumeric) {
+                return 2;
+            }
+            prefix = 1;
+        }
+    }
+    prefix
+}
+fn prefix(s: &str) -> &str {
+    &s[..s.char_indices().nth(4).map_or(s.len(), |x| x.0)]
+}
+
+fn age_days(timestamp: i64) -> i64 {
+    if timestamp <= 0 {
+        return i64::MAX;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
+    let seconds = if timestamp > 100000000000 {
+        timestamp / 1000
+    } else {
+        timestamp
+    };
+    (now - seconds).max(0) / 86400
+}
+
+impl Index {
+    fn add(&mut self, mut m: Value) {
+        let i = self.docs.len();
+        // Some transcripts use the first 180 characters of the prompt as their title.
+        // Recover a bounded continuation only when it is demonstrably the same text.
+        let heading = m["title"].as_str().unwrap_or("");
+        let text = m["text"].as_str().unwrap_or("");
+        if m["source"] != "Files" && heading.chars().count() == 180 && text.starts_with(heading) {
+            m["title"] = Value::String(text.chars().take(320).collect());
+        }
+        let title = m["title"].as_str().unwrap_or("").to_lowercase();
+        let mut body = format!(
+            "{} {} {} {}",
+            m["source"].as_str().unwrap_or(""),
+            m["uid"].as_str().unwrap_or(""),
+            m["host"].as_str().unwrap_or(""),
+            m["text"].as_str().unwrap_or("")
+        )
+        .to_lowercase();
+        // Expand only known alternate spellings in the search index. Preserve original text for display.
+        let has = |phrase: &str| exact_word(&body, phrase) || exact_word(&title, phrase);
+        let post_box = [
+            "po box",
+            "p.o. box",
+            "post office box",
+            "mail box",
+            "mailbox",
+        ]
+        .iter()
+        .any(|p| has(p));
+        let spoken: Vec<_> = self
+            .aliases
+            .iter()
+            .filter(|(heard, _)| has(heard))
+            .map(|(_, meant)| meant.clone())
+            .collect();
+        if post_box {
+            body.push_str(" mailbox po box");
+        }
+        for meant in spoken {
+            body.push(' ');
+            body.push_str(&meant);
+        }
+        for key in tags::KEYS {
+            for value in tags::values(&m, key) {
+                let name = self
+                    .spellings
+                    .entry(value.to_lowercase())
+                    .or_insert_with(|| value.to_owned());
+                *self
+                    .facets
+                    .entry(key)
+                    .or_default()
+                    .entry(name.clone())
+                    .or_default() += 1;
+                // Status words are too common in prose. Match those only through a filter.
+                if key != "status" {
+                    body.push(' ');
+                    body.push_str(&value.to_lowercase());
+                }
+            }
+        }
+        m.as_object_mut().unwrap().remove("text");
+        *self
+            .counts
+            .entry(m["source"].as_str().unwrap().to_owned())
+            .or_default() += 1;
+        for token in words(&title) {
+            for n in 1..=3 {
+                let key: String = token.chars().take(n).collect();
+                let list = self.postings.entry(key).or_default();
+                if list.last() != Some(&i) {
+                    list.push(i)
+                }
+            }
+        }
+        for token in words(&title).chain(words(&body)).filter(|t| t.len() >= 4) {
+            let key = prefix(token);
+            if let Some(list) = self.postings.get_mut(key) {
+                if list.last() != Some(&i) {
+                    list.push(i)
+                }
+            } else {
+                self.postings.insert(key.to_owned(), vec![i]);
+            }
+        }
+        self.docs.push(Doc {
+            thread: m["source"] != "Files",
+            updated: m["updated"].as_i64().unwrap_or_default(),
+            meta: m,
+            title,
+            body,
+        })
+    }
+    fn search(&self, q: &str, source: &str, limit: usize) -> Vec<&Value> {
+        let (q, filters) = tags::parse(q);
+        let q = q.trim().to_lowercase();
+        let terms: Vec<_> = words(&q).take(16).collect();
+        let long_count = terms.iter().filter(|w| w.chars().count() >= 4).count();
+        let needles: Vec<_> = terms
+            .iter()
+            .map(|t| memchr::memmem::Finder::new(t.as_bytes()))
+            .collect();
+        let mut candidates = vec![0u16; self.docs.len()];
+        let mut hits = vec![];
+        // Short queries search titles. Longer queries also admit partial matches in conversations.
+        let short = terms.len() == 1 && terms[0].chars().count() < 4;
+        if short {
+            if let Some(list) = self.postings.get(terms[0]) {
+                for &i in list {
+                    candidates[i] = 1
+                }
+            }
+        } else if terms.is_empty() {
+            candidates.fill(1);
+        } else {
+            for (bit, t) in terms.iter().enumerate() {
+                if t.chars().count() < 4 {
+                    continue;
+                }
+                if let Some(list) = self.postings.get(prefix(t)) {
+                    for &i in list {
+                        candidates[i] |= 1 << bit
+                    }
+                }
+            }
+            if terms.iter().all(|t| t.chars().count() < 4) {
+                candidates.fill(1)
+            }
+        }
+        for (i, count) in candidates.into_iter().enumerate() {
+            if count == 0 {
+                continue;
+            }
+            let d = &self.docs[i];
+            if !source.is_empty() && d.meta["source"] != source {
+                continue;
+            }
+            if !filters.iter().all(|f| f.accepts(&d.meta)) {
+                continue;
+            }
+            let thread = d.thread;
+            if !thread && (count.count_ones() as usize) < long_count {
+                continue;
+            }
+            let mut score = 0;
+            if !q.is_empty() {
+                let mut matched = 0;
+                let mut exact = 0;
+                for (bit, needle) in needles.iter().enumerate() {
+                    if terms[bit].chars().count() >= 4 && count & (1 << bit) == 0 {
+                        continue;
+                    }
+                    let title = strength(&d.title, needle);
+                    if title > 0 {
+                        score += 10 + 8 * title;
+                        exact += usize::from(title == 2);
+                    } else if !short {
+                        let body = strength(&d.body, needle);
+                        if body == 0 {
+                            continue;
+                        }
+                        score += 4 + 8 * body;
+                        exact += usize::from(body == 2);
+                    } else {
+                        continue;
+                    }
+                    matched += 1;
+                }
+                if matched == 0 || (!thread && matched < terms.len()) {
+                    continue;
+                }
+                if matched == terms.len() {
+                    score += 10
+                }
+                score += matched * 42 + exact * 12;
+                if thread {
+                    let age = age_days(d.updated) as f64;
+                    score += (32.0 * (-age / 60.0).exp2()).round() as usize;
+                    if matched == terms.len() && matched > 1 && exact_word(&d.body, &q) {
+                        score += 24
+                    }
+                }
+                if d.title == q {
+                    score += 60
+                } else if exact_word(&d.title, &q) {
+                    score += if d.title.starts_with(&q) { 12 } else { 8 }
+                }
+                if thread {
+                    // A mention in a short conversation is more specific than one in a long dump.
+                    score += 12 + (6usize.saturating_sub(d.body.len() / 200))
+                }
+            }
+            hits.push((score, d.updated, i));
+        }
+        if hits.len() > limit {
+            hits.select_nth_unstable_by(limit, |a, b| b.cmp(a));
+            hits.truncate(limit)
+        }
+        hits.sort_unstable_by(|a, b| b.cmp(a));
+        hits.into_iter()
+            .map(|(_, _, i)| &self.docs[i].meta)
+            .collect()
+    }
+}
+
+fn serve(live: store::Live, addr: &str) -> io::Result<()> {
+    let server = Server::http(format!("127.0.0.1:{addr}")).map_err(io::Error::other)?;
+    println!("http://127.0.0.1:{addr}/");
+    for mut req in server.incoming_requests() {
+        let host = format!("127.0.0.1:{addr}");
+        if !req
+            .headers()
+            .iter()
+            .any(|h| h.field.equiv("Host") && h.value.as_str() == host)
+            || req
+                .headers()
+                .iter()
+                .any(|h| h.field.equiv("Origin") && h.value.as_str() != format!("http://{host}"))
+        {
+            let _ = req.respond(Response::empty(403));
+            continue;
+        }
+        let (mime, data) = match (req.method(), req.url()) {
+            (Method::Get, "/" | "/?demo") => ("text/html", fs::read_to_string("index.html")?),
+            (Method::Post, "/search")
+                if req.headers().iter().any(|h| h.field.equiv("X-Finder")) =>
+            {
+                let mut raw = String::new();
+                if req.as_reader().take(4096).read_to_string(&mut raw).is_err() {
+                    continue;
+                }
+                let payload: Value = serde_json::from_str(&raw).unwrap_or_default();
+                let query = payload["q"].as_str().unwrap_or("");
+                let source = payload["source"].as_str().unwrap_or("");
+                let mode = payload["mode"].as_str().unwrap_or("");
+                let mut error = "";
+                let idx = live.get();
+                let (text, filters) = tags::parse(query);
+                let hits = if matches!(mode, "semantic" | "remote") && !text.is_empty() {
+                    let output = Command::new("local/env/bin/python")
+                        .args(["vectors.py", mode, &text])
+                        .env("FINDER_KEYS", "1")
+                        .output();
+                    match output
+                        .ok()
+                        .filter(|p| p.status.success())
+                        .and_then(|p| serde_json::from_slice::<Vec<String>>(&p.stdout).ok())
+                    {
+                        Some(ids) => {
+                            let found: HashMap<_, _> = idx
+                                .docs
+                                .iter()
+                                .map(|d| (d.meta["key"].as_str().unwrap_or(""), &d.meta))
+                                .filter(|(key, _)| ids.iter().any(|id| id == key))
+                                .collect();
+                            ids.iter()
+                                .filter_map(|id| found.get(id.as_str()).copied())
+                                .filter(|d| source.is_empty() || d["source"] == source)
+                                .filter(|d| filters.iter().all(|f| f.accepts(d)))
+                                .collect()
+                        }
+                        None => {
+                            error = "Vector search unavailable";
+                            vec![]
+                        }
+                    }
+                } else {
+                    idx.search(query, source, 80)
+                };
+                (
+                    "application/json",
+                    json!({"counts":idx.counts,"facets":idx.facets,"hits":hits,"error":error})
+                        .to_string(),
+                )
+            }
+            _ => {
+                let _ = req.respond(Response::empty(404));
+                continue;
+            }
+        };
+        let mut response = Response::from_string(data);
+        for (k,v) in [("Content-Type",mime),("Cache-Control","no-store"),("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")]{
+            response.add_header(Header::from_bytes(k,v).unwrap())
+        }
+        let _ = req.respond(response);
+    }
+    Ok(())
+}
+
+fn main() -> io::Result<()> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let cmd = args.first().map(String::as_str).unwrap_or("help");
+    // Every helper started from here uses the same store.
+    env::set_var("RECALL_HOME", std::path::absolute(store::home())?);
+    if matches!(cmd, "config" | "store") {
+        let script = if cmd == "config" {
+            concat!(env!("CARGO_MANIFEST_DIR"), "/configure.py")
+        } else {
+            concat!(env!("CARGO_MANIFEST_DIR"), "/store.py")
+        };
+        let status = Command::new(store::python())
+            .arg(script)
+            .args(&args[1..])
+            .status()?;
+        std::process::exit(status.code().unwrap_or(1))
+    }
+    env::set_current_dir(env!("CARGO_MANIFEST_DIR"))?;
+    if cmd == "help" || cmd == "--help" {
+        println!("recall config --help | store | refresh [--rollouts] | search WORDS | palette | gui [PORT] | sources | embed [COUNT] | semantic WORDS | sync | remote WORDS | eval");
+        return Ok(());
+    }
+    if matches!(cmd, "refresh" | "embed" | "semantic" | "sync" | "remote") {
+        let status = if cmd == "refresh" {
+            Command::new("./refresh").args(&args[1..]).status()?
+        } else {
+            Command::new("local/env/bin/python")
+                .arg("vectors.py")
+                .args(&args)
+                .status()?
+        };
+        std::process::exit(status.code().unwrap_or(1))
+    }
+    if cmd == "palette" && env::var("RECALL_DEMO").as_deref() == Ok("1") {
+        let mut index = Index::default();
+        for (n, title) in [
+            "Conference planning",
+            "Venue shortlist",
+            "Volunteer schedule",
+            "Project notes",
+            "Design review",
+            "Travel receipts",
+            "Speaker checklist",
+            "Post office box renewal",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let (source, links) = match n % 3 {
+                0 => (
+                    "Claude Cloud",
+                    json!({"Claude web":"https://claude.ai/chat/example"}),
+                ),
+                1 => (
+                    "ChatGPT",
+                    json!({"ChatGPT web":"https://chatgpt.com/c/example"}),
+                ),
+                _ => (
+                    "Codex",
+                    json!({"Codex":"codex://threads/example","File":"file:///dev/null"}),
+                ),
+            };
+            // One row carries more than fits, so offscreen renders show how it is cut.
+            let tags = match n {
+                7 => {
+                    json!({"project":"Unbroken".repeat(12),"repo":["demo/calendar","demo/venue-website","demo/tools"],"status":["settled","pinned"]})
+                }
+                6 => {
+                    json!({"project":"Autumn conference","repo":"demo/venue-website","section":"This week","status":"settled"})
+                }
+                5 => json!({}),
+                _ => json!({"project":"Conference","status":"active"}),
+            };
+            index.add(json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags}));
+        }
+        return palette::run(store::Live::fixed(index));
+    }
+    let live = store::Live::load(matches!(cmd, "palette" | "gui"))?;
+    let index = live.get();
+    if index.docs.is_empty() {
+        return Err(io::Error::other("Run recall refresh first"));
+    }
+    match cmd {
+        "palette" => palette::run(live)?,
+        "gui" => serve(live, args.get(1).map(String::as_str).unwrap_or("9473"))?,
+        "sources" => println!("{}", json!(index.counts)),
+        "eval" => {
+            let ids: HashSet<_> = index
+                .docs
+                .iter()
+                .map(|d| d.meta["uid"].as_str().unwrap())
+                .collect();
+            let (mut total, mut present, mut hit, mut times) = (0, 0, 0, vec![]);
+            for line in BufReader::new(File::open(store::home().join("pairs"))?).lines() {
+                let [q, id]: [String; 2] = serde_json::from_str(&line?)?;
+                total += 1;
+                if !ids.contains(id.as_str()) {
+                    continue;
+                }
+                present += 1;
+                let start = Instant::now();
+                if index.search(&q, "", 10).iter().any(|m| m["uid"] == id) {
+                    hit += 1
+                }
+                times.push(start.elapsed().as_micros());
+            }
+            times.sort();
+            println!(
+                "pairs={total} indexed={present} hit@10={hit} p95_us={:?}",
+                times.get(times.len() * 95 / 100)
+            );
+        }
+        "search" => println!("{}", json!(index.search(&args[1..].join(" "), "", 80))),
+        _ => return Err(io::Error::other("Unknown command, see recall help")),
+    }
+    Ok(())
+}
+#[test]
+fn ranking() {
+    let mut i = Index::default();
+    for (source, title, text) in [
+        ("Files", "other", "City skyline"),
+        ("Codex", "City skyline", ""),
+    ] {
+        i.add(json!({"title":title,"source":source,"text":text}))
+    }
+    assert_eq!(i.search("cit sky", "", 2)[0]["source"], "Codex");
+    assert_eq!(i.search("city", "Files", 2).len(), 1);
+    assert!(i.search("xyzzy", "", 1).is_empty());
+}
+
+#[test]
+fn spoken_names_and_mail() {
+    let mut i = Index {
+        aliases: vec![("acmay".into(), "acme".into())],
+        ..Default::default()
+    };
+    for (title, text) in [
+        ("Bandana review", ""),
+        ("Project", "Send Dana the PO box for Acmay"),
+        ("Other", "Dana Example"),
+    ] {
+        i.add(json!({"source":"Claude Code","title":title,"text":text}));
+    }
+    assert_eq!(i.search("dana", "", 8).len(), 2);
+    assert_eq!(
+        i.search("dana example mailbox acme", "", 8)[0]["title"],
+        "Project"
+    );
+    assert!(i.search("dana", "Files", 8).is_empty());
+}
+
+#[test]
+fn clipped_prompt() {
+    let mut i = Index::default();
+    let prefix = "topic ".repeat(30);
+    i.add(json!({"title":prefix,"source":"Claude Code","text":format!("{prefix}Dana renewed the PO box")}));
+    assert_eq!(i.search("dana mailbox", "", 8).len(), 1);
+    assert_eq!(i.search("dan", "", 8).len(), 1);
+}
+
+#[test]
+fn freshness_respects_specificity() {
+    let mut i = Index::default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    for (title, text, updated) in [
+        ("Dana calendar", "", now - 700 * 86400),
+        ("Renewal", "Dana documents", now),
+        ("Annual meeting", "Dana Monroe mailbox", now - 400 * 86400),
+    ] {
+        i.add(json!({"source":"Codex","title":title,"text":text,"updated":updated}));
+    }
+    assert_eq!(i.search("dana", "", 8)[0]["title"], "Renewal");
+    assert_eq!(
+        i.search("dana monroe mailbox", "", 8)[0]["title"],
+        "Annual meeting"
+    );
+}
+
+#[test]
+fn metadata_filters() {
+    let mut i = Index::default();
+    for (title, tags) in [
+        (
+            "Calendar one",
+            json!({"repo":"Demo/recall","status":["settled"]}),
+        ),
+        (
+            "Calendar two",
+            json!({"project":"Recall","repo":"demo/Recall","status":["active"]}),
+        ),
+        ("Calendar three", json!({})),
+    ] {
+        i.add(json!({"source":"T3","title":title,"text":"","tags":tags}));
+    }
+    let titles = |q: &str| {
+        i.search(q, "", 8)
+            .iter()
+            .map(|m| m["title"].as_str().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(titles("status:settled"), ["Calendar one"]);
+    assert_eq!(titles("calendar -status:settled").len(), 2);
+    assert_eq!(titles("recall").len(), 2);
+    assert!(titles("settled").is_empty());
+    assert_eq!(titles("calendar status:").len(), 3);
+    assert_eq!(i.facets["repo"]["Demo/recall"], 2);
+}

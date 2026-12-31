@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+export CARGO_PROFILE_DEV_DEBUG=0
+for name in "$@"; do
+ case "$name" in
+ Rune|GPUI)
+   variant=$(echo "$name" | tr '[:upper:]' '[:lower:]')
+   cargo test --locked -j3 --manifest-path "$variant/Cargo.toml"
+   bin="$variant/target/debug/recall-$variant"
+   if [[ $name == Rune ]]; then
+     RECALL_DEMO=1 "$bin" --snap "$PWD/rune-preview.png"
+   fi
+   ;;
+ Blood)
+   variant=blood
+   bin=./recall-blood
+   RECALL_TEST=1 "$bin"
+   ;;
+ *) exit 2;;
+ esac
+ app="$HOME/Applications/Recall $name.app"
+ if [[ -e "$app" ]]; then
+   test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "lc.sam.recall.$variant"
+ fi
+ mkdir -p "$app/Contents/MacOS"
+ install -m 700 "$bin" "$app/Contents/MacOS/Recall"
+ cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Recall $name</string>
+<key>CFBundleDisplayName</key><string>Recall $name</string>
+<key>CFBundleIdentifier</key><string>lc.sam.recall.$variant</string>
+<key>CFBundleExecutable</key><string>Recall</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>Recall opens conversations in your terminal.</string>
+</dict></plist>
+PLIST
+ plutil -lint "$app/Contents/Info.plist"
+ codesign --force --sign - "$app"
+ codesign --verify --strict "$app"
+ /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+ echo "Verified Recall $name"
+done

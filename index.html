@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recall · Thread search</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #acc3ce
+        linear-gradient(165deg, #64849c, #afc8d3 43%, #ffdcc0 71%, #d29287);
+      color: #192532;
+      font:
+        15px -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      min-height: 100svh;
+      padding: clamp(24px, 14vh, 160px) 16px 32px;
+    }
+    body:before,
+    body:after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+    }
+    body:before {
+      background: linear-gradient(164deg, #c7afad, #516881);
+      clip-path: polygon(
+        0 58%,
+        10% 61%,
+        19% 65%,
+        31% 68%,
+        42% 70%,
+        56% 73%,
+        73% 66%,
+        86% 62%,
+        100% 51%,
+        100% 100%,
+        0 100%
+      );
+    }
+    body:after {
+      background: linear-gradient(140deg, #859aa4, #203d53);
+      clip-path: polygon(
+        0 65%,
+        14% 72%,
+        28% 77%,
+        35% 77%,
+        56% 85%,
+        70% 82%,
+        88% 74%,
+        100% 71%,
+        100% 100%,
+        0 100%
+      );
+    }
+    main {
+      width: min(100%, 680px);
+      margin: auto;
+      background: #f7fafbec;
+      backdrop-filter: blur(32px);
+      border: 1px solid #ffffffbd;
+      border-radius: 21px;
+      corner-shape: superellipse(1.5);
+      box-shadow:
+        0 30px 80px #172c4250,
+        0 3px 8px #18293622;
+      overflow: hidden;
+    }
+    header,
+    footer,
+    .line,
+    button,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      padding: 16px 21px;
+      border-bottom: 1px solid #253c4a1c;
+    }
+    svg {
+      width: 27px;
+      color: #647786;
+      flex: none;
+    }
+    button,
+    select,
+    input {
+      border: 0;
+      font: inherit;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+    }
+    button,
+    select {
+      border-radius: 8px;
+      corner-shape: superellipse(1.5);
+      padding: 7px 10px;
+    }
+    input {
+      font-size: 25px;
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      outline: none;
+      cursor: text;
+    }
+    input::placeholder {
+      color: #6f808d;
+    }
+    button:hover,
+    select:hover {
+      background: #2032490e;
+    }
+    nav {
+      padding: 10px 17px 4px;
+      color: #526474;
+      font-size: 13px;
+      gap: 6px;
+    }
+    select {
+      max-width: 40%;
+      text-overflow: ellipsis;
+    }
+    #label {
+      margin-left: auto;
+      font-size: 12px;
+    }
+    #list {
+      padding: 7px 10px 10px;
+      max-height: min(50svh, 382px);
+      overflow: auto;
+    }
+    .row {
+      width: 100%;
+      padding: 10px 13px;
+      text-align: left;
+      border-radius: 11px;
+      corner-shape: superellipse(1.5);
+    }
+    .row[aria-selected="true"],
+    .primary {
+      color: white;
+      background: #176ad6;
+    }
+    .icon {
+      flex: none;
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      color: white;
+      background: var(--color);
+      border-radius: 9px;
+      corner-shape: superellipse(1.5);
+      font-weight: 600;
+      font-size: 16px;
+      box-shadow: inset 0 0 0 1px #ffffff36;
+    }
+    .desc {
+      min-width: 0;
+      flex: 1;
+    }
+    b,
+    small {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    b {
+      font-weight: 550;
+      line-height: 1.5;
+    }
+    small,
+    time {
+      font-size: 12px;
+      opacity: 0.79;
+      line-height: 1.55;
+    }
+    footer {
+      border-top: 1px solid #253c4a1c;
+      padding: 11px 16px;
+      font-size: 13px;
+      min-height: 56px;
+    }
+    #hint {
+      flex: 1;
+      color: #586b78;
+    }
+    #menu {
+      padding: 6px 14px 14px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #menu[hidden] {
+      display: none;
+    }
+    .primary:hover {
+      background: #145eb9;
+    }
+    #empty {
+      padding: 36px 15px;
+      text-align: center;
+      color: #536574;
+    }
+    #demo {
+      text-align: center;
+      margin: 14px;
+      color: #fff;
+      text-shadow: 0 1px 5px #112234;
+      font-size: 13px;
+    }
+    @media (max-width: 530px) {
+      body {
+        padding: 8vh 9px 20px;
+      }
+      header {
+        padding: 15px;
+      }
+      input {
+        font-size: 19px;
+      }
+      nav {
+        padding: 9px 9px 3px;
+      }
+      nav select {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 28%;
+        padding: 7px 4px;
+      }
+      #hint {
+        font-size: 0;
+      }
+      footer {
+        gap: 5px;
+        padding: 10px;
+      }
+      .row {
+        padding: 10px;
+        gap: 9px;
+      }
+      #list {
+        max-height: min(56svh, 380px);
+        padding: 6px;
+      }
+      time {
+        font-size: 11px;
+      }
+      #label {
+        font-size: 11px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="10" cy="10" r="7.5" />
+        <path d="m16 16 6 6" />
+      </svg>
+      <input
+        id="q"
+        aria-label="Search threads and files"
+        autofocus
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Search threads and files"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="list"
+      /><button id="clear" aria-label="Clear search">✕</button>
+    </header>
+    <nav>
+      <select id="source" aria-label="Source">
+        <option value="">All sources</option></select
+      ><select id="mode" aria-label="Search mode">
+        <option value="">Keywords</option>
+        <option value="semantic">Meaning</option>
+        <option value="remote">Cloud vectors</option></select
+      ><select id="tag" aria-label="Add a tag filter">
+        <option value="">Add tag</option></select
+      ><span id="label"></span>
+    </nav>
+    <div id="list" role="listbox" aria-label="Results"></div>
+    <footer>
+      <span id="hint" aria-live="polite">↑ ↓ &nbsp; Navigate</span
+      ><button id="more" aria-expanded="false">Open with ⌄</button
+      ><button class="primary" id="open">Open ↵</button>
+    </footer>
+    <div id="menu" hidden></div>
+  </main>
+  <div id="demo" hidden>Interactive preview · Sample records only</div>
+  <script>
+    const el = (id) => document.getElementById(id);
+    const q = el("q"),
+      list = el("list"),
+      menu = el("menu"),
+      source = el("source"),
+      mode = el("mode"),
+      tag = el("tag");
+    const tagKeys = ["status", "project", "repo", "section", "label"];
+    const tagList = (row, key) => [row.tags?.[key] ?? []].flat();
+    // Same rules as src/tags.rs: skip a project named after its repo, and the usual status.
+    function tagText(row) {
+      const repos = tagList(row, "repo").map((r) => r.split("/").pop());
+      return [
+        ...tagList(row, "status").filter((s) => s !== "active"),
+        ...tagList(row, "project").filter(
+          (p) => !repos.some((r) => r.toLowerCase() === p.toLowerCase()),
+        ),
+        ...repos.slice(0, 2),
+        ...(repos.length > 2 ? ["+" + (repos.length - 2) + " repos"] : []),
+        ...tagList(row, "section"),
+        ...tagList(row, "label").map((l) => "#" + l),
+      ];
+    }
+    function fillTags(facets) {
+      if (tag.length > 1) return;
+      for (const key of tagKeys) {
+        const top = Object.entries(facets?.[key] || {})
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .slice(0, 20);
+        if (!top.length) continue;
+        const group = document.createElement("optgroup");
+        group.label = key[0].toUpperCase() + key.slice(1);
+        for (const [value, count] of top)
+          group.append(
+            new Option(
+              value + " (" + count + ")",
+              key + ":" + (/[\s"]/.test(value) ? '"' + value.replaceAll('"', "") + '"' : value),
+            ),
+          );
+        tag.append(group);
+      }
+      tag.disabled = tag.length === 1;
+    }
+    const apps = {
+      Codex: ["›_", "#293d53"],
+      ChatGPT: ["◎", "#17816d"],
+      "Claude Code": ["✳︎", "#c35b35"],
+      "Claude Cloud": ["✳︎", "#ab562f"],
+      "Codex Cloud": ["☁", "#4363ac"],
+      Files: ["▤", "#3c8fc6"],
+      Antigravity: ["Λ", "#7455af"],
+      T3: ["T³", "#a14c75"],
+      Muse: ["M", "#446954"],
+    };
+    const preview =
+      location.protocol === "file:" || location.search === "?demo";
+    const sample = [
+      ["Codex", "Fix the calendar import on mobile"],
+      ["ChatGPT", "Ideas for a rainy weekend "],
+      ["Claude Code", "Search ranking and prefix matching"],
+      ["Files", "City skyline references.md"],
+      ["Codex Cloud", "Check the calendar release build"],
+      ["Antigravity", "Prototype the keyboard shortcuts"],
+      ["Muse", "Reading list for the flight"],
+      ["T3", "Review the search results"],
+      ["Claude Cloud", "Weekend trip notes"],
+    ].map(([source, title], i) => ({
+      source,
+      title,
+      uid: "example-" + i,
+      updated: Date.now() / 1000 - i * 80000,
+      host: i % 2 ? "laptop" : "desktop",
+      tags: [
+        { project: "Calendar", repo: "demo/calendar", status: "active" },
+        { project: "Weekend plans", status: ["active", "pinned"] },
+        { project: "search", repo: "demo/search" },
+        {},
+        { repo: "demo/calendar" },
+        { project: "Shortcuts", repo: "demo/launcher" },
+        {},
+        { project: "search", repo: "demo/search", status: "settled" },
+        { project: "Weekend plans" },
+      ][i],
+      links:
+        source === "ChatGPT"
+          ? { "ChatGPT web": "", "ChatGPT app": "" }
+          : { [source]: "" },
+    }));
+    if (preview) {
+      el("demo").hidden = false;
+      mode.disabled = true;
+    }
+    let hits = [],
+      selected = 0,
+      revision = 0,
+      timer;
+    function node(tag, text, cls) {
+      let n = document.createElement(tag);
+      n.textContent = text;
+      if (cls) n.className = cls;
+      return n;
+    }
+    function actions(row) {
+      const links = Object.entries(row.links).filter(
+        ([, url]) =>
+          preview ||
+          /^(https:\/\/|chatgpt:\/\/|codex:\/\/|vscode:\/\/|file:\/\/)/.test(
+            url,
+          ),
+      );
+      links.sort(
+        ([a], [b]) =>
+          Number(a === "File") - Number(b === "File") ||
+          Number(b.endsWith("web")) - Number(a.endsWith("web")),
+      );
+      return [
+        ...links.map(([label, url]) => [
+          label === "File" ? "Copy path" : label,
+          url,
+        ]),
+        ["Copy ID", row.uid],
+      ];
+    }
+    function choose([label, url]) {
+      if (preview) {
+        el("hint").textContent = "Preview · " + label;
+        el("demo").textContent = "Preview action · " + label;
+        return;
+      }
+      if (label.startsWith("Copy ")) {
+        navigator.clipboard
+          .writeText(
+            label === "Copy path"
+              ? decodeURIComponent(new URL(url).pathname)
+              : url,
+          )
+          .then(() => (el("hint").textContent = "Copied"))
+          .catch(() => (el("hint").textContent = "Clipboard unavailable"));
+      } else window.open(url, "_blank", "noopener,noreferrer");
+    }
+    function toggle(show) {
+      menu.hidden = !show;
+      el("more").setAttribute("aria-expanded", String(show));
+    }
+    function select(i) {
+      selected = i;
+      toggle(false);
+      Array.from(list.children).forEach((n, j) =>
+        n.setAttribute("aria-selected", String(i === j)),
+      );
+      if (!hits.length) return;
+      q.setAttribute("aria-activedescendant", "r" + i);
+      list.children[i].scrollIntoView({ block: "nearest" });
+      const options = actions(hits[i]);
+      el("open").textContent = options[0][0] + " ↵";
+      menu.replaceChildren(
+        ...options.map((action) => {
+          const b = node("button", action[0]);
+          b.onclick = () => choose(action);
+          return b;
+        }),
+      );
+    }
+    function render(data) {
+      hits = data.hits;
+      if (source.length === 1)
+        for (const name of new Set([
+          ...Object.keys(apps),
+          ...Object.keys(data.counts),
+        ]))
+          source.add(
+            new Option(name + " (" + (data.counts[name] || 0) + ")", name),
+          );
+      fillTags(data.facets);
+      list.replaceChildren();
+      toggle(false);
+      q.removeAttribute("aria-activedescendant");
+      el("label").textContent = q.value
+        ? hits.length + (hits.length === 30 ? "+" : "") + " found"
+        : "Recent";
+      el("hint").textContent = "↑ ↓  Navigate";
+      el("more").disabled = el("open").disabled = !hits.length;
+      if (!hits.length) {
+        el("open").textContent = "Open";
+        list.append(
+          node(
+            "div",
+            data.error ||
+              (source.value && !data.counts[source.value]
+                ? "No records from this source yet."
+                : "No matches. Try fewer words."),
+          ),
+        );
+        list.firstChild.id = "empty";
+        return;
+      }
+      hits.forEach((row, i) => {
+        const b = node("button", "", "row");
+        b.id = "r" + i;
+        b.setAttribute("role", "option");
+        b.tabIndex = -1;
+        const [mark, color] = apps[row.source] || ["?", "#555"];
+        const icon = node("span", mark, "icon");
+        icon.style.setProperty("--color", color);
+        const desc = node("span", "", "desc");
+        desc.append(
+          node("b", row.title === row.uid ? "Untitled" : row.title),
+          node(
+            "small",
+            [
+              row.source,
+              row.host,
+              row.source === "Files"
+                ? row.uid.split("/").slice(-3, -1).join("/")
+                : "",
+              ...tagText(row),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        );
+        b.append(
+          icon,
+          desc,
+          node(
+            "time",
+            row.updated
+              ? new Date(row.updated * 1000).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "",
+          ),
+        );
+        b.onclick = () => {
+          select(i);
+          q.focus();
+        };
+        b.ondblclick = () => el("open").click();
+        list.append(b);
+      });
+      select(0);
+    }
+    function update() {
+      const seq = ++revision;
+      clearTimeout(timer);
+      toggle(false);
+      el("more").disabled = el("open").disabled = true;
+      const payload = {
+        q: q.value,
+        source: source.value,
+        mode: q.value ? mode.value : "",
+      };
+      el("label").textContent = "Searching…";
+      timer = setTimeout(
+        async () => {
+          try {
+            const data = preview
+              ? {
+                  hits: sample.filter(
+                    (r) =>
+                      (!payload.source || r.source === payload.source) &&
+                      (payload.q.toLowerCase().match(/[^\s"]*"[^"]*"?|\S+/g) || []).every(
+                        (t) => {
+                          const [, not, key, value] =
+                            t.match(/^(-?)(\w+):"?([^"]*)/) || [];
+                          return tagKeys.includes(key)
+                            ? !value ||
+                                tagList(r, key).some((v) =>
+                                  v.toLowerCase().includes(value),
+                                ) !== Boolean(not)
+                            : r.title.toLowerCase().includes(t);
+                        },
+                      ),
+                  ),
+                  facets: Object.fromEntries(
+                    tagKeys.map((key) => {
+                      const counts = {};
+                      for (const r of sample)
+                        for (const v of tagList(r, key))
+                          counts[v] = (counts[v] || 0) + 1;
+                      return [key, counts];
+                    }),
+                  ),
+                  counts: Object.fromEntries(
+                    Object.keys(apps).map((k) => [
+                      k,
+                      sample.filter((r) => r.source === k).length,
+                    ]),
+                  ),
+                }
+              : await (
+                  await fetch("/search", {
+                    method: "POST",
+                    headers: { "X-Finder": "1" },
+                    body: JSON.stringify(payload),
+                  })
+                ).json();
+            if (seq === revision) render(data);
+          } catch {
+            if (seq === revision)
+              render({
+                hits: [],
+                counts: {},
+                error: "Search unavailable. Check the local launcher.",
+              });
+          }
+        },
+        payload.mode ? 360 : 25,
+      );
+    }
+    q.oninput = source.onchange = mode.onchange = update;
+    tag.onchange = () => {
+      q.value = (q.value.trim() + " " + tag.value).trim() + " ";
+      tag.value = "";
+      update();
+      q.focus();
+    };
+    el("clear").onclick = () => {
+      q.value = "";
+      update();
+      q.focus();
+    };
+    el("more").onclick = () => toggle(menu.hidden);
+    el("open").onclick = () => choose(actions(hits[selected])[0]);
+    q.onkeydown = (e) => {
+      if (e.key === "Escape") {
+        if (menu.hidden) el("clear").click();
+        else toggle(false);
+      }
+      if (!hits.length || el("open").disabled) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (e.altKey) {
+          toggle(true);
+          menu.firstChild.focus();
+        } else el("open").click();
+      }
+      if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+        e.preventDefault();
+        select(
+          (selected + hits.length + (e.key === "ArrowDown" ? 1 : -1)) %
+            hits.length,
+        );
+      }
+    };
+    update();
+  </script>
+</html>

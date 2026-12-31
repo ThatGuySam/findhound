@@ -1,0 +1,288 @@
+"""Mac launch adapter. Only an explicit native action reaches this process."""
+
+from contextlib import closing
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from urllib.parse import unquote, urlsplit
+
+APP = Path(__file__).resolve().parents[1]
+# The finder binary passes the shared data folder. See home() in store.py.
+ROOT = Path(os.environ.get("RECALL_HOME") or APP / "local")
+PREFS = ROOT / "preferences.json"
+TERMINALS = ["Rex", "Ghostty", "Terminal"]
+if not any((d / "Rex.app").exists() for d in (Path("/Applications"), Path.home() / "Applications")):
+    TERMINALS.reverse()  # The first one is the default. Every Mac has Terminal.
+BROWSERS = [
+    "System default",
+    "Safari",
+    "Google Chrome",
+    "Firefox",
+    "Arc",
+    "Brave Browser",
+    "Microsoft Edge",
+    "Zen",
+]
+RESUME = {
+    "Codex": ["codex", "resume"],
+    "Claude Code": ["claude", "--resume"],
+    "Antigravity": ["agy", "--conversation"],
+    "OpenCode": ["opencode", "--session"],
+}
+# Rex's CLI needs a session named, and a GUI launch has none, so `rex run` exits
+# with "session target is ambiguous". AppleScript knows the session on screen.
+# A remote session's tab would look for the conversation on the other machine.
+REX = """on run argv
+    tell application id "com.superlogical.rex"
+        activate
+        set target to current session
+        if target is not missing value then
+            if remote of target then
+                set nearby to (sessions whose remote is false)
+                set target to missing value
+                if nearby is not {} then set target to item 1 of nearby
+            end if
+        end if
+        if target is missing value then
+            set target to new session at (item 2 of argv) running (item 1 of argv)
+        else
+            set target to run command (item 1 of argv) in target at (item 2 of argv)
+        end if
+        show target
+    end tell
+end run"""
+TERMINAL = """on run argv
+    tell application id "com.apple.Terminal"
+        activate
+        do script (item 1 of argv)
+    end tell
+end run"""
+APPS = {
+    "ChatGPT": "ChatGPT",
+    "Claude Cloud": "Claude",
+    "T3": "T3 Code (Nightly)",
+    "OpenCode": "OpenCode",
+    "Antigravity": "Antigravity",
+}
+
+
+def prefs(**changes):
+    with (ROOT / ".preferences-lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = json.loads(PREFS.read_text()) if PREFS.exists() else {}
+        if changes:
+            query = changes.pop("query", "").strip()
+            data.update(changes)
+            if query and data.get("remember", True):
+                data["recent"] = [query[:300]] + [
+                    q for q in data.get("recent", []) if q != query
+                ][:19]
+            with tempfile.NamedTemporaryFile("w", dir=ROOT, delete=False) as f:
+                json.dump(data, f)
+            os.replace(f.name, PREFS)
+        return data
+
+
+def dialog(prompt, options):
+    code = """on run argv
+    set answer to choose from list (items 2 thru -1 of argv) with title "Recall" with prompt (item 1 of argv)
+    if answer is false then return ""
+    return item 1 of answer
+end run"""
+    return subprocess.check_output(
+        ["/usr/bin/osascript", "-e", code, "--", prompt, *options], text=True
+    ).strip()
+
+
+def lookup(pattern, sql, value):
+    """Return the first match for a conversation ID in local app databases."""
+    for path in sorted(Path.home().glob(pattern), reverse=True):
+        try:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+                if row := db.execute(sql, (value,)).fetchone():
+                    return row[0] or ""
+        except sqlite3.Error:
+            continue
+    return ""
+
+
+def claude_session(value):
+    """Return a resumable session ID and its starting folder."""
+    projects = Path.home() / ".claude/projects"
+    path = next(projects.rglob(f"*{value}.jsonl"), None)
+    if not path:
+        raise ValueError(
+            "Claude Code has no saved transcript for this conversation on this Mac."
+        )
+    parts = path.relative_to(projects).parts
+    if "subagents" in parts:  # Only the parent conversation can be reopened.
+        value = parts[parts.index("subagents") - 1]
+    with path.open(errors="replace") as lines:
+        for line in lines:
+            try:
+                if cwd := json.loads(line).get("cwd"):
+                    return value, cwd
+            except (ValueError, AttributeError):
+                continue
+    return value, ""
+
+
+def check_codex(value):
+    """Raise when Codex lists a thread whose session file has left this Mac.
+
+    Codex keeps the thread in its database after a cleanup removes the file,
+    then fails to open it. It also compresses older files by itself.
+    """
+    path = lookup(
+        ".codex/state_*.sqlite", "SELECT rollout_path FROM threads WHERE id=?", value
+    )
+    if path and not any(os.path.isfile(path + end) for end in ("", ".zst")):
+        raise ValueError(
+            "Codex still lists this conversation, but its session file is no longer "
+            "on this Mac. If you have a backup, restore the file to:\n" + path
+        )
+
+
+def session(source, value):
+    """Return the session ID to reopen and an existing folder to start in."""
+    folder = ""
+    if source == "Claude Code":
+        value, folder = claude_session(value)
+    elif source == "Codex":
+        check_codex(value)
+        folder = lookup(
+            ".codex/state_*.sqlite", "SELECT cwd FROM threads WHERE id=?", value
+        )
+    elif source == "OpenCode":
+        folder = lookup(
+            ".local/share/opencode/opencode.db",
+            "SELECT directory FROM session WHERE id=?",
+            value,
+        )
+    elif source == "Antigravity":
+        uris = lookup(
+            ".gemini/antigravity*/conversation_summaries.db",
+            "SELECT workspace_uris FROM conversation_summaries WHERE conversation_id=?",
+            value,
+        )
+        try:
+            folder = unquote(urlsplit(json.loads(uris)[0]).path)
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            pass
+    # Worktrees and temporary folders are often gone. IDs resolve from anywhere.
+    if not (os.path.isabs(folder) and os.path.isdir(folder)):
+        folder = str(Path.home())
+    return value, folder
+
+
+def command(source, label, value, p):
+    # Apps built before December 31 still send the old Resume label.
+    if label in ("Terminal", "Resume"):
+        if source not in RESUME or not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9_-]{5,119}", value
+        ):
+            raise ValueError("Invalid session ID")
+        value, folder = session(source, value)
+        run = shlex.join([*RESUME[source], value])
+        # Apps start with a bare PATH. An interactive login shell finds the CLIs.
+        shell = ["/bin/zsh", "-lic", f"cd {shlex.quote(folder)} && {run}"]
+        terminal = p.get("terminal", TERMINALS[0])
+        if terminal == "Rex":
+            return ["/usr/bin/osascript", "-e", REX, "--", shlex.join(shell), folder]
+        if terminal == "Ghostty":
+            return ["/usr/bin/open", "-na", "Ghostty", "--args", "-e", *shell]
+        return ["/usr/bin/osascript", "-e", TERMINAL, "--", shell[-1]]
+    if label == "Copy ID":
+        return ["/usr/bin/pbcopy"]
+    if label == "Launch":
+        return ["/usr/bin/open", "-a", APPS[source]]
+    parsed = urlsplit(value)
+    if label == "Web" and parsed.scheme == "https":
+        browser = p.get("browser")
+        return [
+            "/usr/bin/open",
+            *(["-a", browser] if browser in BROWSERS[1:] else []),
+            value,
+        ]
+    if (
+        label == "App"
+        and source == "Claude Cloud"
+        and re.fullmatch(r"https://claude\.ai/chat/[a-zA-Z0-9_-]+", value)
+    ):
+        return ["/usr/bin/open", value.replace("https://", "claude://", 1)]
+    if (
+        label == "App"
+        and parsed.scheme == "https"
+        and parsed.hostname in ("chatgpt.com", "claude.ai")
+    ):
+        return ["/usr/bin/open", "-a", APPS[source], value]
+    if (label, parsed.scheme) == ("App", "codex"):
+        check_codex(parsed.path.strip("/"))
+    if (label, parsed.scheme) in {
+        ("App", "codex"),
+        ("File", "file"),
+        ("Editor", "vscode"),
+    }:
+        return ["/usr/bin/open", value]
+    raise ValueError("Unsupported destination")
+
+
+def main():
+    os.umask(0o077)
+    if sys.argv[1] == "recent":
+        # The palette sends the labels, because it knows the conversation names.
+        labels = json.loads(sys.argv[2])
+        print(dialog("Recent searches", labels) if labels else "")
+    else:
+        source, label, value, query = json.load(sys.stdin)
+        cmd = command(source, label, value, prefs())
+        if not os.getenv("RECALL_DRY_RUN"):
+            subprocess.run(
+                cmd,
+                input=value.encode() if label == "Copy ID" else b"",
+                stderr=subprocess.PIPE,
+                check=True,
+            )
+            prefs(query=query)
+
+
+def reason(err):
+    """Say what went wrong, using the failed tool's own words when it has any."""
+    detail = ""
+    if isinstance(err, subprocess.CalledProcessError):
+        detail = (err.stderr or b"").decode(errors="replace").strip()
+        if "-1743" in detail:
+            return (
+                "macOS blocked Recall from controlling the terminal. Allow it in "
+                "System Settings > Privacy & Security > Automation."
+            )
+    elif isinstance(err, (ValueError, OSError)):
+        detail = str(err)
+    return detail[-400:] or (
+        "Check your installed apps and Recall settings, or choose a different action."
+    )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.CalledProcessError, KeyError) as err:
+        print(reason(err), file=sys.stderr)
+        if not os.getenv("RECALL_DRY_RUN"):
+            subprocess.run(
+                [
+                    "/usr/bin/osascript",
+                    "-e",
+                    'on run argv\ndisplay alert "Recall could not open that destination" message (item 1 of argv)\nend run',
+                    "--",
+                    reason(err),
+                ]
+            )
+        sys.exit(1)
