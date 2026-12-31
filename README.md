@@ -3,7 +3,7 @@
 Find any AI conversation you have had, whichever app you had it in, and jump
 back into it.
 
-![Searching sample conversations, filtering by status and changing a setting](demo/recall.gif)
+![Searching sample conversations, filtering by status and changing a setting](demo/findhound.gif)
 
 Findhound puts your history from Codex, Claude Code, T3, Antigravity and OpenCode
 in one search box, along with ChatGPT and Claude

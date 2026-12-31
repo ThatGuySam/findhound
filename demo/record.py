@@ -1,4 +1,4 @@
-"""Record recall.gif from the real Rune app with sample records.
+"""Record findhound.gif from the real Rune app with sample records.
 
 Every frame is an offscreen render, so no window opens. The index, settings and
 home folder are temporary. Build first with `native/build-macos.sh Rune`, then
@@ -101,7 +101,7 @@ def main():
         strip.paste(frames[i], (0, n * frames[0].height))
     palette = strip.quantize(256)
     frames = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "recall.gif"
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "findhound.gif"
     frames[0].save(
         out,
         save_all=True,
