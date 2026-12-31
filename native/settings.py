@@ -103,6 +103,8 @@ on run argv
     do shell script cmd with prompt (item 2 of argv) with administrator privileges
 end run
 """
+# The first look is the default. docs/looks.md describes both.
+LOOKS = ("Swift", "shadcn")
 MORE = "More…"
 OTHER = "Other app…"
 FOLDER = "Choose folder"
@@ -172,6 +174,12 @@ def used(key, found):
         return 0
     if locate.setting(key):  # Someone chose its folder.
         return 0
+
+
+def look(p):
+    """The look all native apps share. src/palette.rs reads the same choice."""
+    chosen = os.getenv("RECALL_KIT") or p.get("kit")
+    return chosen if chosen in LOOKS else LOOKS[0]
 
 
 def lost_folders():
@@ -323,6 +331,8 @@ def rows(p, error=None, opened=""):
             + (("Clear",) if count else ()),
             [],
         ),
+        (("section", "look", "Appearance", "", ""), []),
+        (("choice", "kit", "Look", "", look(p), *LOOKS), []),
         (
             (
                 "section",
@@ -455,6 +465,8 @@ def change(key, value):
         actions.prefs(browser=value, browser_app=paths[value], added_browsers=added)
     elif key == "terminal" and value in actions.TERMINALS:
         actions.prefs(terminal=value)
+    elif key == "kit" and value in LOOKS:
+        actions.prefs(kit=value)
     elif key == "remember" and value in ("on", "off"):
         actions.prefs(remember=value == "on")
     elif key == "clear":
@@ -472,8 +484,9 @@ def change(key, value):
 
 def demo(key, value, opened):
     p = {"recent": ["query"] * 12, "index": {"opencode": False}}
-    if key in ("browser", "terminal"):
+    if key in ("browser", "terminal", "kit"):
         p[key] = value
+        os.environ.pop("RECALL_KIT", None)  # A choice in the page wins from here.
     elif key == "remember":
         p[key] = value == "on"
     elif key == "clear":

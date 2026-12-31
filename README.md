@@ -210,6 +210,7 @@ Open [index.html](index.html) in a browser for a demo with sample records.
 ## More
 
 - [Everywhere it looks](docs/where-it-looks.md), place by place
+- [Two looks](docs/looks.md), the Swift and shadcn designs the apps share
 - [Reference](docs/reference.md) for sources, tags, exports and trace files
 - [Mac apps](native/README.md) for icons, settings and checks
 - [Demo recording](demo/record.py), which makes the GIF above

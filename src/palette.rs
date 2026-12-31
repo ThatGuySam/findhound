@@ -359,12 +359,29 @@ fn conversation(index: &Catalog, query: &str) -> Option<Value> {
     })
 }
 
-fn history() -> Vec<String> {
+fn preferences() -> Value {
     std::fs::read(store::home().join("preferences.json"))
         .ok()
-        .and_then(|data| serde_json::from_slice::<Value>(&data).ok())
-        .and_then(|p| serde_json::from_value(p["recent"].clone()).ok())
+        .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default()
+}
+
+fn history() -> Vec<String> {
+    serde_json::from_value(preferences()["recent"].clone()).unwrap_or_default()
+}
+
+/// The look all native apps share. native/settings.py lists and saves the choices.
+fn kit() -> &'static str {
+    let sample = std::env::var("RECALL_DEMO").as_deref() == Ok("1");
+    let chosen = std::env::var("RECALL_KIT").ok().or_else(|| {
+        let saved = if sample { Value::Null } else { preferences() };
+        saved["kit"].as_str().map(String::from)
+    });
+    if chosen.as_deref() == Some("shadcn") {
+        "shadcn"
+    } else {
+        "Swift"
+    }
 }
 
 /// A row without actions, in the format of row().
@@ -463,6 +480,13 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 if r.status.success() {
                     out.write_all(&r.stdout)?;
                 }
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            // Clients ask for the look before they draw their first window.
+            if control == "kit" {
+                writeln!(out, "{}", kit())?;
                 out.write_all(&[0])?;
                 out.flush()?;
                 continue;

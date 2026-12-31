@@ -65,6 +65,15 @@ class Settings(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.change("browser", "Calculator")
 
+    def test_look_is_shared_and_checked(self):
+        self.assertEqual(self.row("kit")[4:], ("Swift", "Swift", "shadcn"))
+        settings.change("kit", "shadcn")
+        self.assertEqual(self.row("kit")[4], "shadcn")
+        with self.assertRaises(ValueError):
+            settings.change("kit", "Windows 98")
+        actions.prefs(kit="gone")
+        self.assertEqual(self.row("kit")[4], "Swift")
+
     def test_browsers_follow_recent_use(self):
         self.finder(
             dict(kind="browser", name="Safari", path="/s", icon="pick-s", used=5),
