@@ -279,6 +279,41 @@ pub(super) fn record(doc: &Value, query: &str) -> Value {
     out
 }
 
+/// What a client can ask for by name.
+pub(super) const FIELDS: [&str; 12] = [
+    "source", "title", "uid", "updated", "links", "tags", "preview", "label", "host", "away",
+    "lost", "key",
+];
+
+/// A record with only these fields, in this order. The preview is plain text here.
+pub(super) fn pick(doc: &Value, query: &str, fields: &[&str]) -> String {
+    let parts: Vec<_> = fields
+        .iter()
+        .map(|&field| {
+            let value = match field {
+                "preview" => line(doc, query)
+                    .into_iter()
+                    .map(|p| p.0)
+                    .collect::<String>()
+                    .into(),
+                "label" => super::missing::label(doc).into(),
+                _ => doc[field].clone(),
+            };
+            format!("{}:{value}", Value::from(field))
+        })
+        .collect();
+    format!("{{{}}}", parts.join(","))
+}
+
+#[test]
+fn picks_fields_in_order() {
+    let doc = serde_json::json!({"source":"Codex","uid":"x","title":"Say \"hi\"","text":"long"});
+    assert_eq!(
+        pick(&doc, "hi", &["title", "source", "links", "preview"]),
+        r#"{"title":"Say \"hi\"","source":"Codex","links":null,"preview":"Say \"hi\""}"#
+    );
+}
+
 #[cfg(test)]
 fn show(doc: Value, query: &str) -> String {
     line(&doc, query)
