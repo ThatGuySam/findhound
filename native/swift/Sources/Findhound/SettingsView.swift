@@ -56,6 +56,7 @@ struct SettingsView: View {
                     if let head = part.head, !head.detail.isEmpty {
                         Text(head.detail)
                             .foregroundStyle(head.kind == "error" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                            .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

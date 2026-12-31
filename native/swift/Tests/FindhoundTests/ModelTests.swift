@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import Findhound
@@ -85,6 +86,23 @@ import XCTest
         model.pressedCount = 1
         let last = old.hits[1].actions.count - 1
         XCTAssertEqual(model.aim(press(0.05, 1), row: 0, button: 0), .open(number: old.number, row: 1, action: last))
+    }
+
+    /// The header sits under an empty toolbar, which must not take its clicks.
+    func testHeaderTakesClicks() throws {
+        let window = Snapshot.window(
+            MainView(model: model()), size: NSSize(width: 760, height: 580), tall: true)
+        sleep(0.4)
+        XCTAssertFalse(window.isVisible)
+        let host = try XCTUnwrap(window.contentView)
+        let frame = try XCTUnwrap(host.superview)
+        XCTAssertNotNil(window.toolbar)
+        XCTAssertEqual(host.bounds.height - window.contentLayoutRect.height, 52)
+        for (name, x) in [("field", 300.0), ("clock", 701), ("gear", 733)] {
+            let hit = frame.hitTest(NSPoint(x: x, y: frame.bounds.height - 26))
+            XCTAssertTrue(hit?.isDescendant(of: host) == true, "\(name) hits \(String(describing: hit))")
+            if name == "field" { XCTAssertTrue(hit is NSTextField) }
+        }
     }
 
     func testSettings() {

@@ -9,10 +9,7 @@ struct FindhoundApp: App {
         Window("Findhound", id: "main") {
             MainView(model: model)
                 .containerBackground(.thickMaterial, for: .window)
-                // An empty toolbar makes the title bar as tall as the search row, so the
-                // window's buttons line up with it.
-                .toolbar { ToolbarItem { Color.clear.frame(width: 0, height: 0) } }
-                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                .tallTitleBar()
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)

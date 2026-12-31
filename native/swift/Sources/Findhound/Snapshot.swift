@@ -11,22 +11,10 @@ import SwiftUI
         app.appearance = NSAppearance(named: env["RECALL_LOOK"] == "light" ? .aqua : .darkAqua)
         let model = Model(query: env["RECALL_QUERY"] ?? "")
         let page = env["RECALL_VIEW"] == "settings"
-        let root = page ? AnyView(SettingsView(model: model)) : AnyView(MainView(model: model))
-        let size = page ? NSSize(width: 500, height: 640) : NSSize(width: 760, height: 580)
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            backing: .buffered, defer: false)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        if !page {
-            window.toolbar = NSToolbar()
-            window.toolbarStyle = .unified
-        }
-        let host = NSHostingView(rootView: root)
-        host.sizingOptions = []
-        window.contentView = host
-        window.setContentSize(size)
+        let window = page
+            ? window(SettingsView(model: model), size: NSSize(width: 500, height: 640), tall: false)
+            : window(MainView(model: model), size: NSSize(width: 760, height: 580), tall: true)
+        let host = window.contentView!
         settle(0.4)
         if env["RECALL_SLOW"] == nil {
             for _ in 0..<100 {
@@ -52,6 +40,26 @@ import SwiftUI
         image.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: image)
         try! image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// A window like the app's own, which is never shown.
+    static func window(_ root: some View, size: NSSize, tall: Bool) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        let host = NSHostingView(rootView: tall ? AnyView(root.tallTitleBar()) : AnyView(root))
+        host.sizingOptions = []
+        if tall {
+            host.sceneBridgingOptions = .toolbars
+            window.toolbarStyle = .unified
+        }
+        window.contentView = host
+        window.setContentSize(size)
+        return window
     }
 
     private static func settle(_ seconds: Double) {

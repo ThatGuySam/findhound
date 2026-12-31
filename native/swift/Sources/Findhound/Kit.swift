@@ -76,6 +76,7 @@ struct Badge: View {
     let text: String
     let symbol: String
     let color: Color
+    static let height: CGFloat = 16
 
     var body: some View {
         HStack(spacing: 3) {
@@ -84,7 +85,7 @@ struct Badge: View {
         }
         .foregroundStyle(color)
         .padding(.horizontal, 5)
-        .frame(height: 16)
+        .frame(height: Self.height)
         .background(color.opacity(0.15), in: .soft(5))
         .fixedSize()
     }

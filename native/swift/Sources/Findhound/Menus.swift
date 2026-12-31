@@ -54,13 +54,13 @@ extension Model {
     }
 
     func showRecent(at anchor: Anchor) {
-        recent { rows in
+        recent { [weak self] rows in
             MainActor.assumeIsolated {
                 let menu = NSMenu()
                 menu.autoenablesItems = false
                 menu.addItem(.sectionHeader(title: rows.isEmpty ? "No recent searches" : "Recent searches"))
                 for row in rows {
-                    menu.addItem(MenuItem(row.label) { [weak self] in
+                    menu.addItem(MenuItem(row.label) {
                         self?.query = row.query
                         SearchField.focus(selecting: false)
                     })

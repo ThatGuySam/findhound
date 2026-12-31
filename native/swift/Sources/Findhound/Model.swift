@@ -71,7 +71,7 @@ final class Model {
     @ObservationIgnored private var run = 0
     @ObservationIgnored let engine = Engine()
 
-    static var clock: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    nonisolated static var clock: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     init(query: String = "") {
         self.query = query

@@ -53,7 +53,7 @@ struct Item: Equatable {
     }
 
     private static func isAge(_ s: String) -> Bool {
-        s == "today" || s == "yesterday" || s.wholeMatch(of: /\d+(d|mo|y)/) != nil
+        s == "today" || s == "yesterday" || s.wholeMatch(of: #/\d+(d|mo|y)/#) != nil
     }
 
     /// The heading this belongs under before anything is typed.

@@ -54,6 +54,19 @@ struct MainView: View {
     static let recent = Anchor()
 }
 
+extension View {
+    /// An empty toolbar makes the title bar as tall as the search row, so the window's
+    /// buttons line up with it.
+    func tallTitleBar() -> some View {
+        toolbar {
+            // AppKit warns about an item without a size, and draws glass behind the others.
+            let space = ToolbarItem { Color.clear.frame(width: 1, height: 1) }
+            if #available(macOS 26, *) { space.sharedBackgroundVisibility(.hidden) } else { space }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    }
+}
+
 struct Results: View {
     @Bindable var model: Model
 
@@ -163,7 +176,7 @@ struct Row: View {
     var body: some View {
         HStack(spacing: 12) {
             SourceIcon(item: item, icons: model.icons)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Marked(pieces: item.pieces)
                     .font(Look.title)
                     .foregroundStyle(item.missing.isEmpty ? .primary : .secondary)
@@ -207,6 +220,8 @@ struct Row: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
+        // As tall as a badge, so titles sit at the same height with and without one.
+        .frame(height: Badge.height)
     }
 
     /// When it is from, or what can be done with it.
