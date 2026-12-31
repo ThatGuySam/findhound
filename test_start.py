@@ -120,6 +120,21 @@ class Start(unittest.TestCase):
         self.assertEqual(len(titles("calendar")), 2)
         self.assertEqual(titles("calendar -device:this"), ["Calendar 2"])
 
+    def test_only_chats_of_this_computer_can_miss_a_file(self):
+        """An older copy sorts between this computer's own snapshots."""
+        (self.home / ".claude/projects").mkdir(parents=True)
+        self.fill(
+            local_Codex=[record(1)],
+            copy_server_Claude=[record(2, "Claude Code", host="server")],
+            earlier_Claude=[record(3, "Claude Code")],
+        )
+        # The first list and the whole index, which marks files in another step.
+        for query in ("", "calendar"):
+            rows = self.loaded(self.palette(RECALL_WAIT="1"), query)
+            found = {r.split("\t")[0]: "File missing" in r for r in rows}
+            wanted = {"Calendar 1": False, "Calendar 2": False, "Calendar 3": True}
+            self.assertEqual(found, wanted)
+
     def test_loading_says_when_other_computers_are_the_reason(self):
         child = self.palette("--retry", RECALL_DEMO="1", RECALL_SLOW="600")
         self.assertEqual(self.ask(child, "conference"), ["\tloading\t1"])

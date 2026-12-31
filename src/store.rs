@@ -120,6 +120,9 @@ fn problems(db: &Connection) -> Vec<(String, i64, String)> {
         .unwrap_or_default()
 }
 
+/// Whether a snapshot came from another computer. Keep in step with other_computer().
+const AWAY: &str = "(snapshot LIKE 'peer:%' OR snapshot LIKE 'copy:%')";
+
 /// Columns of the catalog, in the order record() reads them.
 const COLUMNS: &str = "key,host,source,uid,title,updated,links,tags,text,snapshot,id";
 
@@ -181,16 +184,16 @@ fn read(
     let lost = lost(&db);
     let notices = missing::notices(&problems(&db));
     let mut all = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM catalog ORDER BY snapshot LIKE 'peer:%',rank,snapshot,id"
+        "SELECT {COLUMNS} FROM catalog ORDER BY {AWAY},rank,snapshot,id"
     ))?;
     let mut rows = all.query([])?;
     // One large part per thread, because joining many small ones costs more than it saves.
     let count = |kind: &str| -> rusqlite::Result<usize> {
-        let sql = format!("SELECT count(*) FROM records WHERE snapshot {kind} 'peer:%'");
+        let sql = format!("SELECT count(*) FROM records WHERE {kind} {AWAY}");
         let n: i64 = db.query_row(&sql, [], |r| r.get(0))?;
         Ok((n as usize / threads + 1).clamp(1024, 16384))
     };
-    let (part_here, part_away) = (count("NOT LIKE")?, count("LIKE")?);
+    let (part_here, part_away) = (count("NOT")?, count("")?);
     let words = aliases();
     let empty = || Index {
         aliases: words.clone(),
@@ -337,7 +340,7 @@ pub fn newest() -> Option<Index> {
             WHERE source NOT IN ({places}) ORDER BY updated DESC LIMIT 400),
         best AS (SELECT id, row_number() OVER
             (PARTITION BY identity ORDER BY updated DESC,rank,snapshot,id) AS place FROM pool),
-        top AS (SELECT r.*, r.snapshot LIKE 'peer:%' AS away FROM best JOIN records r USING(id)
+        top AS (SELECT r.*, {AWAY} AS away FROM best JOIN records r USING(id)
             WHERE place=1 ORDER BY updated DESC,away DESC,rank DESC,snapshot DESC,id DESC LIMIT 80)
         SELECT key,host,source,uid,title,updated,links,json_patch(
             (SELECT c.tags FROM records c WHERE c.identity=top.identity
@@ -364,7 +367,7 @@ pub fn newest() -> Option<Index> {
 fn has_copies() -> bool {
     let found = |db: Connection| {
         db.query_row(
-            "SELECT 1 FROM snapshots WHERE name LIKE 'peer:%' LIMIT 1",
+            "SELECT 1 FROM snapshots WHERE name LIKE 'peer:%' OR name LIKE 'copy:%' LIMIT 1",
             [],
             |_| Ok(()),
         )
