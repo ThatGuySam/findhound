@@ -131,6 +131,14 @@ final class Model {
         } else {
             next.phase = .failed
         }
+        // During the very first scan the only row says so, and it has no key.
+        if next.hits.count == 1, next.hits[0].key.isEmpty {
+            readAgain()
+            if asked == shownQuery, next.hits == now.hits {
+                now.number = next.number
+                return
+            }
+        }
         // Results replace the placeholders once, and not under a pressed mouse button.
         // The click itself can arrive just after the button comes up.
         if case .loading = now.phase, asked == shownQuery {
@@ -173,6 +181,19 @@ final class Model {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.retry) {
             MainActor.assumeIsolated {
                 guard case .loading = self.now.phase, !self.asking, self.wanted == nil else { return }
+                self.wanted = self.query
+                self.pump()
+            }
+        }
+    }
+
+    /// Show the first conversations when they are there, without waiting for a key.
+    private func readAgain() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            MainActor.assumeIsolated {
+                guard self.hits.count == 1, self.hits[0].key.isEmpty, !self.asking,
+                    self.wanted == nil
+                else { return }
                 self.wanted = self.query
                 self.pump()
             }

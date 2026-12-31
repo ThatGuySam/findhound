@@ -16,9 +16,14 @@ pkill -f Findhound.app; sleep 1
 rm -rf "$HOME/Library/Application Support/Findhound"
 findhound app; sleep 4; shot first
 sleep 20; shot first-later
-type 'keystroke "venue"'; sleep 3; shot search
+osascript -e 'tell application "System Events" to name of first process whose frontmost is true'
+open -a Findhound; sleep 1
+type 'keystroke "venue visit"'; sleep 3; shot search
 type 'key code 36'; sleep 6; shot opened
+sleep 15; shot opened-later
+osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' || true
+sleep 6; shot allowed
 cat /tmp/claude-ran
-type 'key code 53'; sleep 1; pkill -f Findhound.app; sleep 1; findhound app; sleep 5; shot second
+pkill -f Findhound.app; sleep 1; findhound app; sleep 5; shot second
 type 'keystroke "," using command down'; sleep 5; shot settings
 pgrep -fl Findhound
