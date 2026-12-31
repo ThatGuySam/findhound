@@ -3,6 +3,7 @@ use super::Index;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
+    collections::HashSet,
     env, fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -60,6 +61,33 @@ fn open() -> rusqlite::Result<Connection> {
     Ok(db)
 }
 
+/// The SSH name of the computer a record was copied from. See peer.
+fn other_computer(snapshot: &str) -> Option<&str> {
+    let mut parts = snapshot.split(':');
+    (parts.next()? == "peer").then(|| parts.next())?
+}
+
+/// Add an editor link for a path. A path on another computer opens over SSH, because
+/// the same path here would be missing or a different file.
+fn open_locally(links: &mut Value, away: Option<&str>) {
+    let Some(path) = ["File", "Folder"]
+        .iter()
+        .find_map(|k| links[k].as_str()?.strip_prefix("file://"))
+        .map(String::from)
+    else {
+        return;
+    };
+    links["VS Code"] = json!(match away {
+        Some(host) => format!("vscode://vscode-remote/ssh-remote+{host}{path}"),
+        None => format!("vscode://file{path}"),
+    });
+    if away.is_some() {
+        let links = links.as_object_mut().unwrap();
+        links.remove("File");
+        links.remove("Folder");
+    }
+}
+
 fn generation(db: &Connection) -> rusqlite::Result<i64> {
     db.query_row("SELECT generation FROM state", [], |r| r.get(0))
 }
@@ -73,28 +101,37 @@ fn read(db: &Connection) -> rusqlite::Result<(i64, Index)> {
         ..Default::default()
     };
     let mut all = db.prepare(
-        "SELECT key,host,source,uid,title,updated,links,tags,text FROM catalog ORDER BY rank,snapshot,id",
+        "SELECT key,host,source,uid,title,updated,links,tags,text,snapshot FROM catalog ORDER BY rank,snapshot,id",
     )?;
+    let mut copied = HashSet::new();
     let mut rows = all.query([])?;
     while let Some(r) = rows.next()? {
         let text = |i: usize| r.get::<_, String>(i);
         let source = text(2)?;
         let mut links: Value = serde_json::from_str(&text(6)?).unwrap_or_default();
-        if source == "Files" {
-            if let Some(path) = links["File"]
-                .as_str()
-                .and_then(|s| s.strip_prefix("file://"))
-                .map(String::from)
-            {
-                links["VS Code"] = json!(format!("vscode://file{path}"));
-            }
+        let mut host = text(1)?;
+        let snapshot = text(9)?;
+        let away = other_computer(&snapshot);
+        if let Some(name) = away {
+            host = name.to_owned();
+            copied.insert(host.clone());
+        }
+        if matches!(source.as_str(), "Files" | "Sites" | "Projects") {
+            open_locally(&mut links, away);
         }
         let tags: Value = serde_json::from_str(&text(7)?).unwrap_or_default();
         index.add(json!({
-            "key": text(0)?, "host": text(1)?, "source": source, "uid": text(3)?,
+            "key": text(0)?, "host": host, "source": source, "uid": text(3)?,
             "title": text(4)?, "updated": r.get::<_, i64>(5)?, "links": links,
             "tags": tags, "text": text(8)?,
         }));
+    }
+    // A device lists its files only when some were copied from it.
+    for doc in &mut index.docs {
+        let name = doc.meta["uid"].as_str().unwrap_or("").to_owned();
+        if doc.meta["source"] == "Devices" && copied.contains(&name) {
+            doc.meta["links"]["Show"] = json!(format!("device:{name}"));
+        }
     }
     Ok((version, index))
 }
@@ -170,4 +207,22 @@ impl Live {
     pub fn get(&self) -> Arc<Index> {
         self.0.read().unwrap().clone()
     }
+}
+
+#[test]
+fn paths_on_another_computer_open_over_ssh() {
+    let open = |snapshot: &str| {
+        let mut links = json!({"File":"file:///work/a.md","Original":"https://example.org/"});
+        open_locally(&mut links, other_computer(snapshot));
+        links
+    };
+    let here = open("local:Files");
+    assert_eq!(here["VS Code"], "vscode://file/work/a.md");
+    assert_eq!(here["File"], "file:///work/a.md");
+    let there = open("peer:server:Files");
+    assert_eq!(
+        there["VS Code"],
+        "vscode://vscode-remote/ssh-remote+server/work/a.md"
+    );
+    assert!(there["File"].is_null() && there["Original"].is_string());
 }

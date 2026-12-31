@@ -215,7 +215,11 @@ impl Render for Model {
                     "," if k.modifiers.platform => s.open_settings(),
                     "up" => s.shift(-1),
                     "down" => s.shift(1),
-                    "enter" => s.open(s.pos, k.modifiers.alt as usize),
+                    "enter" => {
+                        s.open(s.pos, k.modifiers.alt as usize);
+                        // Show all replaces the search.
+                        q = s.query.clone();
+                    }
                     "escape" => {
                         if q.is_empty() {
                             cx.quit()
@@ -296,7 +300,10 @@ impl Render for Model {
                 .cursor_pointer()
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .on_click(cx.listener(move |this, _, _, _| this.data.open(i, 0)))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.data.open(i, 0);
+                    cx.notify()
+                }))
                 .child(div().truncate().child(r.title.clone()))
                 .child(
                     div()
@@ -327,7 +334,10 @@ impl Render for Model {
                             el.child(img(icon).w(px(24.)).h(px(20.)))
                         })
                         .child(label.clone())
-                        .on_click(cx.listener(move |this, _, _, _| this.data.open(i, j))),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.data.open(i, j);
+                            cx.notify()
+                        })),
                 );
             }
             page = page.child(

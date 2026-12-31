@@ -361,6 +361,10 @@
       Antigravity: ["Λ", "#7455af"],
       T3: ["T³", "#a14c75"],
       Muse: ["M", "#446954"],
+      Projects: ["▣", "#3f6f8f"],
+      Sections: ["≡", "#5b6b7a"],
+      Sites: ["↗", "#2f7d6b"],
+      Devices: ["▭", "#5a5f8a"],
     };
     const preview =
       location.protocol === "file:" || location.search === "?demo";
@@ -423,15 +427,31 @@
           Number(a === "File") - Number(b === "File") ||
           Number(b.endsWith("web")) - Number(a.endsWith("web")),
       );
+      const { Show, SSH, IP } = row.links;
+      const show = Show ? [["Show all", Show]] : [];
       return [
+        ...(row.source === "Devices" ? [] : show),
         ...links.map(([label, url]) => [
-          label === "File" ? "Copy path" : label,
+          label === "File" || label === "Folder"
+            ? "Copy path"
+            : label === "Original" && row.source === "Sites"
+              ? "Open site"
+              : label,
           url,
         ]),
+        ...(SSH ? [["Copy SSH command", "ssh " + SSH]] : []),
+        ...(IP ? [["Copy IP", IP]] : []),
+        ...(row.source === "Devices" ? show : []),
         ["Copy ID", row.uid],
       ];
     }
     function choose([label, url]) {
+      if (label === "Show all") {
+        q.value = url + " ";
+        update();
+        q.focus();
+        return;
+      }
       if (preview) {
         el("hint").textContent = "Preview · " + label;
         el("demo").textContent = "Preview action · " + label;
@@ -514,7 +534,12 @@
         icon.style.setProperty("--color", color);
         const desc = node("span", "", "desc");
         desc.append(
-          node("b", row.title === row.uid ? "Untitled" : row.title),
+          node(
+            "b",
+            row.title === row.uid && !["Sites", "Devices", "Projects", "Sections"].includes(row.source)
+              ? "Untitled"
+              : row.title,
+          ),
           node(
             "small",
             [

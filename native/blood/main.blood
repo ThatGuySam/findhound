@@ -338,7 +338,9 @@ fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
 }
 fn choose(mut s: State, i: u64, alt: u64) {
     if i >= s.hits.len() { return }
-    s.target = "${i}:${alt}"
+    let action = column(s.data, s.hits[i], if alt == 3 { 6u64 } else { alt+2 })
+    // Show all lists what belongs to a project, section or device.
+    s.target = if action == "Show all" { "show:${i}" } else { "${i}:${alt}" }
 }
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     let n = s.hits.len()
@@ -390,8 +392,8 @@ fn send(mut s: State, mut child: std.sys.IoChild) {
         move_setting(mut s, true)
     } else if line.starts_with("set\t") {
         ask_settings(mut s, mut child, line)
-    } else if line == "recent" {
-        let query = ask(mut child, "\trecent\n", 300000000000u64) ?? ""
+    } else if line == "recent" || line.starts_with("show:") {
+        let query = ask(mut child, "\t${line}\n", 300000000000u64) ?? ""
         if query.len() > 1 {
             s.query = std.text.from_utf8_lossy(std.bytes.of_str(query)[0..query.len()-1])
             s.dirty = true

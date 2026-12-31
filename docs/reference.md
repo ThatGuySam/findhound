@@ -35,8 +35,43 @@ stay in the checkout.
 
 `recall store` prints the file in use, its version and the record count, last
 good scan and any problem for each source. Each machine keeps its own
-store. `peer HOST` copies records from another machine on request.
+store. `./peer HOST` copies records from another machine, and `./refresh` then
+repeats that copy.
 
+
+## Projects, sections, sites and devices
+
+These are results of their own, beside chats and files. They must match every
+word you type, and they stay out of the Recent list. `source:sites` lists one
+kind, and `device:server` lists what was copied from one computer.
+
+| Result | Where it comes from | Opens |
+| --- | --- | --- |
+| Projects | T3, Codex, Claude Code, ChatGPT and Antigravity, merged by name | Everything in it, its folder, or ChatGPT |
+| Sections | Codex sections, Claude desktop groups and T3 groups, merged by name | Everything in it |
+| Sites | Routes in Wrangler files, CNAME files, output of deploy commands in local transcripts, Claude artifact links | The address, and the config file |
+| Devices | `tailscale status` for your own devices | SSH in your terminal, or copy the IP |
+
+**Show all** puts a filter such as `project:Shop` in the search box.
+
+- A site is listed because it was configured or deployed. Recall does not check
+  that it is still up. An address on workers.dev, pages.dev, vercel.app or
+  netlify.app that a chat only mentions counts when its name matches an app in
+  your folders.
+- Files that Codex or Claude Code created are listed whatever their type or
+  folder, with the chat's title as search text. Names that suggest a secret,
+  and folders such as .ssh, .claude and .codex, are skipped. PDF, HTML, CSV and
+  Office files under the indexed folders are listed by name.
+- ChatGPT project links use the address pattern without the name at the end.
+  Claude projects are missing, because no local file holds their names.
+- These rows come from the whole scan. If any source fails, the last good
+  projects, sections and sites stay.
+
+To add another computer's files, run `./peer NAME --files` once. It needs
+Tailscale, Python there and an SSH login that already works without a prompt.
+Leave out `--files` to copy its conversations too. `./refresh` then repeats the
+same copy while the computer is awake. Those files open in VS Code over SSH.
+The rules live in [places.py](../places.py).
 
 ## Tags and filters
 
@@ -55,13 +90,13 @@ must match. Project, repo, section and label also count as ordinary search words
 Status does not, because words like active are common in prose. A repo is
 owner/name from the Git remote, shared by all worktrees. Status is `active`,
 `settled`, `snoozed` or `archived`, plus `pinned`. It is left out when the source
-does not record it. Files have no tags.
+does not record it. Only files that a chat created have tags.
 
 | Source | Project | Repo | Section | Status |
 | --- | --- | --- | --- | --- |
 | T3 | Project | Worktree, project folder, linked pull requests | Group | Settled, snoozed, archived, pinned |
 | Codex | Project | Git remote or folder | Sidebar section | Archived, pinned |
-| Claude Code | Folder | Folder, linked pull requests | None | Archived or starred, desktop sessions only |
+| Claude Code | Folder | Folder, linked pull requests | Desktop group | Archived or starred, desktop sessions only |
 | ChatGPT exports | Project, when its name is known locally | None | None | Archived, starred |
 | Antigravity | Project | Workspace folders | None | None |
 | OpenCode | Folder | Folder | None | Active |
