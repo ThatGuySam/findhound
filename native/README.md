@@ -49,10 +49,9 @@ macOS checks an app's signature with Apple when a browser or a Homebrew cask mar
 it as a download. A Homebrew formula doesn't mark its files, so it can carry an app
 that is only signed locally. The same app from a download link is blocked.
 
-One formula installs both, so the app and the command are always the same version:
-
-- Apple silicon gets the app, which contains the command and Python.
-- Intel gets the command from the same download, with Homebrew's Python.
+One formula installs the app, which contains the command, so both are always the
+same version. It needs Apple silicon: Homebrew 7 has no ready-made Python for Intel,
+and building one took over 18 minutes.
 
 A formula can't write to Applications, and Spotlight doesn't list apps in
 Homebrew's folder. `findhound app` copies the app to Applications, replaces an
@@ -76,8 +75,7 @@ With a Developer ID, a cask installs the app in Applications directly and links 
 command. `publish.sh` then removes the formula, adds the cask and records the move
 in the tap's `tap_migrations.json`, so people switch over at their next update.
 Don't offer both at once. If the formula is installed, Homebrew installs the cask
-without linking its command, and the two could drift apart. Intel Macs would lose
-the command at that point.
+without linking its command, and the two could drift apart.
 
 On a Mac whose keychain has a Developer ID Application certificate, which Xcode
 can make under Settings, Accounts, Manage Certificates:

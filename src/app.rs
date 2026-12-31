@@ -89,7 +89,7 @@ pub fn open() -> io::Result<()> {
         .filter(|path| path.extension().is_some_and(|end| end == "app"))
         .ok_or_else(|| {
             io::Error::other(
-                "The app isn't part of this version. It needs a Mac with Apple silicon.",
+                "This copy of the command came without the app. Install it with Homebrew.",
             )
         })?;
     let mut place = bundle.clone();
