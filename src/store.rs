@@ -61,10 +61,10 @@ fn open() -> rusqlite::Result<Connection> {
     Ok(db)
 }
 
-/// The SSH name of the computer a record was copied from. See peer.
+/// The computer a record was copied from, by SSH name for peers. See copied in store.py.
 fn other_computer(snapshot: &str) -> Option<&str> {
     let mut parts = snapshot.split(':');
-    (parts.next()? == "peer").then(|| parts.next())?
+    matches!(parts.next()?, "peer" | "copy").then(|| parts.next())?
 }
 
 /// Add an editor link for a path. A path on another computer opens over SSH, because
@@ -584,4 +584,6 @@ fn paths_on_another_computer_open_over_ssh() {
         "vscode://vscode-remote/ssh-remote+server/work/a.md"
     );
     assert!(there["File"].is_null() && there["Original"].is_string());
+    assert!(open("copy:server:Files")["File"].is_null());
+    assert!(open("earlier:Files")["File"].is_string());
 }
