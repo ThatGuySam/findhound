@@ -286,7 +286,7 @@ fn catch_up(empty: bool) -> io::Result<Option<std::process::Child>> {
     };
     let icons = store::home().join("icons");
     let drawn = icons.join("index.txt").exists();
-    let mut draw = Command::new(resources.with_file_name("MacOS").join("icons"));
+    let mut draw = Command::new(resources.with_file_name("MacOS").join("recall-apps"));
     draw.arg(resources.join("app/native/icons")).arg(icons);
     // Without icons the buttons still show text.
     if let (Ok(mut child), false) = (quiet(draw), drawn) {

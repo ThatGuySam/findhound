@@ -36,7 +36,7 @@ cargo build --locked --release --manifest-path native/rune/Cargo.toml
 install -m 755 target/release/finder "$contents/MacOS/finder"
 install -m 755 native/rune/target/release/recall-rune "$contents/MacOS/$NAME"
 # Icons come from each person's own apps, so the packaged app draws them itself.
-xcrun swiftc -O -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/icons"
+xcrun swiftc -O -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
 
 resources=$contents/Resources
 # Tracked files only, without tests and development tools.
@@ -97,8 +97,8 @@ fi
 # Sign from the inside out. Apple checks every binary, wherever it is.
 find "$resources" -type f \( -name '*.so' -o -name '*.dylib' -o -path '*/bin/python*' \) -print0 |
   xargs -0 codesign "${options[@]}" --entitlements native/entitlements.plist
-for tool in finder icons; do
-  codesign "${options[@]}" --identifier "$ID.$tool" --entitlements native/entitlements.plist "$contents/MacOS/$tool"
+for tool in finder recall-apps; do
+  codesign "${options[@]}" --identifier "$ID.${tool#recall-}" --entitlements native/entitlements.plist "$contents/MacOS/$tool"
 done
 codesign "${options[@]}" --entitlements native/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"

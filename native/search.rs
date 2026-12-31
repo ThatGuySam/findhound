@@ -20,10 +20,19 @@ pub struct Setting {
     pub detail: String,
     pub value: String,
     pub options: Vec<String>,
+    /// One icon name per option, or one for the whole row.
+    pub icons: Vec<String>,
 }
 impl Setting {
     pub fn on(&self) -> bool {
         self.value == "on"
+    }
+    /// An option that asks for something else, such as More…
+    fn asks(option: &str) -> bool {
+        option.ends_with('…')
+    }
+    pub fn icon(&self, i: usize) -> &str {
+        self.icons.get(i).map(String::as_str).unwrap_or("")
     }
     fn control(&self) -> bool {
         matches!(self.kind.as_str(), "choice" | "switch" | "button")
@@ -85,7 +94,10 @@ impl Search {
         if std::env::var("RECALL_VIEW").as_deref() == Ok("settings") {
             s.open_settings();
         }
-        for key in std::env::var("RECALL_KEYS").unwrap_or_default().split_whitespace() {
+        for key in std::env::var("RECALL_KEYS")
+            .unwrap_or_default()
+            .split_whitespace()
+        {
             match key {
                 _ if s.settings.is_some() => s.settings_key(key),
                 "down" => s.shift(1),
@@ -162,14 +174,22 @@ impl Search {
             && data.pop() == Some(0);
         let text = String::from_utf8_lossy(if ok { &data } else { &[] });
         let rows = text.lines().filter_map(|line| {
-            let mut v = line.split('\t').map(String::from);
+            let v: Vec<_> = line.split('\t').map(String::from).collect();
+            let options: Vec<_> = v
+                .get(5..)?
+                .iter()
+                .take_while(|o| !o.is_empty())
+                .cloned()
+                .collect();
+            let icons = v.get(6 + options.len()).map(String::as_str).unwrap_or("");
             Some(Setting {
-                kind: v.next()?,
-                id: v.next()?,
-                label: v.next()?,
-                detail: v.next()?,
-                value: v.next()?,
-                options: v.take_while(|o| !o.is_empty()).collect(),
+                kind: v[0].clone(),
+                id: v[1].clone(),
+                label: v[2].clone(),
+                detail: v[3].clone(),
+                value: v[4].clone(),
+                icons: icons.split(',').map(String::from).collect(),
+                options,
             })
         });
         self.settings = Some(rows.collect());
@@ -196,7 +216,7 @@ impl Search {
         self.setting = i;
         self.ask_settings(&format!("set\t{id}\t{value}"));
     }
-    /// Flip a switch or press a button. Choices need a value, so they stay put.
+    /// Flip a switch, press a button or ask for more choices.
     pub fn press(&mut self, i: usize) {
         let Some(row) = self.settings.as_ref().and_then(|r| r.get(i)) else {
             return;
@@ -205,9 +225,14 @@ impl Search {
             "switch" if row.on() => "off",
             "switch" => "on",
             "button" if !row.options.is_empty() => "",
+            "choice" => match row.options.last() {
+                Some(o) if Setting::asks(o) => o,
+                _ => return,
+            },
             _ => return,
-        };
-        self.set(i, value);
+        }
+        .to_string();
+        self.set(i, &value);
     }
     fn move_setting(&mut self, d: isize) {
         let rows = self.settings.as_deref().unwrap_or_default();
@@ -244,7 +269,8 @@ impl Search {
                     }
                 });
                 if let Some(value) = next.and_then(|n| row.options.get(n)).cloned() {
-                    if row.kind == "choice" {
+                    // Arrows only move between real choices.
+                    if row.kind == "choice" && !Setting::asks(&value) {
                         self.set(self.setting, &value);
                     }
                 }
@@ -330,6 +356,17 @@ fn settings() {
     s.settings_key("down");
     s.settings_key("space");
     assert_eq!(value(&s, "remember"), "off");
+    let id = |s: &Search| s.settings.as_ref().unwrap()[s.setting].id.clone();
+    while id(&s) != "more" {
+        s.settings_key("down");
+    }
+    let count = s.settings.as_ref().unwrap().len();
+    s.settings_key("space");
+    assert!(s.settings.as_ref().unwrap().len() > count);
+    let i = s.setting;
+    assert_eq!(value(&s, &id(&s)), "off");
+    s.settings_key("space");
+    assert_eq!((s.setting, value(&s, &id(&s))), (i, "on".into()));
     s.settings_key("escape");
     assert!(s.settings.is_none() && !s.hits.is_empty());
 }

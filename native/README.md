@@ -86,7 +86,7 @@ Each action shows the app it opens. The shape around the app icon says where.
 
 `build-macos.sh` runs [icons.swift](icons.swift), which combines the icons of
 the apps installed on this Mac with the [shapes](icons/) and saves the result
-in local/icons. No app artwork is stored in Git. Run the build again after
+in local/icons. It is compiled to target/release/recall-apps. No app artwork is stored in Git. Run the build again after
 changing a default app. An app that is missing gets a colored letter. Without
 local/icons the buttons show text only. [The palette](../src/palette.rs) picks
 the icon for each action. Copy ID opens nothing and has no icon.
@@ -165,9 +165,22 @@ ChatGPT receives its web URL through macOS Open With.
 
 Settings opens inside the window, from the button or Command-comma. Escape or
 Done returns to the search. Arrow keys move and change a choice, and Space
-flips a switch. Browser and terminal lists show the default, the current choice
-and apps found on this Mac. Background indexing has one switch per local prompt
-source and starts only when one is turned on.
+flips a switch or opens More on the browser row.
+
+The lists show only what is on this Mac, last opened first.
+
+- **Browsers.** Any app that registers for both web links and web pages, so new
+  browsers need no change here. Apps that call themselves developer tools are
+  left out. More picks one that was missed.
+- **Terminals.** The ones Recall can control: Rex, Ghostty and Terminal.
+- **AI apps.** The ones Recall can read, found by their history, app or command.
+  Show reveals the rest, and turning one on keeps it in the list. Each switch
+  is background indexing for that app. It starts only when one is turned on.
+
+`recall-apps` finds the browsers and terminals and draws their icons each time
+the page opens. The times come from Spotlight and from the history files, stay
+on this Mac and are not saved. Without `recall-apps` the page lists a few common
+browsers without icons.
 
 [settings.py](settings.py) owns the rows and applies changes. The palette
 answers `settings` and `set` with every row as it now stands, so a refused

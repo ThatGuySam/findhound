@@ -28,16 +28,7 @@ if not any(
     for d in (Path("/Applications"), Path.home() / "Applications")
 ):
     TERMINALS.reverse()  # The first one is the default. Every Mac has Terminal.
-BROWSERS = [
-    "System default",
-    "Safari",
-    "Google Chrome",
-    "Firefox",
-    "Arc",
-    "Brave Browser",
-    "Microsoft Edge",
-    "Zen",
-]
+DEFAULT = "System default"
 RESUME = {
     "Codex": ["codex", "resume"],
     "Claude Code": ["claude", "--resume"],
@@ -259,12 +250,12 @@ def command(source, label, value, p):
         return ["/usr/bin/open", "-a", APPS[source]]
     parsed = urlsplit(value)
     if label == "Web" and parsed.scheme == "https":
-        browser = p.get("browser")
-        return [
-            "/usr/bin/open",
-            *(["-a", browser] if browser in BROWSERS[1:] else []),
-            value,
-        ]
+        browser = p.get("browser", DEFAULT)
+        # Older preferences hold only a name. An app that moved is found by name too.
+        app = p.get("browser_app") or ""
+        if not (Path(app).stem == browser and os.path.isdir(app)):
+            app = browser
+        return ["/usr/bin/open", *(["-a", app] if browser != DEFAULT else []), value]
     if (
         label == "App"
         and source == "Claude Cloud"

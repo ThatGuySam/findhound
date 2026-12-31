@@ -1,11 +1,17 @@
-// Draws one icon per destination into the given folder. The app comes from this
-// Mac's installed icon and the shape around it says where the action opens:
+// recall-apps FRAMES OUT
+// Draws one icon per destination into OUT. The app comes from this Mac's installed
+// icon and the shape around it says where the action opens:
 // bare icon = native app, browser window = website, terminal = CLI, page = file.
+//
+// recall-apps list OUT [BROWSER.app ...]
+// Prints the browsers, terminals and AI apps on this Mac as JSON for settings.py,
+// with the time each was last opened, and draws their icons into OUT.
 import AppKit
 import UniformTypeIdentifiers
 
 let size = NSSize(width: 24, height: 20)
 let scale = 3
+let listing = CommandLine.arguments[1] == "list"
 let frames = URL(fileURLWithPath: CommandLine.arguments[1])
 let out = URL(fileURLWithPath: CommandLine.arguments[2])
 let space = NSWorkspace.shared
@@ -17,9 +23,10 @@ struct Mark {
     var symbol = ""
 }
 
+let home = FileManager.default.homeDirectoryForCurrentUser.path
+
 func named(_ name: String) -> URL? {
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
-    return ["/Applications", home + "/Applications"]
+    ["/Applications", home + "/Applications"]
         .map { URL(fileURLWithPath: "\($0)/\(name).app") }
         .first { FileManager.default.fileExists(atPath: $0.path) }
 }
@@ -73,6 +80,40 @@ let boxes: [String: NSRect] = [
     "file": NSRect(x: 6.75, y: 1.75, width: 10.5, height: 10.5),
 ]
 
+/// Browsers claim both web links and web pages. Editors and mail apps claim one.
+/// Tools such as Hammerspoon claim both, but say they are developer tools.
+func browsers() -> [URL] {
+    let pages = Set(space.urlsForApplications(toOpen: UTType.html).map(\.standardizedFileURL))
+    return space.urlsForApplications(toOpen: URL(string: "https://example.org")!)
+        .map(\.standardizedFileURL).filter(pages.contains)
+        .filter {
+            Bundle(url: $0)?.infoDictionary?["LSApplicationCategoryType"] as? String
+                != "public.app-category.developer-tools"
+        }
+}
+
+/// Leaves out disk images, the Trash and copies that tools download for tests.
+func installed(_ app: URL) -> Bool {
+    let away = [
+        "/.Trash/", "/Library/Caches/", "/.cache/", "/Library/Developer/",
+        "/node_modules/", "/private/", "/tmp/", "/pw-browsers/", " for Testing.app",
+    ]
+    // Safari lives under /System/Volumes, so look for disk images only at the start.
+    return !app.path.hasPrefix("/Volumes/") && !away.contains { app.path.contains($0) }
+        && FileManager.default.fileExists(atPath: app.path)
+}
+
+func running(_ app: URL) -> Bool {
+    let id = Bundle(url: app)?.bundleIdentifier ?? ""
+    return !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
+}
+
+/// Seconds since 1970, or 0 when Spotlight does not know.
+func opened(_ app: URL) -> Double {
+    let used = NSMetadataItem(url: app)?.value(forAttribute: "kMDItemLastUsedDate") as? Date
+    return used?.timeIntervalSince1970 ?? 0
+}
+
 func render(_ kind: String, _ mark: Mark) -> NSBitmapImageRep {
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: Int(size.width) * scale,
@@ -100,25 +141,66 @@ let chatgpt = Mark(app: named("ChatGPT"), letter: "G", color: hex(0x17816d))
 let claude = Mark(app: handler("claude://x") ?? named("Claude"), letter: "C", color: hex(0xc35b35))
 let antigravity = Mark(app: named("Antigravity"), letter: "A", color: hex(0x7455af))
 let opencode = Mark(app: named("OpenCode"), letter: "O", color: hex(0x444444))
-let t3 = Mark(app: named("T3 Code (Nightly)"), letter: "T", color: hex(0xa14c75))
+let t3App = ["T3 Code (Nightly)", "T3 Code", "T3 Code (Alpha)"].lazy.compactMap(named).first
+let t3 = Mark(app: t3App, letter: "T", color: hex(0xa14c75))
 let rex = Mark(
     app: space.urlForApplication(withBundleIdentifier: "com.superlogical.rex"), letter: "R",
     color: hex(0x3b4a5a))
 let vscode = Mark(app: handler("vscode://file/x"), letter: "V", color: hex(0x2472c8))
 
-var icons: [(String, Mark)] = [
-    ("app-codex", codex), ("app-chatgpt", chatgpt), ("app-claude", claude),
-    ("app-antigravity", antigravity), ("app-opencode", opencode), ("app-t3", t3),
-    ("app-vscode", vscode), ("app-rex", rex),
-    ("web-codex", codex), ("web-chatgpt", chatgpt), ("web-claude", claude),
-    ("web-other", Mark(symbol: "globe")),
-    ("cli-codex", codex), ("cli-claude", claude), ("cli-antigravity", antigravity),
-    ("cli-opencode", opencode),
-    ("file-other", Mark(symbol: "text.alignleft")),
-]
-for ext in ["md", "txt", "json", "jsonl"] {
-    let app = UTType(filenameExtension: ext).flatMap { space.urlForApplication(toOpen: $0) }
-    icons.append(("file-" + ext, Mark(app: app, symbol: "text.alignleft")))
+var icons: [(String, Mark)] = []
+var found: [[String: Any]] = []
+if listing {
+    func add(_ kind: String, _ app: URL) {
+        let name = app.deletingPathExtension().lastPathComponent
+        let id = Bundle(url: app)?.bundleIdentifier ?? name
+        let safe = id.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") ? $0 : "-" }
+        let icon = "pick-" + String(safe)
+        // One row per app. The first is the copy macOS prefers.
+        let known = found.contains {
+            $0["kind"] as? String == kind
+                && ($0["icon"] as? String == icon || $0["name"] as? String == name)
+        }
+        if known || name.rangeOfCharacter(from: .controlCharacters) != nil { return }
+        found.append([
+            "kind": kind, "name": name, "path": app.path, "icon": icon,
+            "running": running(app), "used": opened(app),
+        ])
+        icons.append((icon, Mark(app: app)))
+    }
+    // Apps someone added by hand come first, so the filters do not apply to them.
+    for path in CommandLine.arguments.dropFirst(3) { add("browser", URL(fileURLWithPath: path)) }
+    for app in browsers() where installed(app) { add("browser", app) }
+    for id in ["com.superlogical.rex", "com.mitchellh.ghostty", "com.apple.Terminal"] {
+        if let app = space.urlsForApplications(withBundleIdentifier: id).first(where: installed) {
+            add("terminal", app)
+        }
+    }
+    // Drawn again here, because these can be installed after the build.
+    for (name, mark) in [
+        ("codex", codex), ("claude", claude), ("opencode", opencode), ("t3", t3),
+        ("antigravity", antigravity),
+    ] {
+        icons.append(("app-" + name, mark))
+        if let app = mark.app {
+            found.append(["kind": "ai", "name": name, "used": opened(app)])
+        }
+    }
+} else {
+    icons = [
+        ("app-codex", codex), ("app-chatgpt", chatgpt), ("app-claude", claude),
+        ("app-antigravity", antigravity), ("app-opencode", opencode), ("app-t3", t3),
+        ("app-vscode", vscode), ("app-rex", rex),
+        ("web-codex", codex), ("web-chatgpt", chatgpt), ("web-claude", claude),
+        ("web-other", Mark(symbol: "globe")),
+        ("cli-codex", codex), ("cli-claude", claude), ("cli-antigravity", antigravity),
+        ("cli-opencode", opencode),
+        ("file-other", Mark(symbol: "text.alignleft")),
+    ]
+    for ext in ["md", "txt", "json", "jsonl"] {
+        let app = UTType(filenameExtension: ext).flatMap { space.urlForApplication(toOpen: $0) }
+        icons.append(("file-" + ext, Mark(app: app, symbol: "text.alignleft")))
+    }
 }
 
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -126,9 +208,9 @@ try FileManager.default.createDirectory(at: out, withIntermediateDirectories: tr
 // in the order of the index, because neither needs an image decoder that way.
 var sheet = Data()
 for (name, mark) in icons {
-    let rep = render(name.components(separatedBy: "-")[0], mark)
+    let rep = render(listing ? "app" : name.components(separatedBy: "-")[0], mark)
     try rep.representation(using: .png, properties: [:])!
-        .write(to: out.appendingPathComponent(name + ".png"))
+        .write(to: out.appendingPathComponent(name + ".png"), options: .atomic)
     for y in 0..<rep.pixelsHigh {
         for x in 0..<rep.pixelsWide {
             let p = rep.bitmapData! + y * rep.bytesPerRow + x * 4
@@ -138,7 +220,13 @@ for (name, mark) in icons {
         }
     }
 }
-try sheet.write(to: out.appendingPathComponent("sheet.rgba"))
+let sheetName = listing ? "apps.rgba" : "sheet.rgba"
+let indexName = listing ? "apps.txt" : "index.txt"
+try sheet.write(to: out.appendingPathComponent(sheetName), options: .atomic)
 try icons.map { $0.0 + "\n" }.joined().write(
-    to: out.appendingPathComponent("index.txt"), atomically: true, encoding: .utf8)
-print("Drew \(icons.count) destination icons")
+    to: out.appendingPathComponent(indexName), atomically: true, encoding: .utf8)
+if listing {
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: found))
+} else {
+    print("Drew \(icons.count) destination icons")
+}

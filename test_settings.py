@@ -1,3 +1,5 @@
+import json
+import os
 import plistlib
 import subprocess
 import tempfile
@@ -18,14 +20,36 @@ class Settings(unittest.TestCase):
             (actions, "PREFS", self.root / "prefs"),
             (settings, "SCHEDULE", self.plist),
             (settings, "APP_DIRS", [self.root / "Applications"]),
+            (settings, "FINDER", self.root / "missing"),
+            (settings, "BIN", [str(self.root / "bin")]),
+            (settings.os, "defpath", ""),
+            (settings.Path, "home", lambda: self.root),
         ]:
             p = patch.object(target, name, value)
             p.start()
             self.addCleanup(p.stop)
 
+    def rows(self, error=None, more=False):
+        return settings.rows(actions.prefs(), settings.scheduled(), error, more)
+
     def row(self, key, error=None):
-        rows = settings.rows(actions.prefs(), settings.scheduled(), error)
-        return next(r for r in rows if r[1] == key)
+        return next(r for r, _ in self.rows(error) if r[1] == key)
+
+    def listed(self, more=False):
+        return [r[1] for r, _ in self.rows(more=more) if r[1] in settings.SOURCES]
+
+    def finder(self, *found):
+        """Stand in for recall-apps with a fixed answer."""
+        tool = self.root / "recall-apps"
+        tool.write_text("#!/bin/sh\ncat <<'END'\n" + json.dumps(found) + "\nEND\n")
+        tool.chmod(0o700)
+        self.enterContext(patch.object(settings, "FINDER", tool))
+
+    def history(self, name, when):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        os.utime(path, (when, when))
 
     def schedule(self, *sources):
         args = ["python3", "background.py", "run", *sources, "--batch", "12"]
@@ -33,10 +57,75 @@ class Settings(unittest.TestCase):
 
     def test_offers_installed_apps_and_current_choice(self):
         (self.root / "Applications/Safari.app").mkdir(parents=True)
-        settings.change("browser", "Arc")
-        self.assertEqual(self.row("browser")[4:], ("Arc", "System default", "Safari", "Arc"))
+        actions.prefs(browser="Arc")
+        self.assertEqual(
+            self.row("browser")[4:], ("Arc", "System default", "Safari", "Arc", "More…")
+        )
         with self.assertRaises(ValueError):
             settings.change("browser", "Calculator")
+
+    def test_browsers_follow_recent_use(self):
+        self.finder(
+            dict(kind="browser", name="Safari", path="/s", icon="pick-s", used=5),
+            dict(kind="browser", name="Dia", path="/d", icon="pick-d", used=9),
+            dict(
+                kind="browser",
+                name="Zen",
+                path="/z",
+                icon="pick-z",
+                used=1,
+                running=True,
+            ),
+            dict(kind="terminal", name="Rex", path="/r", icon="pick-r", used=1),
+        )
+        row, icons = next(r for r in self.rows() if r[0][1] == "browser")
+        self.assertEqual(row[5:], ("System default", "Zen", "Dia", "Safari", "More…"))
+        self.assertEqual(icons, ["web-other", "pick-z", "pick-d", "pick-s", ""])
+        settings.change("browser", "Dia")
+        self.assertEqual(actions.prefs()["browser_app"], "/d")
+        settings.change("browser", "System default")
+        self.assertEqual(actions.prefs()["browser_app"], "")
+
+    def test_more_adds_a_browser_by_hand(self):
+        app = self.root / "elsewhere/New Browser.app"
+        app.mkdir(parents=True)
+        done = subprocess.CompletedProcess([], 0, f"{app}/\n", "")
+        with patch.object(settings.subprocess, "run", return_value=done):
+            self.assertIsNone(settings.change("browser", "More…"))
+        cmd = actions.command(
+            "ChatGPT", "Web", "https://chatgpt.com/c/x", actions.prefs()
+        )
+        self.assertEqual(cmd[1:3], ["-a", str(app)])
+        settings.change("browser", "System default")
+        self.assertIn("New Browser", self.row("browser"))
+
+    def test_cancelling_more_changes_nothing(self):
+        done = subprocess.CompletedProcess([], 1, "", "User canceled. (-128)")
+        with patch.object(settings.subprocess, "run", return_value=done):
+            self.assertIsNone(settings.change("browser", "More…"))
+        self.assertEqual(actions.prefs(), {})
+
+    def test_ai_apps_are_found_and_sorted_by_use(self):
+        self.assertEqual(self.listed(), [])
+        self.history(".codex/state_5.sqlite", 100)
+        self.history(".t3/userdata/state.sqlite", 200)
+        self.history(".codex/state_5.sqlite-shm", 900)
+        self.assertEqual(self.listed(), ["t3", "codex"])
+        self.history(".codex/state_5.sqlite-wal", 300)
+        self.assertEqual(self.listed(), ["codex", "t3"])
+        self.finder(dict(kind="ai", name="t3", used=400))
+        self.assertEqual(self.listed(), ["t3", "codex"])
+        self.history("bin/claude", 1)
+        (self.root / "bin/claude").chmod(0o700)
+        self.assertEqual(self.listed(), ["t3", "codex", "claude-code"])
+
+    def test_an_app_that_was_not_found_can_be_turned_on(self):
+        self.history(".codex/state_5.sqlite", 100)
+        self.assertEqual(self.row("more")[2], "4 more apps not found on this Mac")
+        self.assertEqual(self.listed(more=True), list(settings.SOURCES))
+        self.schedule("antigravity")
+        self.assertEqual(self.listed(), ["codex", "antigravity"])
+        self.assertEqual(self.row("more")[2], "3 more apps not found on this Mac")
 
     def test_turning_history_off_keeps_saved_searches(self):
         actions.prefs(query="alpha")
@@ -51,7 +140,9 @@ class Settings(unittest.TestCase):
             patch.object(actions, "APP", moved),
             patch.object(settings.subprocess, "run") as run,
         ):
-            self.assertIn("Applications", settings.change("codex", "on"))
+            section, error = settings.change("codex", "on")
+        self.assertEqual(section, "index")
+        self.assertIn("Applications", error)
         run.assert_not_called()
 
     def test_indexing_keeps_other_sources(self):
@@ -72,9 +163,12 @@ class Settings(unittest.TestCase):
         failed = subprocess.CalledProcessError(1, "launchctl")
         with patch.object(settings.subprocess, "run", side_effect=failed):
             error = settings.change("codex", "off")
-        self.assertEqual(error, "Codex did not change. Indexing is on for Codex.")
+        self.assertEqual(
+            error, ("index", "Codex did not change. Indexing is on for Codex.")
+        )
         self.assertEqual(self.row("codex")[4], "on")
-        self.assertEqual(self.row("error", error)[0], "error")
+        self.assertEqual(self.row("index", error)[::2], ("error", "AI apps", ""))
+        self.assertEqual(self.row("index", error)[3], error[1])
 
 
 if __name__ == "__main__":

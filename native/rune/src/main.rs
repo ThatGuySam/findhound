@@ -7,36 +7,51 @@ use rune::{
 struct Model {
     edit: TextEdit,
     search: std::cell::RefCell<search::Search>,
-    icons: std::collections::HashMap<String, rune::Pixels>,
+    icons: Icons,
 }
 // Icons are 24 by 20 points at 3x, stacked in one RGBA sheet by icons.swift.
-fn icons() -> std::collections::HashMap<String, rune::Pixels> {
+fn icons(index: &str, sheet: &str) -> Icons {
     let dir = search::icon_dir();
-    let names = std::fs::read_to_string(dir.join("index.txt")).unwrap_or_default();
-    let sheet = std::fs::read(dir.join("sheet.rgba")).unwrap_or_default();
+    let names = std::fs::read_to_string(dir.join(index)).unwrap_or_default();
+    let sheet = std::fs::read(dir.join(sheet)).unwrap_or_default();
     names
         .lines()
         .zip(sheet.chunks_exact(72 * 60 * 4))
         .map(|(name, rgba)| (name.into(), rune::Pixels::from_rgba(72, 60, rgba.to_vec())))
         .collect()
 }
+/// Opening settings, or adding a browser there, can draw icons for new apps.
+fn app_icons(s: &mut Model) {
+    s.icons.extend(icons("apps.txt", "apps.rgba"));
+}
+fn open_settings(s: &mut Model) {
+    s.search.get_mut().open_settings();
+    app_icons(s);
+}
 fn create() -> Model {
     let search = search::Search::load();
     let mut edit = TextEdit::new(&search.query);
     edit.focused = true;
-    Model {
+    let mut s = Model {
         edit,
         search: search.into(),
-        icons: icons(),
-    }
+        icons: icons("index.txt", "sheet.rgba"),
+    };
+    app_icons(&mut s);
+    s
 }
 /// The one colour that means on or chosen.
 fn accent() -> rune::Color {
     rune::hex("#2f6bd6").unwrap()
 }
-fn chip(label: &str, on: bool) -> El {
+type Icons = std::collections::HashMap<String, rune::Pixels>;
+fn chip(label: &str, on: bool, icon: Option<&rune::Pixels>) -> El {
     let t = tok::theme(true);
-    row()
+    let mut chip = row();
+    if let Some(icon) = icon {
+        chip = chip.child(row().w(24.).h(20.).pixels(icon));
+    }
+    chip.gap(4.)
         .px(8.)
         .h(26.)
         .center_y()
@@ -45,7 +60,7 @@ fn chip(label: &str, on: bool) -> El {
         .fill(if on { accent() } else { t.bg })
         .child(text(label.to_string()).font(type_::LABEL).color(t.text))
 }
-fn setting(i: usize, r: &search::Setting, current: bool) -> El {
+fn setting(i: usize, r: &search::Setting, current: bool, icons: &Icons) -> El {
     let t = tok::theme(true);
     let label = text(r.label.clone()).font(type_::BODY).color(t.text);
     let mut line = row()
@@ -57,8 +72,13 @@ fn setting(i: usize, r: &search::Setting, current: bool) -> El {
         .gap(12.)
         .center_y()
         .radius(9.)
-        .continuous_corners()
-        .child(label);
+        .continuous_corners();
+    if r.kind == "switch" {
+        if let Some(icon) = icons.get(r.icon(0)) {
+            line = line.child(row().w(24.).h(20.).pixels(icon));
+        }
+    }
+    line = line.child(label);
     if current {
         line = line.fill(rune::hex("#3a3a42").unwrap());
     }
@@ -72,16 +92,17 @@ fn setting(i: usize, r: &search::Setting, current: bool) -> El {
                 .gap(4.)
                 .flex_wrap()
                 .justify_end();
-            for option in &r.options {
+            for (j, option) in r.options.iter().enumerate() {
                 let value = option.clone();
                 choices = choices.child(
-                    chip(option, *option == r.value)
+                    chip(option, *option == r.value, icons.get(r.icon(j)))
                         .key(option.clone())
                         .checked(*option == r.value)
                         .on_press(move |s: &mut Model| {
                             let data = s.search.get_mut();
                             data.keys = false;
-                            data.set(i, &value)
+                            data.set(i, &value);
+                            app_icons(s)
                         }),
                 );
             }
@@ -117,26 +138,25 @@ fn setting(i: usize, r: &search::Setting, current: bool) -> El {
                     data.press(i)
                 })
         }
-        _ => match r.options.first() {
-            Some(label) => {
-                line.child(row().grow(1.))
-                    .child(
-                        chip(label, false)
-                            .key("press")
-                            .on_press(move |s: &mut Model| {
-                                let data = s.search.get_mut();
-                                data.keys = false;
-                                data.press(i)
-                            }),
-                    )
+        _ => {
+            match r.options.first() {
+                Some(label) => line.child(row().grow(1.)).child(
+                    chip(label, false, None)
+                        .key("press")
+                        .on_press(move |s: &mut Model| {
+                            let data = s.search.get_mut();
+                            data.keys = false;
+                            data.press(i)
+                        }),
+                ),
+                None => line,
             }
-            None => line,
-        },
+        }
     }
 }
-fn settings_page(data: &search::Search, rows: &[search::Setting]) -> El {
+fn settings_page(data: &search::Search, rows: &[search::Setting], icons: &Icons) -> El {
     let t = tok::theme(true);
-    let mut page = col()
+    let page = col()
         .w_full()
         .h_full()
         .padding(18.)
@@ -162,8 +182,16 @@ fn settings_page(data: &search::Search, rows: &[search::Setting]) -> El {
                         .on_press(|s: &mut Model| s.search.get_mut().close_settings()),
                 ),
         );
+    let mut list = col()
+        .key("settings")
+        .w_full()
+        .grow(1.)
+        .min_h(0.)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        });
     if rows.is_empty() {
-        page = page.child(
+        list = list.child(
             row().px(12.).child(
                 text("Settings could not be read. Your choices are unchanged.")
                     .font(type_::BODY)
@@ -175,7 +203,7 @@ fn settings_page(data: &search::Search, rows: &[search::Setting]) -> El {
     for (i, r) in rows.iter().enumerate() {
         if matches!(r.kind.as_str(), "section" | "error") {
             if let Some(done) = group.take() {
-                page = page.child(done);
+                list = list.child(done);
             }
             let color = if r.kind == "error" {
                 rune::hex("#ff9a8f").unwrap()
@@ -190,7 +218,7 @@ fn settings_page(data: &search::Search, rows: &[search::Setting]) -> El {
             if !r.detail.is_empty() {
                 head = head.child(text(r.detail.clone()).font(type_::LABEL).color(color));
             }
-            page = page.child(head.child(row().h(6.)));
+            list = list.child(head.child(row().h(6.)));
             continue;
         }
         let card = group.take().unwrap_or_else(|| {
@@ -200,19 +228,19 @@ fn settings_page(data: &search::Search, rows: &[search::Setting]) -> El {
                 .continuous_corners()
                 .fill(t.control_off)
         });
-        group = Some(card.child(setting(i, r, data.keys && i == data.setting)));
+        group = Some(card.child(setting(i, r, data.keys && i == data.setting, icons)));
     }
     if let Some(done) = group {
-        page = page.child(done);
+        list = list.child(done);
     }
-    page
+    page.child(list)
 }
-fn on_key(s: &mut Model, e: &KeyEvent, _: &mut Tx) -> bool {
+fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
     let data = s.search.get_mut();
     let comma = e.is_command(',');
     if data.settings.is_none() {
         if comma {
-            data.open_settings();
+            open_settings(s);
         }
         return comma;
     }
@@ -228,6 +256,10 @@ fn on_key(s: &mut Model, e: &KeyEvent, _: &mut Tx) -> bool {
         _ => return false,
     };
     data.settings_key(key);
+    if data.settings.is_some() {
+        tx.scroll_into_view(format!("setting{}", data.setting));
+    }
+    app_icons(s);
     true
 }
 fn open(s: &mut Model, i: usize, slot: usize) {
@@ -243,7 +275,7 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
     let t = tok::theme(true);
     let mut data = s.search.borrow_mut();
     if let Some(rows) = &data.settings {
-        return settings_page(&data, rows);
+        return settings_page(&data, rows, &s.icons);
     }
     if data.query != s.edit.text.as_str() {
         data.filter(&s.edit.text)
@@ -310,7 +342,7 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                         text("Settings")
                             .font(type_::LABEL)
                             .color(t.text)
-                            .on_press(|s: &mut Model| s.search.get_mut().open_settings()),
+                            .on_press(open_settings),
                     ),
             );
     for i in data.visible() {

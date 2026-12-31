@@ -1,5 +1,7 @@
-import tempfile
+from contextlib import closing
 import json
+import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -40,6 +42,65 @@ class Background(unittest.TestCase):
         (p / "session1.jsonl").unlink()
         bg.tick("claude-code", 2)
         self.assertEqual(len(rows()), 2)
+
+    def test_t3_and_antigravity(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(store, "ROOT", home / "store"))
+        self.enterContext(patch.object(sources, "HOME", home))
+        for kind in ("t3", "antigravity"):
+            with self.assertRaises(FileNotFoundError):
+                bg.tick(kind, 5)
+        path = home / ".t3/userdata/state.sqlite"
+        path.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(
+                "CREATE TABLE projection_threads (thread_id,title,updated_at,deleted_at)"
+            )
+            db.execute(
+                "CREATE TABLE projection_thread_messages (thread_id,role,text,created_at)"
+            )
+            for n in (1, 2, 3):
+                row = (f"thread{n}", f"Plan {n}", f"2026-01-0{n}T00:00:00Z")
+                db.execute("INSERT INTO projection_threads VALUES (?,?,?,NULL)", row)
+                message = (f"thread{n}", "user", f"prompt {n}", 1)
+                db.execute(
+                    "INSERT INTO projection_thread_messages VALUES (?,?,?,?)", message
+                )
+        path = home / ".gemini/antigravity/conversation_summaries.db"
+        path.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(
+                "CREATE TABLE conversation_summaries (conversation_id,title,preview,last_modified_time)"
+            )
+            db.execute(
+                "INSERT INTO conversation_summaries VALUES ('chat1','Trip','a preview',1)"
+            )
+
+        def rows(kind):
+            with store.opened() as db:
+                return {r["uid"]: r["text"] for r in store.rows(db, "depth:" + kind)}
+
+        bg.tick("t3", 2)
+        self.assertEqual(rows("t3"), {"thread3": "prompt 3", "thread2": "prompt 2"})
+        bg.tick("t3", 2)
+        self.assertEqual(rows("t3")["thread1"], "prompt 1")
+        bg.tick("antigravity", 2)
+        self.assertEqual(rows("antigravity"), {"chat1": "a preview"})
+
+    def test_one_failed_source_does_not_stop_the_rest(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(store, "ROOT", home / "store"))
+        ran = []
+
+        def tick(kind, _):
+            if kind == "codex":
+                raise ValueError
+            ran.append(kind)
+
+        self.enterContext(patch.object(bg, "tick", tick))
+        with self.assertRaises(SystemExit):
+            bg.main(["run", "codex", "opencode"])
+        self.assertEqual(ran, ["opencode"])
 
     def test_consent(self):
         with (
