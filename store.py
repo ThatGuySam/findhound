@@ -441,8 +441,8 @@ def old_name(path):
         return "local"
     if path.suffix == ".bucket":
         return "bucket:" + stem
-    if stem == "index":
-        return "athena"
+    if stem == "index":  # Copied from another computer, which each record names.
+        return "peer"
     for prefix in ("depth", "assisted", "peer"):
         if stem.startswith(prefix + "-"):
             return prefix + ":" + stem[len(prefix) + 1 :]
@@ -453,7 +453,9 @@ def old_name(path):
 
 def old_part(name, row):
     """Match a pre-SQLite record to the collector that will refresh it."""
-    if name not in ("local", "athena") and not name.startswith("peer:"):
+    if name == "peer":
+        name += ":" + row["host"]
+    if name != "local" and not name.startswith("peer:"):
         return name
     source, links = row["source"], row["links"]
     if source == "Codex Cloud" or (source == "Claude Cloud" and "Original" in links):

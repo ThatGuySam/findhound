@@ -114,13 +114,23 @@ class Store(unittest.TestCase):
                     db, "peer:x:Codex", [row("a", "Other host", 5, host="linux")]
                 )
                 store.replace(
-                    db, "athena:Exports", [row("c", "Web", 1, "ChatGPT", host="linux")]
+                    db, "peer:x:Exports", [row("c", "Web", 1, "ChatGPT", host="linux")]
                 )
                 store.replace(db, "bucket:e", [row("c", "Web 2", 2, "ChatGPT")])
             found = {r["title"]: r for r in store.catalog(db)}
             self.assertEqual(sorted(found), ["New", "Other host", "Web 2"])
             self.assertEqual(found["New"]["text"], "late words early words")
             self.assertEqual(found["New"]["tags"], {"project": "p", "status": "open"})
+
+    def test_an_old_copy_from_another_computer_stays_apart(self):
+        """Its missing files and apps say nothing about this computer."""
+        old = self.home / "checkout/index.rows"
+        old.parent.mkdir()
+        old.write_text(json.dumps(row("a", "Elsewhere", 1, "T3", host="desk")) + "\n")
+        with store.opened() as db:
+            names = [n for (n,) in db.execute("SELECT name FROM snapshots")]
+        self.assertEqual(names, ["peer:desk:T3"])
+        self.assertEqual(store.known("T3"), set())
 
     def test_rollback(self):
         with store.opened() as db:
