@@ -356,7 +356,11 @@ fn view(s: &Model, _: &mut Cx<Model>) -> El {
                     } else {
                         t.text_secondary
                     })
-                    .truncate(),
+                    .truncate()
+                    .text_highlights(r.marks.iter().map(|m| {
+                        let mark = rune::hex(&format!("#{:06x}", search::MARK)).unwrap();
+                        rune::TextHighlight::new(m.clone(), mark).radius(3.)
+                    })),
             )
             .child(
                 text(r.source.clone())

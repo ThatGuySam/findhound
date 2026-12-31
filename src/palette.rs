@@ -1,43 +1,26 @@
 // Local line protocol. One query per line, tab-delimited rows, NUL ends each reply.
-use super::{live::Open, missing, store, store::Live, Index, Value};
+use super::{
+    live::Open,
+    missing,
+    preview::{self, clean},
+    store,
+    store::Live,
+    Index, Value,
+};
 use std::io::{self, BufRead, Write};
-
-fn clean(s: &str) -> String {
-    s.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace('\0', "")
-}
 
 fn row(doc: &Value, query: &str) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
-    let title = clean(get("title"));
-    let title = if title.is_empty() || title == get("uid") {
-        format!("Untitled · {}", get("source"))
-    } else {
-        title
-    };
-    // Show the matching portion of a long title, retaining the original casing.
-    let lower = title.to_lowercase();
-    let q = super::tags::parse(query).0.to_lowercase();
-    let offset = super::words(&q)
-        .filter(|term| term.chars().count() >= 3)
-        .filter_map(|term| lower.find(term))
-        .min()
-        .unwrap_or(0);
-    let count = title.chars().count();
-    let start = lower[..offset]
-        .chars()
-        .count()
-        .saturating_sub(20)
-        .min(count.saturating_sub(60));
-    let mut display = title.chars().skip(start).take(60).collect::<String>();
-    if start > 0 {
-        display.insert(0, '…');
+    // Byte ranges of the matched words. They follow the icons, where older clients skip them.
+    let (mut display, mut marks) = (String::new(), vec![]);
+    for (part, matched) in preview::line(doc, query) {
+        let start = display.len();
+        display.push_str(&part);
+        if matched {
+            marks.push(format!("{start}-{}", display.len()));
+        }
     }
-    if start + 60 < count {
-        display.push('…');
-    }
+    let marks = marks.join(" ");
     let links = actions(doc);
     let label = |i: usize| links.get(i).map(|x| x.0).unwrap_or("");
     let icons: String = (0..4)
@@ -88,7 +71,7 @@ fn row(doc: &Value, query: &str) -> String {
         }
     }
     format!(
-        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}\t{missing}\n",
+        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}{marks}\t{missing}\n",
         label(0),
         label(1),
         label(2),
@@ -356,6 +339,9 @@ fn safe_protocol() {
     let m = serde_json::json!({"source":"Demo","title":format!("{} Dana\tNotes","x".repeat(190)),"links":{"Original":"https://example.org/\ninvalid"},"uid":"example","key":"k"});
     let out = row(&m, "dana");
     assert!(out.contains("Dana Notes"));
+    let range = out.trim_end().rsplit(',').next().unwrap();
+    let (a, b) = range.split_once('-').unwrap();
+    assert_eq!(&out[a.parse().unwrap()..b.parse().unwrap()], "Dana");
     assert_eq!(out.lines().count(), 1);
     assert_eq!(out.split('\t').nth(2), Some("Copy ID"));
 }
