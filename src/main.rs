@@ -1,3 +1,4 @@
+mod missing;
 mod palette;
 mod store;
 mod tags;
@@ -267,6 +268,9 @@ impl Index {
                     score += 12 + (6usize.saturating_sub(d.body.len() / 200))
                 }
             }
+            if !missing::reason(&d.meta).is_empty() {
+                score = score.saturating_sub(missing::PENALTY)
+            }
             hits.push((score, d.updated, i));
         }
         if hits.len() > limit {
@@ -441,7 +445,8 @@ fn main() -> io::Result<()> {
                 5 => json!({}),
                 _ => json!({"project":"Conference","status":"active"}),
             };
-            index.add(json!({"key":n.to_string(),"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags}));
+            let missing = if n == 5 { missing::EXAMPLE } else { "" };
+            index.add(json!({"key":n.to_string(),"missing":missing,"uid":format!("example{n}"),"source":source,"title":title,"updated":now-(7-n) as u64*86400,"links":links,"tags":tags}));
         }
         return palette::run(store::Live::fixed(index));
     }
@@ -548,6 +553,24 @@ fn freshness_respects_specificity() {
         i.search("dana monroe mailbox", "", 8)[0]["title"],
         "Annual meeting"
     );
+}
+
+#[test]
+fn missing_files_rank_lower() {
+    let mut i = Index::default();
+    for (title, text, gone) in [
+        ("Venue visit", "", "gone"),
+        ("Venue", "", ""),
+        ("Notes", "venue", ""),
+        ("Calendar shortlist", "", "gone"),
+        ("Calendar", "", ""),
+    ] {
+        i.add(json!({"source":"Codex","title":title,"text":text,"missing":gone}));
+    }
+    let first = |q: &str| i.search(q, "", 8)[0]["title"].as_str().unwrap().to_string();
+    assert_eq!(i.search("venue", "", 8)[2]["title"], "Venue visit");
+    // A clearly better match still leads.
+    assert_eq!(first("calendar shortlist"), "Calendar shortlist");
 }
 
 #[test]

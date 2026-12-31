@@ -1,5 +1,5 @@
 // Local line protocol. One query per line, tab-delimited rows, NUL ends each reply.
-use super::{store, store::Live, Index, Value};
+use super::{missing, store, store::Live, Index, Value};
 use std::io::{self, BufRead, Write};
 
 fn clean(s: &str) -> String {
@@ -59,7 +59,14 @@ fn row(doc: &Value, query: &str) -> String {
         _ => "".into(),
     };
     let mut detail = clean(get("source"));
+    let missing = clean(missing::reason(doc));
     for part in [
+        if missing.is_empty() {
+            ""
+        } else {
+            "File missing"
+        }
+        .into(),
         date,
         clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
     ] {
@@ -69,7 +76,7 @@ fn row(doc: &Value, query: &str) -> String {
         }
     }
     format!(
-        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}\n",
+        "{display}\t{detail}\t{}\t{}\t{}\t{}\t{}\t{icons}\t{missing}\n",
         label(0),
         label(1),
         label(2),
@@ -117,6 +124,7 @@ fn icon(source: &str, label: &str, value: &str) -> String {
 }
 
 fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
+    let missing = missing::reason(doc);
     let mut links = vec![];
     let source = doc["source"].as_str().unwrap_or("");
     let id = doc["uid"].as_str().unwrap_or("");
@@ -125,6 +133,14 @@ fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
             .as_str()
             .filter(|s| !s.chars().any(char::is_control))
     };
+    if !missing.is_empty() {
+        // The app and its CLI would fail. Offer a saved copy, if any, and the reason.
+        if let Some(v) = get("File") {
+            links.push(("File", v))
+        }
+        links.push(("Details", missing));
+        return links;
+    }
     if let Some(v) = get("Codex").filter(|s| s.starts_with("codex://threads/")) {
         links.push(("App", v))
     }
@@ -343,6 +359,26 @@ fn icons_follow_the_destination() {
     assert_eq!(icons(&m), "app-codex,web-codex,cli-codex,,");
     let m = serde_json::json!({"source":"Antigravity","uid":"123456"});
     assert_eq!(icons(&m), "cli-antigravity,app-antigravity,,,");
+}
+
+#[test]
+fn missing_files_are_marked_before_a_click() {
+    let mut m = serde_json::json!({"source":"Codex","uid":"123456","title":"Demo","links":{"Codex":"codex://threads/123456"}});
+    let columns = |m: &Value| {
+        let out = row(m, "");
+        out.trim_end_matches('\n')
+            .split('\t')
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(columns(&m).len(), 9);
+    assert_eq!(columns(&m)[8], "");
+    m["missing"] = "It was\tmoved.".into();
+    assert_eq!(columns(&m)[8], "It was moved.");
+    assert_eq!(columns(&m)[1], "Codex  ·  File missing");
+    assert_eq!(actions(&m), [("Details", "It was\tmoved.")]);
+    m["links"]["File"] = "file:///copy.md".into();
+    assert_eq!(actions(&m)[0], ("File", "file:///copy.md"));
 }
 
 #[test]

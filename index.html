@@ -412,11 +412,12 @@
     }
     function actions(row) {
       const links = Object.entries(row.links).filter(
-        ([, url]) =>
-          preview ||
-          /^(https:\/\/|chatgpt:\/\/|codex:\/\/|vscode:\/\/|file:\/\/)/.test(
-            url,
-          ),
+        ([label, url]) =>
+          !(row.missing && label !== "File") &&
+          (preview ||
+            /^(https:\/\/|chatgpt:\/\/|codex:\/\/|vscode:\/\/|file:\/\/)/.test(
+              url,
+            )),
       );
       links.sort(
         ([a], [b]) =>
@@ -519,6 +520,7 @@
             "small",
             [
               row.source,
+              row.missing ? "File missing" : "",
               row.host,
               row.source === "Files"
                 ? row.uid.split("/").slice(-3, -1).join("/")
@@ -546,6 +548,7 @@
           select(i);
           q.focus();
         };
+        if (row.missing) b.title = row.missing;
         b.ondblclick = () => el("open").click();
         list.append(b);
       });

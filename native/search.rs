@@ -7,6 +7,8 @@ pub struct Item {
     pub source: String,
     pub actions: Vec<String>,
     pub icons: Vec<String>,
+    /// Why nothing can open this conversation. Empty when it can be opened.
+    pub missing: String,
     key: String,
 }
 pub struct Setting {
@@ -104,7 +106,7 @@ impl Search {
         }
         for line in String::from_utf8_lossy(&buf).lines() {
             let v: Vec<_> = line.split('\t').collect();
-            if v.len() != 8 {
+            if v.len() != 9 {
                 self.hits.clear();
                 return;
             }
@@ -117,6 +119,7 @@ impl Search {
                     .map(String::from)
                     .collect(),
                 icons: v[7].split(',').map(String::from).collect(),
+                missing: v[8].into(),
                 key: v[5].into(),
             });
         }

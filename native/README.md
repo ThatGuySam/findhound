@@ -87,12 +87,19 @@ Run `../toolchain/toolchains/v0.0.28/blood test` in `blood` for its key and
 click tests. `RECALL_DEMO=1 RECALL_TEST=1 ./recall-blood` also changes a sample
 setting and searches again, to check that replies stay in step.
 
-## Known problem: Codex threads without a session file
+## Conversations whose file is missing
 
-Codex keeps a thread in `~/.codex/state_*.sqlite` after its file under
-`~/.codex/sessions` is removed, for example by a disk cleanup. Recall still finds
-the thread, but Codex cannot open it and reports "failed to resolve rollout
-path". App and Terminal now check for the file,
-plain or compressed as `.jsonl.zst`, and say where to restore it. Search results
-do not mark these threads yet. Keep session files, or a backup of them, when
-cleaning up disk space.
+An app can list a conversation after its saved file is moved or deleted. Codex
+keeps it in its database, and Recall may still have it in a snapshot from before
+Claude Code [removed the transcript](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically),
+after 30 days by default. Opening one fails with errors such as Codex's "failed
+to resolve rollout path".
+
+[missing.rs](../src/missing.rs) checks for these files each time the catalog
+loads. A missing conversation shows "File missing" beside its source and a reason
+on hover. It ranks lower than similar results, but still leads when it is clearly
+the best match. App and Terminal give way to Details, which shows the reason, and
+to File when there is an exported copy. Column nine of a palette row holds the
+reason. Codex files compressed as `.jsonl.zst` count as present. Only Codex and
+Claude Code are checked, and conversations with a web link are left alone. A file
+that disappears after the catalog loads is still caught when it is opened.

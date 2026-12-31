@@ -64,6 +64,10 @@ TERMINAL = """on run argv
         do script (item 1 of argv)
     end tell
 end run"""
+ALERT = """on run argv
+    display alert (item 1 of argv) message (item 2 of argv)
+end run"""
+DETAILS = "This conversation can't be opened"
 APPS = {
     "ChatGPT": "ChatGPT",
     "Claude Cloud": "Claude",
@@ -145,8 +149,8 @@ def check_codex(value):
     )
     if path and not any(os.path.isfile(path + end) for end in ("", ".zst")):
         raise ValueError(
-            "Codex still lists this conversation, but its session file is no longer "
-            "on this Mac. If you have a backup, restore the file to:\n" + path
+            "Codex still lists this conversation, but its saved file is no longer on "
+            "this computer. It was moved or deleted. Codex expects it at:\n" + path
         )
 
 
@@ -201,6 +205,8 @@ def command(source, label, value, p):
         return ["/usr/bin/osascript", "-e", TERMINAL, "--", shell[-1]]
     if label == "Copy ID":
         return ["/usr/bin/pbcopy"]
+    if label == "Details":
+        return ["/usr/bin/osascript", "-e", ALERT, "--", DETAILS, value]
     if label == "Launch":
         return ["/usr/bin/open", "-a", APPS[source]]
     parsed = urlsplit(value)
@@ -280,8 +286,9 @@ if __name__ == "__main__":
                 [
                     "/usr/bin/osascript",
                     "-e",
-                    'on run argv\ndisplay alert "Recall could not open that destination" message (item 1 of argv)\nend run',
+                    ALERT,
                     "--",
+                    "Recall could not open that destination",
                     reason(err),
                 ]
             )
