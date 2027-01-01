@@ -52,6 +52,10 @@ store. `./peer HOST` copies records from another machine, and `./refresh` then
 repeats that copy.
 
 
+A network can give a computer another name. The store saves the name that this computer had
+first and keeps using it, also for computers added with `./peer`. Records that an earlier
+version saved twice, under two names, are joined at the next refresh.
+
 ## When another app changes
 
 Findhound reads data that other apps move, rename and restructure without notice.

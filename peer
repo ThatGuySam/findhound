@@ -12,9 +12,12 @@ import json, sys
 matches=[p for p in json.load(sys.stdin)["Peer"].values()
          if p["Online"] and p["DNSName"].split(".")[0].lower()==sys.argv[1].lower()]
 if len(matches)!=1: sys.exit("Expected one online Tailscale peer")' "$host"
+# Its network name can change. Its records keep the name they were first saved under.
+name=$(python3 store.py name "peer:$host")
+[[ "$name" =~ ^[A-Za-z0-9_-]*$ ]] || name=
 # The other computer needs only Python. The scanner is sent along and removed again.
 # Add --files to skip its conversations. The login and key come from the SSH config.
 tar -cf - sources.py locate.py places.py store.py tags.py |
   ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=6 "$host" \
-    'dir=$(mktemp -d) && trap "rm -r $dir" EXIT && tar -xf - -C "$dir" && python3 "$dir/sources.py"' "$@" |
+    'dir=$(mktemp -d) && trap "rm -r $dir" EXIT && tar -xf - -C "$dir" && '"FINDHOUND_HOST=$name"' python3 "$dir/sources.py"' "$@" |
   python3 store.py ingest "peer:$host"

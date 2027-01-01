@@ -255,6 +255,7 @@ EVERY = 14 * 60
 def tick(kind, batch, recent=False):
     """Update one source. A problem is saved, so the apps can show it."""
     with store.opened() as db:
+        store.same_computer(db)
         since = 0
         if recent and kind in PARTS:
             row = db.execute(

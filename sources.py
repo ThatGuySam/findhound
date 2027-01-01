@@ -7,7 +7,6 @@ import os
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import re
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -21,7 +20,7 @@ from store import overrides
 import tags as t
 
 HOME = Path.home()
-HOST = socket.gethostname().split(".")[0]
+HOST = store.computer()
 
 
 def place(key):
@@ -130,7 +129,7 @@ def emit(
         links = {"Original": url, **links}
     if path:
         links["File"] = path.absolute().as_uri()
-    key = hashlib.sha256(f"{HOST}/{source}/{uid}".encode()).hexdigest()
+    key = store.key_of(HOST, source, uid)
     if configured:
         key = hashlib.sha256(
             json.dumps([key, title, clean(body)[:body_limit]]).encode()

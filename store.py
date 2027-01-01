@@ -8,6 +8,7 @@ none of it, and a failed scan leaves the last good records alone.
 import argparse
 from contextlib import closing, contextmanager
 from datetime import date
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -78,7 +79,6 @@ def overrides():
 
 CLOUD = ("ChatGPT", "Claude Cloud", "Codex Cloud")
 # Which copy of a conversation supplies the text when several snapshots have it.
-HOST = socket.gethostname().split(".")[0]
 RANKS = {"bucket": 0, "depth": 1, "cloud": 2, "local": 3}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshots(
@@ -165,6 +165,12 @@ CHANGED = (
     # Last, because src/store.rs looks for this one.
     + noted("note_delete", "DELETE ON records", "SELECT old.identity")
 )
+# The name this computer had when its first scan was saved. A network can give a computer
+# another name at any time, and every record's identity starts with it.
+COMPUTER = """
+CREATE TABLE IF NOT EXISTS computer(only INTEGER PRIMARY KEY CHECK(only=1), name TEXT NOT NULL);
+"""
+OWN = ("local", "depth", "assisted")
 # When to keep conversations that vanished from their app: "sudden" keeps them only
 # if many go at once, "always" keeps every one, and "never" keeps none.
 KEEP = "sudden"
@@ -235,6 +241,96 @@ def identity(row):
     return safe(":".join((row["host"], row["source"], row["uid"])))
 
 
+def usual(db, names):
+    """The name most records in these snapshots have, or None."""
+    found = db.execute(
+        "SELECT host FROM records WHERE "
+        + " OR ".join("snapshot GLOB ?" for _ in names)
+        + " GROUP BY host ORDER BY count(*) DESC, min(id) LIMIT 1",
+        [name + ":*" for name in names],
+    ).fetchone()
+    return found and found[0]
+
+
+def named(db):
+    """The saved name of this computer, or the one that an older store used."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='computer'").fetchone():
+        found = db.execute("SELECT name FROM computer").fetchone()
+        if found:
+            return found[0]
+    return usual(db, OWN[:2])
+
+
+def computer():
+    """What records of this computer are saved under. Creates nothing."""
+    # ./peer sends the name that this computer's earlier copies have.
+    name = os.environ.get("FINDHOUND_HOST")
+    if not name and file().is_file():
+        try:
+            uri = file().absolute().as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, timeout=30, uri=True)) as db:
+                name = named(db)
+        except sqlite3.Error:
+            pass
+    return name or socket.gethostname().split(".")[0]
+
+
+def same_computer(db):
+    """Join records that were saved while a computer had another name."""
+    groups = [(OWN, named(db))]
+    for (name,) in db.execute(
+        "SELECT DISTINCT substr(name,6) FROM snapshots WHERE name GLOB 'peer:*'"
+    ).fetchall():
+        peer = "peer:" + name.split(":")[0]
+        if all(names != (peer,) for names, _ in groups):
+            groups.append(((peer,), usual(db, (peer,))))
+    for names, host in groups:
+        query = (
+            "SELECT id,snapshot,host,source,uid,key FROM records WHERE ("
+            + " OR ".join("snapshot GLOB ?" for _ in names)
+            + ") AND host<>?"
+        )
+        values = [*(name + ":*" for name in names), host]
+        if not host or not db.execute(query, values).fetchone():
+            continue
+        with change(db):
+            for rid, snapshot, other, source, uid, key in db.execute(
+                query, values
+            ).fetchall():
+                join(db, rid, snapshot, host, other, source, uid, key)
+
+
+def join(db, rid, snapshot, host, other, source, uid, key):
+    ident = identity(dict(host=host, source=source, uid=uid))
+    # A copy the last scan found goes before one that is marked as lost.
+    both = db.execute(
+        """SELECT id, text='' FROM records WHERE id=? OR snapshot=? AND identity=?
+            ORDER BY id IN (SELECT id FROM lost), updated DESC, length(text) DESC, id""",
+        (rid, snapshot, ident),
+    ).fetchall()
+    best, empty = both[0]
+    for worse, _ in both[1:]:
+        if empty:
+            db.execute(
+                "UPDATE records SET text=(SELECT text FROM records WHERE id=?) WHERE id=?",
+                (worse, best),
+            )
+        db.execute("DELETE FROM records WHERE id=?", (worse,))
+    if best == rid:
+        if key == key_of(other, source, uid):
+            key = key_of(host, source, uid)
+        db.execute(
+            "UPDATE records SET host=?, identity=?, key=? WHERE id=?",
+            (host, ident, key, rid),
+        )
+
+
+def key_of(host, source, uid):
+    return hashlib.sha256(
+        f"{host}/{source}/{uid}".encode("utf-8", "replace")
+    ).hexdigest()
+
+
 def connect():
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = file()
@@ -252,6 +348,10 @@ def connect():
         "SELECT 1 FROM sqlite_master WHERE name='note_delete'"
     ).fetchone():
         db.executescript("BEGIN IMMEDIATE;" + CHANGED + "COMMIT;")
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='computer'").fetchone():
+        name = computer()
+        db.executescript("BEGIN IMMEDIATE;" + COMPUTER + "COMMIT;")
+        db.execute("INSERT OR IGNORE INTO computer VALUES (1,?)", (name,))
     # Stores from before this index existed. newest() in src/store.rs needs it.
     db.execute("CREATE INDEX IF NOT EXISTS by_updated ON records(updated)")
     try:
@@ -558,7 +658,7 @@ def old_name(path):
 
 def copied(host):
     """Where records from index.rows go. Unlike a peer, nothing refreshes them."""
-    return "earlier" if host == HOST else "copy:" + host
+    return "earlier" if host == computer() else "copy:" + host
 
 
 # The first part of every snapshot name. Earlier versions used one more, for index.rows.
@@ -815,7 +915,7 @@ def main():
         nargs="?",
         default="status",
         choices=[
-            *("status", "ingest", "prepare", "peers", "forget"),
+            *("status", "ingest", "prepare", "peers", "name", "forget"),
             *("start-over", "bring-back"),
         ],
     )
@@ -825,8 +925,12 @@ def main():
     with opened() as db:
         if a.action == "status":
             status(db)
+        elif a.action == "prepare":
+            same_computer(db)
         elif a.action == "peers":
             peers(db)
+        elif a.action == "name":
+            print((usual(db, (a.name,)) if a.name else named(db)) or "")
         elif a.action == "forget":
             with change(db):
                 print("Removed", forget(db, a.name), "kept copies")

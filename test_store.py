@@ -182,13 +182,85 @@ class Store(unittest.TestCase):
             self.assertEqual(found["New"]["text"], "late words early words")
             self.assertEqual(found["New"]["tags"], {"project": "p", "status": "open"})
 
+    def named(self, name):
+        return patch("socket.gethostname", return_value=name + ".local")
+
+    def test_a_new_network_name_is_still_the_same_computer(self):
+        with self.named("desk"), store.opened() as db:
+            self.assertEqual(store.computer(), "desk")
+            store.ingest(db, "local", scan("T3", row("a", source="T3", host="desk")))
+        with self.named("cafe-42"):
+            self.assertEqual(store.computer(), "desk")
+            # A store from before the name was saved goes by its records.
+            with store.opened() as db:
+                db.execute("DROP TABLE computer")
+            self.assertEqual(store.computer(), "desk")
+            with store.opened() as db:
+                self.assertEqual(store.named(db), "desk")
+                # Starting over keeps it too.
+                store.set_aside(db)
+            self.assertEqual(store.computer(), "desk")
+
+    def test_chats_saved_twice_under_two_names_are_joined(self):
+        key = lambda host, uid: store.key_of(host, "Codex", uid)
+        made = lambda uid, host, **extra: {
+            **row(uid, uid, host=host, **extra),
+            "key": key(host, uid),
+        }
+        with self.named("cafe"), store.opened() as db:
+            db.execute("DROP TABLE computer")
+            old = [made(f"c{n}", "desk", text="early") for n in range(20)]
+            new = [made(f"c{n}", "cafe", updated=5, text="late") for n in range(12)]
+            new[1]["text"] = ""
+            new.append(made("new", "cafe", text="only here"))
+            store.ingest(db, "local", scan("Codex", *old))
+            store.ingest(db, "peer:thistle", scan("Codex", made("c1", "thistle")))
+            store.ingest(db, "local", scan("Codex", *new))
+            self.assertEqual(db.execute("SELECT count(*) FROM lost").fetchone()[0], 20)
+        with self.named("cafe"), store.opened() as db:
+            store.same_computer(db)
+            mine = {
+                uid: (host, saved, text, updated)
+                for host, uid, saved, text, updated in db.execute(
+                    "SELECT host,uid,key,text,updated FROM records WHERE snapshot='local:Codex'"
+                )
+            }
+            self.assertEqual(len(mine), 21)
+            # What the last scan read goes first, unless it is empty.
+            self.assertEqual(mine["c0"], ("desk", key("desk", "c0"), "late", 5))
+            self.assertEqual(mine["c1"][2], "early")
+            self.assertEqual(mine["new"][:3], ("desk", key("desk", "new"), "only here"))
+            marked = db.execute("SELECT uid FROM records JOIN lost USING(id)")
+            self.assertEqual({u for (u,) in marked}, {f"c{n}" for n in range(12, 20)})
+            others = db.execute("SELECT host FROM records WHERE snapshot LIKE 'peer:%'")
+            self.assertEqual(others.fetchall(), [("thistle",)])
+            generation = db.execute("SELECT generation FROM state").fetchone()
+            store.same_computer(db)
+            self.assertEqual(
+                db.execute("SELECT generation FROM state").fetchone(), generation
+            )
+
+    def test_another_computer_can_change_its_name_too(self):
+        with store.opened() as db:
+            store.ingest(
+                db, "peer:attic", scan("T3", row("a", host="old", source="T3"))
+            )
+            store.ingest(db, "peer:attic", scan("Codex", row("b", host="old")))
+            store.ingest(
+                db, "peer:attic", scan("T3", row("a", host="new", source="T3"))
+            )
+            store.same_computer(db)
+            self.assertEqual(store.usual(db, ("peer:attic",)), "old")
+            hosts = db.execute("SELECT DISTINCT host FROM records").fetchall()
+            self.assertEqual(hosts, [("old",)])
+
     def test_an_old_copy_from_another_computer_stays_apart(self):
         """Its missing files and apps say nothing about this computer."""
         old = self.home / "checkout/index.rows"
         old.parent.mkdir()
         rows = [
             row("a", "Elsewhere", 1, "T3", host="desk"),
-            row("b", "Here", 1, "T3", host=store.HOST),
+            row("b", "Here", 1, "T3", host=store.computer()),
         ]
         old.write_text("".join(json.dumps(r) + "\n" for r in rows))
         names = {"copy:desk:T3", "earlier:T3"}
