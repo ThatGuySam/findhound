@@ -72,8 +72,8 @@ these colors with a translucent window. The solid values are for toolkits withou
 | --- | --- | --- | --- |
 | window | `#f6f6f6` | `#282828` | Background. In Swift, thick material over the desktop |
 | primary | `#000000/85%` | `#ffffff/85%` | Titles and typed text |
-| secondary | `#000000/50%` | `#ffffff/55%` | Header icons, key caps, headings |
-| quiet | primary × 68% | primary × 68% | Details, dates, bottom bar |
+| secondary | `#000000/50%` | `#ffffff/55%` | Header icons, key caps |
+| quiet | primary × 68% | primary × 68% | Headings, details, dates, bottom bar |
 | line | `#000000/10%` | `#ffffff/10%` | Separators |
 | hover | primary × 5% | same | Row under the pointer |
 | picked | primary × 10% | same | Selected row, `#e1e1e1` and `#3b3b3b` when solid |

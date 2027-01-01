@@ -5,3 +5,10 @@ edition = "2024"
 publish = false
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00" }
+rune-headless = { git = "https://github.com/anomalyco/rune", rev = "82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00" }
+
+# The Mac build uses this profile. Without it, drawing after a key takes ten times as long.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 2

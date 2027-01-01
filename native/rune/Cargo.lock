@@ -21,6 +21,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "findhound-rune"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "rune-headless",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -99,13 +107,6 @@ name = "raw-window-handle"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
-
-[[package]]
-name = "findhound-rune"
-version = "0.1.0"
-dependencies = [
- "rune",
-]
 
 [[package]]
 name = "rune"
@@ -313,6 +314,14 @@ dependencies = [
  "rune-win32",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "rune-headless"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00#82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00"
+dependencies = [
+ "rune",
 ]
 
 [[package]]
