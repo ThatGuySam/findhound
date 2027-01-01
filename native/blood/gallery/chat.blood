@@ -1,16 +1,161 @@
 /// Gallery page: Chat.
 namespace recall.gallery.chat
 
+/// A line of the made-up conversation. Every second one is the reader's.
+const TALK: [str; 8] = [
+    "I'm building a chat and the scrolling drives me nuts. Every time a reply comes in, the whole thread jumps."
+    "Keep the view at the end while the reader is there. New text then shows up in place.\n\nThe important part: only do that while they are at the end. Once they scroll up to read something, leave them alone."
+    "And when someone sends a new message?"
+    "Go to the end again. They just wrote something, so that is where they want to be."
+    "What if they scrolled up to read an older answer? I don't want to pull them back down."
+    "You won't. Scrolling up turns following off, and their place stays put while new text comes in below.\n\nA button at the bottom brings them back to the newest message and turns following on again."
+    "Last one. Does this work with the keyboard?"
+    "Yes. The arrows, Page Up, Page Down, Home and End all scroll it, and Tab reaches the button."
+]
+const NEXT: [str; 4] = [
+    "Good. Then I'll take it as it is."
+    "Glad to hear it. Press the button again to see how a long answer comes in. It gets longer one word at a time, and the view stays at the end for as long as you do."
+    "Can I scroll up while that happens?"
+    "Yes, and nothing moves under your eyes. Try it now, while this sentence is still being written, and then use the round button to come back down here."
+]
+const ROOM: ui.Size = ui.Size { w: 382.0, h: 400.0 }
 @derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+pub enum Msg { Press, Scroll(recall.shadcn.ScrollerMsg), Say, Write(u64) }
+pub struct State {
+    pressed: u64 = 0
+    scroll: recall.shadcn.MessageScroller = recall.shadcn.MessageScroller {}
+    /// How many messages there are, and how much of the last one is written. 0 is all of it.
+    said: u64 = 8
+    written: u64 = 0
+}
+fn me() -> Option<recall.shadcn.Person> { .Some(recall.shadcn.Person { name: "Me", letters: "ME" }) }
+fn friend() -> Option<recall.shadcn.Person> { .Some(recall.shadcn.Person { name: "Willow", letters: "W" }) }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+    recall.gallery.section(mut v, k, "Bubble", "Variants, a button, reactions") { mut v => bubbles(mut v, k, t) }
+    recall.gallery.section(mut v, k, "Message", "Pictures, groups, lines above and below") { mut v => messages(mut v, k, t) }
+    recall.gallery.section(mut v, k, "Marker", "Plain, separator, border, with an icon, as a link and while busy") { mut v => markers(mut v, k, t) }
+    recall.gallery.section(mut v, k, "Message scroller", "Stays at the end, unless you scroll up") { mut v => talk(mut v, k, t, s) }
+}
+@inline
+fn column(mut v: ui.View<Msg>, key: str, gap: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { w: .Fixed(384.0), h: .Fill, gap }) { mut v => body(mut v) }
+}
+fn bubbles(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
+    column(mut v, "variants", 12.0) { mut v =>
+        for i in 0..VARIANTS.len() {
+            let (text, variant) = VARIANTS[i]
+            recall.shadcn.bubble(mut v, k, t, "b${i}", text, recall.shadcn.BubbleSpec { variant, room: 384.0 }, .None)
+        }
+    }
+    column(mut v, "reactions", 36.0) { mut v =>
+        recall.shadcn.bubble(mut v, k, t, "button", "This bubble is a button.", recall.shadcn.BubbleSpec { variant: .Muted, room: 384.0 }, .Some(.Press))
+        reacted(mut v, k, t, "one", "Fine, I'll add some tests. I'll let you know when they're done.", .Muted, recall.shadcn.ReactionSpec {}, ["👀", "🚀", "+2"])
+        reacted(mut v, k, t, "two", "All 142 passed on the first try. Looking good!", .Default, recall.shadcn.ReactionSpec { top: true, start: true }, ["🎉", "👏"])
+        recall.shadcn.bubble_reactions(mut v, t, "three", recall.shadcn.ReactionSpec {}, { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "Can I run this command?", recall.shadcn.BubbleSpec { variant: .Destructive, room: 384.0 }, .None) }) { mut v =>
+            recall.shadcn.button(mut v, k, t.on(t.accent), "yes", "Yes, run it", recall.shadcn.ButtonSpec { variant: .Ghost, size: .Xs, round: true }, .Press)
+        }
+    }
+}
+const VARIANTS: [(str, recall.shadcn.BubbleVariant); 7] = [
+    ("Default", .Default), ("Secondary, which wraps when it gets wider than 80% of the message it is in.", .Secondary), ("Muted", .Muted), ("Tinted", .Tinted)
+    ("Outline", .Outline), ("Ghost has no frame and takes the whole width, which suits long answers.", .Ghost), ("Destructive", .Destructive)
+]
+fn reacted(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: str, text: str, variant: recall.shadcn.BubbleVariant, spec: recall.shadcn.ReactionSpec, marks: [str]) {
+    recall.shadcn.bubble_reactions(mut v, t, key, spec, { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", text, recall.shadcn.BubbleSpec { variant, room: 384.0 }, .None) }) { mut v => recall.shadcn.reactions(mut v, t, "Reactions", marks) }
+}
+fn messages(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
+    column(mut v, "left", 24.0) { mut v =>
+        let mine = recall.shadcn.MessageSpec { width: 384.0, own: true, from: me() }
+        let theirs = recall.shadcn.MessageSpec { width: 384.0, from: friend() }
+        let (own, other) = (recall.shadcn.BubbleSpec { room: mine.room() }, recall.shadcn.BubbleSpec { variant: .Muted, room: theirs.room() })
+        recall.shadcn.message(mut v, t, "m0", mine) { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "Sending the new version out now.", own, .None) }
+        recall.shadcn.message(mut v, t, "m1", theirs) { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "It's 4:55 PM. On a Friday.", other, .None) }
+        let sent = recall.shadcn.MessageSpec { width: 384.0, own: true, from: me(), footer: true }
+        recall.shadcn.message(mut v, t, "m2", sent) { mut v =>
+            recall.shadcn.bubble(mut v, k, t, "bubble", "It's a one-line change.", own, .None)
+            recall.shadcn.message_line(mut v, t, "footer", "Delivered", false) { mut _v => }
+        }
+        recall.shadcn.message(mut v, t, "m3", theirs) { mut v =>
+            v.col("group", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                recall.shadcn.bubble(mut v, k, t, "one", "It's always a one-line change.", other, .None)
+                recall.shadcn.bubble_reactions(mut v, t, "two", recall.shadcn.ReactionSpec {}, { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "Alright, let me take a look.", other, .None) }) { mut v => recall.shadcn.reactions(mut v, t, "Reaction: thumbs up", ["👍"]) }
+            }
+        }
+        recall.shadcn.marker(mut v, k, t, "typing", "Willow is typing…", recall.shadcn.MarkerSpec { shimmer: true }, .None)
+    }
+    column(mut v, "right", 32.0) { mut v =>
+        let theirs = recall.shadcn.MessageSpec { width: 384.0 }
+        let mine = recall.shadcn.MessageSpec { width: 384.0, own: true }
+        let (own, other) = (recall.shadcn.BubbleSpec { room: 384.0 }, recall.shadcn.BubbleSpec { variant: .Muted, room: 384.0 })
+        recall.shadcn.message(mut v, t, "named", theirs) { mut v =>
+            recall.shadcn.message_line(mut v, t, "header", "Willow", false) { mut _v => }
+            recall.shadcn.bubble(mut v, k, t, "bubble", "The install fails because of this package.", other, .None)
+            recall.shadcn.message_line(mut v, t, "footer", "", true) { mut v =>
+                for (label, icon) in [("Copy", recall.lucide.Icon.Copy), ("Like", recall.lucide.Icon.Heart), ("Share", recall.lucide.Icon.Share)] {
+                    recall.shadcn.button(mut v, k, t, label, label, recall.shadcn.ButtonSpec { variant: .Ghost, size: .Icon, icon: .Some(icon) }, .Press)
+                }
+            }
+        }
+        recall.shadcn.message(mut v, t, "file", mine) { mut v =>
+            recall.shadcn.attachment(mut v, k, t, "file", "install-log.txt", "Text, 12 KB", recall.shadcn.AttachmentSpec { icon: .FileText, actions: 0.0 }, { mut _v, _t => })
+            recall.shadcn.bubble(mut v, k, t, "bubble", "Here is the log. Can you see why?", own, .None)
+            recall.shadcn.message_line(mut v, t, "footer", "Failed to send", false) { mut v =>
+                recall.shadcn.button(mut v, k, t, "again", "Try again", recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(.RefreshCw) }, .Press)
+            }
+        }
+    }
+}
+fn markers(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
+    column(mut v, "left", 24.0) { mut v =>
+        recall.shadcn.marker(mut v, k, t, "plain", "A note between two messages", recall.shadcn.MarkerSpec {}, .None)
+        recall.shadcn.marker(mut v, k, t, "apart", "Today", recall.shadcn.MarkerSpec { variant: .Separator }, .None)
+        recall.shadcn.marker(mut v, k, t, "border", "A line below, to end a part", recall.shadcn.MarkerSpec { variant: .Border }, .None)
+    }
+    column(mut v, "right", 24.0) { mut v =>
+        recall.shadcn.marker(mut v, k, t, "link", "Read 4 files", recall.shadcn.MarkerSpec { icon: .Some(.Search) }, .Some(.Press))
+        recall.shadcn.marker(mut v, k, t, "busy", "Making the conversation shorter", recall.shadcn.MarkerSpec { busy: true }, .None)
+        recall.shadcn.marker(mut v, k, t, "tests", "Running tests", recall.shadcn.MarkerSpec { variant: .Separator, busy: true }, .None)
+    }
+}
+fn said(i: u64) -> str { if i < 8 { TALK[i] } else { NEXT[(i - 8) % 4] } }
+fn talk(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+    v.col("frame", ui.Box { w: .Fixed(384.0), pad: ui.Insets.all(1.0), style: v.style(ui.Style { border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.XL }) }) { mut v =>
+        recall.shadcn.message_scroller(mut v, k, t, "talk", "Conversation", ROOM, 24.0, s.scroll, { m => .Scroll(m) }) { mut v =>
+            for i in 0..s.said {
+                let own = i % 2 == 0
+                let all = said(i)
+                let text = all[0..if i + 1 == s.said && s.written > 0 { s.written } else { all.len() }]
+                let spec = recall.shadcn.MessageSpec { width: ROOM.w - 48.0, own }
+                recall.shadcn.message(mut v, t, "m${i}", spec) { mut v =>
+                    recall.shadcn.bubble(mut v, k, t, "bubble", text, recall.shadcn.BubbleSpec { variant: if own { .Muted } else { .Ghost }, room: spec.room() }, .None)
+                }
+            }
+        }
+    }
+    recall.shadcn.button(mut v, k, t, "say", "Send the next message", recall.shadcn.ButtonSpec { variant: .Outline, disabled: s.written > 0 }, .Say)
 }
 /// Panels that lie above the page.
 pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Press => { s.pressed += 1 }
+        .Scroll(m) => cmds.scope(|move m: recall.shadcn.ScrollerMsg| -> Msg { .Scroll(m) }) { mut c => s.scroll.on(mut k, ROOM, m, mut c) }
+        .Say => {
+            s.said += 2
+            s.written = 1
+            s.scroll.follows = true
+            cmds.after(std.time.millis(300), .Write(s.said))
+        }
+        .Write(of) => {
+            let text = said(s.said - 1)
+            if of != s.said || s.written == 0 { return }
+            // The next word.
+            let data = std.bytes.of_str(text)
+            s.written += 1
+            while s.written < text.len && data[s.written] != ' ' { s.written += 1 }
+            if s.written >= text.len { s.written = 0 } else { cmds.after(std.time.millis(40), .Write(of)) }
+        }
+    }
 }

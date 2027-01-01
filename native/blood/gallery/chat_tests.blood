@@ -1,0 +1,70 @@
+namespace recall.gallery.chat
+
+fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        recall.look.follow(mut w, mut s.kit)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+    }
+}
+fn send(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, input: ui.Input) {
+    w.input_with(mut s, input, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+}
+/// Lets this much time pass, 50 ms at a time.
+fn wait(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, mut now: u64, ms: u64) {
+    for _ in 0..ms / 50 {
+        now += 50000000
+        send(mut w, mut s, .Tick { now_ns: now })
+    }
+}
+fn click(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, id: ui.Id) {
+    let assert .Some(r) = w.rect_of(id)
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    send(mut w, mut s, .Down { x, y })
+    send(mut w, mut s, .Up { x, y })
+}
+fn part(title: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(title).child("body") }
+fn page(mut w: ui.Scene<recall.gallery.Msg>) -> recall.gallery.State {
+    let s = recall.gallery.State { page: recall.gallery.page_named(.Shadcn, "chat"), kit: recall.look.Kit { look: .Shadcn } }
+    show(mut w, mut s)
+    move s
+}
+test "a conversation opens at its end, and stays there while an answer comes in" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let s = page(mut w)
+    let now: u64 = 1000000000
+    let id = part("Message scroller").child("frame").child("talk")
+    let content = id.child("view").child("place").child("content")
+    let assert .Some(frame) = w.rect_of(id)
+    let assert .Some(before) = w.rect_of(content)
+    assert std.f32.abs(before.y + before.h - frame.y - frame.h) < 1.0
+    click(mut w, mut s, part("Message scroller").child("say"))
+    wait(mut w, mut s, mut now, 1000)
+    assert s.chat.said == 10 && s.chat.written > 1
+    let assert .Some(after) = w.rect_of(content)
+    assert after.h > before.h && std.f32.abs(after.y + after.h - frame.y - frame.h) < 1.0
+}
+test "scrolling up holds the place while text comes in, and the button goes back to the end" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let s = page(mut w)
+    let now: u64 = 1000000000
+    let id = part("Message scroller").child("frame").child("talk")
+    let content = id.child("view").child("place").child("content")
+    let assert .Some(frame) = w.rect_of(id)
+    click(mut w, mut s, part("Message scroller").child("say"))
+    wait(mut w, mut s, mut now, 500)
+    send(mut w, mut s, .Wheel { x: frame.x + 50.0, y: frame.y + 50.0, dy: -100.0 })
+    wait(mut w, mut s, mut now, 100)
+    assert !s.chat.scroll.follows
+    let assert .Some(one) = w.rect_of(content)
+    wait(mut w, mut s, mut now, 1000)
+    let assert .Some(two) = w.rect_of(content)
+    assert two.h > one.h && two.y == one.y
+    click(mut w, mut s, id.child("below").child("round").child("end"))
+    wait(mut w, mut s, mut now, 1500)
+    assert s.chat.scroll.follows
+    let assert .Some(three) = w.rect_of(content)
+    assert std.f32.abs(three.y + three.h - frame.y - frame.h) < 1.0
+}

@@ -1,0 +1,237 @@
+/// Parts of a conversation: bubbles, messages, markers and the scroller that holds them.
+namespace recall.shadcn
+
+// Bubble
+
+@derive(Copy, Eq, Show)
+pub enum BubbleVariant { Default, Secondary, Muted, Tinted, Outline, Ghost, Destructive }
+@derive(Copy)
+pub struct BubbleSpec {
+    variant: BubbleVariant = .Default
+    /// How wide the message is. A bubble takes up to 80% of it, a ghost all of it.
+    room: f32
+}
+/// Fill, fill under the pointer, and text.
+fn bubble_paints(t: Theme, variant: BubbleVariant) -> (ui.Color, ui.Color, ui.Color) {
+    match variant {
+        .Default => (t.primary, t.fade(t.primary, 0.8), t.primary_foreground)
+        .Secondary | .Muted => (t.accent, recall.look.mix(t.accent, t.foreground, 0.05), t.foreground)
+        .Tinted => if t.dark { (recall.look.rgb(0x2e2e2eu32), recall.look.rgb(0x3a3a3au32), t.foreground) } else { (recall.look.rgb(0xe8e8e8u32), recall.look.rgb(0xd7d7d7u32), t.foreground) }
+        .Outline => (t.background, if t.dark { t.field() } else { t.accent }, t.foreground)
+        .Ghost => (t.background, if t.dark { t.fade(t.accent, 0.5) } else { t.accent }, t.foreground)
+        .Destructive => if t.dark { (t.fade(t.destructive, 0.2), t.fade(t.destructive, 0.3), t.destructive) } else { (t.fade(t.destructive, 0.1), t.fade(t.destructive, 0.2), t.destructive) }
+    }
+}
+/// As wide as its longest line, until it has to wrap. With `msg` it is a button.
+pub fn bubble<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, text: str, spec: BubbleSpec, move msg: Option<Msg>) {
+    let id = v.scope_id().child(key)
+    let ghost = spec.variant == .Ghost
+    let (side, above): (f32, f32) = if ghost { (0.0, 0.0) } else { (13.0, 9.0) }
+    let most = if ghost { spec.room } else { spec.room * 0.8 } - 2.0 * side
+    let wide: f32 = 0.0
+    for line in std.text.split(text, "\n") { wide = std.f32.max(wide, v.measure_text(line, font(14.0, ui.FACE_REGULAR))) }
+    let hot = if msg is .Some(_) { hover(mut v, id, key) } else { 0.0 }
+    let (fill, lit, ink) = bubble_paints(t, spec.variant)
+    let radius: f32 = if ghost { 0.0 } else { XL }
+    let focused = k.focused(id)
+    let edge = if focused { t.ring } else { t.border }
+    let look = v.style(ui.Style { bg: .Some(recall.look.mix(fill, lit, hot)), radius, border_w: if focused || spec.variant == .Outline { 1.0 } else { 0.0 }, border: .Some(edge) })
+    v.stack(key, ui.Box { w: .Hug, h: .Hug, style: look }) { mut v =>
+        if msg is .Some(m) { v.on_click(move m); v.describe_label(text) }
+        ring(mut v, k, t, id, radius)
+        v.col("words", ui.Box { w: .Hug, pad: ui.Insets.xy(side, above) }) { mut v =>
+            para(mut v, "text", text, 14.0, ui.FACE_REGULAR, 22.75, ink, .Fixed(std.f32.min(most, std.f32.ceil(wide) + 1.0)))
+        }
+    }
+}
+/// Where a bubble's reactions are. They overlap its edge by a quarter of their height.
+@derive(Copy)
+pub struct ReactionSpec { top: bool = false, start: bool = false }
+/// Puts a capsule on the edge of the bubble that `bubble` draws. `marks` fills it, with `reactions` or a small button.
+@inline
+pub fn bubble_reactions<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, spec: ReactionSpec, bubble: |mut ui.View<Msg>| -> (), marks: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        bubble(mut v)
+        v.col("edge", ui.Box { w: .Fill, h: .Fill, align: if spec.start { .Start } else { .End }, justify: if spec.top { .Start } else { .End }, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
+            // The capsule sticks out of a box that is a quarter as high. Both have the ring around them, 3 wide.
+            v.col("quarter", ui.Box { w: .Hug, h: .Fixed(9.0), justify: if spec.top { .End } else { .Start } }) { mut v =>
+                v.row("ring", ui.Box { w: .Hug, h: .Fixed(30.0), pad: ui.Insets.all(3.0), style: v.style(ui.Style { bg: .Some(t.accent), radius: 15.0, border_w: 3.0, border: .Some(t.card) }) }) { mut v => marks(mut v) }
+            }
+        }
+    }
+}
+/// Emoji and short text in a capsule.
+pub fn reactions<Msg>(mut v: ui.View<Msg>, t: Theme, label: str, marks: [str]) {
+    v.row("marks", ui.Box { w: .Hug, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets.xy(6.0, 0.0) }) { mut v =>
+        for i in 0..marks.len() { recall.look.words(mut v, "m${i}", marks[i], font(14.0, ui.FACE_REGULAR), t.foreground) }
+    }
+    v.describe_label(label)
+}
+
+// Message
+
+pub struct MessageSpec {
+    width: f32
+    /// Written by the reader, so it is on the right.
+    own: bool = false
+    /// Who wrote it. Shown at the bottom, next to the last bubble.
+    from: Option<Person> = .None
+    /// It ends in a `message_line`, which the picture stays above.
+    footer: bool = false
+}
+/// How wide the parts of a message can be.
+pub fn MessageSpec.room(m: MessageSpec) -> f32 { if m.from is .Some(_) { m.width - 40.0 } else { m.width } }
+/// `body` draws bubbles, attachments and lines, which lie 10 apart.
+@inline
+pub fn message<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, spec: MessageSpec, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { w: .Fixed(spec.width), gap: 8.0 }) { mut v =>
+        if !spec.own { sender(mut v, t, spec) }
+        v.col("parts", ui.Box { w: .Fixed(spec.room()), gap: 10.0, align: if spec.own { .End } else { .Start } }) { mut v => body(mut v) }
+        if spec.own { sender(mut v, t, spec) }
+    }
+}
+fn sender<Msg>(mut v: ui.View<Msg>, t: Theme, spec: MessageSpec) {
+    let .Some(who) = spec.from else { return }
+    v.col("from", ui.Box { w: .Hug, h: .Fill, justify: .End, pad: ui.Insets { bottom: if spec.footer { 32.0 } else { 0.0 } } }) { mut v =>
+        avatar(mut v, t, "avatar", who.name, who.letters, AvatarSpec { image: who.image })
+    }
+}
+/// Small text above or below a bubble, such as a name or "Read", and `more` after it, such as
+/// buttons. `bare` is for a ghost bubble, which has no side padding either.
+pub fn message_line<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, bare: bool, more: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { w: .Hug, align: .Center, gap: 8.0, pad: ui.Insets.xy(if bare { 0.0 } else { 12.0 }, 0.0) }) { mut v =>
+        if !text.is_empty() { recall.look.words(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), t.muted_foreground) }
+        more(mut v)
+    }
+}
+
+// Marker
+
+@derive(Copy, Eq, Show)
+pub enum MarkerVariant { Plain, Separator, Border }
+@derive(Copy)
+pub struct MarkerSpec {
+    variant: MarkerVariant = .Plain
+    icon: Option<recall.lucide.Icon> = .None
+    /// Shows a spinner instead of the icon.
+    busy: bool = false
+    shimmer: bool = false
+}
+/// A quiet line between messages. With `msg` it is a link.
+pub fn marker<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, text: str, spec: MarkerSpec, move msg: Option<Msg>) {
+    let id = v.scope_id().child(key).child("link")
+    let link = msg is .Some(_)
+    let ink = if link && v.hover_within(id) { t.foreground } else { t.muted_foreground }
+    let apart = spec.variant == .Separator
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        // The lines are 4 further away than the parts from each other.
+        v.row("line", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            if apart { rule(mut v, t, "before") }
+            v.stack("link", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+                if msg is .Some(m) { v.on_click(move m); v.describe_label(text) }
+                ring(mut v, k, t, id, MD)
+                v.row("parts", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                    if spec.busy { spinner(mut v, k, "icon", 16.0, ink) } else if spec.icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, ink) }
+                    let face = font(14.0, ui.FACE_REGULAR)
+                    if spec.shimmer { shimmer(mut v, k, Theme { foreground: ink, ..t }, text, face) } else { recall.look.words(mut v, "text", text, face, ink) }
+                    if link { underline(mut v, v.measure_text(text, face), 8.0, 9.0, ink) }
+                }
+            }
+            if apart { rule(mut v, t, "after") }
+        }
+        if spec.variant == .Border { rule(mut v, t, "below") }
+    }
+}
+
+// Message scroller
+
+/// Follows the end until the reader scrolls up, and again when they are back at the end.
+@derive(Copy)
+pub struct MessageScroller {
+    /// How far down it is. Only counts when it doesn't follow.
+    at: ScrollState = ScrollState {}
+    follows: bool = true
+    /// How far above the end the last trip to it began. `turn` changes with every trip.
+    far: f32 = 0.0
+    turn: bool = false
+}
+@derive(Copy, Eq, Show)
+pub enum ScrollerMsg {
+    /// `id` is the scroller's own.
+    Move(ui.Id, ScrollMsg)
+    /// To the end.
+    End(ui.Id)
+}
+fn scroller_spec(k: recall.look.Kit, id: ui.Id, size: ui.Size) -> ScrollSpec {
+    // Not measured yet: long enough to let the first scroll through.
+    let h = if k.anchor(id.child("view").child("place").child("content")) is .Some(r) { r.h } else { 100000.0 }
+    ScrollSpec { size, content: ui.Size { w: size.w, h } }
+}
+pub fn MessageScroller.on(mut s: MessageScroller, mut k: recall.look.Kit, size: ui.Size, msg: ScrollerMsg, mut cmds: ui.Cmds<ScrollerMsg>) {
+    let id = match msg { .Move(id, _) => id, .End(id) => id }
+    let content = id.child("view").child("place").child("content")
+    if k.anchor(content) is .None {
+        // How long the conversation is shows in the next frame.
+        k.watch(content)
+        return cmds.after(std.time.millis(20), msg)
+    }
+    let spec = scroller_spec(k, id, size)
+    let end = reach(size.h, spec.content.h)
+    if s.follows { s.at.y = end }
+    match msg {
+        .Move(_, what) => { s.at.on(spec, what); s.follows = s.at.y >= end - 1.0; s.far = 0.0 }
+        .End(_) => { s.far = end - s.at.y; s.turn = !s.turn; s.follows = true }
+    }
+}
+/// The conversation that `body` draws, messages 32 apart. `pad` is the space around them.
+@inline
+pub fn message_scroller<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, size: ui.Size, pad: f32, s: MessageScroller, send: |ScrollerMsg| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+    let id = v.scope_id().child(key)
+    let spec = scroller_spec(k, id, size)
+    let end = reach(size.h, spec.content.h)
+    let trip = recall.look.glide(mut v, "${key}.trip", s.turn, 400.0, .Ease)
+    let left = s.far * (if s.turn { 1.0 - trip } else { trip })
+    let at = if s.follows { ScrollState { y: end - left, ..s.at } } else { s.at }
+    let bars = recall.look.glide(mut v, "${key}.bars", v.hover_within(id) || k.focused(id) || s.at.hold is .Some(_), 150.0, .Standard)
+    let whole = v.open_stack(key, ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) })
+    v.col("view", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        // Lying at the end needs no height, so new text shows without a jump.
+        let place = if s.follows { ui.Box { h: .Fixed(size.h + left), justify: .End } } else { ui.Box { h: .Hug, pad: ui.Insets { top: 0.0 - s.at.y } } }
+        v.col("place", place) { mut v => v.col("content", ui.Box { h: .Hug, min_h: size.h, gap: 32.0, pad: ui.Insets.all(pad) }) { mut v => body(mut v) } }
+    }
+    scroller_fade(mut v, t, size, end - at.y)
+    ring(mut v, k, t, id, MD)
+    if bars > 0.01 && spec.content.h < 100000.0 {
+        if spec.thumb(true, at.y) is .Some(b) { scroll_thumb(mut v, t, "right", ui.Rect { x: size.w - 8.0, y: b.start, w: 7.0, h: b.long }, bars) }
+    }
+    scroller_end(mut v, k, t, id, move whole, label, spec, at, !s.follows, send)
+}
+/// The button, and what the wheel, the pointer and the keys do.
+fn scroller_end<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, move whole: ui.Group, label: str, spec: ScrollSpec, at: ScrollState, active: bool, send: |ScrollerMsg| -> Msg) {
+    scroller_button(mut v, k, t, spec.size, active, send(.End(id)))
+    v.end(move whole)
+    v.describe_label(label)
+    v.on_input_masked(ui.InputMask.pointer().with(.Wheel).with(.Key)) { move e => if at.answer(spec, e) is .Some(m) { .Send(send(.Move(id, m))) } else { .Pass } }
+}
+/// The bottom fades while there is more below.
+fn scroller_fade<Msg>(mut v: ui.View<Msg>, t: Theme, size: ui.Size, below: f32) {
+    let high = std.f32.min(size.h * 0.12, 40.0)
+    let show = std.f32.clamp(below / high, 0.0, 1.0)
+    if show <= 0.0 { return }
+    v.col("fade", ui.Box { h: .Fill, justify: .End, style: v.style(ui.Style { blocks_input: false }) }) { mut v =>
+        let clear = ui.Color { a: 0.0, ..t.background }
+        v.rect("shade", ui.Box { h: .Fixed(high), style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: clear, to: t.background, vertical: true }), opacity: show, blocks_input: false }) })
+        v.decorative()
+    }
+}
+fn scroller_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, size: ui.Size, active: bool, move msg: Msg) {
+    let show = recall.look.glide(mut v, "button.show", active, if active { 200.0 } else { 400.0 }, if active { .Quick } else { .InOut })
+    if show < 0.01 { return }
+    let look = v.style(ui.Style { bg: .Some(t.background), radius: 16.0, opacity: show, group_opacity: show < 1.0, scale: 0.95 + 0.05 * show })
+    v.col("below", ui.Box { h: .Hug, align: .Center, pad: ui.Insets { top: size.h - 48.0 + 32.0 * (1.0 - show) } }) { mut v =>
+        v.stack("round", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: look }) { mut v =>
+            button(mut v, k, t, "end", "Scroll to end", ButtonSpec { variant: .Ghost, size: .IconSm, icon: .Some(.ArrowDown), round: true, lit: .Some(t.accent) }, move msg)
+            recall.look.outline(mut v, "edge", ui.Size { w: 32.0, h: 32.0 }, 16.0, -1.0, 1.0, t.border)
+        }
+    }
+}
