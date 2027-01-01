@@ -44,11 +44,11 @@ impl Model {
                 ROW,
                 |s: &Model, i| match s.search.layout.entries[i] {
                     Entry::Header(name) => name.into(),
-                    Entry::Row(i) => format!("hit{i}").into(),
+                    Entry::Row(i) | Entry::Tall(i) => format!("hit{i}").into(),
                 },
                 move |s: &Model, i| match s.search.layout.entries[i] {
                     Entry::Header(name) => heading(name, &t),
-                    Entry::Row(i) => s.row(i, grouped, &t),
+                    e @ (Entry::Row(i) | Entry::Tall(i)) => s.row(i, e.height(), grouped, &t),
                 },
             )
             .virtual_row_heights(|s: &Model, i| s.search.layout.entries[i].height());
@@ -82,7 +82,7 @@ impl Model {
             .child(rows)
     }
 
-    fn row(&self, i: usize, grouped: bool, t: &Skin) -> El {
+    fn row(&self, i: usize, high: f32, grouped: bool, t: &Skin) -> El {
         let Some(item) = self.search.hits.get(i) else { return el() };
         let info = &item.info;
         let (picked, over) = (i == self.search.pos, self.hovered == Some(i));
@@ -95,15 +95,16 @@ impl Model {
         let ink = if missing { quiet } else { t.ink() };
         let title = match t {
             Swift(t) => swift::marked::marked(&item.title, &item.marks, swift::TITLE, ink, t),
-            Shadcn(t) => {
-                let color = t.primary.alpha(if t.dark { 0.25 } else { 0.15 });
-                let mark = |m: &std::ops::Range<usize>| TextHighlight::new(m.clone(), color).radius(4.).pad(1.);
-                let style = text_sm(weight::MEDIUM);
-                let words = text(item.title.clone()).font(style).color(ink).truncate();
-                words.text_highlights(item.marks.iter().map(mark))
+            Shadcn(_) => {
+                let words = text(item.title.clone()).font(text_sm(weight::MEDIUM)).color(ink).truncate();
+                words.text_highlights(item.marks.iter().map(|m| mark(m, t)))
             }
         };
-        let small = t.pick(swift::DETAIL, text_xs(weight::REGULAR));
+        let excerpt = (!item.excerpt.is_empty()).then(|| {
+            let words = text(item.excerpt.clone()).font(font(12., 16., 400.)).color(quiet).truncate();
+            words.text_highlights(item.excerpt_marks.iter().map(|m| mark(m, t)))
+        });
+        let small = t.detail();
         let mut details = row().w_full().h(t.pick(16., 18.)).gap(6.).center_y();
         if let Some(place) = &info.open {
             details = details.child(live(place, picked, t));
@@ -120,7 +121,8 @@ impl Model {
             });
         }
         let line = text(info.line()).font(small).color(quiet).truncate().grow(1.).min_w(0.);
-        let words = col().grow(1.).min_w(0.).gap(t.pick(2., 1.)).child(title).child(details.child(line));
+        let words = col().grow(1.).min_w(0.).gap(t.pick(2., 1.)).child(title);
+        let words = words.children(excerpt).child(details.child(line));
 
         // Room for four buttons is always kept free, so a title never changes length.
         let side = t.pick(30., 32.);
@@ -156,22 +158,32 @@ impl Model {
                 _ => 0.,
             }),
         };
-        let e = row().w_full().h(ROW).px(10.).gap(12.).center_y().fill(back);
+        let e = row().w_full().h(high).px(10.).gap(12.).center_y().fill(back);
         let e = match t {
             Swift(_) => swift::soft(e, swift::radius::ROW),
             Shadcn(_) => e.radius(shadcn::radius::SM),
+        };
+        // What the pointed at button would hand over.
+        let reached = self.reaching.as_ref().is_some_and(|b| b.number == self.search.number() && b.rows.contains(&i));
+        let outline = el().absolute(0., 0.).w_full().h_full().inert();
+        let outline = outline.border(1.5, t.bar()).opacity(if reached { 0.7 } else { 0. }).opacity_motion(swift::FADE);
+        let outline = match t {
+            Swift(_) => swift::soft(outline, swift::radius::ROW),
+            Shadcn(_) => outline.radius(shadcn::radius::SM),
         };
         // Selection, hover and new results change at once.
         let e = unfaded(e.motion(rune::Spring::NONE))
             .child(tile)
             .child(words)
-            .child(end)
+            // The preview has the buttons, and the list is narrow beside it.
+            .children(self.preview.is_none().then_some(end))
+            .child(outline)
             .role("option")
             .label(format!("{}, {}", item.title, info.source))
             .a11y_selected(picked)
             .focusable(false)
             .on_pressing_change(move |s: &mut Model, down, _| s.pressing(i, down))
-            .on_press(move |s: &mut Model| s.act(|data| data.click(i, None)))
+            .on_press(move |s: &mut Model, tx: &mut Tx| s.click_row(i, tx))
             .on_secondary_press(move |s: &mut Model, at, _| s.open_context(i, at));
         if missing { e.help(item.missing.clone()) } else { e }
     }
@@ -201,6 +213,17 @@ impl Model {
             }
         };
         e.help(name).on_pressing_change(move |s: &mut Model, down, _| s.pressing(i, down))
+    }
+}
+
+/// Behind matched words.
+pub(super) fn mark(at: &std::ops::Range<usize>, t: &Skin) -> TextHighlight {
+    match t {
+        Swift(t) => TextHighlight::new(at.clone(), t.mark).radius(3.5).pad(1.5).vpad(0.5),
+        Shadcn(t) => {
+            let color = t.primary.alpha(if t.dark { 0.25 } else { 0.15 });
+            TextHighlight::new(at.clone(), color).radius(4.).pad(1.)
+        }
     }
 }
 

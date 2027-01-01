@@ -1,5 +1,8 @@
 //! The Findhound window in both looks: the search row, the bar at the bottom, the menus and
 //! the keys. docs/looks.md has the sizes. Each look draws with its own kit.
+mod ask;
+mod menus;
+mod pane;
 mod results;
 mod settings;
 #[cfg(test)]
@@ -8,13 +11,16 @@ mod tests;
 use crate::{
     gallery,
     kit::{self, Look, font, glyph, lucide, shadcn, swift},
-    search::{self, Item, Search},
+    search::{
+        self, Item, Search,
+        preview::{Background, ChatApp, FOLLOW, Preview, Prose, Task},
+    },
 };
 use rune::{
-    Align, Color, Cx, El, Icon, Key, KeyEvent, Pixels, PointerPress, Side, TextEdit, Tx, col, el, row,
-    text, text_input,
+    Color, Cx, El, Icon, Key, KeyEvent, Pixels, PointerPress, TextEdit, TextStyle, Tx, Waker, col, el,
+    row, text, text_input,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 pub const HEADER: f32 = 52.;
 pub const FOOTER: f32 = 40.;
@@ -30,6 +36,8 @@ enum Menu {
     Actions,
     Recents,
     Context,
+    /// The apps that can start a chat, above or below the buttons for them.
+    Chats(ask::Spot),
 }
 /// A right-clicked result, as it was then.
 struct Target {
@@ -63,12 +71,35 @@ pub struct Model {
     menu: Option<Menu>,
     /// What the Swift look's menu remembers. Open exactly while `menu` is set.
     mac: swift::menu::State,
+    /// The same for the shadcn look.
+    web: rune_headless::MenuState,
     target: Option<Target>,
     earlier: Vec<(String, String)>,
     /// The setting whose pop-up menu is open.
     picker: Option<usize>,
     /// Escape hid the app, so the list is from before.
     hidden: bool,
+
+    /// What is shown beside the list, its messages as text, and how often that changed.
+    preview: Option<Preview>,
+    prose: Vec<Prose>,
+    panes: usize,
+    /// Which of the preview's requests to scroll was the last one.
+    revealed: usize,
+    /// When to show the picked row, while the arrow keys move.
+    follow: Option<f64>,
+    double: Option<pane::Click>,
+
+    /// Where a new chat can start, in the order to show them.
+    apps: Vec<ChatApp>,
+    asking: Option<Task<Option<Vec<ChatApp>>>>,
+    /// The app that is being opened with a new chat.
+    starting: Option<(String, Task<Option<Vec<ChatApp>>>)>,
+    /// What the buttons under the pointer would hand over.
+    reaching: Option<Background>,
+    /// The same for the open menu.
+    asked: Option<Background>,
+    wake: Option<Waker>,
 }
 
 /// The colors and styles of the look in use.
@@ -112,6 +143,42 @@ impl Skin {
         match self {
             Swift(t) => swift::divider::divider(t),
             Shadcn(t) => shadcn::separator::separator().build(t),
+        }
+    }
+    fn upright(&self) -> El {
+        match self {
+            Swift(t) => swift::divider::vertical(t),
+            Shadcn(t) => shadcn::separator::separator().vertical().build(t),
+        }
+    }
+    /// The color of a line.
+    fn rule(&self) -> Color {
+        match self {
+            Swift(t) => t.line,
+            Shadcn(t) => t.border,
+        }
+    }
+    /// Small text.
+    fn detail(&self) -> TextStyle {
+        self.pick(swift::DETAIL, shadcn::text_xs(400.))
+    }
+    /// What a message or a row stands out with.
+    fn bar(&self) -> Color {
+        match self {
+            Swift(t) => t.accent,
+            Shadcn(t) => t.primary,
+        }
+    }
+    fn hover(&self) -> Color {
+        match self {
+            Swift(t) => t.hover,
+            Shadcn(t) => t.accent.alpha(0.5),
+        }
+    }
+    fn spinner(&self) -> El {
+        match self {
+            Swift(t) => swift::progress::spinner(swift::button::Size::Small, t),
+            Shadcn(t) => shadcn::spinner::spinner().build(t),
         }
     }
 }
@@ -163,10 +230,23 @@ impl Model {
             room: 0.,
             menu: None,
             mac: Default::default(),
+            web: Default::default(),
             target: None,
             earlier: vec![],
             picker: None,
             hidden: false,
+            preview: None,
+            prose: vec![],
+            panes: 0,
+            revealed: 0,
+            follow: None,
+            double: None,
+            apps: ChatApp::saved(),
+            asking: None,
+            starting: None,
+            reaching: None,
+            asked: None,
+            wake: None,
         };
         s.settings_changed();
         s
@@ -180,12 +260,13 @@ impl Model {
 
     /// Run something on the results, then show what it did to the search. Show all, for one,
     /// writes a search of its own.
-    fn act(&mut self, run: impl FnOnce(&mut Search)) {
-        run(&mut self.search);
+    fn act<T>(&mut self, run: impl FnOnce(&mut Search) -> T) -> T {
+        let found = run(&mut self.search);
         if self.search.query != self.edit.text {
             self.edit = TextEdit::new(&self.search.query);
             self.edit.focused = self.search.settings.is_none();
         }
+        found
     }
     fn find(&mut self, query: &str, tx: &mut Tx) {
         self.act(|data| data.filter(query));
@@ -199,6 +280,7 @@ impl Model {
         let data = &mut self.search;
         data.offset = data.layout.reveal(data.pos, data.offset, self.room);
         tx.scroll_to_instant(LIST, 0., data.offset);
+        self.follow(tx);
     }
     /// Which row the pointer is on now. True when that changed.
     fn point(&mut self) -> bool {
@@ -215,14 +297,8 @@ impl Model {
         }
         // A press without a pointer, as from a screen reader, is in the middle of its row.
         let y = self.pointer.unwrap_or_else(|| {
-            let mut top = search::list::INSET - self.search.offset;
-            for entry in &self.search.layout.entries {
-                if *entry == search::list::Entry::Row(row) {
-                    break;
-                }
-                top += entry.height();
-            }
-            top + search::list::ROW / 2.
+            let (top, height) = self.search.layout.place(row);
+            top + height / 2. - self.search.offset
         });
         self.search.press_at(y)
     }
@@ -239,12 +315,16 @@ impl Model {
                 let (x, y) = self.target.as_ref().map_or((0., 0.), |t| t.at);
                 self.mac.at(PointerPress { x, y })
             }
+            Menu::Chats(ask::Spot::Footer) => self.mac.above(ask::Spot::Footer.more()),
+            Menu::Chats(spot) => self.mac.below(spot.more()),
         }
+        self.web.open();
         self.menu = Some(menu);
     }
     fn close_menu(&mut self) {
         self.menu = None;
         self.mac.close();
+        self.web.close();
     }
     fn toggle_menu(&mut self, menu: Menu) {
         if self.menu == Some(menu) { self.close_menu() } else { self.open_menu(menu) }
@@ -273,6 +353,17 @@ impl Model {
             Key::Down if plain => self.search.shift(1),
             Key::PageUp => self.search.page(-8),
             Key::PageDown => self.search.page(8),
+            Key::Right if plain && self.edit.focused && self.preview.is_none() => {
+                // At the end of the words there is nothing to move over.
+                let end = self.edit.text.len();
+                return (self.edit.anchor, self.edit.focus) == (end, end) && self.show_picked();
+            }
+            Key::Escape if self.preview.is_some() => {
+                self.close_preview();
+                self.edit.focused = true;
+                tx.focus(FIELD, false);
+                return true;
+            }
             Key::Escape if !self.search.query.is_empty() => {
                 self.find("", tx);
                 return true;
@@ -298,6 +389,10 @@ impl Model {
     }
     fn shortcut(&mut self, e: &KeyEvent, tx: &mut Tx) -> bool {
         let Key::Command(c) = e.key else { return false };
+        if c.eq_ignore_ascii_case(&'g') && !e.mods.alt && self.preview.is_some() {
+            self.step(if e.mods.shift { -1 } else { 1 });
+            return true;
+        }
         if e.mods.shift || e.mods.alt {
             return false;
         }
@@ -310,6 +405,14 @@ impl Model {
             }
             'k' if self.current().is_some() => self.toggle_menu(Menu::Actions),
             'y' => self.toggle_menu(Menu::Recents),
+            'p' if self.preview.is_some() => self.close_preview(),
+            'p' => return self.show_picked(),
+            'n' => {
+                let (Some(app), Some(with)) = (self.apps.first().cloned(), self.search.background()) else {
+                    return false;
+                };
+                self.start(&app, &with)
+            }
             '1'..='4' => {
                 let action = c as usize - '1' as usize;
                 if self.current().is_some_and(|i| action < i.actions.len()) {
@@ -367,136 +470,35 @@ impl Model {
         bar().pr(12.).child(glass).child(field).child(buttons)
     }
 
-    /// What the keys do for the picked result.
-    fn footer(&self, t: &Skin) -> El {
-        let count = text(self.search.count()).font(font(12., 16., 400.)).color(t.quiet());
-        let mut e = row()
-            .w_full()
-            .h(FOOTER)
-            .pl(18.)
-            .pr(10.)
-            .gap(t.pick(14., 8.))
-            .center_y()
-            .child(count.truncate().grow(1.).min_w(0.));
+    /// The count, the new chats, and what the keys do for the picked result.
+    fn footer(&self, t: &Skin, window: f32) -> El {
+        let count = self.search.count();
+        let mut room = window - 28. - 6.5 * count.len() as f32;
+        let gap = t.pick(14., 8.);
+        let count = text(count).font(font(12., 16., 400.)).color(t.quiet());
+        let mut e = row().w_full().h(FOOTER).pl(18.).pr(10.).gap(gap).center_y().child(count);
+        if let Some(ask) = self.search.background().and_then(|b| self.ask_buttons(ask::Spot::Footer, &b, t)) {
+            let buttons = self.apps.len().min(search::preview::BUTTONS) + 1;
+            room -= 14. + 30. + buttons as f32 * t.pick(31., 33.);
+            e = e.child(ask.pl(t.pick(0., 6.)));
+        }
+        e = e.child(el().grow(1.));
         let Some(item) = self.current() else { return e };
+        // A narrow window leaves out the second one, and then the first.
+        room -= 100. + gap;
         for (i, label) in item.actions.iter().take(2).enumerate() {
             let (key, caps): (_, &[&str]) = [("first", &["↩"][..]), ("second", &["⌥", "↩"])][i];
             let name = item.info.short(label, &item.icons[i]);
+            room -= 19. + 6.6 * name.len() as f32 + 24. * caps.len() as f32 + gap;
+            if room < 0. {
+                break;
+            }
             let run = move |s: &mut Model, _: &mut Tx| s.act(|data| data.enter(i));
             e = e.child(hint(key, &name, caps, false, t, run));
         }
         let open = self.menu == Some(Menu::Actions);
         let menu = |s: &mut Model, _: &mut Tx| s.toggle_menu(Menu::Actions);
         e.child(hint("actions", "Actions", &["⌘", "K"], open, t, menu))
-    }
-
-    /// The menu that is open, drawn over everything else.
-    fn menus(&self, t: &Skin, layer: &mut Vec<El>) {
-        let Some(menu) = self.menu else { return };
-        struct Entry {
-            id: String,
-            name: String,
-            symbol: Option<&'static Icon>,
-            picture: Option<El>,
-            run: Box<dyn Fn(&mut Model, &mut Tx)>,
-        }
-        let actions = |number: usize, row: usize, item: &Item| -> Vec<Entry> {
-            let entry = |(i, label): (usize, &String)| Entry {
-                id: format!("action{i}"),
-                name: item.info.title(label, &item.icons[i], &item.names[i]),
-                symbol: symbol(&item.icons[i]),
-                picture: self.picture(&item.icons[i]),
-                run: Box::new(move |s, _| s.act(|data| data.open(number, row, i))),
-            };
-            item.actions.iter().enumerate().map(entry).collect()
-        };
-        let (title, entries) = match menu {
-            Menu::Actions => {
-                let Some(item) = self.current() else { return };
-                ("Actions", actions(self.search.number(), self.search.pos, item))
-            }
-            Menu::Context => {
-                let Some(t) = &self.target else { return };
-                ("Actions", actions(t.number, t.row, &t.item))
-            }
-            Menu::Recents => {
-                let entry = |(i, (name, query)): (usize, &(String, String))| {
-                    let query = query.clone();
-                    Entry {
-                        id: format!("search{i}"),
-                        name: name.clone(),
-                        symbol: None,
-                        picture: None,
-                        run: Box::new(move |s: &mut Model, tx: &mut Tx| s.find(&query, tx)),
-                    }
-                };
-                let all: Vec<_> = self.earlier.iter().enumerate().map(entry).collect();
-                (if all.is_empty() { "No recent searches" } else { "Recent searches" }, all)
-            }
-        };
-        match t {
-            Swift(t) => {
-                let items = entries.into_iter().enumerate().map(|(i, e)| {
-                    let run = e.run;
-                    let mut item = swift::menu::item(e.id, e.name).on_press(move |s: &mut Model, tx| {
-                        s.menu = None;
-                        run(s, tx)
-                    });
-                    if menu == Menu::Actions && i < 4 {
-                        item = item.keys(format!("⌘{}", i + 1));
-                    }
-                    match (e.symbol, e.picture) {
-                        (Some(i), _) => item.icon(row().w(24.).center().child(glyph(i, 15., t.primary))),
-                        (_, Some(e)) => item.icon(e),
-                        _ => item,
-                    }
-                });
-                let mut list = swift::menu::menu("menu", &self.mac, |s: &mut Model| &mut s.mac).label(title);
-                if menu == Menu::Recents {
-                    list = list.header(title);
-                }
-                list.items(items).build(t, layer)
-            }
-            Shadcn(t) => {
-                let items = entries.into_iter().map(|e| {
-                    let item = shadcn::menu::item(e.id, e.name);
-                    let item = match (e.symbol, e.picture) {
-                        (Some(i), _) => item.icon(i),
-                        (_, Some(e)) => item.picture(e),
-                        _ => item,
-                    };
-                    item.on_select(e.run)
-                });
-                let rows = shadcn::menu::rows();
-                if menu == Menu::Context {
-                    let at = self.target.as_ref().map(|t| t.at);
-                    return shadcn::context_menu::context_menu("menu", at)
-                        .label(title)
-                        .focus_return(FIELD)
-                        .on_close(|s: &mut Model, _| s.close_menu())
-                        .rows(rows.items(items))
-                        .build(t, layer);
-                }
-                let up = menu == Menu::Actions;
-                let list = shadcn::dropdown_menu::dropdown_menu("menu")
-                    .anchor(if up { "actions" } else { "recent" })
-                    .side(if up { Side::Top } else { Side::Bottom })
-                    .align(Align::End)
-                    .gap(if up { 6. } else { 4. })
-                    .min_width(if up { 200. } else { 180. })
-                    .focus_return(FIELD)
-                    .label(title)
-                    .open(true)
-                    .on_open_change(|s: &mut Model, on, _| {
-                        if !on {
-                            s.close_menu()
-                        }
-                    })
-                    .rows(rows.label(title).items(items));
-                let list = if up { list.number_keys() } else { list };
-                list.build(t, layer);
-            }
-        }
     }
 }
 
@@ -526,6 +528,31 @@ fn icon_button(
             .build(t),
     };
     if lit { button } else { button.help(help) }
+}
+
+/// A button with any small picture, as wide as the icon buttons.
+fn face_button(
+    key: &str, face: El, name: &str, lit: bool, disabled: bool, t: &Skin,
+    press: impl Fn(&mut Model, &mut Tx) + 'static,
+) -> El {
+    match t {
+        Swift(t) => {
+            let e = swift::quiet_button(row().center().w(30.).h(28.).child(face), t);
+            let e = if lit { e.fill(t.control) } else { e };
+            let e = if disabled { e.layer_opacity(0.5) } else { e };
+            let e = swift::button::focus_ring(e, t).keyboard_focus_only();
+            rune_headless::Button::new(e).label(name).disabled(disabled).on_press(press).build().key(key.to_string())
+        }
+        Shadcn(t) => shadcn::button::button(key, "")
+            .name(name)
+            .variant(shadcn::button::Variant::Ghost)
+            .size(shadcn::button::Size::IconSm)
+            .child(face)
+            .lit(lit)
+            .disabled(disabled)
+            .on_press(press)
+            .build(t),
+    }
 }
 
 /// A button of the bottom bar, which names the keys that do the same.
@@ -561,6 +588,12 @@ fn symbol(name: &str) -> Option<&'static Icon> {
     })
 }
 
+/// Runs once, when there is a window to wake.
+pub fn setup(s: &mut Model, wake: Waker) {
+    s.wake = Some(wake);
+    s.load_chat_apps();
+}
+
 pub fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
     if s.showcase {
         return false;
@@ -569,7 +602,7 @@ pub fn on_key(s: &mut Model, e: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// Runs before every drawing: follow the search box, and ask again while a search waits.
-pub fn poll(s: &mut Model, _: f64, tx: &mut Tx) -> bool {
+pub fn poll(s: &mut Model, clock: f64, tx: &mut Tx) -> bool {
     if s.showcase {
         return false;
     }
@@ -595,8 +628,10 @@ pub fn poll(s: &mut Model, _: f64, tx: &mut Tx) -> bool {
         if s.menu == Some(Menu::Actions) {
             s.close_menu();
         }
+        s.follow(tx);
     }
-    before != (s.search.number(), s.search.loading)
+    let chats = s.poll_chats();
+    s.poll_preview(clock, tx) | chats | (before != (s.search.number(), s.search.loading))
 }
 
 /// The app is in front again after Escape hid it, so look for what is new.
@@ -625,12 +660,21 @@ pub fn view(s: &Model, cx: &mut Cx<Model>) -> El {
         page.key(t.pick("settings-swift", "settings-shadcn")).child(s.settings_page(&t, &mut layer))
     } else {
         s.menus(&t, &mut layer);
+        let (wide, _) = cx.window_size();
+        let list = s.results(&t);
+        let body = match &s.preview {
+            None => list,
+            Some(p) => {
+                let list = list.grow(0.).w(s.list_width(wide)).h_full();
+                row().w_full().grow(1.).min_h(0.).child(list).child(t.upright()).child(s.pane(p, &t))
+            }
+        };
         page.key(t.pick("search-swift", "search-shadcn"))
             .child(s.header(&t))
             .child(t.line())
-            .child(s.results(&t))
+            .child(body)
             .child(t.line())
-            .child(s.footer(&t))
+            .child(s.footer(&t, wide))
     };
     rune_headless::root(shadcn::accordion::unfaded(page), layer)
 }

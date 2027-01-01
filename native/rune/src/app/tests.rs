@@ -6,7 +6,8 @@ use rune::{Env, Mods, Runtime};
 const ROOMY: (f32, f32) = (760., 600.);
 
 fn app(look: Look, size: (f32, f32)) -> Runtime<Model> {
-    let model = Model { look, ..Model::new() };
+    let mut model = Model { look, ..Model::new() };
+    setup(&mut model, std::sync::Arc::new(|| {}));
     let mut rt = Runtime::new(model, view, size, Env::new(true, 1.));
     rt.poll = Some(poll);
     rt.on_key = Some(on_key);
@@ -118,6 +119,100 @@ fn buttons_open_and_close_settings() {
         assert!(rt.state.search.settings.is_none() && rt.state.edit.focused);
     }
 }
+/// The list after a search, old enough for a click to count for it.
+fn found(rt: &mut Runtime<Model>, query: &str) {
+    press(rt, Key::Text(query.into()), Default::default());
+    std::thread::sleep(Duration::from_millis(220));
+    wait(rt, 0.1);
+}
+fn previewed(rt: &Runtime<Model>) -> Option<usize> {
+    rt.state.preview.as_ref().map(|p| p.row)
+}
+#[test]
+fn a_click_previews_and_keys_follow() {
+    for mut rt in apps(ROOMY) {
+        found(&mut rt, "conference");
+        tap(&mut rt, "hit4");
+        assert_eq!((previewed(&rt), rt.state.search.pos), (Some(4), 4));
+        let (list, pane) = (place(&rt, LIST).unwrap(), place(&rt, "close-preview").unwrap());
+        assert!(list[2] < 300. && pane[0] > list[2]);
+        // The match is on screen, and the next one is another.
+        let at = |rt: &Runtime<Model>| rt.state.preview.as_ref().unwrap().at;
+        let first = at(&rt);
+        command(&mut rt, 'g');
+        wait(&mut rt, 0.8);
+        assert_ne!(at(&rt), first);
+        let [_, y, _, h] = place(&rt, &format!("message{}", at(&rt))).unwrap();
+        assert!(y + h > pane[1] && y < 600. - FOOTER);
+        press(&mut rt, Key::Command('g'), Mods { cmd: true, shift: true, ..Default::default() });
+        assert_eq!(at(&rt), first);
+        // Arrow keys take it along, once they rest.
+        press(&mut rt, Key::Up, Default::default());
+        press(&mut rt, Key::Up, Default::default());
+        wait(&mut rt, 0.2);
+        assert_eq!(previewed(&rt), Some(2));
+        // Escape closes the preview before it clears the search.
+        press(&mut rt, Key::Escape, Default::default());
+        assert!(previewed(&rt).is_none() && rt.state.edit.text.as_str() == "conference");
+        press(&mut rt, Key::Right, Default::default());
+        assert_eq!(previewed(&rt), Some(2));
+        command(&mut rt, 'p');
+        assert_eq!(previewed(&rt), None);
+    }
+}
+#[test]
+fn a_second_click_lands_on_what_was_clicked_first() {
+    // It really opens the sample there, in a browser.
+    if cfg!(target_os = "macos") {
+        return;
+    }
+    for mut rt in apps(ROOMY) {
+        found(&mut rt, "conference");
+        let [x, y, w, h] = place(&rt, "hit2").unwrap();
+        let (x, y) = (x + w * 0.8, y + h / 2.);
+        rt.pointer_move(x, y);
+        rt.frame(0.02);
+        for first in [true, false] {
+            rt.pointer_down(x, y);
+            rt.frame(0.02);
+            rt.pointer_up(x, y);
+            rt.frame(0.02);
+            // The first one puts the preview under the pointer.
+            assert_eq!((previewed(&rt), rt.state.double.is_some()), (Some(2), first));
+        }
+        tap(&mut rt, "hit0");
+        tap(&mut rt, "close-preview");
+        tap(&mut rt, "hit1");
+        wait(&mut rt, 1.);
+        assert!(rt.state.double.is_none(), "the cover stays");
+    }
+}
+#[test]
+fn chats_start_from_the_buttons_and_the_menu() {
+    for mut rt in apps(ROOMY) {
+        found(&mut rt, "conference");
+        assert!(rt.state.apps.len() > search::preview::BUTTONS && rt.state.apps[0].pinned);
+        let (x, y) = middle(&rt, "ask1");
+        rt.pointer_move(x, y);
+        rt.frame(0.02);
+        assert_eq!(rt.state.reaching.as_ref().map(|b| b.rows.len()), Some(5));
+        tap(&mut rt, "ask1");
+        assert!(rt.state.starting.is_none());
+        tap(&mut rt, "ask-more");
+        wait(&mut rt, 0.3);
+        assert_eq!(rt.state.menu, Some(Menu::Chats(ask::Spot::Footer)));
+        tap(&mut rt, "menu-menu-item-first");
+        wait(&mut rt, 0.5);
+        let pin = rt.elements().iter().filter_map(|e| e.key.clone()).find(|k| k.ends_with("pin-chatgpt"));
+        tap(&mut rt, &pin.expect("the submenu is open"));
+        wait(&mut rt, 0.3);
+        assert_eq!(rt.state.menu, None);
+        command(&mut rt, 'n');
+        tap(&mut rt, "hit4");
+        assert!(place(&rt, "about0").is_some());
+        assert_eq!(rt.state.preview.as_ref().unwrap().background().unwrap().rows, [4]);
+    }
+}
 #[test]
 fn placeholders_turn_into_results_in_place() {
     if std::env::var_os("FINDHOUND_SLOW").is_none() {
@@ -146,6 +241,20 @@ fn placeholders_turn_into_results_in_place() {
     pause(&mut rt, 60);
     assert_eq!(rt.state.edit.text.as_str(), "conference device:this");
     assert!(rt.state.search.loading.is_none());
+    // The result has an excerpt, so it is higher than its placeholder.
+    let top = |r: Option<[f32; 4]>| r.map(|[x, y, w, _]| (x, y, w));
     assert!(row.is_some());
-    assert_eq!(place(&rt, "hit2"), row);
+    assert_eq!(top(place(&rt, "hit2")), top(row));
+
+    // Reading a passage doesn't hold up the window either.
+    pause(&mut rt, 250);
+    tap(&mut rt, "hit2");
+    let waits = |rt: &Runtime<Model>| rt.state.preview.as_ref().unwrap().passage.is_none();
+    assert!(waits(&rt));
+    for _ in 0..50 {
+        if waits(&rt) {
+            pause(&mut rt, 50);
+        }
+    }
+    assert!(!waits(&rt) && !rt.state.prose.is_empty());
 }

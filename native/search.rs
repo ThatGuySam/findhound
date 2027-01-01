@@ -5,6 +5,8 @@ use std::{
 };
 #[path = "list.rs"]
 pub mod list;
+#[path = "preview.rs"]
+pub mod preview;
 /// A press this soon after the list changes was aimed at what was there before.
 /// Nobody can see a new row, move to it and press in this time.
 const LATE: Duration = Duration::from_millis(200);
@@ -17,6 +19,9 @@ pub struct Item {
     pub title: String,
     /// Byte ranges of the title that matched the search.
     pub marks: Vec<std::ops::Range<usize>>,
+    /// The words around the match, when the title alone does not explain it.
+    pub excerpt: String,
+    pub excerpt_marks: Vec<std::ops::Range<usize>>,
     pub source: String,
     pub actions: Vec<String>,
     pub icons: Vec<String>,
@@ -114,6 +119,8 @@ pub struct Search {
     pub offset: f32,
     /// Where in the list area the mouse button went down, from its top.
     pressed_y: Option<f32>,
+    /// Whether the finder knows how to answer for a preview, once that was asked.
+    previews: Option<bool>,
 }
 /// Behind matched words. The usual text colour stays readable on it, selected or not.
 pub const MARK: u32 = 0x7a5600;
@@ -130,6 +137,30 @@ pub fn icon_dir() -> std::path::PathBuf {
     } else {
         support.join("Findhound Dev/icons")
     }
+}
+/// The packaged app has the finder beside it. Development builds use the checkout.
+fn finder() -> std::path::PathBuf {
+    let beside = std::env::current_exe().map(|p| p.with_file_name("finder"));
+    beside.ok().filter(|p| p.is_file()).unwrap_or_else(|| {
+        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+        let new = home.join("findhound/target/release/finder");
+        // Where the checkout was before the new name.
+        let old = home.join("Library/Application Support/Recall/target/release/finder");
+        if old.is_file() && !new.is_file() {
+            old
+        } else {
+            new
+        }
+    })
+}
+/// What matched in a text, as the palette writes it: 3-7 12-15.
+fn ranges(marks: &str, text: &str) -> Vec<std::ops::Range<usize>> {
+    let range = |m: &str| {
+        let (a, b) = m.split_once('-')?;
+        let range = a.parse().ok()?..b.parse().ok()?;
+        text.get(range.clone()).map(|_| range)
+    };
+    marks.split(' ').filter_map(range).collect()
 }
 impl Item {
     /// What the button at this place says when pointed at.
@@ -159,21 +190,8 @@ impl Drop for Search {
 #[allow(dead_code)]
 impl Search {
     pub fn load() -> Self {
-        // The packaged app has the finder beside it. Development builds use the checkout.
-        let beside = std::env::current_exe().map(|p| p.with_file_name("finder"));
-        let path = beside.ok().filter(|p| p.is_file()).unwrap_or_else(|| {
-            let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
-            let new = home.join("findhound/target/release/finder");
-            // Where the checkout was before the new name.
-            let old = home.join("Library/Application Support/Recall/target/release/finder");
-            if old.is_file() && !new.is_file() {
-                old
-            } else {
-                new
-            }
-        });
-        let mut process = Command::new(path)
-            .args(["palette", "--retry"])
+        let mut process = Command::new(finder())
+            .args(["palette", "--retry", "--excerpts"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -200,6 +218,7 @@ impl Search {
             layout: Default::default(),
             offset: 0.,
             pressed_y: None,
+            previews: None,
         };
         // Start in a given state, for offscreen renders. See demo/record.py.
         s.filter(&std::env::var("FINDHOUND_QUERY").unwrap_or_default());
@@ -279,7 +298,10 @@ impl Search {
         self.layout = if self.loading.is_some() {
             list::Layout::rows(PLACEHOLDERS + 1)
         } else {
-            list::Layout::new(self.hits.iter().map(|h| &h.info), q.trim().is_empty())
+            list::Layout::new(
+                self.hits.iter().map(|h| (&h.info, !h.excerpt.is_empty())),
+                q.trim().is_empty(),
+            )
         };
     }
     fn read_results(&mut self, q: &str) {
@@ -309,24 +331,23 @@ impl Search {
                 });
                 continue;
             }
-            if v.len() != 9 {
+            // An older finder leaves out the excerpt and its marks.
+            if !matches!(v.len(), 9 | 11) {
                 self.hits.clear();
                 return;
             }
             // Four icon names, then the matched ranges, such as 3-7 12-15, then four names.
             let mut icons = v[7].split(',');
             let drawn = icons.by_ref().take(4).map(String::from).collect();
-            let marks = icons.next().unwrap_or("").split(' ').filter_map(|m| {
-                let (a, b) = m.split_once('-')?;
-                let range = a.parse().ok()?..b.parse().ok()?;
-                v[0].get(range.clone()).map(|_| range)
-            });
-            let marks = marks.collect();
+            let marks = ranges(icons.next().unwrap_or(""), v[0]);
+            let excerpt = v.get(9).copied().unwrap_or("");
             let mut names: Vec<_> = icons.map(String::from).collect();
             names.resize(4, String::new());
             self.hits.push(Item {
                 title: v[0].into(),
                 marks,
+                excerpt: excerpt.into(),
+                excerpt_marks: ranges(v.get(10).unwrap_or(&""), excerpt),
                 source: v[1].into(),
                 actions: [v[2], v[3], v[4], v[6]]
                     .into_iter()
@@ -381,6 +402,23 @@ impl Search {
         let mut rest = vec![];
         let _ = self.reply.read_until(0, &mut rest);
         first.trim().into()
+    }
+    /// What the palette knows about a result, as JSON. Empty from an older finder, which
+    /// would never answer.
+    fn facts(&mut self, number: usize, row: usize) -> String {
+        if self.previews.is_none() {
+            // Only the answer to the second question, which is not about a result, has a
+            // line break. An older finder gives just that one.
+            let _ = writeln!(self.process.stdin.as_mut().unwrap(), "\tpreview:0/0");
+            self.previews = Some(self.exchange("show:0/0").is_empty());
+            if self.previews == Some(true) {
+                let _ = self.reply.read_until(0, &mut vec![]);
+            }
+        }
+        if self.previews != Some(true) {
+            return String::new();
+        }
+        self.exchange(&format!("preview:{number}/{row}"))
     }
     /// Earlier searches, newest first: the name to show and the search itself.
     pub fn recents(&mut self) -> Vec<(String, String)> {
@@ -580,6 +618,21 @@ impl Search {
     /// A click on a row that is on screen now, or on one of its buttons. It counts for
     /// what was there when the button went down, if the list has just changed.
     pub fn click(&mut self, row: usize, button: Option<usize>) {
+        let aim = self.release(row, button);
+        self.follow(aim)
+    }
+    /// The same for a row, but leaves out opening what can be read first.
+    fn click_or_aim(&mut self, row: usize, open: bool) -> Option<(usize, usize)> {
+        let aim = self.release(row, None);
+        if let Aim::Open { number, row, .. } = aim {
+            if !open && self.item(number, row).is_some_and(Item::readable) {
+                return Some((number, row));
+            }
+        }
+        self.follow(aim);
+        None
+    }
+    fn release(&mut self, row: usize, button: Option<usize>) -> Aim {
         // A press that was let go elsewhere has nothing to do with this click, which can
         // also come from the keyboard.
         let stale = self.released.is_some_and(|t| t.elapsed() > LATE);
@@ -587,7 +640,10 @@ impl Search {
         let at = pressed.unwrap_or_else(Instant::now);
         self.held = false;
         let y = self.pressed_y.take().filter(|_| pressed.is_some());
-        match self.aim(at, y, row, button) {
+        self.aim(at, y, row, button)
+    }
+    fn follow(&mut self, aim: Aim) {
+        match aim {
             Aim::Open {
                 number,
                 row,
@@ -679,10 +735,15 @@ impl Search {
             action,
         }
     }
-    fn run(&mut self, number: usize, row: usize, action: usize) {
+    /// A result of the list on screen, or of one from a moment ago.
+    fn item(&self, number: usize, row: usize) -> Option<&Item> {
         let past = self.past.iter().find(|s| s.number == number);
-        let hits = past.map_or(&self.hits, |s| &s.hits);
-        let Some(item) = hits.get(row) else { return };
+        past.map_or(&self.hits, |s| &s.hits).get(row)
+    }
+    fn run(&mut self, number: usize, row: usize, action: usize) {
+        let Some(item) = self.item(number, row) else {
+            return;
+        };
         let action = if action < item.actions.len() {
             action
         } else {

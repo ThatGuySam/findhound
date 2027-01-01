@@ -1532,10 +1532,12 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 name = "findhound-gpui"
 version = "0.1.0"
 dependencies = [
+ "futures-channel",
  "gpui",
  "gpui-base",
  "gpui_platform",
  "jiff 1.1.1",
+ "serde_json",
 ]
 
 [[package]]
