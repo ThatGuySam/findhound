@@ -1,0 +1,42 @@
+# Temporary: was the row that outlives its result the reason the app quit?
+name: Trial
+on:
+  push:
+    branches: [claude/project-thread-2blntz]
+    paths: [.github/workflows/trial.yml]
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        row: [fixed, before]
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          if [[ ${{ matrix.row }} == before ]]; then
+            sed -i '' 's/private var item: Item { .*/private var item: Item { model.hits[i] }/' native/swift/Sources/Findhound/MainView.swift
+            git diff
+          fi
+          cargo build --locked --release & swift build -c release --package-path native/swift; wait
+          n=0
+          for words in "Plan the venue visit" "Compare calendar imports" "Badge layout for speakers" "Vendor contract dates" "Travel receipts" "Volunteer rota" "Venue parking" "Invite list"; do
+            n=$((n+1)); mkdir -p ~/.claude/projects/x
+            echo "{\"type\":\"user\",\"cwd\":\"/tmp\",\"message\":{\"content\":\"$words\"}}" > ~/.claude/projects/x/1111111$n-1111-4111-8111-111111111111.jsonl
+          done
+          target/release/finder refresh; target/release/finder search --json v | head -c 300
+          app=native/swift/.build/release/Findhound
+          RECALL_FINDER=$PWD/target/release/finder $app 2> /tmp/err & sleep 6
+          osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Findhound") to true'
+          for round in 1 2 3 4 5; do
+            for word in v ve venue q badge zzz; do
+              osascript -e "tell application \"System Events\" to keystroke \"$word\"" -e 'delay 0.5' -e 'tell application "System Events" to keystroke "a" using command down' -e 'tell application "System Events" to key code 51' -e 'delay 0.5'
+              pgrep -x Findhound >/dev/null || { echo "QUIT in round $round at $word"; cat /tmp/err; exit 1; }
+            done
+          done
+          echo "STILL RUNNING"
