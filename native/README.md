@@ -246,6 +246,11 @@ GPUI draws the Mac app's window on Linux too, without a display. `FINDHOUND_KIT`
 `FINDHOUND_VIEW=kit` opens a page for every component of the GPUI kit, in a normal window or
 in a picture. Its [README](gpui/src/kit/README.md) has the rules for adding one.
 
+Rune draws the same way: `--snap out.png --size 760x600 --scale 2`, with the same `FINDHOUND_KIT`
+and `FINDHOUND_LOOK`. `--script steps.json --at 1` plays clicks and keys first and draws after
+one second. Its two kits have a page for every component too, and a
+[README](rune/src/kit/README.md).
+
 All three offscreen renders showed readable labels and actions. Live title-bar overlap, keyboard input, app switching and destination launches still need interactive verification.
 
 Rune and GPUI also accept `FINDHOUND_QUERY` for a starting search and `FINDHOUND_KEYS`
@@ -282,7 +287,7 @@ the catalog, or has no name there, stays as typed. Settings can turn
 history off, which keeps saved searches until you clear them. The palette process dispatches only an action index
 for the current results. The Blood client stays open on selection.
 
-GPUI has the same keys as the Swift app, without the preview: ⌘K or a right click lists a
+Rune and GPUI have the same keys as the Swift app, without the preview: ⌘K or a right click lists a
 result's actions, ⌘1 to ⌘4 run them, ⌘Y lists recent searches, ⌘F selects the search,
 and Page Up, Page Down, ⌘↑ and ⌘↓ move through the list. Escape clears the
 search, then hides the app.
