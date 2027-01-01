@@ -1,0 +1,501 @@
+/// Input, Textarea, Input group and Native select.
+namespace recall.shadcn
+
+@derive(Copy)
+pub struct InputSpec {
+    size: f32 = 14.0
+    height: f32 = 36.0
+    /// Room beside the text, without the border.
+    left: f32 = 12.0
+    right: f32 = 12.0
+    disabled: bool = false
+    invalid: bool = false
+    place: Place = .Alone
+    /// Only the text, without fill, border and ring, such as in an Input group or a search row.
+    bare: bool = false
+    radius: f32 = MD
+}
+/// The theme for what lies in an input.
+pub fn Theme.inside(t: Theme) -> Theme { t.on(t.field()) }
+/// A control for text calls the part that takes the keys "field". So this is true while one has
+/// focus, by a click too, and not while a button has it.
+fn in_text(k: recall.look.Kit) -> bool {
+    k.around.len() > 1 && k.around[1].id.child("field") == k.around[0].id
+}
+/// The part of an Input, Textarea or Input OTP that takes the keys, for `cmds.focus`. `id` is the
+/// control's own.
+pub fn field_of(id: ui.Id) -> ui.Id { id.child("field") }
+
+/// One line of text. `hint` shows while it is empty. `send` gets the new text.
+pub fn input<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, hint: str, value: str, spec: InputSpec, send: |move str| -> Msg) {
+    input_with(mut v, k, t, key, label, hint, value, spec, { move text => send(move text) }, { mut _v => })
+}
+/// The same, and `keys` can call `v.on_key` for keys that the field should not get.
+pub fn input_with<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, hint: str, value: str, spec: InputSpec, send: |move str| -> Msg, keys: |mut ui.View<Msg>| -> ()) {
+    let id = field_of(v.scope_id().child(key))
+    let inside = if spec.bare { t } else { t.inside() }
+    let text_font = font(spec.size, ui.FACE_REGULAR)
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let ink = inside.fade(if value.is_empty() { t.muted_foreground } else { t.foreground }, dim)
+    let rim: f32 = if spec.bare { 0.0 } else { 1.0 }
+    let pad = ui.Insets { left: spec.left + rim, right: spec.right + rim }
+    let at = k.typing ?? recall.look.Typing { anchor: 0, caret: 0, slide: 0.0 }
+    let picked = k.held(id) && at.anchor != at.caret && at.anchor <= value.len && at.caret <= value.len
+    v.stack(key, ui.Box { h: .Fixed(spec.height) }) { mut v =>
+        if !spec.bare { shell(mut v, k, t, id, spec) }
+        let look = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad, color: .Some(ink), caret_ink: .Some(if picked { ui.Color.clear() } else { t.foreground }), font: text_font })
+        if spec.disabled {
+            v.row("field", ui.Box { h: .Fill, align: .Center, pad }) { mut v => recall.look.words(mut v, "text", if value.is_empty() { hint } else { value }, text_font, ink) }
+            v.describe_label(label)
+            v.describe(ui.DISABLED, value)
+        } else {
+            v.field("field", hint, value, ui.FieldSpec { h: .Fill, style: look }, { move text => send(move text) })
+            v.describe_label(label)
+            keys(mut v)
+            if picked {
+                let (lo, hi) = if at.anchor < at.caret { (at.anchor, at.caret) } else { (at.caret, at.anchor) }
+                v.row("chosen", ui.Box { h: .Fill, align: .Center, pad }) { mut v => chosen(mut v, t, value, lo, hi, text_font, at.slide) }
+            }
+        }
+    }
+}
+/// Fill, border, shadow and ring, as the first children of a stack.
+fn shell<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, spec: InputSpec) {
+    let held = k.held(id) || (in_text(k) && k.within(id) is .Some(_))
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let edge = t.fade(if spec.invalid { t.destructive } else if held { t.ring } else { t.input }, dim)
+    let fill = t.fade(t.field(), dim)
+    let lift: Shadow = if spec.disabled { .None } else { .Xs }
+    if spec.place != .Alone { return joined(mut v, spec.place, spec.radius, fill, edge, lift) }
+    let look = v.style(shadow(lift, ui.Style { bg: .Some(fill), border_w: 1.0, border: .Some(edge), radius: spec.radius }))
+    v.rect("shell", ui.Box { w: .Fill, h: .Fill, style: look })
+    if held && k.within(id) is .Some(a) { recall.look.outline(mut v, "ring", a.size, spec.radius, 0.0, 3.0, ring_ink(t, spec.invalid)) }
+}
+/// Selected text, over the same text. Blood's own selection is always blue.
+fn chosen<Msg>(mut v: ui.View<Msg>, t: Theme, text: str, lo: u64, hi: u64, text_font: ui.Font, slide: f32) {
+    let x = v.measure_text(text[0..lo], text_font) - slide
+    let end = v.measure_text(text[0..hi], text_font) - slide
+    let start = std.f32.max(0.0, x)
+    let clip = v.style(ui.Style { clip_children: true, blocks_input: false })
+    let back = v.style(ui.Style { bg: .Some(t.primary), clip_children: true, blocks_input: false })
+    let ink = v.style(ui.Style { color: .Some(t.primary_foreground), font: text_font })
+    v.row("chosen", ui.Box { h: .Fixed(text_font.line_height), style: clip }) { mut v =>
+        v.spacer("before", .Fixed(start), .Fill)
+        v.row("back", ui.Box { w: .Fixed(std.f32.max(0.0, end - start)), h: .Fill, align: .Center, style: back }) { mut v =>
+            v.text_box("text", text[lo..hi], .Fixed(end - x + 2.0), .Hug, ink)
+            if x < 0.0 { let _ = v.slide_text(x, 0.0, 0.0) }
+        }
+        v.decorative()
+    }
+}
+/// An Input that opens a file dialog. `file` is empty before one is chosen.
+pub fn file_input<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, file: str, spec: InputSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let inside = t.inside()
+    let ink = inside.fade(t.foreground, if spec.disabled { 0.5 } else { 1.0 })
+    v.stack(key, ui.Box { h: .Fixed(spec.height) }) { mut v =>
+        if spec.disabled { v.describe(ui.DISABLED, file) } else { v.on_click(move msg) }
+        v.describe_label(label)
+        shell(mut v, k, t, id, spec)
+        v.row("face", ui.Box { h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets.xy(spec.left + 1.0, 0.0) }) { mut v =>
+            recall.look.words(mut v, "button", "Choose File", font(14.0, ui.FACE_MEDIUM), ink)
+            recall.look.words(mut v, "file", if file.is_empty() { "No file chosen" } else { file }, font(14.0, ui.FACE_REGULAR), ink)
+        }
+    }
+}
+
+// Textarea
+
+/// The text of a Textarea, with its selection and what can be undone. Offsets are bytes.
+pub struct Draft {
+    text: str = ""
+    anchor: u64 = 0
+    caret: u64 = 0
+    /// Where up and down aim, until the caret moves another way.
+    goal: f32 = -1.0
+    dragging: bool = false
+    /// What an input method is composing.
+    mark: str = ""
+    priv undo: Vec<Step> = []
+    priv redo: Vec<Step> = []
+    /// Letters typed in a row are undone together.
+    priv typing: bool = false
+}
+priv struct Step { text: str, caret: u64 }
+/// What a Textarea sends. Hand it to `Draft.on`.
+@derive(Eq, Show)
+pub enum Edit {
+    Type(str)
+    Erase { from: u64, to: u64 }
+    Pick { anchor: u64, caret: u64, goal: f32, dragging: bool }
+    Mark(str)
+    Drop
+    Undo
+    Redo
+    Copy
+    Cut
+    Paste
+}
+pub fn Draft.new(text: str) -> Draft { Draft { text: text.clone(), anchor: text.len, caret: text.len } }
+fn Draft.span(d: Draft) -> (u64, u64) { if d.anchor < d.caret { (d.anchor, d.caret) } else { (d.caret, d.anchor) } }
+pub fn Draft.on(mut d: Draft, mut k: recall.look.Kit, move edit: Edit) {
+    let (lo, hi) = d.span()
+    match move edit {
+        .Type(text) => {
+            d.mark = ""
+            let clean = std.text.replace(std.text.replace(text, "\r\n", "\n"), "\r", "\n")
+            let letter = clean.len < 5 && clean != "\n"
+            d.splice(lo, hi, clean, letter && d.typing && lo == hi)
+            d.typing = letter
+        }
+        .Erase { from, to } => { d.splice(from, to, "", false); d.typing = false }
+        .Pick { anchor, caret, goal, dragging } => { d.anchor = anchor; d.caret = caret; d.goal = goal; d.dragging = dragging; d.typing = false }
+        .Mark(text) => { d.mark = move text }
+        .Drop => { d.dragging = false }
+        .Undo => d.step(false)
+        .Redo => d.step(true)
+        .Copy => { if lo < hi { k.clip = .Copy(d.text[lo..hi].clone()) } }
+        .Cut => { if lo < hi { k.clip = .Copy(d.text[lo..hi].clone()); d.splice(lo, hi, "", false); d.typing = false } }
+        .Paste => { k.clip = .Paste; d.typing = false }
+    }
+}
+fn Draft.splice(mut d: Draft, lo: u64, hi: u64, text: str, same: bool) {
+    if lo == hi && text.is_empty() { return }
+    if !same {
+        if d.undo.len() == 100 { d.undo.remove(0) ?? return }
+        d.undo.push(Step { text: d.text.clone(), caret: d.caret })
+    }
+    d.redo.clear()
+    d.text = "${d.text[0..lo]}${text}${d.text[hi..d.text.len]}"
+    d.caret = lo + text.len
+    d.anchor = d.caret
+    d.goal = -1.0
+}
+fn Draft.step(mut d: Draft, redo: bool) {
+    let last = if redo { d.redo.pop() ?? return } else { d.undo.pop() ?? return }
+    let now = Step { text: d.text.clone(), caret: d.caret }
+    if redo { d.undo.push(move now) } else { d.redo.push(move now) }
+    d.caret = last.caret
+    d.anchor = last.caret
+    d.text = move last.text
+    d.typing = false
+}
+
+/// A line on screen: its bytes without the spaces or the break at its end, and where the next starts.
+@derive(Copy, Eq, Show)
+struct Line { from: u64, to: u64, next: u64 }
+/// Breaks text where the web does: between words, and in a word that is too long.
+fn text_lines<Msg>(mut v: ui.View<Msg>, text: str, text_font: ui.Font, width: f32) -> Vec<Line> {
+    let data = std.bytes.of_str(text)
+    let out: Vec<Line> = []
+    let (from, at, used): (u64, u64, f32) = (0, 0, 0.0)
+    while at < text.len {
+        if data[at] == '\n' {
+            out.push(Line { from, to: at, next: at + 1 })
+            at += 1
+            from = at
+            used = 0.0
+            continue
+        }
+        let word = at
+        while word < text.len && data[word] != ' ' && data[word] != '\n' { word += 1 }
+        let end = word
+        while end < text.len && data[end] == ' ' { end += 1 }
+        let wide = v.measure_text(text[at..word], text_font)
+        if used + wide > width && at > from {
+            let to = at
+            while to > from && data[to-1] == ' ' { to -= 1 }
+            out.push(Line { from, to, next: at })
+            from = at
+            used = 0.0
+        }
+        if wide > width {
+            let c = at
+            while c < word {
+                let next = ui.next_utf8_cluster(data, c, word)
+                let w = v.measure_text(text[c..next], text_font)
+                if used + w > width && c > from { out.push(Line { from, to: c, next: c }); from = c; used = 0.0 }
+                used += w
+                c = next
+            }
+            used += v.measure_text(text[word..end], text_font)
+        } else { used += v.measure_text(text[at..end], text_font) }
+        at = end
+    }
+    out.push(Line { from, to: text.len, next: text.len })
+    out
+}
+fn line_of(rows: [Line], at: u64) -> u64 {
+    for i in 0..rows.len { if at < rows[i].next { return i } }
+    rows.len - 1
+}
+/// The width of every letter, at the byte it starts with.
+fn letters<Msg>(mut v: ui.View<Msg>, text: str, text_font: ui.Font) -> Vec<f32> {
+    let data = std.bytes.of_str(text)
+    let out: Vec<f32> = []
+    let at: u64 = 0
+    while at < text.len {
+        let next = ui.next_utf8_cluster(data, at, text.len)
+        out.push(if data[at] == '\n' { 0.0 } else { v.measure_text(text[at..next], text_font) })
+        for _ in at+1..next { out.push(0.0) }
+        at = next
+    }
+    out
+}
+/// The place in a line closest to `x`.
+fn nearest(text: str, wide: [f32], line: Line, x: f32) -> u64 {
+    let data = std.bytes.of_str(text)
+    let (at, left): (u64, f32) = (line.from, 0.0)
+    while at < line.to {
+        if x < left + wide[at] / 2.0 { break }
+        left += wide[at]
+        at = ui.next_utf8_cluster(data, at, line.to)
+    }
+    at
+}
+
+@derive(Copy)
+pub struct TextareaSpec {
+    /// The whole width. Lines break by it, so it has to be known.
+    width: f32
+    /// Least height. It grows with its text.
+    height: f32 = 64.0
+    disabled: bool = false
+    invalid: bool = false
+    /// Without fill, border and ring, for an Input group.
+    bare: bool = false
+    /// Above and below the text, without the border.
+    pad: f32 = 8.0
+}
+/// Several lines of text. Blood's own editor draws no caret on the Mac, so this is one of its own.
+pub fn textarea<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, hint: str, d: Draft, spec: TextareaSpec, send: |move Edit| -> Msg) {
+    let id = field_of(v.scope_id().child(key))
+    let inside = if spec.bare { t } else { t.inside() }
+    let text_font = font(14.0, ui.FACE_REGULAR)
+    let rim: f32 = if spec.bare { 0.0 } else { 1.0 }
+    let side = 12.0 + rim
+    let above = spec.pad + rim
+    let room = spec.width - 2.0 * side
+    let (lo, hi) = d.span()
+    let marked = !d.mark.is_empty()
+    let text = if marked { "${d.text[0..lo]}${d.mark}${d.text[hi..d.text.len]}" } else { d.text.clone() }
+    let caret = if marked { lo + d.mark.len } else { d.caret }
+    let rows = text_lines(mut v, text, text_font, room)
+    let height = std.f32.max(spec.height, rows.len().to_f32() * 20.0 + 2.0 * above)
+    let wide = letters(mut v, d.text, text_font)
+    let held = k.held(id) && !spec.disabled
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    v.stack(key, ui.Box { w: .Fixed(spec.width), h: .Fixed(height) }) { mut v =>
+        if !spec.bare { shell(mut v, k, t, id, InputSpec { disabled: spec.disabled, invalid: spec.invalid }) }
+        v.col("field", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(side, above) }) { mut v =>
+            if text.is_empty() && !held || text.is_empty() && !marked {
+                v.stack("empty", ui.Box { h: .Fixed(20.0) }) { mut v =>
+                    v.row("hint", ui.Box { h: .Fill, align: .Center }) { mut v => recall.look.words(mut v, "text", hint, text_font, inside.fade(t.muted_foreground, dim)) }
+                    if held { caret_bar(mut v, t, 0.0) }
+                }
+            } else {
+                let now = line_of(rows, caret)
+                for i in 0..rows.len() {
+                    let r = rows[i]
+                    v.stack_ix(i, ui.Box { h: .Fixed(20.0) }) { mut v =>
+                        v.row("line", ui.Box { h: .Fill, align: .Center }) { mut v =>
+                            v.text_box("text", text[r.from..r.to], .Fixed(room + 2.0), .Hug, v.style(ui.Style { font: text_font, color: .Some(inside.fade(t.foreground, dim)) }))
+                        }
+                        if held && !marked && lo < hi && lo < r.next && hi > r.from {
+                            let (a, b) = (if lo > r.from { lo } else { r.from }, if hi < r.to { hi } else { r.to })
+                            if a < b { chosen(mut v, t, text[r.from..r.to], a - r.from, b - r.from, text_font, 0.0) }
+                        }
+                        if held && i == now {
+                            let x = v.measure_text(text[r.from..caret], text_font)
+                            if marked {
+                                let start = if lo > r.from { v.measure_text(text[r.from..lo], text_font) } else { 0.0 }
+                                v.canvas_static("mark", ui.Size { w: 0.0, h: 0.0 }) { mut c => c.line(ui.canvas.Pt.new(start, 18.0), ui.canvas.Pt.new(x, 18.0), ui.canvas.StrokeStyle { width: 1.0, ink: t.foreground }) }
+                            }
+                            if lo == hi || marked { caret_bar(mut v, t, std.f32.min(x, room)) }
+                        }
+                    }
+                }
+            }
+        }
+        if spec.disabled { v.describe(ui.DISABLED, d.text) } else {
+            v.on_input { move e =>
+                let edit: Option<Edit> = match e.kind {
+                    .Text { text } => .Some(.Type(text.clone()))
+                    .Composing { text, .. } => .Some(.Mark(text.clone()))
+                    .Key { key, .. } => pressed(d, rows, wide, key, e.mods)
+                    .Down { button, clicks } => if button != .Left { .None } else {
+                        let at = touched(d.text, rows, wide, e.x - side, e.y - above)
+                        let (a, b) = if clicks == 2 { ui.edit_run(std.bytes.of_str(d.text), 0, d.text.len, at) } else if clicks > 2 { let r = rows[line_of(rows, at)]; (r.from, r.to) } else { (if e.mods.shift { d.anchor } else { at }, at) }
+                        .Some(.Pick { anchor: a, caret: b, goal: -1.0, dragging: clicks == 1 })
+                    }
+                    .Move => if d.dragging { .Some(.Pick { anchor: d.anchor, caret: touched(d.text, rows, wide, e.x - side, e.y - above), goal: -1.0, dragging: true }) } else { .None }
+                    .Up { .. } | .Cancel => if d.dragging { .Some(.Drop) } else { .None }
+                    _ => .None
+                }
+                if edit is .Some(what) { ui.Reply.Send(send(move what)) } else { .Pass }
+            }
+            v.describe(0u8, d.text)
+        }
+        v.describe_label(label)
+    }
+}
+/// The caret, in a line 20 high.
+fn caret_bar<Msg>(mut v: ui.View<Msg>, t: Theme, x: f32) {
+    let look = v.style(ui.Style { bg: .Some(t.foreground) })
+    v.row("caret", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: x } }) { mut v => v.rect("bar", ui.Box { w: .Fixed(1.5), h: .Fixed(17.0), style: look }) }
+}
+fn touched(text: str, rows: [Line], wide: [f32], x: f32, y: f32) -> u64 {
+    let i = std.f32.max(0.0, std.f32.min((y / 20.0), rows.len.to_f32() - 1.0)).to_u64()
+    nearest(text, wide, rows[i], x)
+}
+/// What a key does. Nothing for keys that are not the textarea's, such as Tab and Escape.
+fn pressed(d: Draft, rows: [Line], wide: [f32], key: ui.KeyIn, mods: ui.Mods) -> Option<Edit> {
+    let (lo, hi) = d.span()
+    let data = std.bytes.of_str(d.text)
+    let now = line_of(rows, d.caret)
+    let line = rows[now]
+    if (key is .Up | .Down) && !mods.ctrl {
+        let down = key is .Down
+        let x = d.goal
+        if x < 0.0 { x = 0.0; for w in wide[line.from..d.caret] { x += w } }
+        let edge = if down { now + 1 == rows.len } else { now == 0 }
+        let to = if mods.cmd || edge { if down { d.text.len } else { 0u64 } } else { nearest(d.text, wide, rows[if down { now + 1 } else { now - 1 }], x) }
+        return .Some(.Pick { anchor: if mods.shift { d.anchor } else { to }, caret: to, goal: if mods.cmd || edge { -1.0 } else { x }, dragging: false })
+    }
+    if key is .Enter { return if mods.cmd || mods.ctrl { .None } else { .Some(.Type("\n")) } }
+    if key is .Space { return if mods.cmd || mods.ctrl { .None } else { .Some(.Type(" ")) } }
+    match ui.edit_key(key, mods) {
+        .SelectAll => .Some(.Pick { anchor: 0, caret: d.text.len, goal: -1.0, dragging: false })
+        .Copy => .Some(.Copy)
+        .Cut => .Some(.Cut)
+        .Paste => .Some(.Paste)
+        .Undo => .Some(.Undo)
+        .Redo => .Some(.Redo)
+        .Move { unit, right, extend } => {
+            let to = if unit is .Line { if right { line.to } else { line.from } } else if !extend && unit is .Grapheme && lo < hi { if right { hi } else { lo } } else { ui.edit_step(data, 0, d.text.len, d.caret, right, unit) }
+            .Some(.Pick { anchor: if extend { d.anchor } else { to }, caret: to, goal: -1.0, dragging: false })
+        }
+        .Delete { unit, right } => {
+            if lo < hi { return .Some(.Erase { from: lo, to: hi }) }
+            let to = if unit is .Line { if right { line.to } else { line.from } } else { ui.edit_step(data, 0, d.text.len, d.caret, right, unit) }
+            .Some(if to < d.caret { .Erase { from: to, to: d.caret } } else { .Erase { from: d.caret, to } })
+        }
+        .Pass => .None
+    }
+}
+
+// Input group
+
+/// Something in an Input group beside or above its text. A button or a key in it sits closer to the edge.
+@derive(Copy, Eq, Show)
+pub enum AddonSide { Start, End, Above, Below }
+@derive(Copy)
+pub struct AddonSpec {
+    side: AddonSide = .Start
+    /// How far a button or key moves towards the edge.
+    nudge: f32 = 0.0
+    /// A line between this and the text.
+    line: bool = false
+    /// The text beside it is an Input, which needs less room below and above.
+    input: bool = false
+}
+pub const NUDGE_BUTTON: f32 = 7.2
+pub const NUDGE_KEY: f32 = 5.6
+
+/// A frame around a `bare` Input or Textarea and its addons, in the order they appear. It shows the
+/// ring while its text has focus. `column` is for addons above or below.
+pub fn input_group<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, column: bool, spec: InputSpec, body: |mut ui.View<Msg>| -> ()) {
+    let id = v.scope_id().child(key)
+    v.stack(key, ui.Box { h: if column { .Hug } else { .Fixed(spec.height) } }) { mut v =>
+        v.describe_label(label)
+        shell(mut v, k, t, id, spec)
+        let pad = ui.Insets.all(1.0)
+        if column { v.col("parts", ui.Box { pad }) { mut v => body(mut v) } } else { v.row("parts", ui.Box { h: .Fill, align: .Center, pad }) { mut v => body(mut v) } }
+    }
+}
+/// `tap` comes when it is clicked beside its buttons. Focus the group's text then.
+pub fn addon<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, spec: AddonSpec, move tap: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let beside = spec.side == .Start || spec.side == .End
+    let far: f32 = if spec.input { 10.0 } else { 12.0 }
+    let near: f32 = if spec.line { 12.0 } else { 6.0 }
+    let pad = match spec.side {
+        .Start => ui.Insets { left: 12.0 - spec.nudge }
+        .End => ui.Insets { right: 12.0 - spec.nudge }
+        .Above => ui.Insets { left: 12.0, right: 12.0, top: far, bottom: near }
+        .Below => ui.Insets { left: 12.0, right: 12.0, top: near, bottom: far }
+    }
+    let line = v.style(ui.Style { bg: .Some(t.border) })
+    if spec.line && spec.side == .Below { v.rect("${key}.line", ui.Box { h: .Fixed(1.0), style: line }) }
+    v.row(key, ui.Box { w: if beside { .Hug } else { .Fill }, h: if beside { .Fill } else { .Hug }, gap: 8.0, align: .Center, pad }) { mut v => body(mut v) }
+    // What takes clicks is a stop for Tab too. So pass focus on to the text. While the text has it,
+    // take clicks only with the pointer there, so that Tab gets out.
+    let (held, hot) = (false, false)
+    if in_text(k) && k.within(v.scope_id()) is .Some(here) { held = true; hot = here.hot }
+    let mask = ui.InputMask.of(.Down)
+    if !held { mask = mask.with(.Focus) }
+    if !held || hot {
+        v.on_input_masked(mask) { move e => if e.kind is .Down { button: .Left, .. } | .Focus { ui.Reply.Send(move tap) } else { .Pass } }
+    }
+    if spec.line && spec.side == .Above { v.rect("${key}.line", ui.Box { h: .Fixed(1.0), style: line }) }
+}
+/// Plain text in an addon.
+pub fn addon_text<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, face: u8 = ui.FACE_MEDIUM, size: f32 = 14.0) {
+    recall.look.words(mut v, key, text, font(size, face), t.muted_foreground)
+}
+
+// Native select
+
+/// Looks like an Input and opens a list.
+pub fn native_select<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, value: str, spec: InputSpec, open: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key, open, spec.disabled)
+    let white = recall.look.rgb(0xffffffu32)
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let inside = t.inside()
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed(spec.height) }) { mut v =>
+        if spec.disabled { v.describe(ui.DISABLED, value) } else { v.on_click(move msg); v.describe(if open { ui.EXPANDED } else { 0u8 }, value) }
+        v.describe_label(label)
+        shell(mut v, k, t, id, spec)
+        if t.dark && hot > 0.0 {
+            let lit = v.style(ui.Style { bg: .Some(recall.look.mix(t.field(), t.fade(white, 0.075), hot)), radius: spec.radius - 1.0 })
+            v.col("lit", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(1.0) }) { mut v => v.rect("color", ui.Box { w: .Fill, h: .Fill, style: lit }) }
+        }
+        v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 6.0, align: .Center, pad: ui.Insets { left: 13.0, right: 15.0 } }) { mut v =>
+            recall.look.words(mut v, "text", value, font(14.0, ui.FACE_REGULAR), inside.fade(t.foreground, dim))
+            recall.look.lucide(mut v, "arrow", .ChevronDown, 16.0, inside.fade(t.muted_foreground, 0.5 * dim))
+        }
+        ring(mut v, k, t, id, spec.radius, spec.invalid)
+    }
+}
+/// The list of a native select. `aim` is the option that the arrow keys or the pointer are on.
+pub fn native_options<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, options: [str], now: u64, aim: u64, choose: |u64| -> Msg, to: |u64| -> Msg, move shut: Msg) {
+    let on = t.on(t.card)
+    let text_font = font(14.0, ui.FACE_REGULAR)
+    let width: f32 = if k.anchor(from) is .Some(r) { r.w } else { 0.0 }
+    for o in options { width = std.f32.max(width, v.measure_text(o, text_font) + 50.0) }
+    let n = options.len
+    recall.look.float(mut v, k, key, from, open, recall.look.Place { width, height: n.to_f32() * 32.0 + 10.0 }, .Some(move shut)) { mut v =>
+        if open {
+            v.key(.Down, ui.Mods {}, to(if aim + 1 < n { aim + 1 } else { aim }))
+            v.key(.Up, ui.Mods {}, to(if aim > 0 { aim - 1 } else { 0u64 }))
+            v.key(.Home, ui.Mods {}, to(0))
+            v.key(.End, ui.Mods {}, to(n - 1))
+            v.key(.Enter, ui.Mods {}, choose(aim))
+            v.key(.Space, ui.Mods {}, choose(aim))
+        }
+        let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: false, bg: .Some(t.card), border_w: 1.0, border: .Some(on.border), radius: MD }))
+        v.col("list", ui.Box { style: look, pad: ui.Insets.all(5.0) }) { mut v =>
+            for i in 0..n {
+                let row = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if i == aim { t.accent } else { ui.Color.clear() }), hover_bg: .Some(t.accent), radius: SM })
+                v.row_ix(i, ui.Box { h: .Fixed(32.0), align: .Center, style: row, pad: ui.Insets { left: 8.0, right: 8.0 } }) { mut v =>
+                    v.on_click(choose(i))
+                    v.describe_label(options[i])
+                    v.describe_radio(i == now)
+                    recall.look.words(mut v, "text", options[i], text_font, if i == aim { t.accent_foreground } else { t.foreground })
+                    v.space()
+                    if i == now { recall.look.lucide(mut v, "check", .Check, 16.0, t.muted_foreground, 0.0, true) }
+                }
+            }
+        }
+    }
+}

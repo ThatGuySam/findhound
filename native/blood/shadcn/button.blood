@@ -30,21 +30,48 @@ pub struct ButtonSpec {
     wide: bool = false
     /// Space after the last part, such as 8 behind a key cap.
     end: Option<f32> = .None
+    /// As part of an Input group: smaller corners and icons, and no shadow.
+    inner: bool = false
+    /// Round ends.
+    round: bool = false
 }
-/// Where a button is in a row of touching ones.
+/// Where something is in a row or a column of touching ones.
 @derive(Copy, Eq, Show)
-pub enum Place { Alone, First, Middle, Last }
+pub enum Place { Alone, First, Middle, Last, Top, Center, Bottom }
+/// The place of part `i` of `n`.
+pub fn place_of(i: u64, n: u64, column: bool = false) -> Place {
+    if n < 2 { return .Alone }
+    if i == 0 { if column { .Top } else { .First } } else if i + 1 == n { if column { .Bottom } else { .Last } } else if column { .Center } else { .Middle }
+}
 
 fn rounding(place: Place, r: f32) -> Option<ui.CornerRadii> {
     match place {
         .Alone => .None
         .First => .Some(ui.CornerRadii.new(r, 0.0, 0.0, r))
-        .Middle => .Some(ui.CornerRadii.new(0.0, 0.0, 0.0, 0.0))
+        .Middle | .Center => .Some(ui.CornerRadii.new(0.0, 0.0, 0.0, 0.0))
         .Last => .Some(ui.CornerRadii.new(0.0, r, r, 0.0))
+        .Top => .Some(ui.CornerRadii.new(r, r, 0.0, 0.0))
+        .Bottom => .Some(ui.CornerRadii.new(0.0, 0.0, r, r))
     }
 }
+/// The fill and border of something in a group, as the first child of its stack. Two that touch
+/// share the border of the first. Blood has no border on single sides, so this is a box in a box.
+fn joined<Msg>(mut v: ui.View<Msg>, place: Place, radius: f32, fill: ui.Color, edge: ui.Color, s: Shadow) {
+    let outer = v.style(shadow(s, ui.Style { bg: .Some(edge), radii: rounding(place, radius) }))
+    let inner = v.style(ui.Style { bg: .Some(fill), radii: rounding(place, radius - 1.0) })
+    v.rect("edge", ui.Box { w: .Fill, h: .Fill, style: outer })
+    let pad = ui.Insets {
+        left: if place == .Middle || place == .Last { 0.0 } else { 1.0 }, top: if place == .Center || place == .Bottom { 0.0 } else { 1.0 }, right: 1.0, bottom: 1.0
+    }
+    v.col("fill", ui.Box { w: .Fill, h: .Fill, pad }) { mut v => v.rect("color", ui.Box { w: .Fill, h: .Fill, style: inner }) }
+}
 /// Height, side padding, side padding next to an icon, gap, icon size and text size.
-fn metrics(size: Size) -> (f32, f32, f32, f32, f32, f32) {
+fn metrics(size: Size, inner: bool) -> (f32, f32, f32, f32, f32, f32) {
+    if inner {
+        if size == .Xs { return (24.0, 8.0, 8.0, 4.0, 14.0, 14.0) }
+        if size == .Sm { return (32.0, 10.0, 10.0, 6.0, 16.0, 14.0) }
+        if size == .IconXs { return (24.0, 0.0, 0.0, 0.0, 14.0, 14.0) }
+    }
     match size {
         .Xs => (24.0, 8.0, 6.0, 4.0, 12.0, 12.0)
         .Sm => (32.0, 12.0, 10.0, 6.0, 16.0, 14.0)
@@ -77,7 +104,7 @@ pub fn button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
 /// A button with more after its label, such as key caps or a badge.
 pub fn button_with<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ButtonSpec, move msg: Msg, tail: |mut ui.View<Msg>| -> ()) {
     let id = v.scope_id().child(key)
-    let (height, side, near, gap, icon_size, text_size) = metrics(spec.size)
+    let (height, side, near, gap, icon_size, text_size) = metrics(spec.size, spec.inner)
     let hot = hover(mut v, id, key, spec.open, spec.disabled)
     let (fill, fill_hot, ink, ink_hot) = paints(t, spec.variant)
     fill_hot = spec.lit ?? fill_hot
@@ -88,20 +115,25 @@ pub fn button_with<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: 
     let front = recall.look.over(back, spec.ink ?? recall.look.mix(ink, ink_hot, hot), dim)
     let edge = if spec.invalid { t.destructive } else if focused { t.ring } else { t.fade(t.input, dim) }
     let bare = spec.variant == .Ghost || spec.variant == .Link
-    let radius = MD
+    let radius = if spec.round { height / 2.0 } else if spec.inner && height < 32.0 { 5.0 } else { MD }
+    // The outline of a group's button is drawn by `joined`.
+    let shares = spec.variant == .Outline && spec.place != .Alone
+    let lift: Shadow = if spec.variant == .Outline && !spec.disabled && !spec.inner { .Xs } else { .None }
     let look = ui.Style {
-        bg: if bare && hot <= 0.0 { .Some(ui.Color.clear()) } else { .Some(back) }
+        bg: if shares || (bare && hot <= 0.0) { .Some(ui.Color.clear()) } else { .Some(back) }
         radius, radii: rounding(spec.place, radius)
-        border_w: if (spec.variant == .Outline && spec.place == .Alone) || focused || spec.invalid { 1.0 } else { 0.0 }, border: .Some(edge)
+        border_w: if !shares && (spec.variant == .Outline || focused || spec.invalid) { 1.0 } else { 0.0 }, border: .Some(edge)
     }
-    let style = v.style(if spec.variant == .Outline && !spec.disabled { shadow(.Xs, look) } else { look })
+    let style = v.style(if shares { look } else { shadow(lift, look) })
     let text = v.style(ui.Style { color: .Some(front), font: font(text_size, ui.FACE_MEDIUM) })
     let alone = icon_only(spec.size)
     let w = if alone { ui.Sizing.Fixed(height) } else if spec.wide { ui.Sizing.Fill } else { ui.Sizing.Hug }
     v.stack(key, ui.Box { w, h: .Fixed(height), style }) { mut v =>
         if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
         v.describe_label(label)
-        ring(mut v, k, t, id, radius, spec.invalid)
+        if shares { joined(mut v, spec.place, radius, back, edge, lift) }
+        // A group draws the ring itself, above the buttons beside this one.
+        if spec.place == .Alone { ring(mut v, k, t, id, radius, spec.invalid) }
         let pad = ui.Insets { left: if spec.icon is .Some(_) { near } else { side }, right: spec.end ?? if spec.after is .Some(_) { near } else { side } }
         v.row("face", ui.Box { w, h: .Fill, gap, align: .Center, justify: .Center, pad }) { mut v =>
             v.decorative()
@@ -116,4 +148,59 @@ pub fn button_with<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: 
             tail(mut v)
         }
     }
+}
+
+@derive(Copy)
+pub struct GroupSpec {
+    column: bool = false
+    invalid: bool = false
+    radius: f32 = MD
+}
+/// Parts that touch. Each needs its `place`: a button, `button_group_text`, an Input or
+/// an Input group. Put groups in a row with a gap of 8 to nest them.
+pub fn button_group<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: GroupSpec, body: |mut ui.View<Msg>| -> ()) {
+    let parts = v.scope_id().child(key).child("parts")
+    v.stack(key, ui.Box { w: .Hug }) { mut v =>
+        v.describe_label(label)
+        if spec.column {
+            v.col("parts", ui.Box { w: .Hug }) { mut v => body(mut v) }
+        } else {
+            v.row("parts", ui.Box { w: .Hug }) { mut v => body(mut v) }
+        }
+        group_ring(mut v, k, t, parts, spec)
+    }
+}
+/// The focus ring of the part that has it, above all parts.
+fn group_ring<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, parts: ui.Id, spec: GroupSpec) {
+    let .Some(whole) = k.within(parts) else { return }
+    for i in 1..k.around.len() {
+        if k.around[i].id != parts { continue }
+        let part = k.around[i - 1]
+        let (x, y) = (whole.x - part.x, whole.y - part.y)
+        if !(k.focused(part.id) || in_text(k)) { return }
+        let (left, top) = (x < 0.5, y < 0.5)
+        let (right, bottom) = (x + part.size.w > whole.size.w - 0.5, y + part.size.h > whole.size.h - 0.5)
+        v.stack("ring", ui.Box { w: .Fixed(0.0), h: .Fixed(0.0), pad: ui.Insets { left: x, top: y } }) { mut v =>
+            let ink = ring_ink(t, spec.invalid)
+            let r = spec.radius
+            let corners = ui.CornerRadii.new(if left && top { r } else { 0.0 }, if right && top { r } else { 0.0 }, if right && bottom { r } else { 0.0 }, if left && bottom { r } else { 0.0 })
+            recall.look.outline(mut v, "line", part.size, spec.radius, 0.0, 3.0, ink, false, .Some(corners))
+        }
+        return
+    }
+}
+/// Text beside the buttons of a group.
+pub fn button_group_text<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, place: Place, icon: Option<recall.lucide.Icon> = .None) {
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed(36.0) }) { mut v =>
+        joined(mut v, place, MD, t.accent, t.border, .Xs)
+        v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+            if icon is .Some(i) { recall.look.lucide(mut v, "icon", i, 16.0, t.foreground) }
+            recall.look.words(mut v, "text", text, font(14.0, ui.FACE_MEDIUM), t.foreground)
+        }
+    }
+}
+/// A line between buttons without a border.
+pub fn button_group_separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, column: bool = false) {
+    let look = v.style(ui.Style { bg: .Some(t.input) })
+    v.rect(key, ui.Box { w: if column { .Fill } else { .Fixed(1.0) }, h: if column { .Fixed(1.0) } else { .Fill }, style: look })
 }
