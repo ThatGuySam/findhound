@@ -8,6 +8,8 @@ status=0
 python3 store.py prepare
 python3 sources.py "$@" | python3 store.py ingest local || status=$?
 python3 background.py refresh >/dev/null || status=$?
+# What the apps add between refreshes. Its copies must not stay older than the scan above.
+python3 background.py auto >/dev/null || true
 python3 configure.py sync
 # Computers added with ./peer are copied again. One that is asleep keeps its records.
 python3 store.py peers | while read -r host flags; do

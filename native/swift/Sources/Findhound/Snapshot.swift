@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Draws the window into a PNG without showing it: `Findhound --snap out.png`.
 /// RECALL_QUERY, RECALL_KEYS, RECALL_VIEW=settings and RECALL_LOOK=light set the scene.
+/// RECALL_PREVIEW previews that row, and RECALL_SIZE=1000x680 sets the size.
 @MainActor enum Snapshot {
     static func write(to path: String) {
         let env = ProcessInfo.processInfo.environment
@@ -11,9 +12,11 @@ import SwiftUI
         app.appearance = NSAppearance(named: env["RECALL_LOOK"] == "light" ? .aqua : .darkAqua)
         let model = Model(query: env["RECALL_QUERY"] ?? "")
         let page = env["RECALL_VIEW"] == "settings"
+        let sides = (env["RECALL_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
+        let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : NSSize(width: 760, height: 600)
         let window = page
             ? window(SettingsView(model: model), size: NSSize(width: 500, height: 640), tall: false)
-            : window(MainView(model: model), size: NSSize(width: 760, height: 600), tall: true)
+            : window(MainView(model: model), size: size, tall: true)
         let host = window.contentView!
         settle(0.4)
         if env["RECALL_SLOW"] == nil {
@@ -25,9 +28,21 @@ import SwiftUI
             if key == "down" { model.move(1) }
             if key == "up" { model.move(-1) }
         }
+        if let row = env["RECALL_PREVIEW"].flatMap(Int.init), model.hits.indices.contains(row) {
+            model.picked = row
+            model.showPicked()
+            for _ in 0..<100 where model.preview?.passage == nil { settle(0.05) }
+        }
         if let row = env["RECALL_HOVER"].flatMap(Int.init) {
             model.hovered = row
             model.pointing = true
+        }
+        // The label of a button, with its middle in points from the window's top left.
+        if let label = env["RECALL_LABEL"]?.split(separator: ",", maxSplits: 2), label.count == 3,
+            let x = Double(label[0]), let y = Double(label[1])
+        {
+            let frame = CGRect(x: x - 15, y: y - 14, width: 30, height: 28)
+            model.labels.point(at: .init(id: UUID(), text: String(label[2]), frame: frame))
         }
         settle(page ? 2 : 0.4)
         let view = host.superview ?? host
@@ -39,7 +54,12 @@ import SwiftUI
             bitsPerPixel: 0)!
         image.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: image)
-        try! image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+        do {
+            try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        } catch {
+            FileHandle.standardError.write(Data("Could not save \(path): \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
     }
 
     /// A window like the app's own, which is never shown.

@@ -103,6 +103,8 @@ end run"""
 ALERT = """on run argv
     display alert (item 1 of argv) message (item 2 of argv)
 end run"""
+# Makes the Claude app take over a session it does not list. See claude_links in sources.py.
+ADOPT = "claude://resume?session="
 DETAILS = "This conversation can't be opened"
 APPS = {
     "ChatGPT": "ChatGPT",
@@ -354,6 +356,12 @@ def command(source, label, value, p):
     if label == "App" and value.startswith(live.CLAUDE):
         check_claude(value)
         return ["/usr/bin/open", value]
+    if label == "App" and value.startswith(ADOPT):
+        uid = value.removeprefix(ADOPT)
+        if not re.fullmatch(live.UUID, uid):
+            raise ValueError("Invalid session link")
+        claude_session(uid)  # Raises when the transcript is gone.
+        return ["/usr/bin/open", value]
     if (
         label == "App"
         and source == "Claude Cloud"
@@ -386,8 +394,12 @@ def main():
         print(dialog("Recent searches", labels) if labels else "")
     else:
         # Finders built before December 31 do not send the ID.
-        source, label, value, query, *uid = json.load(sys.stdin)
-        cmd = destination(source, label, value, uid[0] if uid else "", prefs())
+        source, label, value, query, *more = json.load(sys.stdin)
+        uid, line = [*more, "", 0][:2]
+        if label == "File" and line:
+            # The app asks for a line only when VS Code opens this kind of file.
+            label, value = "Editor", f"vscode://file{urlsplit(value).path}:{line}"
+        cmd = destination(source, label, value, uid, prefs())
         if not os.getenv("RECALL_DRY_RUN"):
             subprocess.run(
                 cmd,

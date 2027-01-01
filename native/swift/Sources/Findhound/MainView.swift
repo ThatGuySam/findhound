@@ -8,13 +8,26 @@ struct MainView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            Results(model: model)
+            GeometryReader { space in
+                HStack(spacing: 0) {
+                    Results(model: model)
+                        .frame(width: model.preview == nil ? space.size.width : Self.list(space.size.width))
+                    if let preview = model.preview {
+                        Divider()
+                        PreviewPane(model: model, preview: preview)
+                    }
+                }
+            }
             Divider()
             Footer(model: model)
         }
         .frame(minWidth: 560, minHeight: 320)
+        .showsLabels(model.labels)
         .ignoresSafeArea()
     }
+
+    /// How wide the list stays beside a preview.
+    static func list(_ width: CGFloat) -> CGFloat { min(max(width * 0.38, 240), 380) }
 
     private var header: some View {
         HStack(spacing: 10) {
@@ -124,7 +137,7 @@ struct Results: View {
                     ForEach(Array(model.now.layout.entries.enumerated()), id: \.offset) { _, entry in
                         switch entry {
                         case .header(let name): header(name)
-                        case .row(let i): if model.hits.indices.contains(i) { Row(model: model, i: i).id(Slot(row: i)) }
+                        case .row(let i), .tall(let i): if model.hits.indices.contains(i) { Row(model: model, i: i).id(Slot(row: i)) }
                         }
                     }
                 }
@@ -181,23 +194,35 @@ struct Row: View {
                     .font(Look.title)
                     .foregroundStyle(item.missing.isEmpty ? .primary : .secondary)
                     .lineLimit(1)
+                if !item.excerpt.isEmpty {
+                    Marked(pieces: item.excerptPieces)
+                        .font(Look.excerpt)
+                        .foregroundStyle(Look.quiet)
+                        .lineLimit(1)
+                        .frame(height: 16)
+                }
                 details
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            trailing.frame(width: Self.buttons, alignment: .trailing)
+            // The preview has the buttons, and the list is narrow beside it.
+            if model.preview == nil { trailing.frame(width: Self.buttons, alignment: .trailing) }
         }
         .padding(.horizontal, 10)
-        .frame(height: Layout.row)
+        .frame(height: item.excerpt.isEmpty ? Layout.row : Layout.tall)
         .background(picked ? Look.picked : over ? Look.hover : .clear, in: .soft(Look.corner))
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { model.hovered = i } else if model.hovered == i { model.hovered = nil }
         }
         .onTapGesture { model.click(row: i) }
-        .help(item.missing)
+        .tooltip(item.missing)
         .contextMenu {
+            let number = model.now.number
+            if item.readable {
+                Button("Preview") { model.show(number: number, row: i, item: item) }
+                Divider()
+            }
             ForEach(Array(item.actions.enumerated()), id: \.offset) { n, action in
-                let number = model.now.number
                 Button(action.title(for: item)) { model.open(number: number, row: i, action: n) }
             }
         }
@@ -205,12 +230,15 @@ struct Row: View {
         .accessibilityLabel("\(item.title), \(item.source)")
         .accessibilityAddTraits(picked ? .isSelected : [])
         .accessibilityAction { model.open(number: model.now.number, row: i, action: 0) }
+        .accessibilityAction(named: "Preview") { model.show(number: model.now.number, row: i, item: item) }
     }
 
     private var details: some View {
         HStack(spacing: 6) {
             if let place = item.open {
-                Badge(text: "Open in \(place)", symbol: "circle.fill", color: .green)
+                Badge(
+                    text: "Live in \(place)", symbol: "circle.fill", color: .green,
+                    mark: model.icons.mark(of: place))
             }
             if !item.missing.isEmpty && item.source != "Findhound" {
                 Badge(text: "File missing", symbol: "exclamationmark.triangle.fill", color: .orange)
