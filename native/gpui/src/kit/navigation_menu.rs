@@ -2,9 +2,9 @@
 //! slides towards the title that the pointer went to.
 use super::*;
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, ElementId, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, Size, Task, Transformation, Window, canvas, div, percentage,
-    prelude::*, px, size, svg,
+    AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, IntoElement,
+    Keystroke, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, Subscription, Task,
+    Transformation, Window, canvas, div, percentage, prelude::*, px, size, svg,
 };
 use std::{cell::Cell, rc::Rc, time::Duration};
 
@@ -103,6 +103,9 @@ struct Nav {
     clicked: Option<usize>,
     size: Option<Size<Pixels>>,
     places: Vec<Rc<Cell<Bounds<Pixels>>>>,
+    titles: Rc<Vec<FocusHandle>>,
+    inside: Option<FocusHandle>,
+    _keys: Option<Subscription>,
 }
 impl Nav {
     fn set(&mut self, to: Option<usize>, cx: &mut Context<Self>) {
@@ -148,6 +151,40 @@ impl Nav {
     }
 }
 
+/// Makes the panel come right after its title for Tab, as on the web. It is drawn after
+/// everything else, so the order would be wrong without this.
+fn tab(nav: &Entity<Nav>, key: &Keystroke, window: &mut Window, cx: &mut App) {
+    let now = nav.read(cx);
+    let (Some(open), Some(inside)) = (now.open, now.inside.clone()) else {
+        return;
+    };
+    let titles = now.titles.clone();
+    let on_title = titles[open].is_focused(window);
+    let within = inside.contains_focused(window, cx);
+    if key.key != "tab" || !(on_title && !key.modifiers.shift || within) {
+        return;
+    }
+    cx.stop_propagation();
+    if on_title {
+        window.focus(&inside, cx);
+    }
+    if key.modifiers.shift {
+        window.focus_prev(cx)
+    } else {
+        window.focus_next(cx)
+    }
+    if !inside.contains_focused(window, cx) {
+        // Left the panel: back to the title, or on to the next one.
+        let to = if key.modifiers.shift { open } else { open + 1 };
+        if let Some(title) = titles.get(to) {
+            window.focus(title, cx)
+        }
+        if to != open {
+            nav.update(cx, |nav, cx| nav.set(None, cx))
+        }
+    }
+}
+
 /// How far the content comes from while it slides, as on the web.
 const SLIDE: f32 = 208.;
 
@@ -158,7 +195,17 @@ impl RenderOnce for NavigationMenu {
         let key =
             |name: String| ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), name.into());
         let count = self.entries.len();
-        let nav = window.use_keyed_state(key("nav".into()), cx, |_, _| Nav::default());
+        let nav = window.use_keyed_state(key("nav".into()), cx, |_, cx| {
+            let this = cx.weak_entity();
+            Nav {
+                _keys: Some(cx.intercept_keystrokes(move |event, window, cx| {
+                    if let Some(nav) = this.upgrade() {
+                        tab(&nav, &event.keystroke, window, cx)
+                    }
+                })),
+                ..Default::default()
+            }
+        });
         nav.update(cx, |nav, _| nav.places.resize_with(count, Default::default));
         let (open, shown, last, turns) = {
             let nav = nav.read(cx);
@@ -169,6 +216,19 @@ impl RenderOnce for NavigationMenu {
                 .map(|ix| own_focus(key(format!("title-{ix}")), window, cx))
                 .collect(),
         );
+        // Holds the links of the panel, and is no stop for Tab itself.
+        let inside = own_focus(key("inside".into()), window, cx).tab_stop(false);
+        let enter = {
+            let inside = inside.clone();
+            Rc::new(move |window: &mut Window, cx: &mut App| {
+                window.focus(&inside, cx);
+                window.focus_next(cx)
+            })
+        };
+        nav.update(cx, |nav, _| {
+            nav.titles = focuses.clone();
+            nav.inside = Some(inside.clone());
+        });
         let mut panels = vec![];
         let titles: Vec<_> = (self.entries.into_iter().enumerate())
             .map(|(ix, entry)| {
@@ -217,6 +277,7 @@ impl RenderOnce for NavigationMenu {
                 let place = nav.read(cx).places[ix].clone();
                 let (hovering, clicking, keys) = (nav.clone(), nav.clone(), nav.clone());
                 let all = focuses.clone();
+                let enter = enter.clone();
                 div()
                     .id(("title", ix))
                     .relative()
@@ -267,6 +328,9 @@ impl RenderOnce for NavigationMenu {
                                     "end" => count - 1,
                                     "down" if has_panel => {
                                         cx.stop_propagation();
+                                        if is_open {
+                                            return enter(window, cx);
+                                        }
                                         return keys.update(cx, |nav, cx| nav.set(Some(ix), cx));
                                     }
                                     "escape" if keys.read(cx).open.is_some() => {
@@ -305,10 +369,11 @@ impl RenderOnce for NavigationMenu {
         });
         let place = nav.read(cx).places.get(shown).map(|p| p.get());
         let (over_panel, dismiss, measure) = (nav.clone(), nav.clone(), nav.clone());
+        let out = nav.clone();
+        let title = focuses.get(shown).cloned();
         let slide_key = key("slide".into());
         let point = (self.indicator && !swift || swift).then_some(PopupArrow::Beak);
         let gap = px(if point.is_some() { 10. } else { 6. });
-        let root = Rc::new(Cell::new(Bounds::default()));
         let panel = floating("panel")
             .open(open.is_some())
             .at(place.filter(|p| self.separate && p.size.width > px(0.)))
@@ -382,6 +447,19 @@ impl RenderOnce for NavigationMenu {
                 .inset_0();
                 div()
                     .id("viewport")
+                    .track_focus(&inside)
+                    .on_key_down(move |event, window, cx| match &*event.keystroke.key {
+                        "escape" => {
+                            cx.stop_propagation();
+                            if let Some(title) = &title {
+                                window.focus(title, cx)
+                            }
+                            out.update(cx, |nav, cx| nav.set(None, cx))
+                        }
+                        "down" => window.focus_next(cx),
+                        "up" => window.focus_prev(cx),
+                        _ => {}
+                    })
                     .relative()
                     .flex()
                     .items_start()
@@ -398,7 +476,6 @@ impl RenderOnce for NavigationMenu {
                     }))
             });
         let leave = nav;
-        let measured = root.clone();
         div()
             .id(self.id)
             .relative()
@@ -415,11 +492,6 @@ impl RenderOnce for NavigationMenu {
                     leave.update(cx, |nav, cx| nav.hover(0, false, cx))
                 }
             })
-            .child(
-                canvas(move |bounds, _, _| measured.set(bounds), |_, _, _, _| ())
-                    .absolute()
-                    .inset_0(),
-            )
             .children(titles)
             .child(panel)
     }
@@ -515,6 +587,7 @@ impl RenderOnce for NavLink {
                 div()
                     .text_color(c.muted_foreground)
                     .line_clamp(2)
+                    .text_ellipsis()
                     .child(text)
             }))
             .children(self.children);
