@@ -29,11 +29,68 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 }
 /// What lies over the window. A menu opens next to its button, or where a row was right-clicked.
 fn panels(s: State, mut v: ui.View<Msg>) {
+    if !s.settings { tips(s, mut v) }
+    let items = menu_items(s)
+    if !shadcn(s) { swift_menu(s, items, mut v); return }
+    let t = recall.shadcn.theme(s.kit.dark)
     let spec = match s.lists {
-        .Row(_) => if s.menu.from == results_list().child("spot") { recall.shadcn.CONTEXT } else { recall.shadcn.MenuSpec { side: .Above, align: .End, gap: 6.0, least: 200.0 } }
+        .Row(_) => if on_spot(s) { recall.shadcn.CONTEXT } else { recall.shadcn.MenuSpec { side: .Above, align: .End, gap: 6.0, least: 200.0 } }
         .Recents => recall.shadcn.MenuSpec { align: .End, gap: 6.0, least: 220.0 }
+        .Choice(row) => {
+            if row < s.rows.len() { recall.shadcn.select(mut v, s.kit, t, "options", s.menu, items, chosen_option(s, row), false, |move m| .Menu(move m)) }
+            return
+        }
     }
-    recall.shadcn.menu(mut v, s.kit, recall.shadcn.theme(s.kit.dark), "menu", s.menu, menu_items(s), spec, |move m| .Menu(move m))
+    recall.shadcn.menu(mut v, s.kit, t, "menu", s.menu, items, spec, |move m| .Menu(move m))
+}
+/// The menu of a right click, which opens where the pointer was.
+fn on_spot(s: State) -> bool { s.menu.from == results_list().child("spot") }
+/// The same menu as macOS draws it.
+fn swift_menu(s: State, items: [recall.shadcn.MenuItem], mut v: ui.View<Msg>) {
+    let chosen: Option<u64> = if s.lists is .Choice(row) && row < s.rows.len() { chosen_option(s, row) } else { .None }
+    let out: Vec<recall.swift.Item> = []
+    let first: u64 = 0
+    for i in items {
+        let kind: recall.swift.Kind = match i.kind { .Label => .Header, .Separator => .Line, _ => .Action }
+        let on = i.kind == .Item && chosen == .Some(i.id)
+        if on { first = out.len() }
+        out.push(recall.swift.Item { title: i.label.clone(), kind, keys: i.shortcut.clone(), image: i.image, on })
+    }
+    let none = recall.look.Place { width: 0.0, height: 0.0 }
+    let place = match s.lists {
+        .Row(_) => if on_spot(s) { recall.look.Place { side: .Right, gap: 0.0, ..none } } else { recall.look.Place { side: .Above, align: .End, gap: 6.0, ..none } }
+        .Recents => recall.look.Place { align: .End, gap: 6.0, ..none }
+        .Choice(_) => recall.swift.picker_place(s.kit, s.menu.from, out, first)
+    }
+    let (at, of) = (s.menu.at, s.menu.from)
+    recall.swift.menu(mut v, s.kit, recall.swift.theme(s.kit.dark), "menu", of, s.menu.open, out, recall.swift.Menu { at }, place, Msg.Menu(.Close)) { act =>
+        .Menu(match act {
+            .Point(item, list) => .Over { level: 0, item, list }
+            .Away => .Off { level: 0, item: at ?? 0 }
+            .Pick(item) => .Pick { level: 0, item, list: of }
+            .Enter(list) => if at is .Some(item) { .Pick { level: 0, item, list } } else { .Halt }
+            .Step(down) => .Step { down, of }
+            .Edge(last) => .Edge { last, of }
+            .Type(ch, _) => .Type { ch, of }
+            _ => .Halt
+        })
+    }
+}
+fn tips(s: State, mut v: ui.View<Msg>) {
+    let buttons = page().child("header").child("buttons")
+    tip(s, mut v, buttons.child("clear"), "Clear the search", "")
+    tip(s, mut v, buttons.child("recent"), "Recent searches", "⌘Y")
+    tip(s, mut v, buttons.child("settings"), "Settings", "⌘,")
+    for i in 0..s.hits.len() {
+        let row = results_list().child("row${i}")
+        if i != s.picked && !v.hover_within(row) { continue }
+        if !s.hits[i].missing.is_empty() { tip(s, mut v, row.child("item"), s.hits[i].missing, "") }
+        for j in 0..s.hits[i].actions.len() { tip(s, mut v, row.child("actions").child("action${j}"), s.hits[i].says(j), "") }
+    }
+}
+fn tip(s: State, mut v: ui.View<Msg>, of: ui.Id, text: str, keys: str) {
+    if shadcn(s) { recall.shadcn.tooltip(mut v, s.kit, recall.shadcn.theme(s.kit.dark), of, text, keys) }
+    else { recall.swift.tooltip(mut v, s.kit, recall.swift.theme(s.kit.dark), of, if keys.is_empty() { text } else { "${text}  ${keys}" }) }
 }
 fn draw_search(s: State, mut v: ui.View<Msg>) {
     let cmd = ui.Mods { cmd: true }
@@ -69,7 +126,7 @@ fn draw_search(s: State, mut v: ui.View<Msg>) {
 fn header(s: State, mut v: ui.View<Msg>) {
     let p = paint(s.kit)
     // The window's own buttons sit at the left end of this row.
-    v.row("header", ui.Box { h: .Fixed(52.0), gap: 10.0, align: .Center, pad: ui.Insets { left: 90.0, right: 12.0 } }) { mut v =>
+    v.row("header", ui.Box { h: .Fixed(52.0), gap: 2.0, align: .Center, pad: ui.Insets { left: 90.0, right: 12.0 } }) { mut v =>
         if shadcn(s) { recall.look.lucide(mut v, "glass", .Search, 20.0, recall.look.mix(p.back, p.ink, 0.5)) } else {
             v.system_symbol("glass", "magnifyingglass", 20.0, 16.0, 1u8, .Color { color: p.soft })
             v.decorative()
@@ -100,7 +157,7 @@ fn header(s: State, mut v: ui.View<Msg>) {
 }
 fn hint_ink(s: State) -> ui.Color {
     let p = paint(s.kit)
-    if shadcn(s) { p.quiet } else { recall.look.mix(p.back, p.ink, 0.35) }
+    if shadcn(s) { p.quiet } else { recall.look.mix(p.back, p.ink, 0.44) }
 }
 fn header_button(s: State, mut v: ui.View<Msg>, key: str, name: str, icon: recall.lucide.Icon, symbol: str, move msg: Msg) {
     let open = key == "recent" && s.menu.open && s.lists is .Recents
@@ -272,15 +329,19 @@ fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
 }
 fn push_button(s: State, mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
     if shadcn(s) { recall.shadcn.button(mut v, s.kit, recall.shadcn.theme(s.kit.dark), key, label, recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, move msg) }
-    else { recall.shadcn.button(mut v, s.kit, recall.shadcn.theme(s.kit.dark), key, label, recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, move msg) }
+    else { recall.swift.button(mut v, s.kit, recall.swift.theme(s.kit.dark), key, label, recall.swift.ButtonSpec { size: .Large }, move msg) }
 }
 /// In place of the list when there is nothing to show.
 fn nothing(s: State, mut v: ui.View<Msg>) {
     let (title, text): (str, str) = if s.failed { ("Search isn’t available", "Findhound couldn’t reach its search engine.") }
         else if std.text.trim(s.query).is_empty() { ("No results", "Your conversations show up here once Findhound has read them.") }
         else { ("No results", "Nothing matches “${recall.look.cut(mut v, s.query, ui.Font.sized(13.0, ui.FACE_REGULAR), 240.0)}”. Try fewer words.") }
-    let icon: recall.lucide.Icon = if s.failed { .CircleAlert } else { .Search }
-    recall.shadcn.empty(mut v, recall.shadcn.theme(s.kit.dark), "none", title, text, recall.shadcn.EmptySpec { icon: .Some(icon), h: .Fill }) { mut v => if s.failed { push_button(s, mut v, "again", "Try again", .Retry) } }
+    empty(s, mut v, if s.failed { .CircleAlert } else { .Search }, if s.failed { "exclamationmark.magnifyingglass" } else { "magnifyingglass" }, title, text, s.failed, .Retry)
+}
+/// `again` adds a button that sends `msg`.
+fn empty(s: State, mut v: ui.View<Msg>, icon: recall.lucide.Icon, symbol: str, title: str, text: str, again: bool, msg: Msg) {
+    if shadcn(s) { recall.shadcn.empty(mut v, recall.shadcn.theme(s.kit.dark), "none", title, text, recall.shadcn.EmptySpec { icon: .Some(icon), h: .Fill }) { mut v => if again { push_button(s, mut v, "again", "Try Again", msg.clone()) } } }
+    else { recall.swift.empty(mut v, recall.swift.theme(s.kit.dark), "none", symbol, title, text) { mut v => if again { push_button(s, mut v, "again", "Try Again", msg.clone()) } } }
 }
 /// What the keys do for the picked result.
 fn footer(s: State, mut v: ui.View<Msg>) {

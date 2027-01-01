@@ -150,7 +150,7 @@ fn panes(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Ms
             for a in 0..2 {
                 recall.shadcn.accordion(mut v, k, t, "a${a}", [recall.shadcn.Section { title: "What does it find?" }, recall.shadcn.Section { title: "Where is it kept?" }, recall.shadcn.Section { title: "Can I share it?", disabled: a == 1 }], s.folds[a], { f => .Fold(a, f) }) { mut v, i =>
                     let texts: [str; 3] = ["Notes, chats and files that you opened before. It looks at their names first and then at what is in them.", "On this Mac. Nothing is sent anywhere.", "Yes, as a file. The other side needs the same version to open it, and can change it from then on."]
-                    recall.look.words(mut v, "text", texts[i], ui.Font { line_height: 20.0, trim_line_height: false, ..ui.Font.sized(14.0, ui.FACE_REGULAR) }, t.foreground)
+                    recall.shadcn.lines(mut v, "text", texts[i], 14.0, 20.0, ui.FACE_REGULAR, t.foreground)
                 }
             }
         }

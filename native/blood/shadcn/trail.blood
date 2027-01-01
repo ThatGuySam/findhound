@@ -1,0 +1,87 @@
+/// Ways through pages: breadcrumb and pagination.
+namespace recall.shadcn
+
+@derive(Copy, Eq, Show)
+pub enum CrumbKind {
+    Link
+    /// A link that opens a menu, with an arrow after it.
+    Menu
+    /// Three dots for the pages left out.
+    More
+    /// The page that is open.
+    Page
+}
+pub struct Crumb { label: str, kind: CrumbKind = .Link }
+/// The way to the open page. `between` is the icon that divides its parts.
+pub fn breadcrumb<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, items: [Crumb], between: recall.lucide.Icon, pick: |u64| -> Msg) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), gap: 10.0, align: .Center }) { mut v =>
+        for i in 0..items.len() {
+            if i > 0 { recall.look.lucide(mut v, "line${i}", between, 14.0, t.muted_foreground) }
+            let kind = items[i].kind
+            let id = v.scope_id().child("i${i}")
+            let hot = if kind == .Page { 1.0 } else { hover(mut v, id, "i${i}") }
+            let ink = recall.look.mix(t.muted_foreground, t.foreground, hot)
+            v.stack("i${i}", ui.Box { w: .Hug, h: .Fixed(20.0) }) { mut v =>
+                v.describe_label(items[i].label)
+                if kind == .Page { v.describe(ui.SELECTED, "") } else { v.on_click(pick(i)) }
+                ring(mut v, k, t, id, XS)
+                v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.decorative()
+                    if kind == .More { recall.look.lucide(mut v, "dots", .Ellipsis, 16.0, ink) } else { recall.look.words(mut v, "label", items[i].label, font(14.0, ui.FACE_REGULAR), ink) }
+                    if kind == .Menu { recall.look.lucide(mut v, "arrow", .ChevronDown, 14.0, ink) }
+                }
+            }
+        }
+    }
+}
+
+/// The pages to show as numbers, where 0 stands for a gap. There are always the first, the last
+/// and the ones around `at`, and never more than 7 parts, so the buttons stay in place.
+pub fn page_numbers(at: u64, count: u64) -> Vec<u64> {
+    if count <= 7 {
+        let all: Vec<u64> = []
+        for n in 0..count { all.push(n + 1) }
+        return all
+    }
+    if at <= 4 { return [1, 2, 3, 4, 5, 0, count] }
+    if at + 3 >= count { return [1, 0, count - 4, count - 3, count - 2, count - 1, count] }
+    [1, 0, at - 1, at, at + 1, 0, count]
+}
+/// `at` is the open page, counted from 1.
+pub fn pagination<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, at: u64, count: u64, pick: |u64| -> Msg) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(36.0), gap: 4.0, align: .Center }) { mut v =>
+        page_link(mut v, k, t, "previous", "Previous", .Some(.ChevronLeft), .None, false, at <= 1, pick(at - (if at > 1 { 1 } else { 0 })))
+        let numbers = page_numbers(at, count)
+        for i in 0..numbers.len() {
+            let n = numbers[i]
+            if n == 0 {
+                v.row("gap${i}", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), align: .Center, justify: .Center }) { mut v => recall.look.lucide(mut v, "dots", .Ellipsis, 16.0, t.foreground) }
+            } else { page_link(mut v, k, t, "n${n}", "${n}", .None, .None, n == at, false, pick(n)) }
+        }
+        page_link(mut v, k, t, "next", "Next", .None, .Some(.ChevronRight), false, at >= count, pick(std.num.min<u64>(at + 1, count)))
+    }
+}
+/// A button as wide as it is high, or wider for words. The open page has the outline look.
+fn page_link<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: Option<recall.lucide.Icon>, after: Option<recall.lucide.Icon>, on: bool, disabled: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key, false, disabled)
+    let (fill, fill_hot, ink, ink_hot) = paints(t, if on { .Outline } else { .Ghost })
+    let dim: f32 = if disabled { 0.5 } else { 1.0 }
+    let back = recall.look.mix(fill, fill_hot, hot)
+    let front = recall.look.over(back, recall.look.mix(ink, ink_hot, hot), dim)
+    let words = icon is .Some(_) || after is .Some(_)
+    let focused = k.focused(id)
+    let look = ui.Style { bg: if on || hot > 0.0 { .Some(back) } else { .None }, radius: MD, border_w: if on || focused { 1.0 } else { 0.0 }, border: .Some(if focused { t.ring } else { t.input }) }
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed(36.0), style: v.style(if on { shadow(.Xs, look) } else { look }) }) { mut v =>
+        if disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        v.describe_label(if words { "Go to ${if icon is .Some(_) { "previous" } else { "next" }} page" } else { "Page ${label}" })
+        if on { v.describe(ui.SELECTED, "") }
+        ring(mut v, k, t, id, MD)
+        v.row("face", ui.Box { w: .Hug, h: .Fill, min_w: 36.0, gap: 4.0, align: .Center, justify: .Center, pad: ui.Insets.xy(if words { 10.0 } else { 0.0 }, 0.0) }) { mut v =>
+            v.decorative()
+            if icon is .Some(i) { recall.look.lucide(mut v, "icon", i, 16.0, front) }
+            recall.look.words(mut v, "label", label, font(14.0, ui.FACE_MEDIUM), front)
+            if after is .Some(i) { recall.look.lucide(mut v, "after", i, 16.0, front) }
+        }
+    }
+}
