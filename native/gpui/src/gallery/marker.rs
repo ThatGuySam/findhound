@@ -1,20 +1,14 @@
 use super::*;
-use gpui::{Animation, AnimationExt, ElementId, Transformation, percentage};
+use gpui::ElementId;
 
 pub fn page(_: &mut Window, cx: &mut App) -> AnyView {
     still_page(draw, cx)
 }
 
-/// A turning circle for work in progress.
+/// A spinner for work in progress.
 pub fn busy(id: impl Into<ElementId>, size: f32, cx: &App) -> AnyElement {
-    let t = cx.theme();
-    let turn = Animation::new(std::time::Duration::from_secs(1)).repeat();
-    Icon::LoaderCircle
-        .draw(px(size), t.color.muted_foreground)
-        .with_animation(id, turn, |el, now| {
-            el.with_transformation(Transformation::rotate(percentage(now)))
-        })
-        .into_any_element()
+    let color = cx.theme().color.muted_foreground;
+    (spinner().id(id).size(px(size)).color(color)).into_any_element()
 }
 
 fn draw(_: &mut Window, cx: &mut App) -> AnyElement {

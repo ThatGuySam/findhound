@@ -47,8 +47,18 @@ pub struct Findhound {
 
 impl Findhound {
     pub fn new(data: Search, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx));
-        field.update(cx, |field, cx| field.focus(window, cx));
+        let query = data.query.clone();
+        let field = cx.new(|cx| InputState::new(window, cx).default_value(query));
+        field.update(cx, |field, cx| {
+            let end = field.text().len();
+            field.set_selected_range(end..end, cx)
+        });
+        let focus = cx.focus_handle();
+        if data.settings.is_some() {
+            focus.focus(window, cx)
+        } else {
+            field.update(cx, |field, cx| field.focus(window, cx))
+        }
         let _active = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() && std::mem::take(&mut this.hidden) {
                 let query = this.data.query.clone();
@@ -63,7 +73,7 @@ impl Findhound {
             field,
             list: ScrollHandle::new(),
             page: ScrollHandle::new(),
-            focus: cx.focus_handle(),
+            focus,
             hovered: None,
             pointing: false,
             actions: cx.new(|cx| MenuState::new(window, cx)),

@@ -211,6 +211,14 @@ RECALL_DEMO=1 ./recall-blood --headless-render blood-demo.png --frames 1
 RECALL_DEMO=1 RECALL_SNAP=gpui-demo.png cargo run --locked --features snap --manifest-path gpui/Cargo.toml
 ```
 
+GPUI draws the Mac app's window on Linux too, without a display. `RECALL_KIT` is
+`Swift` or `shadcn`, `RECALL_LOOK` is `light` or `dark`, `RECALL_SIZE` is `760x600`, and
+`RECALL_DO` holds steps to run first, such as `type venue; key down; wait 200`. The start of
+[snap.rs](gpui/src/snap.rs) lists them all.
+
+`RECALL_VIEW=kit` opens a page for every component of the GPUI kit, in a normal window or
+in a picture. Its [README](gpui/src/kit/README.md) has the rules for adding one.
+
 All three offscreen renders showed readable labels and actions. Live title-bar overlap, keyboard input, app switching and destination launches still need interactive verification.
 
 Rune and GPUI also accept `RECALL_QUERY` for a starting search and `RECALL_KEYS`
@@ -226,8 +234,12 @@ to a successful launch or copy in preferences.json beside the shared store. A se
 conversation ID is listed under the conversation's name. An ID that is not in
 the catalog, or has no name there, stays as typed. Settings can turn
 history off, which keeps saved searches until you clear them. The palette process dispatches only an action index
-for the current results. The Blood client stays open on selection. GPUI handles
-Command-Q explicitly.
+for the current results. The Blood client stays open on selection.
+
+GPUI has the same keys as the Swift app, without the preview: ⌘K or a right click lists a
+result's actions, ⌘1 to ⌘4 run them, ⌘Y lists recent searches, ⌘F selects the search,
+and Page Up, Page Down, ⌘↑ and ⌘↓ move through the list. Escape clears the
+search, then hides the app.
 
 App requests a specific destination. Web uses the selected browser. Terminal
 (formerly Resume) reopens a Codex, Claude Code, Antigravity or OpenCode
