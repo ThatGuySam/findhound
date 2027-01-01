@@ -6,6 +6,8 @@ publish = false
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00" }
 rune-headless = { git = "https://github.com/anomalyco/rune", rev = "82b73d2d929fd175a4c2fcefd82e9bb3b5ed3c00" }
+serde_json = "1"
+jiff = "1.1"
 
 # The Mac build uses this profile. Without it, drawing after a key takes ten times as long.
 [profile.dev]

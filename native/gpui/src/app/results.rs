@@ -89,7 +89,7 @@ impl Findhound {
             if y + entry.height() > from && y < to {
                 let row = match *entry {
                     Entry::Header(name) => heading(name, cx.theme()).into_any_element(),
-                    Entry::Row(i) => self.row(i, layout.grouped(), cx),
+                    Entry::Row(i) | Entry::Tall(i) => self.row(i, layout.grouped(), cx),
                 };
                 let place = div().absolute().left(px(INSET)).right(px(INSET));
                 rows.push(place.top(px(y)).h(px(entry.height())).child(row));
