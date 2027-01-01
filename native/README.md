@@ -58,7 +58,7 @@ can change with any update.
 
 ## Packaged app and releases
 
-`./package.sh` builds `dist/findhound-0.1.0.tar.gz`, one app with the Rune
+`./package.sh` builds `dist/findhound-0.1.0.tar.gz`, one app with the Swift
 interface, the finder, the helper scripts and Python. People who install it need
 nothing else. It needs Xcode, Rust, [uv](https://docs.astral.sh/uv/) and an Apple
 silicon Mac. The app's name, ID and lowest macOS version are at the top of that
@@ -92,10 +92,11 @@ The [CLI workflow](../.github/workflows/cli.yml) runs when `Cargo.toml` changes.
 builds the download, then installs and opens it on clean Macs. Its `homebrew`
 artifact holds the download and `findhound.rb`.
 
-To publish a version, raise it in `Cargo.toml` and run the workflow by hand on `main`
-with "publish" on. If every install passes, it makes a release here, such as
-`findhound-0.1.0`, with the download and `findhound.rb`. Then copy that file to
-`Formula/findhound.rb` in the tap. People run `brew install thatguysam/tap/findhound`.
+To publish a version, raise it in `Cargo.toml`, run the workflow by hand and try the
+result. Then run it again with the ID of the run that passed. It makes a release
+here from that same download, such as `findhound-0.1.0`, with `findhound.rb` beside
+it. Copy that file to `Formula/findhound.rb` in the tap. People run
+`brew install thatguysam/tap/findhound`.
 
 ### Moving to a signed app
 
@@ -192,7 +193,7 @@ anywhere on a row lights up the whole row, buttons included.
 
 `build-macos.sh` runs [icons.swift](icons.swift), which combines the icons of
 the apps installed on this Mac with the [shapes](icons/) and saves the result
-in the `icons` folder beside the index. It is compiled to target/release/recall-apps. No app artwork is
+in the `icons` folder beside the index. It is compiled to target/release/findhound-apps. No app artwork is
 stored in Git. Run the build again after changing a default app or updating
 Findhound. An app that is missing gets a colored letter. A button whose icon is not
 there shows its name instead. [The palette](../src/palette.rs) picks
@@ -380,9 +381,9 @@ The lists show only what is on this Mac, last opened first.
   Install links it in /usr/local/bin and asks for a password if that folder needs
   one. A command from Homebrew or another copy stays as it is.
 
-`recall-apps` finds the browsers and terminals and draws their icons each time
+`findhound-apps` finds the browsers and terminals and draws their icons each time
 the page opens. The times come from Spotlight and from the history files, stay
-on this Mac and are not saved. Without `recall-apps` the page lists a few common
+on this Mac and are not saved. Without `findhound-apps` the page lists a few common
 browsers without icons.
 
 [settings.py](settings.py) owns the rows and applies changes. The palette

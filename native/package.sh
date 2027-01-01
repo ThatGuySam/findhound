@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build one app that needs nothing else installed:
 #   native/package.sh
-# It includes the Rune interface, the finder, the helper scripts and Python.
+# It includes the Swift interface, the finder, the helper scripts and Python.
 #
 # SIGN_IDENTITY  A "Developer ID Application" identity. Without one the app is
 #                signed for local use only, and packed for a Homebrew formula
@@ -18,7 +18,7 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 # To rename the app, change these three.
 NAME=Findhound
 ID=lc.sam.findhound
-MIN_MACOS=14.0
+MIN_MACOS=15.0
 PYTHON=3.13
 
 [[ $(uname -sm) == "Darwin arm64" ]] || { echo "Build on an Apple silicon Mac" >&2; exit 1; }
@@ -28,7 +28,7 @@ cd "$root"
 version=$(python3 native/formula.py version)
 [[ ${1:-$version} == "$version" ]] || { echo "Cargo.toml has version $version. Change it there first." >&2; exit 2; }
 umask 022
-export MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS RECALL_NAME=$NAME
+export MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS
 source native/private.sh
 
 dist=$root/dist
@@ -38,11 +38,13 @@ contents=$app/Contents
 mkdir -p "$contents/MacOS" "$contents/Resources/app/native/icons"
 
 cargo build --locked --release
-cargo build --locked --release --manifest-path native/rune/Cargo.toml
+# The debug map holds the paths of the object files, so strip it.
+swift build -c release --package-path native/swift -Xswiftc -file-prefix-map -Xswiftc "$here=/build/src"
 install -m 755 target/release/finder "$contents/MacOS/finder"
-install -m 755 native/rune/target/release/recall-rune "$contents/MacOS/$NAME"
+install -m 755 native/swift/.build/release/Findhound "$contents/MacOS/$NAME"
+strip -S -x "$contents/MacOS/$NAME"
 # Icons come from each person's own apps, so the packaged app draws them itself.
-xcrun swiftc -O -file-prefix-map "$here=/build/src" -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
+xcrun swiftc -O -file-prefix-map "$here=/build/src" -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/findhound-apps"
 
 resources=$contents/Resources
 native/scripts.sh "$resources/app"
@@ -102,8 +104,8 @@ fi
 # Sign from the inside out. Apple checks every binary, wherever it is.
 find "$resources" -type f \( -name '*.so' -o -name '*.dylib' -o -path '*/bin/python*' \) -print0 |
   xargs -0 codesign "${options[@]}" --entitlements native/entitlements.plist
-for tool in finder recall-apps; do
-  codesign "${options[@]}" --identifier "$ID.${tool#recall-}" --entitlements native/entitlements.plist "$contents/MacOS/$tool"
+for tool in finder findhound-apps; do
+  codesign "${options[@]}" --identifier "$ID.${tool#findhound-}" --entitlements native/entitlements.plist "$contents/MacOS/$tool"
 done
 codesign "${options[@]}" --entitlements native/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"

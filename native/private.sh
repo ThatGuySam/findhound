@@ -1,7 +1,7 @@
 # Sourced by package.sh, from the repository's folder.
 # Programs hold build paths. Keep this computer's user name and folders out.
 here=$(pwd -P)
-export RECALL_CHECKOUT=/build/src
+export FINDHOUND_CHECKOUT=/build/src
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$here=/build/src"
 export CFLAGS="-ffile-prefix-map=$HOME=/build -ffile-prefix-map=$here=/build/src"
 export CXXFLAGS=$CFLAGS
