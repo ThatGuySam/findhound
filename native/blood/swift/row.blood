@@ -26,7 +26,7 @@ pub fn result<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
     let on = if spec.picked { t.on(t.picked) } else if lit { t.on(t.hover) } else { t }
     let look = v.style(ui.Style { bg: if lit { .Some(on.window) } else { .None }, radius: CORNER, corners: .Squircle })
     let missing = !item.missing.is_empty()
-    v.row(key, ui.Box { h: .Fixed(recall.item.ROW), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed(item.height()), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look }) { mut v =>
         v.on_click(send(.None))
         v.describe_label("${item.title}, ${item.source}")
         v.describe(if spec.picked { ui.SELECTED } else { 0u8 }, item.missing)
@@ -34,6 +34,10 @@ pub fn result<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
         let room = spec.width - 20.0 - 28.0 - 24.0 - BUTTONS
         v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
             marked(mut v, on, "title", recall.look.cut(mut v, item.title, title(), room), item.marks, title(), if missing { on.secondary } else { on.primary })
+            if !item.excerpt.is_empty() {
+                let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+                v.row("excerpt", ui.Box { h: .Fixed(16.0), align: .Center }) { mut v => marked(mut v, on, "words", recall.look.cut(mut v, item.excerpt, font, room), item.excerpt_marks, font, on.quiet) }
+            }
             details(mut v, on, item, room)
         }
         v.row("end", ui.Box { w: .Fixed(BUTTONS), h: .Fill, gap: 2.0, align: .Center, justify: .End }) { mut v =>
@@ -53,7 +57,7 @@ fn details<Msg>(mut v: ui.View<Msg>, t: Theme, item: recall.item.Item, room: f32
     v.row("details", ui.Box { h: .Fixed(BADGE), gap: 6.0, align: .Center }) { mut v =>
         let left = room
         if !item.open.is_empty() {
-            let text = "Open in ${item.open}"
+            let text = "Live in ${item.open}"
             left -= badge_width(mut v, text) + 6.0
             badge(mut v, t, "open", text, "circle.fill", t.green)
         }

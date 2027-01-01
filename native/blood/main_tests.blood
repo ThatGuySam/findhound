@@ -131,7 +131,7 @@ test "clicking a result opens it, also on a highlighted word" {
     take(mut s, .Some("one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n"))
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Up)
-    let item = results_list().child("row0").child("item")
+    let item = results_list().child("row0")
     let assert .Some(whole) = w.rect_of(item)
     let assert .Some(title) = w.rect_of(item.child("text").child("title"))
     // Its second word is the highlighted one.
@@ -152,14 +152,14 @@ test "pointing at a row lights it and its buttons show, without moving anything"
         let sh = ui.FakeShell {}
         for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
         let row = results_list().child("row1")
-        let text = row.child("item").child("text")
+        let text = row.child("text")
         let assert .Some(was) = w.rect_of(text)
-        assert w.rect_of(row.child("actions")) is .None
+        assert w.rect_of(row.child("end").child("action1")) is .None
         w.input_with(mut s, ui.Input.Move { x: was.x + 5.0, y: was.y + 5.0 }, draw, on)
         s.pointing = true
         for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
         let assert .Some(now) = w.rect_of(text)
-        assert w.rect_of(row.child("actions").child("action1")) is .Some(_)
+        assert w.rect_of(row.child("end").child("action1")) is .Some(_)
         assert now.x == was.x && now.y == was.y && s.picked == 0
     }
 }

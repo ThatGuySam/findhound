@@ -84,8 +84,8 @@ fn tips(s: State, mut v: ui.View<Msg>) {
     for i in 0..s.hits.len() {
         let row = results_list().child("row${i}")
         if i != s.picked && !v.hover_within(row) { continue }
-        if !s.hits[i].missing.is_empty() { tip(s, mut v, row.child("item"), s.hits[i].missing, "") }
-        for j in 0..s.hits[i].actions.len() { tip(s, mut v, row.child("actions").child("action${j}"), s.hits[i].says(j), "") }
+        if !s.hits[i].missing.is_empty() { tip(s, mut v, row, s.hits[i].missing, "") }
+        for j in 0..s.hits[i].actions.len() { tip(s, mut v, row.child("end").child("action${j}"), s.hits[i].says(j), "") }
     }
 }
 fn tip(s: State, mut v: ui.View<Msg>, of: ui.Id, text: str, keys: str) {
@@ -176,48 +176,20 @@ fn group_heading(s: State, name: str, mut v: ui.View<Msg>) {
         v.describe_heading()
     }
 }
-/// How wide four buttons are. This room is always kept free, so a title never changes length.
-fn buttons_width(s: State) -> f32 { if shadcn(s) { 4.0 * 32.0 + 3.0 * 2.0 } else { 4.0 * 30.0 + 3.0 * 2.0 } }
-fn result(s: State, i: u64, mut v: ui.View<Msg>) {
-    let item = s.hits[i]
-    let picked = i == s.picked
-    let lit = picked || s.pointing && v.hover_within(v.scope_id().child("row${i}"))
-    let p = paint(s.kit)
-    let back = if picked { p.picked } else if lit { p.hover } else { p.back }
-    let (radius, corners) = if shadcn(s) { (recall.shadcn.SM, ui.CornerShape.Rounded) } else { (recall.swift.CORNER, ui.CornerShape.Squircle) }
-    let look = v.style(ui.Style { bg: if lit { .Some(back) } else { .None }, radius, corners })
-    v.row("row${i}", ui.Box { h: .Fixed(item.height()), style: look }) { mut v =>
-        v.row("item", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets { left: 10.0, right: 10.0 } }) { mut v =>
-            v.on_click(.Go(i, .None))
-            v.on_input_masked(ui.InputMask.of(.Down)) { move e =>
-                if e.kind is .Down { button, .. } && button == .Right { .Send(.RowMenu { row: i, x: e.rect.x + e.x, y: e.rect.y + e.y }) } else { .Pass }
-            }
-            v.describe(if picked { ui.SELECTED } else { 0u8 }, "")
-            v.describe_label("${item.title}, ${item.source}")
-            source_icon(s, item, back, mut v)
-            // Around the list 16, in the row 20, the icon 28 and two gaps of 12.
-            let room = v.width() - 88.0 - buttons_width(s)
-            v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
-                title(s, item, back, room, mut v)
-                if !item.excerpt.is_empty() { excerpt(s, item, back, room, mut v) }
-                details(s, item, back, room, mut v)
-            }
-            // The heading already says today and yesterday.
-            let said = s.layout.grouped() && item.age.ends_with("day") && item.open.is_empty()
-            if !lit && !said && !item.age.is_empty() {
-                let font = if shadcn(s) { ui.Font.sized(12.0, ui.FACE_REGULAR) } else { recall.swift.detail() }
-                recall.look.words(mut v, "when", recall.item.when(item.age), font, p.quiet)
-            }
-        }
-        if lit {
-            v.row("actions", ui.Box { w: .Hug, h: .Fill, gap: 2.0, align: .Center, pad: ui.Insets { right: 10.0 } }) { mut v =>
-                for j in 0..item.actions.len() { row_button(s, i, j, back, picked, mut v) }
-            }
-        }
+/// The icons of an action, an SF Symbol and one from Lucide. An app's own picture has neither.
+fn symbols(s: State, action: recall.item.Action) -> (str, Option<recall.lucide.Icon>) {
+    match action.icon {
+        "act-details" => ("info.circle", .Some(.Info))
+        "act-folder" => ("folder", .Some(.Folder))
+        "act-copy" => ("doc.on.doc", .Some(.Copy))
+        "act-show" => ("list.bullet", .Some(.List))
+        _ => if named_icon(s, action.icon).is_none() { ("arrow.up.forward", .Some(.ArrowUpRight)) } else { ("", .None) }
     }
 }
-/// The app a result comes from, or what kind of thing it is.
-fn source_icon(s: State, item: recall.item.Item, back: ui.Color, mut v: ui.View<Msg>) {
+fn result(s: State, i: u64, mut v: ui.View<Msg>) {
+    let item = s.hits[i]
+    // The heading already says today and yesterday.
+    let date = !(s.layout.grouped() && item.age.ends_with("day") && item.open.is_empty())
     let image = app_icon(s, match item.source {
         "Codex" | "Codex Cloud" => "app-codex"
         "ChatGPT" => "app-chatgpt"
@@ -228,9 +200,45 @@ fn source_icon(s: State, item: recall.item.Item, back: ui.Color, mut v: ui.View<
         "Rex" => "app-rex"
         _ => ""
     })
-    let missing = !item.missing.is_empty()
-    if !image.is_none() { recall.swift.app_icon(mut v, "icon", image, missing); return }
-    if !shadcn(s) { recall.swift.tile(mut v, recall.swift.theme(s.kit.dark).on(back), "icon", recall.swift.source_symbol(item.source), missing); return }
+    let width = v.width() - 2.0 * recall.item.INSET
+    if shadcn(s) { command_item(s, i, image, date, width, mut v) } else {
+        let faces: Vec<recall.swift.Face> = []
+        for action in item.actions {
+            let (symbol, _) = symbols(s, action)
+            faces.push(if symbol.is_empty() { .Image(named_icon(s, action.icon)) } else { .Symbol(symbol) })
+        }
+        let spec = recall.swift.RowSpec { image, picked: i == s.picked, pointing: s.pointing, date, width, faces }
+        recall.swift.result(mut v, s.kit, recall.swift.theme(s.kit.dark), "row${i}", item, spec, |button| .Go(i, button))
+    }
+    v.on_input_masked(ui.InputMask.of(.Down)) { move e =>
+        if e.kind is .Down { button, .. } && button == .Right { .Send(.RowMenu { row: i, x: e.rect.x + e.x, y: e.rect.y + e.y }) } else { .Pass }
+    }
+}
+/// A result as an item of a Command. Its parts have the same names and places as in the Swift look.
+fn command_item(s: State, i: u64, image: ui.ImageId, date: bool, width: f32, mut v: ui.View<Msg>) {
+    let item = s.hits[i]
+    let t = recall.shadcn.theme(s.kit.dark)
+    let picked = i == s.picked
+    let lit = picked || s.pointing && v.hover_within(v.scope_id().child("row${i}"))
+    let back = if picked { t.accent } else if lit { t.fade(t.accent, 0.5) } else { t.background }
+    let look = v.style(ui.Style { bg: if lit { .Some(back) } else { .None }, radius: recall.shadcn.SM })
+    // Room for four buttons is always kept free, so a title never changes length.
+    let buttons: f32 = 4.0 * 32.0 + 3.0 * 2.0
+    let room = width - 20.0 - 28.0 - 24.0 - buttons
+    v.row("row${i}", ui.Box { h: .Fixed(item.height()), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look }) { mut v =>
+        v.on_click(.Go(i, .None))
+        v.describe_label("${item.title}, ${item.source}")
+        v.describe(if picked { ui.SELECTED } else { 0u8 }, item.missing)
+        if image.is_none() { tile(t.on(back), item, mut v) } else { recall.swift.app_icon(mut v, "icon", image, !item.missing.is_empty()) }
+        words(s, t.on(back), item, room, mut v)
+        v.row("end", ui.Box { w: .Fixed(buttons), h: .Fill, gap: 2.0, align: .Center, justify: .End }) { mut v =>
+            if lit { for j in 0..item.actions.len() { row_button(s, i, j, t.on(back), picked, mut v) } }
+            else if date && !item.age.is_empty() { recall.look.words(mut v, "when", recall.item.when(item.age), ui.Font.sized(12.0, ui.FACE_REGULAR), t.muted_foreground) }
+        }
+    }
+}
+/// What kind of thing a result without an app is.
+fn tile(t: recall.shadcn.Theme, item: recall.item.Item, mut v: ui.View<Msg>) {
     let icon: recall.lucide.Icon = match item.source {
         "Project" => .Layers
         "Section" => .Inbox
@@ -240,86 +248,44 @@ fn source_icon(s: State, item: recall.item.Item, back: ui.Color, mut v: ui.View<
         "Findhound" => .TriangleAlert
         _ => .MessageSquare
     }
-    let t = recall.shadcn.theme(s.kit.dark)
-    let tile = v.style(ui.Style { bg: .Some(t.accent), border_w: 1.0, border: .Some(t.on(t.accent).border), radius: recall.shadcn.SM })
-    v.row("icon", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: tile }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, recall.look.over(t.accent, t.foreground, if missing { 0.5 } else { 1.0 })) }
+    let look = v.style(ui.Style { bg: .Some(t.accent), border_w: 1.0, border: .Some(t.on(t.accent).border), radius: recall.shadcn.SM })
+    v.row("icon", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: look }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, t.on(t.accent).fade(t.foreground, if item.missing.is_empty() { 1.0 } else { 0.5 })) }
 }
-fn title(s: State, item: recall.item.Item, back: ui.Color, room: f32, mut v: ui.View<Msg>) {
-    let p = paint(s.kit)
-    let font = if shadcn(s) { ui.Font.sized(14.0, ui.FACE_MEDIUM) } else { recall.swift.title() }
-    let ink = if item.missing.is_empty() { p.ink } else { p.soft }
-    let text = recall.look.cut(mut v, item.title, font, room)
-    recall.swift.marked(mut v, marker(s, back), "title", text, item.marks, font, ink)
-}
-/// The words around the match, on a line of their own.
-fn excerpt(s: State, item: recall.item.Item, back: ui.Color, room: f32, mut v: ui.View<Msg>) {
-    let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
-    v.row("excerpt", ui.Box { h: .Fixed(16.0), align: .Center }) { mut v =>
-        recall.swift.marked(mut v, marker(s, back), "words", recall.look.cut(mut v, item.excerpt, font, room), item.excerpt_marks, font, paint(s.kit).quiet)
-    }
-}
-/// The theme with the color behind matched words.
-fn marker(s: State, back: ui.Color) -> recall.swift.Theme {
-    let t = recall.swift.theme(s.kit.dark).on(back)
+/// Title, the words around the match, and details.
+fn words(s: State, t: recall.shadcn.Theme, item: recall.item.Item, room: f32, mut v: ui.View<Msg>) {
     // shadcn has no mark, so this keeps to its neutral colors.
-    if shadcn(s) { t.mark = recall.look.over(back, paint(s.kit).ink, if s.kit.dark { 0.25 } else { 0.15 }) }
-    t
-}
-fn details(s: State, item: recall.item.Item, back: ui.Color, width: f32, mut v: ui.View<Msg>) {
-    let room = width
-    let gone = !item.missing.is_empty() && item.source != "Findhound"
-    // As tall as a badge, so titles sit at the same height with and without one.
-    v.row("details", ui.Box { h: .Fixed(if shadcn(s) { 18.0 } else { 16.0 }), gap: 6.0, align: .Center }) { mut v =>
-        if shadcn(s) {
-            let t = recall.shadcn.theme(s.kit.dark).on(back)
-            let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+    let marker = recall.swift.Theme { mark: t.fade(t.foreground, if s.kit.dark { 0.25 } else { 0.15 }), ..recall.swift.theme(s.kit.dark) }
+    let (large, small) = (ui.Font.sized(14.0, ui.FACE_MEDIUM), ui.Font.sized(12.0, ui.FACE_REGULAR))
+    v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
+        recall.swift.marked(mut v, marker, "title", recall.look.cut(mut v, item.title, large, room), item.marks, large, if item.missing.is_empty() { t.foreground } else { t.muted_foreground })
+        if !item.excerpt.is_empty() {
+            v.row("excerpt", ui.Box { h: .Fixed(16.0), align: .Center }) { mut v => recall.swift.marked(mut v, marker, "words", recall.look.cut(mut v, item.excerpt, small, room), item.excerpt_marks, small, t.muted_foreground) }
+        }
+        // As tall as a badge, so titles sit at the same height with and without one.
+        v.row("details", ui.Box { h: .Fixed(18.0), gap: 6.0, align: .Center }) { mut v =>
+            let left = room
             if !item.open.is_empty() {
                 let text = "Live in ${item.open}"
-                room -= v.measure_text(text, font) + 36.0
+                left -= v.measure_text(text, small) + 36.0
                 recall.shadcn.badge(mut v, s.kit, t, "open", text, recall.shadcn.BadgeSpec { variant: .Secondary, dot: .Some(recall.look.rgb(0x22c55eu32)), height: 18.0 })
             }
-            if gone {
-                room -= v.measure_text("File missing", font) + 42.0
-                recall.shadcn.badge(mut v, s.kit, t, "gone", "File missing", recall.shadcn.BadgeSpec { variant: .Outline, icon: .Some(.TriangleAlert), ink: .Some(t.destructive), height: 18.0 })
+            if !item.missing.is_empty() && item.source != "Findhound" {
+                left -= v.measure_text("File missing", small) + 42.0
+                recall.shadcn.badge(mut v, s.kit, t, "missing", "File missing", recall.shadcn.BadgeSpec { variant: .Outline, icon: .Some(.TriangleAlert), ink: .Some(t.destructive), height: 18.0 })
             }
-            recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), font, room), font, t.muted_foreground)
-        } else {
-            let t = recall.swift.theme(s.kit.dark).on(back)
-            let font = recall.swift.detail()
-            if !item.open.is_empty() { let text = "Live in ${item.open}"; room -= recall.swift.badge_width(mut v, text) + 6.0; recall.swift.badge(mut v, t, "open", text, "circle.fill", t.green) }
-            if gone { room -= recall.swift.badge_width(mut v, "File missing") + 6.0; recall.swift.badge(mut v, t, "gone", "File missing", "exclamationmark.triangle.fill", t.orange) }
-            recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), font, room), font, t.quiet)
+            recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), small, left), small, t.muted_foreground)
         }
     }
 }
 /// An action of a row, as an icon.
-fn row_button(s: State, i: u64, j: u64, back: ui.Color, picked: bool, mut v: ui.View<Msg>) {
+fn row_button(s: State, i: u64, j: u64, t: recall.shadcn.Theme, picked: bool, mut v: ui.View<Msg>) {
     let action = s.hits[i].actions[j]
-    let name = s.hits[i].says(j)
-    let (symbol, icon): (str, Option<recall.lucide.Icon>) = match action.icon {
-        "act-details" => ("info.circle", .Some(.Info))
-        "act-folder" => ("folder", .Some(.Folder))
-        "act-copy" => ("doc.on.doc", .Some(.Copy))
-        "act-show" => ("list.bullet", .Some(.List))
-        _ => ("", .None)
+    let (_, icon) = symbols(s, action)
+    // The accent would not show on the selected row, which has that color.
+    let lit = if picked { t.fade(t.foreground, if s.kit.dark { 0.10 } else { 0.08 }) } else { t.accent }
+    recall.shadcn.button_with(mut v, s.kit, t, "action${j}", s.hits[i].says(j), recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconSm, icon, rest: .Some(t.muted_foreground), lit: .Some(lit) }, .Go(i, .Some(j))) { mut v =>
+        if icon is .None { v.image("icon", ui.Size { w: 24.0, h: 20.0 }, named_icon(s, action.icon)) }
     }
-    let image = named_icon(s, action.icon)
-    let msg = Msg.Go(i, .Some(j))
-    if shadcn(s) {
-        let t = recall.shadcn.theme(s.kit.dark).on(back)
-        // The accent would not show on the selected row, which has that color.
-        let lit = if picked { recall.look.over(back, t.foreground, if s.kit.dark { 0.10 } else { 0.08 }) } else { t.accent }
-        recall.shadcn.button_with(mut v, s.kit, t, "action${j}", name, recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconSm, icon, rest: .Some(t.muted_foreground), lit: .Some(lit) }, move msg) { mut v => if icon is .None { action_face(action, image, t.muted_foreground, mut v) } }
-    } else {
-        let t = recall.swift.theme(s.kit.dark).on(back)
-        recall.swift.quiet_button(mut v, s.kit, t, "action${j}", name, ui.Box.fixed(30.0, 28.0), move msg, false) { mut v =>
-            if symbol.is_empty() { action_face(action, image, t.secondary, mut v) } else { v.system_symbol("icon", symbol, 20.0, 14.0, 1u8, .Color { color: t.secondary }) }
-        }
-    }
-}
-/// An app's icon, or the first letter of the action when none was drawn.
-fn action_face(action: recall.item.Action, image: ui.ImageId, ink: ui.Color, mut v: ui.View<Msg>) {
-    if image.is_none() { recall.look.words(mut v, "icon", action.label[0..1], recall.swift.label(), ink) } else { v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image) }
 }
 /// Rows that stand in for results while records load, in the same places as the results.
 fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
