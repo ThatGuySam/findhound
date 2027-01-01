@@ -170,6 +170,25 @@ impl Input {
     }
 }
 
+impl Input {
+    /// Make the state now, so that something around the field can read it.
+    pub(super) fn resolve(&mut self, window: &mut Window, cx: &mut App) -> Entity<InputState> {
+        let (value, password) = (self.value.clone(), self.password);
+        let make = |window: &mut Window, cx: &mut gpui::Context<InputState>| {
+            InputState::new(window, cx)
+                .default_value(value)
+                .masked(password)
+        };
+        let (given, change) = (self.state.take(), self.change.take());
+        let state = text_state(&self.id, given, change, window, cx, make);
+        self.state = Some(state.clone());
+        state
+    }
+    pub(super) fn is_off(&self) -> (bool, bool) {
+        (self.disabled, self.invalid)
+    }
+}
+
 /// The state behind a field and the latest `on_change`.
 struct Own<S> {
     state: Entity<S>,
@@ -372,21 +391,10 @@ fn selected_text(state: Entity<InputState>, t: &Theme) -> Option<impl IntoElemen
 }
 
 impl RenderOnce for Input {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = cx.theme().clone();
-        let (value, password) = (self.value, self.password);
-        let state = text_state(
-            &self.id,
-            self.state,
-            self.change,
-            window,
-            cx,
-            |window, cx| {
-                InputState::new(window, cx)
-                    .default_value(value)
-                    .masked(password)
-            },
-        );
+        let password = self.password;
+        let state = self.resolve(window, cx);
         let role = self.role.unwrap_or(if password {
             Role::PasswordInput
         } else {
