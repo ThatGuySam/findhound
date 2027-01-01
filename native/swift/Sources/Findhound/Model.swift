@@ -62,6 +62,10 @@ final class Model {
     @ObservationIgnored private var expecting: TimeInterval = 0
     @ObservationIgnored let icons = Icons()
     @ObservationIgnored let labels = Labels()
+    /// What floats above the window in the shadcn look.
+    @ObservationIgnored let popups = Popups()
+    /// Set in Settings and shared with the other apps.
+    private(set) var look = Look()
     /// What is shown next to the list. See Preview.swift.
     var preview: Preview?
     @ObservationIgnored var reading: Process?
@@ -84,12 +88,17 @@ final class Model {
 
     init(query: String = "") {
         self.query = query
+        if let kit = engine.ask("kit", within: 0.5) { look = Self.look(kit) }
         asking = true
         // The palette reads the newest items in a few milliseconds, so the window can
         // open with them in place.
         engine.search(query, within: 0.25) { reply in
             MainActor.assumeIsolated { self.receive(reply, for: query) }
         }
+    }
+
+    private static func look(_ kit: String) -> Look {
+        Look(shad: kit.trimmingCharacters(in: .whitespacesAndNewlines) == "shadcn")
     }
 
     var hits: [Item] { now.hits }
@@ -355,7 +364,7 @@ final class Model {
 
     /// Apply a change. The reply holds the settings as they now stand.
     func set(_ setting: Setting, to value: String) {
-        let rebuilds = ["start-now", "bring-back"].contains(setting.id.split(separator: ":").last)
+        let rebuilds = ["start-now", "bring-back"].contains(setting.name)
         if rebuilds {
             guard applying == nil else { return }
             applying = setting.id
@@ -382,6 +391,7 @@ final class Model {
                     self.applying = nil
                     self.settingsFailed = rows.isEmpty
                     if !rows.isEmpty { self.settings = rows }
+                    if let kit = rows.first(where: { $0.name == "kit" }) { self.look = Self.look(kit.value) }
                     // Opening settings, or adding a browser there, can draw new icons.
                     self.icons.load("apps")
                     self.iconsLoaded += 1

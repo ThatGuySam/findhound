@@ -3,27 +3,32 @@ import SwiftUI
 struct MainView: View {
     @Bindable var model: Model
     @Environment(\.openSettings) private var openSettings
+    private var look: Look { model.look }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
+            Line()
             GeometryReader { space in
                 HStack(spacing: 0) {
                     Results(model: model)
                         .frame(width: model.preview == nil ? space.size.width : Self.list(space.size.width))
                     if let preview = model.preview {
-                        Divider()
+                        Line(vertical: true)
                         PreviewPane(model: model, preview: preview)
                     }
                 }
             }
-            Divider()
+            Line()
             Footer(model: model)
         }
         .frame(minWidth: 560, minHeight: 320)
+        .foregroundStyle(look.strong)
+        .background { if look.shad { Shad.background } }
         .showsLabels(model.labels)
+        .shadPopups(model.popups)
         .ignoresSafeArea()
+        .environment(\.look, look)
     }
 
     /// How wide the list stays beside a preview.
@@ -31,10 +36,14 @@ struct MainView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+            Group {
+                if look.shad {
+                    Lucide("search", size: 20).opacity(0.5)
+                } else {
+                    Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityHidden(true)
             SearchField(text: $model.query, model: model)
                 .frame(height: 24)
             HStack(spacing: 2) {
@@ -43,20 +52,19 @@ struct MainView: View {
                         model.query = ""
                         SearchField.focus()
                     } icon: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                        Glyph(symbol: "xmark.circle.fill", lucide: "x", style: .tertiary)
                     }
                 }
                 IconButton(name: "Recent searches  ⌘Y") {
                     model.showRecent(at: Self.recent)
                 } icon: {
-                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                    Glyph(symbol: "clock.arrow.circlepath", lucide: "history")
                 }
                 .background(AnchorView(anchor: Self.recent))
                 IconButton(name: "Settings  ⌘,") { openSettings() } icon: {
-                    Image(systemName: "gearshape").foregroundStyle(.secondary)
+                    Glyph(symbol: "gearshape", lucide: "settings")
                 }
             }
-            .font(.system(size: 14, weight: .medium))
         }
         // The window's own buttons sit at the left end of this row.
         .padding(.leading, 90)
@@ -82,6 +90,7 @@ extension View {
 
 struct Results: View {
     @Bindable var model: Model
+    @Environment(\.look) private var look
 
     var body: some View {
         content
@@ -92,22 +101,19 @@ struct Results: View {
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .failed:
-            ContentUnavailableView {
-                Label("Search isn’t available", systemImage: "exclamationmark.magnifyingglass")
-            } description: {
-                Text("Findhound couldn’t reach its search engine.")
-            } actions: {
+            Notice(
+                title: "Search isn’t available", symbol: "exclamationmark.magnifyingglass", lucide: "circle-alert",
+                text: "Findhound couldn’t reach its search engine."
+            ) {
                 Button("Try Again") { model.search() }
             }
         case .loading(let others): loading(others)
         case .results where model.hits.isEmpty:
-            ContentUnavailableView {
-                Label("No results", systemImage: "magnifyingglass")
-            } description: {
-                Text(model.query.isEmpty
+            Notice(
+                title: "No results", symbol: "magnifyingglass", lucide: "search-x",
+                text: model.query.isEmpty
                     ? "Your conversations show up here once Findhound has read them."
                     : "Nothing matches “\(model.query)”. Try fewer words.")
-            }
         case .results where model.firstRead: FirstRead()
         case .results: list
         }
@@ -119,8 +125,13 @@ struct Results: View {
                 Placeholder(row: i).frame(height: Layout.row)
             }
             if others {
-                Button("Search This Device Only") { model.clickThisDevice() }
-                    .controlSize(.large)
+                Group {
+                    if look.shad {
+                        Button("Search This Device Only") { model.clickThisDevice() }.buttonStyle(.shad(.outline, .sm))
+                    } else {
+                        Button("Search This Device Only") { model.clickThisDevice() }.controlSize(.large)
+                    }
+                }
                     .frame(height: Layout.row)
             }
             Spacer(minLength: 0)
@@ -166,8 +177,8 @@ struct Results: View {
 
     private func header(_ name: String) -> some View {
         Text(name)
-            .font(Look.label)
-            .foregroundStyle(Look.quiet)
+            .font(look.label)
+            .foregroundStyle(look.quiet)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10)
             .padding(.bottom, 5)
@@ -179,53 +190,55 @@ struct Results: View {
 /// What a new user sees until the first conversations are there.
 struct FirstRead: View {
     @State private var since = Date.now
+    @Environment(\.look) private var look
 
     var body: some View {
-        ContentUnavailableView {
-            Label {
-                Text("Reading your conversations")
-            } icon: {
-                ProgressView().controlSize(.large)
-            }
-        } description: {
+        VStack(spacing: 12) {
+            if look.shad { ShadSpinner(size: 24) } else { ProgressView().controlSize(.regular) }
+            Text("Reading your conversations")
+                .font(look.shad ? Shad.lg.weight(.medium) : .system(size: 17, weight: .bold))
+            Text("They show up here by themselves. This can take a few minutes, and nothing leaves this Mac.")
+                .font(look.text)
+                .foregroundStyle(look.quiet)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 340)
             TimelineView(.periodic(from: since, by: 1)) { time in
-                VStack(spacing: 6) {
-                    Text("They show up here by themselves. This can take a few minutes, and nothing leaves this Mac.")
-                    Text(Duration.seconds(max(0, time.date.timeIntervalSince(since))),
-                        format: .time(pattern: .minuteSecond))
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
+                Text(Duration.seconds(max(0, time.date.timeIntervalSince(since))),
+                    format: .time(pattern: .minuteSecond))
+                    .font(look.detail)
+                    .monospacedDigit()
+                    .foregroundStyle(look.quiet)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: 340)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 struct Row: View {
     let model: Model
     let i: Int
+    @Environment(\.look) private var look
 
     private var item: Item { model.hits[i] }
     private var picked: Bool { model.picked == i }
     private var over: Bool { model.showsHover && model.hovered == i }
 
     /// Room for four buttons. It is always kept free, so a title never changes length.
-    private static let buttons: CGFloat = 4 * 30 + 3 * 2
+    private var buttons: CGFloat { 4 * look.button + 3 * 2 }
 
     var body: some View {
         HStack(spacing: 12) {
             SourceIcon(item: item, icons: model.icons)
             VStack(alignment: .leading, spacing: 2) {
                 Marked(pieces: item.pieces)
-                    .font(Look.title)
-                    .foregroundStyle(item.missing.isEmpty ? .primary : .secondary)
+                    .font(look.title)
+                    .foregroundStyle(item.missing.isEmpty ? look.strong : look.quiet)
                     .lineLimit(1)
                 if !item.excerpt.isEmpty {
                     Marked(pieces: item.excerptPieces)
-                        .font(Look.excerpt)
-                        .foregroundStyle(Look.quiet)
+                        .font(look.excerpt)
+                        .foregroundStyle(look.quiet)
                         .lineLimit(1)
                         .frame(height: 16)
                 }
@@ -233,11 +246,11 @@ struct Row: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // The preview has the buttons, and the list is narrow beside it.
-            if model.preview == nil { trailing.frame(width: Self.buttons, alignment: .trailing) }
+            if model.preview == nil { trailing.frame(width: buttons, alignment: .trailing) }
         }
         .padding(.horizontal, 10)
         .frame(height: item.excerpt.isEmpty ? Layout.row : Layout.tall)
-        .background(picked ? Look.picked : over ? Look.hover : .clear, in: .soft(Look.corner))
+        .background(picked ? look.picked : over ? look.hover : .clear, in: .soft(look.corner))
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { model.hovered = i } else if model.hovered == i { model.hovered = nil }
@@ -266,18 +279,18 @@ struct Row: View {
             if let place = item.open {
                 Badge(
                     text: "Live in \(place)", symbol: "circle.fill", color: .green,
-                    mark: model.icons.mark(of: place))
+                    mark: model.icons.mark(of: place), raised: picked)
             }
             if !item.missing.isEmpty && item.source != "Findhound" {
-                Badge(text: "File missing", symbol: "exclamationmark.triangle.fill", color: .orange)
+                Badge(text: "File missing", symbol: "exclamationmark.triangle.fill", color: .orange, warns: true)
             }
             Text(([item.source] + item.tags).joined(separator: "  ·  "))
-                .font(Look.detail)
-                .foregroundStyle(Look.quiet)
+                .font(look.detail)
+                .foregroundStyle(look.quiet)
                 .lineLimit(1)
         }
         // As tall as a badge, so titles sit at the same height with and without one.
-        .frame(height: Badge.height)
+        .frame(height: look.badge)
     }
 
     /// When it is from, or what can be done with it.
@@ -285,7 +298,7 @@ struct Row: View {
         if picked || over {
             HStack(spacing: 2) {
                 ForEach(Array(item.actions.enumerated()), id: \.offset) { n, action in
-                    IconButton(name: action.title(for: item)) {
+                    IconButton(name: action.title(for: item), raised: picked) {
                         model.pressedCount = item.actions.count
                         model.click(row: i, button: n)
                     } icon: {
@@ -297,8 +310,8 @@ struct Row: View {
             // The heading already says today and yesterday.
             Text(model.now.layout.grouped && item.age.hasSuffix("day") && item.open == nil
                 ? "" : Self.when(item.age))
-                .font(Look.detail)
-                .foregroundStyle(Look.quiet)
+                .font(look.detail)
+                .foregroundStyle(look.quiet)
                 .monospacedDigit()
         }
     }
@@ -318,19 +331,20 @@ struct Row: View {
 struct ActionIcon: View {
     let action: Item.Action
     let icons: Icons
+    @Environment(\.look) private var look
 
     private static let symbols = [
-        "act-details": "info.circle", "act-folder": "folder", "act-copy": "doc.on.doc",
-        "act-show": "list.bullet",
+        "act-details": ("info.circle", "info"), "act-folder": ("folder", "folder"),
+        "act-copy": ("doc.on.doc", "copy"), "act-show": ("list.bullet", "list"),
     ]
 
     var body: some View {
-        if let symbol = Self.symbols[action.icon] {
-            Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+        if let (symbol, lucide) = Self.symbols[action.icon] {
+            Glyph(symbol: symbol, lucide: lucide)
         } else if let image = icons.image(action.icon) {
             image
         } else {
-            Text(action.label.prefix(1)).font(Look.label).foregroundStyle(.secondary)
+            Text(action.label.prefix(1)).font(look.label).foregroundStyle(.secondary)
         }
     }
 }
@@ -338,10 +352,11 @@ struct ActionIcon: View {
 /// What the keys do for the picked result.
 struct Footer: View {
     let model: Model
+    @Environment(\.look) private var look
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(count).fontWeight(.regular).foregroundStyle(Look.quiet).monospacedDigit()
+            Text(count).fontWeight(.regular).foregroundStyle(look.quiet).monospacedDigit()
             Spacer()
             if model.phase == .results, !model.firstRead, let item = model.current {
                 ForEach(Array(item.actions.prefix(2).enumerated()), id: \.offset) { i, action in
@@ -359,7 +374,11 @@ struct Footer: View {
 
     static let actions = Anchor()
     static func openActions(_ model: Model) {
-        if let menu = model.actionsMenu() { actions.open(menu, above: true) }
+        if model.look.shad {
+            model.actionsMenu(row: model.picked, at: actions.frame, side: .top, align: .trailing)
+        } else if let menu = model.actionsMenu() {
+            actions.open(menu, above: true)
+        }
     }
 
     private var count: String {
@@ -369,16 +388,25 @@ struct Footer: View {
         return records == 1 ? "1 result" : "\(records) results"
     }
 
-    private func hint(_ text: String, keys: [String], run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            HStack(spacing: 4) {
-                Text(text).foregroundStyle(Look.quiet).padding(.trailing, 3)
-                ForEach(keys, id: \.self) { KeyCap($0) }
+    @ViewBuilder private func hint(_ text: String, keys: [String], run: @escaping () -> Void) -> some View {
+        if look.shad {
+            Button(action: run) {
+                Text(text)
+                HStack(spacing: 4) { ForEach(keys, id: \.self) { KeyCap($0) } }
             }
-            .padding(.horizontal, 6)
-            .frame(height: 28)
+            .buttonStyle(.shad(.ghost, .xs, quiet: true))
+            .accessibilityLabel(text)
+        } else {
+            Button(action: run) {
+                HStack(spacing: 4) {
+                    Text(text).foregroundStyle(look.quiet).padding(.trailing, 3)
+                    ForEach(keys, id: \.self) { KeyCap($0) }
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 28)
+            }
+            .buttonStyle(QuietButton())
+            .accessibilityLabel(text)
         }
-        .buttonStyle(QuietButton())
-        .accessibilityLabel(text)
     }
 }
