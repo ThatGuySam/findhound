@@ -1,7 +1,7 @@
 /// Gallery page: calendars and date pickers. Today is always June 12, 2026.
 namespace recall.gallery.dates
 
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum Msg { Days(u64, recall.shadcn.CalendarMsg), Picker(u64, recall.shadcn.DateMsg) }
 pub struct State {
     calendars: Vec<recall.shadcn.CalendarState> = calendars()
@@ -30,11 +30,11 @@ fn spec(i: u64) -> recall.shadcn.CalendarSpec {
     let plain = recall.shadcn.CalendarSpec { today: june(12) }
     match i {
         0 => plain
-        1 => recall.shadcn.CalendarSpec { choice: .Multiple, ..plain }
-        2 => recall.shadcn.CalendarSpec { choice: .Range, ..plain }
+        1 => recall.shadcn.CalendarSpec { mode: .Multiple, ..plain }
+        2 => recall.shadcn.CalendarSpec { mode: .Range, ..plain }
         3 => recall.shadcn.CalendarSpec { dropdown: true, weeks: true, ..plain }
         4 => recall.shadcn.CalendarSpec { from: .Some(june(12)), weekdays_only: true, outside: false, ..plain }
-        _ => recall.shadcn.CalendarSpec { choice: .Range, months: 2, ..plain }
+        _ => recall.shadcn.CalendarSpec { mode: .Range, months: 2, ..plain }
     }
 }
 /// The third date picker takes a range from two months.
@@ -46,7 +46,7 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     recall.gallery.section(mut v, k, "Two months", "") { mut v => framed(mut v, k, s, 5) }
     recall.gallery.section(mut v, k, "Date picker", "One day, with presets, and a range") { mut v =>
         for i in 0..3 {
-            v.scope("picker${i}", |move m: recall.shadcn.DateMsg| -> Msg { .Picker(i, m) }) { mut v =>
+            v.scope("picker${i}", |move m: recall.shadcn.DateMsg| -> Msg { .Picker(i, move m) }) { mut v =>
                 recall.shadcn.date_picker(mut v, k, recall.shadcn.theme(k.dark), "open", if i == 2 { 250.0 } else { 220.0 }, picker_spec(i), s.pickers[i])
             }
         }
@@ -56,23 +56,23 @@ fn framed(mut v: ui.View<Msg>, k: recall.look.Kit, s: State, i: u64) {
     let t = recall.shadcn.theme(k.dark)
     let look = v.style(recall.shadcn.shadow(.Sm, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.MD }))
     v.col("frame${i}", ui.Box { w: .Hug, pad: ui.Insets.all(1.0), style: look }) { mut v =>
-        v.scope("days", |move m: recall.shadcn.CalendarMsg| -> Msg { .Days(i, m) }) { mut v => recall.shadcn.calendar(mut v, k, t, "calendar", spec(i), s.calendars[i]) }
+        v.scope("days", |move m: recall.shadcn.CalendarMsg| -> Msg { .Days(i, move m) }) { mut v => recall.shadcn.calendar(mut v, k, t, "calendar", spec(i), s.calendars[i]) }
     }
 }
 /// Panels that lie above the page.
 pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
-    v.scope("lists", |move m: recall.shadcn.CalendarMsg| -> Msg { .Days(3, m) }) { mut v => recall.shadcn.calendar_lists(mut v, k, t, "list", s.calendars[3]) }
+    v.scope("lists", |move m: recall.shadcn.CalendarMsg| -> Msg { .Days(3, move m) }) { mut v => recall.shadcn.calendar_lists(mut v, k, t, "list", s.calendars[3]) }
     let presets: [(str, i64); 4] = [("Today", 0), ("Tomorrow", 1), ("In 3 days", 3), ("In a week", 7)]
     for i in 0..3 {
-        v.scope("panel${i}", |move m: recall.shadcn.DateMsg| -> Msg { .Picker(i, m) }) { mut v =>
+        v.scope("panel${i}", |move m: recall.shadcn.DateMsg| -> Msg { .Picker(i, move m) }) { mut v =>
             recall.shadcn.date_panel(mut v, k, t, "panel", picker_spec(i), s.pickers[i], if i == 1 { presets[0..4] } else { presets[0..0] })
         }
     }
 }
 pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match msg {
-        .Days(i, m) => s.calendars[i].on(spec(i), mut k, m, mut cmds)
-        .Picker(i, m) => s.pickers[i].on(picker_spec(i), mut k, m, mut cmds)
+        .Days(i, m) => cmds.scope(|move m: recall.shadcn.CalendarMsg| -> Msg { .Days(i, move m) }) { mut c => s.calendars[i].on(spec(i), mut k, move m, mut c) }
+        .Picker(i, m) => cmds.scope(|move m: recall.shadcn.DateMsg| -> Msg { .Picker(i, move m) }) { mut c => s.pickers[i].on(picker_spec(i), mut k, move m, mut c) }
     }
 }

@@ -38,10 +38,10 @@ test "dates in words" {
     assert at(2026, 6, 1).long() == "June 1st, 2026" && at(2026, 6, 12).long() == "June 12th, 2026"
     assert at(2026, 6, 22).long() == "June 22nd, 2026" && at(2026, 2, 3).brief() == "Feb 03, 2026"
 }
-fn pick(mut s: recall.shadcn.CalendarState, choice: recall.shadcn.Choice, d: recall.shadcn.Date) {
-    let cmds = ui.Cmds.new<Msg>()
+fn pick(mut s: recall.shadcn.CalendarState, mode: recall.shadcn.CalendarMode, d: recall.shadcn.Date) {
+    let cmds = ui.Cmds.new<recall.shadcn.CalendarMsg>()
     let k = recall.look.Kit {}
-    s.on(recall.shadcn.CalendarSpec { choice, today: june(12), from: .Some(june(2)) }, mut k, .Pick(d), mut cmds)
+    s.on(recall.shadcn.CalendarSpec { mode, today: june(12), from: .Some(june(2)) }, mut k, .Pick(d), mut cmds)
 }
 test "a single day, several days, and days that are blocked" {
     let s = recall.shadcn.CalendarState.new(june(12), [])

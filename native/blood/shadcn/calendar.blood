@@ -66,10 +66,10 @@ pub fn Date.brief(d: Date) -> str { "${short(month_name(d.month), 3)} ${if d.day
 // Calendar
 
 @derive(Copy, Eq, Show)
-pub enum Choice { Single, Multiple, Range }
+pub enum CalendarMode { Single, Multiple, Range }
 @derive(Copy)
 pub struct CalendarSpec {
-    choice: Choice = .Single
+    mode: CalendarMode = .Single
     today: Date
     /// How many months lie side by side.
     months: i64 = 1
@@ -89,16 +89,15 @@ fn CalendarSpec.off(c: CalendarSpec, d: Date) -> bool {
     if c.from is .Some(from) { if d.before(from) { return true } }
     c.weekdays_only && (d.weekday() == 0 || d.weekday() == 6)
 }
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum CalendarMsg {
     /// So many months on.
     Turn(i64)
     Pick(Date)
     /// The arrow keys went to this day of the calendar with this id.
     Move(Date, ui.Id)
-    /// Open the list of months, or of years.
-    List(ui.Id, bool)
-    Close
+    /// The list of months, or of years.
+    List(bool, MenuMsg)
 }
 pub struct CalendarState {
     /// The first month on show.
@@ -107,21 +106,20 @@ pub struct CalendarState {
     cursor: Date
     /// The chosen days. A range has its first and last day.
     picked: Vec<Date> = []
-    open: ui.Id = ui.NO_KEY
-    last: ui.Id = ui.NO_KEY
+    list: Menu = Menu {}
     years: bool = false
 }
 pub fn CalendarState.new(at: Date, move picked: Vec<Date>) -> CalendarState { CalendarState { shown: at.first(), cursor: at, picked: move picked } }
 fn CalendarState.shows(s: CalendarState, c: CalendarSpec, d: Date) -> bool {
     !d.before(s.shown) && d.before(s.shown.plus_months(c.months))
 }
-pub fn CalendarState.on<Msg>(mut s: CalendarState, c: CalendarSpec, mut k: recall.look.Kit, msg: CalendarMsg, mut cmds: ui.Cmds<Msg>) {
-    match msg {
-        .Turn(n) => { s.shown = s.shown.plus_months(n); s.cursor = s.cursor.plus_months(n); s.close(mut cmds) }
+pub fn CalendarState.on(mut s: CalendarState, c: CalendarSpec, mut k: recall.look.Kit, move msg: CalendarMsg, mut cmds: ui.Cmds<CalendarMsg>) {
+    match move msg {
+        .Turn(n) => s.turn(n)
         .Pick(d) => {
             if c.off(d) { return }
             if s.shows(c, d) { s.cursor = d }
-            s.picked = match c.choice {
+            s.picked = match c.mode {
                 .Single => if s.picked == [d] { [] } else { [d] }
                 .Multiple => toggled(s.picked, d)
                 .Range => ranged(s.picked, d)
@@ -133,11 +131,24 @@ pub fn CalendarState.on<Msg>(mut s: CalendarState, c: CalendarSpec, mut k: recal
             if !s.shows(c, d) { s.shown = d.first().plus_months(1 - c.months) }
             cmds.focus(day_id(base, s.shown, d))
         }
-        .List(id, years) => { k.watch(id); s.open = id; s.last = id; s.years = years }
-        .Close => s.close(mut cmds)
+        .List(years, m) => {
+            if m is .Toggle(_) { s.years = years }
+            let chosen = cmds.scope(|move m: MenuMsg| -> CalendarMsg { .List(years, move m) }) { mut c => s.list.on(mut k, s.choices(), m, mut c) }
+            if chosen is .Some(i) { s.turn(s.offer(i)) }
+        }
     }
 }
-fn CalendarState.close<Msg>(mut s: CalendarState, mut cmds: ui.Cmds<Msg>) { if s.open != ui.NO_KEY { cmds.focus(s.open) }; s.open = ui.NO_KEY }
+fn CalendarState.turn(mut s: CalendarState, months: i64) { s.shown = s.shown.plus_months(months); s.cursor = s.cursor.plus_months(months) }
+/// How many months away line `i` of the open list is: the months of this year, or the years around it.
+fn CalendarState.offer(s: CalendarState, i: u64) -> i64 { if s.years { (i.to_i64() - 6) * 12 } else { i.to_i64() + 1 - s.shown.month } }
+fn CalendarState.choices(s: CalendarState) -> Vec<MenuItem> {
+    let out: Vec<MenuItem> = []
+    for i in 0..12u64 {
+        let to = s.shown.plus_months(s.offer(i))
+        out.push(MenuItem { kind: .Check, label: if s.years { "${to.year}" } else { month_name(to.month) }, id: i, on: to == s.shown })
+    }
+    out
+}
 fn toggled(list: Vec<Date>, d: Date) -> Vec<Date> {
     let out: Vec<Date> = []
     for x in list { if x != d { out.push(x) } }
@@ -158,13 +169,13 @@ fn day_id(base: ui.Id, shown: Date, d: Date) -> ui.Id {
     base.child("months").child("month${month}").child("week${week}").child("d${d.number()}")
 }
 /// A ghost button that can lie in a panel, for what a calendar needs.
-fn calendar_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: recall.lucide.Icon, over: bool, msg: CalendarMsg) {
+fn calendar_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: recall.lucide.Icon, over: bool, move msg: CalendarMsg) {
     let id = v.scope_id().child(key)
     let hot = hover(mut v, id, key)
     let (rest, lit, ink, _) = paints(t, .Ghost)
     let look = v.style(ui.Style { bg: .Some(recall.look.mix(rest, lit, hot)), radius: MD, border_w: if k.focused(id) { 1.0 } else { 0.0 }, border: .Some(t.ring), overlay: over, blocks_input: false })
     v.stack(key, ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: look }) { mut v =>
-        v.on_click(msg)
+        v.on_click(move msg)
         v.describe_label(label)
         ring(mut v, k, t, id, MD, false, over)
         v.col("face", ui.Box { pad: ui.Insets.all(8.0) }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, ink, 0.0, over) }
@@ -233,7 +244,7 @@ fn day(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id, c
     let key = "d${d.number()}"
     let id = v.scope_id().child(key)
     let off = c.off(d)
-    let ranging = c.choice == .Range && s.picked.len() == 2
+    let ranging = c.mode == .Range && s.picked.len() == 2
     let first = ranging && d == s.picked[0]
     let last = ranging && d == s.picked[1]
     let middle = ranging && s.picked[0].before(d) && d.before(s.picked[1])
@@ -275,7 +286,7 @@ fn caption_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key
     let id = v.scope_id().child(key)
     let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD, overlay: over, blocks_input: false }))
     v.stack(key, ui.Box { w: .Hug, h: .Fixed(32.0), style: look }) { mut v =>
-        v.on_click(.List(id, years))
+        v.on_click(.List(years, .Toggle(id)))
         v.describe_label("Choose the ${if years { "year" } else { "month" }}, now ${text}")
         ring(mut v, k, t, id, MD, false, over)
         v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets { left: 8.0, right: 4.0 } }) { mut v =>
@@ -284,45 +295,27 @@ fn caption_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key
         }
     }
 }
-/// The lists of months and years. Draw them where the page draws its panels.
+/// The open list of months or years. Draw it where the page draws its panels.
 pub fn calendar_lists(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, s: CalendarState) {
-    let on = t.on(t.card)
-    recall.look.float(mut v, k, key, s.last, s.open != ui.NO_KEY, recall.look.Place { width: 160.0, height: 346.0 }, .Some(.Close)) { mut v =>
-        let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: false, bg: .Some(on.background), border_w: 1.0, border: .Some(on.border), radius: MD }))
-        v.col("list", ui.Box { style: look, pad: ui.Insets.all(5.0) }) { mut v =>
-            for i in 0..12 {
-                // Months of this year, or the years around it.
-                let n = i.to_i64()
-                let by = if s.years { (n - 6) * 12 } else { n + 1 - s.shown.month }
-                let to = s.shown.plus_months(by)
-                let id = v.scope_id().child("line${i}")
-                let lit = v.hover_within(id) || k.focused(id)
-                v.row("line${i}", ui.Box { h: .Fixed(28.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if lit { t.accent } else { on.background }), radius: SM }) }) { mut v =>
-                    v.on_click(.Turn(by))
-                    v.describe(if by == 0 { ui.SELECTED } else { 0u8 }, "")
-                    para(mut v, "text", if s.years { "${to.year}" } else { month_name(to.month) }, 14.0, ui.FACE_REGULAR, 20.0, t.foreground, .Fill, .Left, true)
-                    if by == 0 { recall.look.lucide(mut v, "check", .Check, 16.0, t.foreground, 0.0, true) }
-                }
-            }
-        }
-    }
+    let years = s.years
+    menu(mut v, k, t, key, s.list, s.choices(), MenuSpec {}) { move m => .List(years, move m) }
 }
 
 // Date picker
 
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum DateMsg { Toggle(ui.Id), Close, Calendar(CalendarMsg), Preset(i64) }
 pub struct DateState { calendar: CalendarState, open: ui.Id = ui.NO_KEY, last: ui.Id = ui.NO_KEY }
-pub fn DateState.on<Msg>(mut s: DateState, c: CalendarSpec, mut k: recall.look.Kit, msg: DateMsg, mut cmds: ui.Cmds<Msg>) {
-    match msg {
+pub fn DateState.on(mut s: DateState, c: CalendarSpec, mut k: recall.look.Kit, move msg: DateMsg, mut cmds: ui.Cmds<DateMsg>) {
+    match move msg {
         .Toggle(id) => { k.watch(id); s.last = id; s.open = if s.open == id { ui.NO_KEY } else { id } }
-        .Close => { cmds.focus(s.open); s.open = ui.NO_KEY }
-        .Calendar(m) => s.calendar.on(c, mut k, m, mut cmds)
+        .Close => { k.give_back(s.open, mut cmds); s.open = ui.NO_KEY }
+        .Calendar(m) => cmds.scope(|move m: CalendarMsg| -> DateMsg { .Calendar(move m) }) { mut c2 => s.calendar.on(c, mut k, move m, mut c2) }
         .Preset(days) => s.calendar = CalendarState.new(c.today.plus(days), [c.today.plus(days)])
     }
 }
 fn chosen_text(c: CalendarSpec, s: CalendarState) -> str {
-    if s.picked.is_empty() { "Pick a date" } else if c.choice == .Range { "${s.picked[0].brief()} - ${s.picked[1].brief()}" } else { s.picked[0].long() }
+    if s.picked.is_empty() { "Pick a date" } else if c.mode == .Range { "${s.picked[0].brief()} - ${s.picked[1].brief()}" } else { s.picked[0].long() }
 }
 /// An outline button with the chosen date.
 pub fn date_picker(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: str, w: f32, c: CalendarSpec, s: DateState) {
@@ -361,7 +354,7 @@ pub fn date_panel(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: st
             }
             let frame = v.style(ui.Style { overlay: true, blocks_input: false, border_w: if some { 1.0 } else { 0.0 }, border: .Some(on.border), radius: MD })
             v.col("frame", ui.Box { w: .Hug, pad: ui.Insets.all(if some { 1.0 } else { 0.0 }), style: frame }) { mut v =>
-                v.scope("days", |move m: CalendarMsg| -> DateMsg { .Calendar(m) }) { mut v => calendar(mut v, k, on, "calendar", CalendarSpec { overlay: true, ..c }, s.calendar) }
+                v.scope("days", |move m: CalendarMsg| -> DateMsg { .Calendar(move m) }) { mut v => calendar(mut v, k, on, "calendar", CalendarSpec { overlay: true, ..c }, s.calendar) }
             }
         }
     }
