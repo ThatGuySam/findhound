@@ -56,10 +56,7 @@ old=~/.local/bin/"$name"
 grep -F "your terminal runs another copy: $old" /tmp/app
 grep -F "mv '$old' '$old-dev'" /tmp/app
 mv "$old" "$old-dev"
-"$new" app 2>&1 | grep "brew link $name"
-# Homebrew says itself that the file by hand needs this.
-brew link "$name" 2>&1 | tee /tmp/link || true
-grep -q -- "--overwrite" /tmp/link
+"$new" app 2>&1 | grep -F "brew link --overwrite $name"
 brew link --overwrite "$name"
 hash -r
 [[ $(command -v "$name") == "$here/bin/$name" ]]
