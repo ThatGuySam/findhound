@@ -89,7 +89,7 @@ impl Findhound {
             if y + entry.height() > from && y < to {
                 let row = match *entry {
                     Entry::Header(name) => heading(name, cx.theme()).into_any_element(),
-                    Entry::Row(i) | Entry::Tall(i) => self.row(i, layout.grouped(), cx),
+                    Entry::Row(i) | Entry::Tall(i) => self.row(i, layout.grouped(), window, cx),
                 };
                 let place = div().absolute().left(px(INSET)).right(px(INSET));
                 rows.push(place.top(px(y)).h(px(entry.height())).child(row));
@@ -114,7 +114,13 @@ impl Findhound {
             .into_any_element()
     }
 
-    fn row(&self, i: usize, grouped: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn row(
+        &self,
+        i: usize,
+        grouped: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let t = cx.theme().clone();
         let c = &t.color;
         let item = &self.data.hits[i];
@@ -163,6 +169,13 @@ impl Findhound {
                 c.foreground
             })
             .child(marked(&item.title, &item.marks, &t));
+        let excerpt = (!item.excerpt.is_empty()).then(|| {
+            div()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(c.quiet)
+                .child(marked(&item.excerpt, &item.excerpt_marks, &t))
+        });
         let words = div()
             .flex()
             .flex_col()
@@ -170,10 +183,13 @@ impl Findhound {
             .min_w_0()
             .gap(px(t.pick(2., 1.)))
             .child(title)
+            .children(excerpt)
             .child(details);
         // Room for four buttons is always kept free, so a title never changes length.
         let side = t.pick(30., 32.);
         let count = list::BUTTONS as f32;
+        // The preview has the buttons, and the list is narrow beside it.
+        let narrow = self.pane.is_some();
         let end = div()
             .flex()
             .flex_none()
@@ -216,6 +232,18 @@ impl Findhound {
         } else {
             clear()
         };
+        // Goes along when the button under the pointer is pressed.
+        let reached = self
+            .reaching
+            .as_ref()
+            .is_some_and(|with| with.number == self.data.number() && with.rows.contains(&i));
+        let lit = f32::from(reached as u8) * 0.7;
+        let lit = toward(("row", i), "reached", lit, t.quick(), window, cx);
+        let edge = (lit > 0.).then(|| {
+            plate(t.pick(t.radius.lg, t.radius.sm))
+                .border(c.primary.opacity(lit))
+                .border_widths(gpui::Edges::all(px(1.5)))
+        });
         let row = div()
             .id(("row", i))
             .role(Role::ListBoxOption)
@@ -235,8 +263,13 @@ impl Findhound {
                 }
                 cx.notify()
             }))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.act(window, cx, |data| data.click(i, None))
+            .on_click(cx.listener(move |this, e: &gpui::ClickEvent, window, cx| {
+                let second = e.click_count() > 1;
+                let Some((number, row)) = this.data.click_row(i, second) else {
+                    return this.sync(window, cx);
+                };
+                this.clicked = Some((e.position(), number, row));
+                this.show(number, row, window, cx)
             }))
             .on_mouse_down(
                 MouseButton::Right,
@@ -248,7 +281,8 @@ impl Findhound {
             .child(plate(t.pick(t.radius.lg, t.radius.sm)).bg(back))
             .child(tile)
             .child(words)
-            .child(end);
+            .children((!narrow).then_some(end))
+            .children(edge);
         if missing {
             return tooltip(("why", i), item.missing.clone())
                 .align(PopupAlign::Start)
@@ -320,7 +354,7 @@ fn heading(name: &'static str, t: &Theme) -> impl IntoElement {
         .child(name)
 }
 
-fn nothing(icon: Icon, title: &'static str, text: String) -> Empty {
+pub(super) fn nothing(icon: Icon, title: &'static str, text: String) -> Empty {
     empty().child(
         empty_header()
             .child(empty_icon(icon))

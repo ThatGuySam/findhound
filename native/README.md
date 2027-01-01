@@ -32,7 +32,7 @@ Use the Findhound checkout under `~/findhound`. Run `./build-macos.sh` here with
 
 ## Start a chat with what was found
 
-The Ask buttons in the Swift app open a new chat in an AI app, with the five best
+The Ask buttons in the Swift and GPUI apps open a new chat in an AI app, with the five best
 results of the search in its message box. Beside a preview, and in the menu of a row,
 they hand over that one conversation. The rows that go along get an outline while the
 pointer is on a button. [handoff.py](handoff.py) writes the message and never sends it:
@@ -289,7 +289,13 @@ the catalog, or has no name there, stays as typed. Settings can turn
 history off, which keeps saved searches until you clear them. The palette process dispatches only an action index
 for the current results. The Blood client stays open on selection.
 
-Rune and GPUI have the same keys as the Swift app, without the preview: ⌘K or a right click lists a
+GPUI previews and hands over as the Swift app does, by the rules in [preview.rs](preview.rs).
+A click shows the passage, a second one or Return opens the result. ⌘P shows and closes the
+preview, and so does the right arrow at the end of the words and Escape. ⌘G and ⇧⌘G go
+through the matches, ⌘N starts a chat with the first app, and ⌘C copies text selected in the
+preview.
+
+Rune and GPUI have the same keys as the Swift app otherwise: ⌘K or a right click lists a
 result's actions, ⌘1 to ⌘4 run them, ⌘Y lists recent searches, ⌘F selects the search,
 and Page Up, Page Down, ⌘↑ and ⌘↓ move through the list. Escape clears the
 search, then hides the app.
