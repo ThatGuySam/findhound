@@ -161,3 +161,13 @@ test "a toast's buttons work, and one that is loading stays until it is done" {
     pass(mut t, 4800)
     assert t.s.dialogs.toasts.list.len() == 0
 }
+test "a toast that comes right after the last one left stays as long" {
+    let s = recall.shadcn.Toasts {}
+    let k = recall.look.Kit {}
+    let cmds: ui.Cmds<recall.shadcn.ToastMsg> = ui.Cmds.new()
+    let id = s.show(mut k, note(0), mut cmds)
+    let _ = s.on(.Drop(id), mut cmds)
+    let _ = s.show(mut k, note(0), mut cmds)
+    // The two that bring them in, and only one tick.
+    assert cmds.len() == 3
+}

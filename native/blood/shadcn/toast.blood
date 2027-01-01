@@ -25,6 +25,8 @@ pub struct Toasts {
     open: bool = false
     leaving: bool = false
     turn: u64 = 0
+    /// A `Tick` is on its way, and there must be only one.
+    ticking: bool = false
 }
 @derive(Copy, Eq, Show)
 pub enum ToastMsg {
@@ -40,7 +42,7 @@ pub enum ToastMsg {
 const TICK: u64 = 250
 /// Shows it, and gives back its id for `change`.
 pub fn Toasts.show(mut s: Toasts, mut k: recall.look.Kit, move note: Note, mut cmds: ui.Cmds<ToastMsg>) -> u64 {
-    if s.list.len() == 0 { cmds.after(std.time.millis(TICK.to_i64()), .Tick) }
+    if !s.ticking { s.ticking = true; cmds.after(std.time.millis(TICK.to_i64()), .Tick) }
     s.last += 1
     let left = note.ms
     s.list.push(Toast { id: s.last, note: move note, left })
@@ -61,7 +63,7 @@ pub fn Toasts.on(mut s: Toasts, msg: ToastMsg, mut cmds: ui.Cmds<ToastMsg>) -> O
     match msg {
         .Enter(id) => { for x in mut s.list { if x.id == id { x.here = true } } }
         .Tick => {
-            if s.list.len() == 0 { return .None }
+            if s.list.len() == 0 { s.ticking = false; return .None }
             cmds.after(std.time.millis(TICK.to_i64()), .Tick)
             if s.open { return .None }
             let over: Vec<u64> = []
