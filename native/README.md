@@ -32,7 +32,7 @@ Use the Findhound checkout under `~/findhound`. Run `./build-macos.sh` here with
 
 ## Start a chat with what was found
 
-The Ask buttons in the Swift, GPUI and Rune apps open a new chat in an AI app, with the
+The Ask buttons in all four apps open a new chat in an AI app, with the
 five best results of the search in its message box. Beside a preview, and in the menu of a row,
 they hand over that one conversation. The rows that go along get an outline while the
 pointer is on a button. [handoff.py](handoff.py) writes the message and never sends it:
@@ -295,7 +295,7 @@ Blood does too, and [preview.blood](blood/preview.blood), [prose.blood](blood/pr
 A click shows the passage, a second one or Return opens the result. ⌘P shows and closes the
 preview, and so does the right arrow at the end of the words and Escape. ⌘G and ⇧⌘G go
 through the matches, ⌘N starts a chat with the first app, and ⌘C copies text selected in the
-preview.
+preview. Blood can't select text there.
 
 Rune and GPUI have the same keys as the Swift app otherwise: ⌘K or a right click lists a
 result's actions, ⌘1 to ⌘4 run them, ⌘Y lists recent searches, ⌘F selects the search,
