@@ -19,9 +19,9 @@ pub fn Choice.follow<Msg>(c: Choice, mut cmds: ui.Cmds<Msg>) -> u64 {
 /// Which arrow keys move through a group.
 @derive(Copy, Eq, Show)
 pub enum Axis { Across, Down, Both }
-/// Arrow keys, Home and End for control `at` of `n`, going around at the ends. The controls are
-/// children of `group` named i0, i1 and so on. Bits of `off` are the ones to skip.
-fn travel<Msg>(mut v: ui.View<Msg>, group: ui.Id, at: u64, n: u64, off: u64, axis: Axis, pick: |Choice| -> Msg) {
+/// Where the arrow keys, Home and End lead from control `at` of `n`, going around at the ends.
+/// Bits of `off` are the ones to skip.
+fn stops(at: u64, n: u64, off: u64, axis: Axis) -> Vec<(ui.KeyIn, u64)> {
     let (next, last, first, end) = (at, at, at, at)
     for i in 0..n {
         if (off >> i) & 1 == 1 { continue }
@@ -31,11 +31,15 @@ fn travel<Msg>(mut v: ui.View<Msg>, group: ui.Id, at: u64, n: u64, off: u64, axi
         if next == at || (i + n - at - 1) % n < (next + n - at - 1) % n { next = i }
         if last == at || (at + n - i - 1) % n < (at + n - last - 1) % n { last = i }
     }
-    let keys: [(ui.KeyIn, u64, bool); 6] = [
-        (.Right, next, axis != .Down), (.Left, last, axis != .Down), (.Down, next, axis != .Across)
-        (.Up, last, axis != .Across), (.Home, first, true), (.End, end, true)
-    ]
-    for (key, to, used) in keys { if used { v.on_key(key, ui.Mods {}, pick(.Go(to, group.child("i${to}")))) } }
+    let out: Vec<(ui.KeyIn, u64)> = [(.Home, first), (.End, end)]
+    if axis != .Down { out.push((.Right, next)); out.push((.Left, last)) }
+    if axis != .Across { out.push((.Down, next)); out.push((.Up, last)) }
+    out
+}
+/// Binds those keys to the control that was just drawn. The controls are children of `group`
+/// named i0, i1 and so on.
+fn travel<Msg>(mut v: ui.View<Msg>, group: ui.Id, at: u64, n: u64, off: u64, axis: Axis, pick: |Choice| -> Msg) {
+    for (key, to) in stops(at, n, off, axis) { v.on_key(key, ui.Mods {}, pick(.Go(to, group.child("i${to}")))) }
 }
 /// A row, or a column when `down`.
 @inline
@@ -200,4 +204,99 @@ fn ends(i: u64, n: u64, r: f32, vertical: bool) -> ui.CornerRadii {
     let a = if i == 0 { r } else { 0.0 }
     let b = if i + 1 == n { r } else { 0.0 }
     if vertical { ui.CornerRadii.new(a, a, b, b) } else { ui.CornerRadii.new(a, b, b, a) }
+}
+
+// Checkbox and radio group
+
+@derive(Copy, Eq, Show)
+pub enum Check { Off, On, Mixed }
+/// A frame around a checkbox or radio button and its text. It fills the width and lights up
+/// with its control.
+@derive(Copy, Eq, Show)
+pub enum Card { None, Plain, Blue }
+@derive(Copy)
+pub struct MarkSpec {
+    disabled: bool = false
+    invalid: bool = false
+    /// Shows just the mark, as in a table. The label is still its name.
+    bare: bool = false
+    card: Card = .None
+}
+/// The box, or the circle of a radio button.
+fn mark<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, state: Check, round: bool, spec: MarkSpec) {
+    let on = state != .Off
+    let blue = spec.card == .Blue
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let full = if blue { recall.look.rgb(if t.dark { 0x1447e6u32 } else { 0x155dfcu32 }) } else { t.primary }
+    let filled = on && !round
+    let edge = if filled { full } else if spec.invalid { t.destructive } else if k.focused(id) { t.ring } else { t.input }
+    let back = t.fade(if filled { full } else { t.field() }, dim)
+    let radius: f32 = if round { 8.0 } else { 4.0 }
+    let look = ui.Style { bg: .Some(back), border_w: 1.0, border: .Some(t.fade(edge, dim)), radius }
+    v.stack("mark", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), style: v.style(if spec.disabled { look } else { shadow(.Xs, look) }) }) { mut v =>
+        v.decorative()
+        ring(mut v, k, t, id, radius, spec.invalid, false, .Some(ui.Size { w: 16.0, h: 16.0 }))
+        if on {
+            v.row("middle", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                if round { v.rect("dot", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: v.style(ui.Style { bg: .Some(recall.look.over(back, full, dim)), radius: 4.0 }) }) }
+                else { recall.look.lucide(mut v, "check", if state == .Mixed { .Minus } else { .Check }, 14.0, recall.look.over(back, if blue { recall.look.rgb(0xffffffu32) } else { t.primary_foreground }, dim)) }
+            }
+        }
+    }
+}
+/// A mark with its text, all of it one control. In a card, the circle is at the end.
+fn marked<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, detail: str, state: Check, round: bool, spec: MarkSpec) {
+    let id = v.scope_id().child(key)
+    let on = state != .Off
+    let blue = spec.card == .Blue
+    let (frame, fill): (ui.Color, ui.Color) = if !on { (t.border, if blue && !spec.disabled && v.hover_within(id) { t.fade(t.accent, 0.5) } else { t.background }) }
+        else if blue { (recall.look.rgb(if t.dark { 0x1c398eu32 } else { 0x155dfcu32 }), recall.look.rgb(if t.dark { 0x162456u32 } else { 0xeff6ffu32 })) }
+        else { (t.primary, t.fade(t.primary, if t.dark { 0.10 } else { 0.05 })) }
+    let card = spec.card != .None
+    let here = if card { t.on(fill) } else { t }
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let style = v.style(if card { ui.Style { bg: .Some(fill), border_w: 1.0, border: .Some(t.fade(frame, dim)), radius: if blue { LG } else { MD } } } else { ui.Style {} })
+    // The card's own inside, 12 or 16, and its border.
+    let side: f32 = if blue { 13.0 } else if card { 17.0 } else { 0.0 }
+    let tight = !card || blue
+    let w = if card { ui.Sizing.Fill } else { ui.Sizing.Hug }
+    v.stack(key, ui.Box { w, h: .Hug, style }) { mut v =>
+        v.describe_label(label)
+        v.row("line", ui.Box { w, h: .Hug, gap: 12.0, align: if detail.is_empty() { .Center } else { .Start }, pad: ui.Insets.all(side) }) { mut v =>
+            if !(card && round) { mark(mut v, k, here, id, state, round, spec) }
+            if !spec.bare {
+                v.col("text", ui.Box { w, h: .Hug, gap: if card { 6.0 } else { 8.0 } }) { mut v =>
+                    v.decorative()
+                    recall.look.words(mut v, "label", label, if detail.is_empty() { font(14.0, ui.FACE_MEDIUM) } else { lines(14.0, if tight { 14.0 } else { 19.0 }, ui.FACE_MEDIUM) }, here.fade(t.foreground, dim))
+                    if !detail.is_empty() { recall.look.words(mut v, "detail", detail, lines(14.0, if tight { 20.0 } else { 21.0 }, ui.FACE_REGULAR), here.fade(t.muted_foreground, dim)) }
+                }
+            }
+            if card && round { mark(mut v, k, here, id, state, round, spec) }
+        }
+    }
+}
+/// `detail` is a second, quieter line. It can be empty.
+pub fn checkbox<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, detail: str, state: Check, spec: MarkSpec, move msg: Msg) {
+    marked(mut v, k, t, key, label, detail, state, false, spec)
+    if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+    v.describe(if state == .Off { 0u8 } else { ui.CHECKED }, if state == .Mixed { "mixed" } else { "" })
+}
+pub struct Radio { label: str, detail: str = "", disabled: bool = false }
+/// One of several. `at` is the chosen one, or any number past the end for none. Arrow keys
+/// choose as they move, so `pick` means the same for both kinds of `Choice`.
+pub fn radio_group<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, items: [Radio], at: u64, spec: MarkSpec, pick: |Choice| -> Msg) {
+    let group = v.scope_id().child(key)
+    let n = items.len()
+    let off: u64 = 0
+    for i in 0..n { if spec.disabled || items[i].disabled { off |= 1u64 << i } }
+    v.col(key, ui.Box { w: if spec.card == .None { .Hug } else { .Fill }, h: .Hug, gap: 12.0 }) { mut v =>
+        for i in 0..n {
+            let on = i == at
+            let spec = MarkSpec { disabled: (off >> i) & 1 == 1, ..spec }
+            marked(mut v, k, t, "i${i}", items[i].label, items[i].detail, if on { .On } else { .Off }, true, spec)
+            if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(pick(.Pick(i))) }
+            v.describe_radio(on)
+            travel(mut v, group, i, n, off, .Both, pick)
+        }
+    }
 }
