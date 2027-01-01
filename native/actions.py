@@ -394,8 +394,12 @@ def main():
         print(dialog("Recent searches", labels) if labels else "")
     else:
         # Finders built before December 31 do not send the ID.
-        source, label, value, query, *uid = json.load(sys.stdin)
-        cmd = destination(source, label, value, uid[0] if uid else "", prefs())
+        source, label, value, query, *more = json.load(sys.stdin)
+        uid, line = [*more, "", 0][:2]
+        if label == "File" and line:
+            # The app asks for a line only when VS Code opens this kind of file.
+            label, value = "Editor", f"vscode://file{urlsplit(value).path}:{line}"
+        cmd = destination(source, label, value, uid, prefs())
         if not os.getenv("RECALL_DRY_RUN"):
             subprocess.run(
                 cmd,

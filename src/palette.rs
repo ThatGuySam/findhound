@@ -401,6 +401,41 @@ fn kit() -> &'static str {
     }
 }
 
+/// What an app needs to show a result before anyone opens it, as one line of JSON. The
+/// app passes it on to `finder preview`, which reads the conversation. That can take a
+/// second, and searches must not wait for it.
+fn preview(doc: &Value, query: &str) -> Value {
+    let query = tags::parse(query).0.to_lowercase();
+    let terms: Vec<_> = super::words(&query).take(16).collect();
+    let source = doc["source"].as_str().unwrap_or("");
+    let actions: Vec<_> = actions(doc)
+        .into_iter()
+        .map(|(label, value)| {
+            serde_json::json!({"label": label, "icon": icon(source, label, value), "hint": hint(doc, label, value)})
+        })
+        .collect();
+    serde_json::json!({"doc": doc, "terms": terms, "actions": actions, "limits": limits(doc)})
+}
+
+/// Why a Claude Code chat can't be opened in the Claude app or on its website.
+fn limits(doc: &Value) -> Vec<&'static str> {
+    let mut out = vec![];
+    if doc["source"] == "Claude Code" && missing::reason(doc).is_empty() {
+        let has = |label: &str| actions(doc).iter().any(|a| a.0 == label);
+        if doc["away"] == true {
+            return vec!["This chat is on another computer."];
+        }
+        let in_app = doc["open"].as_str().is_some_and(|v| v.starts_with(CLAUDE));
+        if !has("App") && !in_app {
+            out.push("The Claude app has not been used on this computer.");
+        }
+        if !has("Web") {
+            out.push("Not on claude.ai, because Remote Control was not on.");
+        }
+    }
+    out
+}
+
 /// A row without actions, in the format of row().
 const FIRST: &str = "Reading your conversations for the first time\t\
     Type again in a moment to search them\t\t\t\t\t\t,,,,\t\n";
@@ -564,12 +599,22 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 out.flush()?;
                 continue;
             }
+            if let Some(i) = control.strip_prefix("preview:") {
+                if let Some((list, doc)) = seen(&sent, i) {
+                    writeln!(out, "{}", preview(doc, &list.query))?;
+                }
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            // An action can name the line to open a file at, as in 3/0:2@120.
             let picked = control.split_once(':').and_then(|(row, action)| {
+                let (action, line) = action.split_once('@').unwrap_or((action, ""));
                 let (list, doc) = seen(&sent, row)?;
                 let (label, value) = *actions(doc).get(action.parse::<usize>().ok()?)?;
-                Some((list, doc, label, value))
+                Some((list, doc, label, value, line.parse::<u32>().unwrap_or(0)))
             });
-            if let Some((list, doc, label, value)) = picked {
+            if let Some((list, doc, label, value, line)) = picked {
                 let mut child = adapter
                     .arg("open")
                     .stdin(Stdio::piped())
@@ -577,7 +622,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                     .spawn()?;
                 let _ = serde_json::to_writer(
                     child.stdin.take().unwrap(),
-                    &serde_json::json!([doc["source"], label, value, list.query, doc["uid"]]),
+                    &serde_json::json!([doc["source"], label, value, list.query, doc["uid"], line]),
                 );
                 jobs.push(child);
             }
@@ -802,6 +847,17 @@ fn recent_searches_show_names() {
     assert!(twins.iter().any(|(_, q)| *q == id(2) || *q == id(3)));
     // A name that would not find the conversation keeps searching by ID.
     assert_eq!(show(&[id(5)]), [pair("status:done calendar", &id(5))]);
+}
+
+#[test]
+fn a_preview_says_where_a_chat_can_not_open() {
+    let m = serde_json::json!({"source":"Claude Code","uid":"123456","title":"Plan","links":{"Claude app":"claude://resume?session=123456","File":"file:///x"}});
+    let shown = preview(&m, "Site project:a plan");
+    assert_eq!(shown["terms"], serde_json::json!(["site", "plan"]));
+    assert_eq!(shown["actions"][0]["icon"], "app-claude");
+    assert_eq!(shown["limits"].as_array().unwrap().len(), 1);
+    let m = serde_json::json!({"source":"Codex","uid":"123456","links":{}});
+    assert!(limits(&m).is_empty());
 }
 
 #[test]

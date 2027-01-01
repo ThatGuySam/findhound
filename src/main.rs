@@ -595,8 +595,9 @@ fn run() -> io::Result<()> {
     if cmd == "app" {
         return app::open();
     }
-    if matches!(cmd, "config" | "store" | "resume" | "audit") {
+    if matches!(cmd, "config" | "store" | "resume" | "audit" | "preview") {
         let script = match cmd {
+            "preview" => "native/preview.py", // For the apps. See palette::preview.
             "audit" => "review.py",
             "config" => "configure.py",
             "store" => "store.py",
