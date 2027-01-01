@@ -7,7 +7,8 @@ pub enum Look { Swift, Shadcn }
 pub fn Look.named(name: str) -> Look { if name == "shadcn" { .Shadcn } else { .Swift } }
 
 /// A control that opened something, and where it was last.
-pub struct Anchor { id: ui.Id, rect: Option<ui.Rect>, tip: bool = false }
+/// With `link` it is the thing whose style has this id as its `focus_for`.
+pub struct Anchor { id: ui.Id, rect: Option<ui.Rect>, tip: bool = false, link: bool = false }
 /// A list whose place is watched: how far it is scrolled, how far it can be, and what to do next.
 /// `of` is any id, which the list's style has as its `focus_for`.
 pub struct Roll { of: ui.Id, list: ui.Id = ui.NO_KEY, at: f32 = 0.0, most: f32 = 0.0, by: f32 = 0.0, row: Option<u64> = .None }
@@ -33,8 +34,8 @@ pub struct Kit {
     /// Gets focus back from a panel, so it shows no tooltip. After a click it shows no ring either.
     back: ui.Id = ui.NO_KEY
     quiet: bool = false
-    /// A panel just opened from this control, and the first one in it should get focus.
-    enters: ui.Id = ui.NO_KEY
+    /// A panel just opened, and its first control should get focus.
+    enters: bool = false
 }
 pub fn Kit.focused(k: Kit, id: ui.Id) -> bool { k.focus == id && k.focus != ui.NO_KEY }
 /// Remember where a control is, because a panel is about to open from it.
@@ -52,16 +53,21 @@ pub fn Kit.pin(mut k: Kit, id: ui.Id, at: ui.Rect) {
     k.watch(id)
     for a in mut k.anchors { if a.id == id { a.rect = .Some(at) } }
 }
+/// Measure the thing whose style has this id as its `focus_for`.
+pub fn Kit.measure(mut k: Kit, id: ui.Id) {
+    for a in k.anchors { if a.id == id { return } }
+    k.anchors.push(Anchor { id, rect: .None, link: true })
+}
 /// Give focus back to the control that a panel opened from. The ring only shows if it did before.
 pub fn Kit.give_back<Msg>(mut k: Kit, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
-    k.enters = ui.NO_KEY
+    k.enters = false
     k.back = id
     k.quiet = !k.focused(id)
     cmds.focus(id)
 }
 /// Focus the first control of the panel that is about to open. Blood keeps Tab inside of it.
 pub fn Kit.enter(mut k: Kit, from: ui.Id) {
-    k.enters = from
+    k.enters = true
     k.quiet = !k.focused(from)
 }
 fn roll_of(mut k: Kit, of: ui.Id) -> u64 {
@@ -83,7 +89,7 @@ pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
 }
 /// Call before each draw. Notes what has focus and where the watched controls are.
 pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
-    if k.enters != ui.NO_KEY { step_in(mut scene, mut k) } else {
+    if k.enters { step_in(mut scene, mut k) } else {
         if k.quiet && scene.focused() == k.back { scene.eph.pointer_focus = true }
         k.quiet = false
     }
@@ -96,12 +102,19 @@ pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
     k.focus_size = size
     k.held = scene.drag_id()
     for i in 0..k.anchors.len() {
-        let now = scene.rect_of(k.anchors[i].id)
+        let id = k.anchors[i].id
+        let now = if k.anchors[i].link { linked(scene, id) } else { scene.rect_of(id) }
         // A control that is gone keeps its place while its panel fades out.
         if now is .Some(_) && now != k.anchors[i].rect { k.anchors[i].rect = now; changed = true }
     }
     for i in 0..k.rolls.len() { if turn(mut scene, mut k.rolls[i]) { changed = true } }
     if changed { scene.invalidate() }
+}
+fn linked<Msg>(scene: ui.Scene<Msg>, id: ui.Id) -> Option<ui.Rect> {
+    let here = false
+    for st in scene.slab.v.decl.styles { if st.focus_for == id { here = true } }
+    if here { for i in 0..scene.slab.v.decl.len() { if scene.slab.v.decl.style_of(i).focus_for == id { return scene.rect_of(scene.slab.v.decl.id[i]) } } }
+    .None
 }
 /// It waits until the panel is there, which takes the control it opened from out of the reach of Tab.
 fn step_in<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
@@ -110,7 +123,7 @@ fn step_in<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
     for target in scene.routing.displayed.tabs { if target.owner.key == scene.focused().bits { return } }
     if scene.routing.displayed.tabs.len() == 0 { return }
     let owner = scene.routing.displayed.tabs[0].owner
-    k.enters = ui.NO_KEY
+    k.enters = false
     scene.eph.pointer_focus = k.quiet
     k.quiet = false
     scene.eph.focus = ui.Id { bits: owner.key }
