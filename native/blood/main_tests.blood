@@ -65,8 +65,8 @@ test "typing goes back to the search after settings close" {
 fn hit(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
     let sh = ui.FakeShell {}
     s.target = ""
-    // A menu needs a frame to find its control, and one more to open.
-    for _ in 0..3 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
+    // Let whatever opens or closes finish.
+    for i in 1..4 { w.input_with(mut s, ui.Input.Tick { now_ns: w.now_ns + i * 100000000 }, draw, on); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
     let assert .Some(r) = w.rect_of(id)
     w.input_with(mut s, ui.Input.Down { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
     w.input_with(mut s, ui.Input.Up { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
@@ -89,8 +89,6 @@ test "clicking a choice opens its options, and a switch flips" {
         assert s.menu.open && s.target == ""
         hit(mut w, mut s, line_of(s, 2))
         assert !s.menu.open && s.target == "set\tbrowser\tArc" && !s.keys
-        // The list still fades out over the switch, and time stands still here.
-        let w = ui.Scene.new<Msg>(760.0, 600.0)
         hit(mut w, mut s, control_of(s, 3))
         assert s.target == "set\tremember\toff" && !s.keys
     }
