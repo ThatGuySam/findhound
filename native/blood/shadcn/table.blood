@@ -181,13 +181,7 @@ pub fn data_table(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: Tab
     let all = s.matches(d)
     let rows = page_of(all, s.page)
     v.row("tools", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
-        let id = v.scope_id().child("box").child("filter")
-        let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.field()), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD }))
-        v.stack("box", ui.Box { w: .Fixed(320.0), h: .Fixed(36.0), style: look }) { mut v =>
-            ring(mut v, k, t, id, MD)
-            let text = v.style(ui.Style { bg: .Some(ui.Color.clear()), font: font(14.0, ui.FACE_REGULAR), color: .Some(if s.filter.is_empty() { t.muted_foreground } else { t.foreground }), caret_ink: .Some(t.foreground), pad: ui.Insets.xy(12.0, 0.0) })
-            v.field("filter", d.hint, s.filter, ui.FieldSpec { h: .Fixed(36.0), style: text }, |move text| .Filter(move text))
-        }
+        v.col("box", ui.Box { w: .Fixed(320.0) }) { mut v => input(mut v, k, t, "filter", d.hint, d.hint, s.filter, InputSpec {}, { move text => .Filter(move text) }) }
         let columns = v.scope_id().child("columns")
         button(mut v, k, t, "columns", "Columns", ButtonSpec { variant: .Outline, after: .Some(.ChevronDown), open: s.menu.open && s.row is .None }, .Menu(.None, .Toggle(columns)))
         opener(mut v, s.menu.open, .Menu(.None, .Toggle(columns)))

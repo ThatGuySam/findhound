@@ -62,3 +62,15 @@ test "a line between panels can be dragged and moved with the keys, but not to t
     // The pair in the second panel gets what is left.
     assert panels(1, s.layout).size.w == 30.0
 }
+test "command B folds the first sidebar, its actions go away, and it opens again" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2000.0)
+    let s = page(mut w)
+    let bar = part("Sidebar").child("full").child("parts").child("sidebar")
+    let add = bar.child("slide").child("space").child("bar").child("content").child("platform").child("label").child("line").child("add")
+    assert w.control(add) is .Some(_)
+    let b = ui.Input.Key { key: .Char { ch: 98u32 }, mods: ui.Mods { cmd: true } }
+    send(mut w, mut s, b)
+    assert !s.layout.bars[0] && s.layout.bars[1] && w.control(add) is .None
+    send(mut w, mut s, b)
+    assert s.layout.bars[0] && w.control(add) is .Some(_)
+}
