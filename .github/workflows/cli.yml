@@ -3,6 +3,7 @@
 name: CLI
 on:
   push:
+    branches: [main]
     paths: [Cargo.toml]
   workflow_dispatch:
     inputs:
