@@ -8,6 +8,8 @@ pub fn Look.named(name: str) -> Look { if name == "shadcn" { .Shadcn } else { .S
 
 /// A control that opened something, and where it was last.
 pub struct Anchor { id: ui.Id, rect: Option<ui.Rect> }
+/// A list whose place is watched: how far it is scrolled, how far it can be, and what to do next.
+pub struct Roll { id: ui.Id, at: f32 = 0.0, most: f32 = 0.0, by: f32 = 0.0, row: ui.Id = ui.NO_KEY }
 
 /// Passed to every component.
 pub struct Kit {
@@ -19,6 +21,9 @@ pub struct Kit {
     focus: ui.Id = ui.NO_KEY
     focus_size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
     anchors: Vec<Anchor> = []
+    rolls: Vec<Roll> = []
+    /// Gets focus back after a click, so it shows no ring.
+    quiet: ui.Id = ui.NO_KEY
 }
 pub fn Kit.focused(k: Kit, id: ui.Id) -> bool { k.focus == id && k.focus != ui.NO_KEY }
 /// Remember where a control is, because a panel is about to open from it.
@@ -26,12 +31,40 @@ pub fn Kit.watch(mut k: Kit, id: ui.Id) {
     for a in k.anchors { if a.id == id { return } }
     k.anchors.push(Anchor { id, rect: .None })
 }
+/// Let a panel open from a spot instead of a control, such as where the pointer is. `id` can be any
+/// that no control has.
+pub fn Kit.pin(mut k: Kit, id: ui.Id, at: ui.Rect) {
+    k.watch(id)
+    for a in mut k.anchors { if a.id == id { a.rect = .Some(at) } }
+}
+/// Give focus back to the control that a panel opened from. The ring only shows if it did before.
+pub fn Kit.give_back<Msg>(mut k: Kit, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
+    k.quiet = if k.focused(id) { ui.NO_KEY } else { id }
+    cmds.focus(id)
+}
+fn roll_of(mut k: Kit, list: ui.Id) -> u64 {
+    for i in 0..k.rolls.len() { if k.rolls[i].id == list { return i } }
+    k.rolls.push(Roll { id: list })
+    k.rolls.len() - 1
+}
+/// Scroll a list until this row is in view.
+pub fn Kit.reveal(mut k: Kit, list: ui.Id, row: ui.Id) { let i = roll_of(mut k, list); k.rolls[i].row = row }
+pub fn Kit.roll(mut k: Kit, list: ui.Id, by: f32) { let i = roll_of(mut k, list); k.rolls[i].by += by }
+/// How far a list is scrolled and how far it can be. Both are 0 before the first `reveal` or `roll`.
+pub fn Kit.rolled(k: Kit, list: ui.Id) -> (f32, f32) {
+    for r in k.rolls { if r.id == list { return (r.at, r.most) } }
+    (0.0, 0.0)
+}
 pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
     for a in k.anchors { if a.id == id { return a.rect } }
     .None
 }
 /// Call before each draw. Notes what has focus and where the watched controls are.
 pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
+    if k.quiet != ui.NO_KEY {
+        if scene.focused() == k.quiet { scene.eph.pointer_focus = true }
+        k.quiet = ui.NO_KEY
+    }
     let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
     let size = ui.Size { w: 0.0, h: 0.0 }
     if focus != ui.NO_KEY && scene.rect_of(focus) is .Some(r) { size = ui.Size { w: r.w, h: r.h } }
@@ -43,7 +76,24 @@ pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
         // A control that is gone keeps its place while its panel fades out.
         if now is .Some(_) && now != k.anchors[i].rect { k.anchors[i].rect = now; changed = true }
     }
+    for i in 0..k.rolls.len() { if turn(mut scene, mut k.rolls[i]) { changed = true } }
     if changed { scene.invalidate() }
+}
+fn turn<Msg>(mut scene: ui.Scene<Msg>, mut r: Roll) -> bool {
+    let .Some(range) = scene.scroll_range_of(r.id) else { return false }
+    let by = r.by
+    r.by = 0.0
+    if r.row != ui.NO_KEY {
+        let (.Some(list), .Some(row)) = (scene.rect_of(r.id), scene.rect_of(r.row)) else { return false }
+        r.row = ui.NO_KEY
+        by = std.f32.min(0.0, row.y - list.y - 4.0) + std.f32.max(0.0, row.y + row.h + 4.0 - list.y - list.h)
+    }
+    if by != 0.0 { let _ = scene.eph.scroll_by(r.id, by, range.most, scene.now_ns) }
+    let at = scene.scroll_of(r.id)
+    let changed = at != r.at || range.most != r.most
+    r.at = at
+    r.most = range.most
+    changed
 }
 /// Call between a step and its present. Blood draws a focus ring that can't be restyled, so
 /// ask for its other focus style, a tint, and make that invisible. The kits draw their own ring.
@@ -115,8 +165,26 @@ pub fn wave(at: f32) -> f32 { 0.5 - 0.5 * std.f32.cos(at * 6.2831855) }
 
 // Text
 
-/// A line of text cut to fit, ending in …. Blood wraps text and can guess the width of a long
-/// string, so this adds up its characters.
+/// How wide a line of text is. Blood can guess the width of a longer string, so this adds up its
+/// characters.
+pub fn width<Msg>(mut v: ui.View<Msg>, text: str, font: ui.Font) -> f32 {
+    let data = std.bytes.of_str(text)
+    let sum: f32 = 0.0
+    let at: u64 = 0
+    while at < data.len() {
+        let end = char_end(data, at)
+        sum += v.measure_text(std.text.from_utf8_lossy(data[at..end]), font)
+        at = end
+    }
+    sum
+}
+/// A UTF-8 character runs until the next byte that starts one.
+fn char_end(data: [u8], at: u64) -> u64 {
+    let end = at + 1
+    while end < data.len() && (data[end] & 0xC0u8) == 0x80u8 { end += 1 }
+    end
+}
+/// A line of text cut to fit, ending in …, because Blood wraps text.
 pub fn cut<Msg>(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str {
     let data = std.bytes.of_str(text)
     let short = room - v.measure_text("…", font)
@@ -124,9 +192,7 @@ pub fn cut<Msg>(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str
     let kept: u64 = 0
     let at: u64 = 0
     while at < data.len() {
-        let end = at + 1
-        // A UTF-8 character runs until the next byte that starts one.
-        while end < data.len() && (data[end] & 0xC0u8) == 0x80u8 { end += 1 }
+        let end = char_end(data, at)
         used += v.measure_text(std.text.from_utf8_lossy(data[at..end]), font)
         if used <= short { kept = end }
         if used > room { return "${std.text.from_utf8_lossy(data[0..kept])}…" }
@@ -277,23 +343,28 @@ pub fn words<Msg>(mut v: ui.View<Msg>, key: str, text: str, font: ui.Font, ink: 
 // Pictures
 
 /// RECALL_PLAY lists what to do before a picture is taken, separated by spaces: click:x,y,
-/// hover:x,y, down:x,y, type:text, wait:ms, or a key such as tab, down, enter or cmd+k.
+/// right:x,y, hover:x,y, down:x,y, type:text, wait:ms, or a key such as tab, down, enter or cmd+k.
 ///
 /// Blood's clock stands still while it draws without a window. So this also moves the time, by
 /// 10 ms a frame, and a picture can show any moment of an animation.
-pub struct Play { steps: Vec<str>, at: u64 = 0, now: u64 = 1000000000 }
+pub struct Play { steps: Vec<str>, at: u64 = 0, now: u64 = 1000000000, right: Option<ui.Size> = .None }
 pub fn Play.new(text: str) -> Play { Play { steps: if text.is_empty() { [] } else { std.text.split(text, " ") } } }
 pub fn Play.on(p: Play) -> bool { p.steps.len() > 0 }
 /// What happens before the next frame.
 pub fn Play.next(mut p: Play) -> Vec<ui.Input> {
     if !p.on() { return [] }
     let ms: u64 = 10
+    p.right = .None
     let out: Vec<ui.Input> = []
     // The first frames only find out where everything is.
     if p.at >= 3 && p.at - 3 < p.steps.len() {
         let step = p.steps[p.at-3].clone()
         if step.starts_with("wait:") {
             ms = try { std.text.parse_u64(step[5..step.len()])? } catch { std.Malformed { .. } => 0u64, std.Overflow { .. } => 0u64 }
+        } else if step.starts_with("right:") {
+            let at = spot(step[6..step.len()])
+            p.right = .Some(at)
+            out.push(ui.Input.Move { x: at.w, y: at.h })
         } else { out = inputs(step) }
     }
     p.at += 1
@@ -301,15 +372,40 @@ pub fn Play.next(mut p: Play) -> Vec<ui.Input> {
     out.push(ui.Input.Tick { now_ns: p.now })
     out
 }
+fn spot(text: str) -> ui.Size {
+    let comma = try { std.text.find(text, ",")? } catch { std.NotFound { .. } => 0u64 }
+    let x = try { std.num.parse_f32(text[0..comma])? } catch { std.Malformed { .. } => 0.0 }
+    let y = try { std.num.parse_f32(text[comma+1..text.len()])? } catch { std.Malformed { .. } => 0.0 }
+    ui.Size { w: x, h: y }
+}
+/// A click with the right mouse button. Blood's own inputs are all for the left one.
+pub fn click_right<A, Msg: std.Clone + std.Storable>(mut w: ui.Scene<Msg>, mut app: A, at: ui.Size, draw: |A, mut ui.View<Msg>| -> () from { draw }, on: |mut A, move Msg, move ui.Cmds<Msg>| -> ui.Cmds<Msg> from { w, on }) {
+    for input in [ui.Input.Down { x: at.w, y: at.h }, ui.Input.Up { x: at.w, y: at.h }] {
+        let (drv, pump) = ui.engine.InputDriver.begin_input_with_meta(mut w, input, 0u64, ui.engine.InputMeta { button: .Right })
+        loop {
+            match move pump {
+                .Done => break
+                .Draw => {
+                    draw(app, mut w.draft)
+                    pump = drv.after_draw(mut w)
+                }
+                .On { msg } => {
+                    let sink = on(mut app, move msg, ui.dispatch_prepare(mut w))
+                    ui.dispatch_enqueue(mut w, move sink)
+                    pump = drv.after_on(mut w)
+                }
+            }
+        }
+    }
+}
 fn inputs(step: str) -> Vec<ui.Input> {
     let colon = try { std.text.find(step, ":")? } catch { std.NotFound { .. } => step.len() }
     let what = step[0..colon]
     let rest = if colon < step.len() { step[colon+1..step.len()] } else { "" }
     if what == "type" { return [ui.Input.Commit { text: rest.clone() }] }
     if what == "click" || what == "hover" || what == "down" && !rest.is_empty() {
-        let comma = try { std.text.find(rest, ",")? } catch { std.NotFound { .. } => 0u64 }
-        let x = try { std.num.parse_f32(rest[0..comma])? } catch { std.Malformed { .. } => 0.0 }
-        let y = try { std.num.parse_f32(rest[comma+1..rest.len()])? } catch { std.Malformed { .. } => 0.0 }
+        let at = spot(rest)
+        let (x, y) = (at.w, at.h)
         let out: Vec<ui.Input> = [ui.Input.Move { x, y }]
         if what != "hover" { out.push(ui.Input.Down { x, y }) }
         if what == "click" { out.push(ui.Input.Up { x, y }) }
