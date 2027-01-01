@@ -1,5 +1,5 @@
 /// Input, Textarea, Input group and Native select.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 @derive(Copy)
 pub struct InputSpec {
@@ -19,7 +19,7 @@ pub struct InputSpec {
 pub fn Theme.inside(t: Theme) -> Theme { t.on(t.field()) }
 /// A control for text calls the part that takes the keys "field". So this is true while one has
 /// focus, by a click too, and not while a button has it.
-fn in_text(k: recall.look.Kit) -> bool {
+fn in_text(k: findhound.look.Kit) -> bool {
     k.around.len() > 1 && k.around[1].id.child("field") == k.around[0].id
 }
 /// The part of an Input, Textarea or Input OTP that takes the keys, for `cmds.focus`. `id` is the
@@ -27,11 +27,11 @@ fn in_text(k: recall.look.Kit) -> bool {
 pub fn field_of(id: ui.Id) -> ui.Id { id.child("field") }
 
 /// One line of text. `hint` shows while it is empty. `send` gets the new text.
-pub fn input<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, hint: str, value: str, spec: InputSpec, send: |move str| -> Msg) {
+pub fn input<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, hint: str, value: str, spec: InputSpec, send: |move str| -> Msg) {
     input_with(mut v, k, t, key, label, hint, value, spec, { move text => send(move text) }, { mut _v => })
 }
 /// The same, and `keys` can call `v.on_key` for keys that the field should not get.
-pub fn input_with<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, hint: str, value: str, spec: InputSpec, send: |move str| -> Msg, keys: |mut ui.View<Msg>| -> ()) {
+pub fn input_with<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, hint: str, value: str, spec: InputSpec, send: |move str| -> Msg, keys: |mut ui.View<Msg>| -> ()) {
     let id = field_of(v.scope_id().child(key))
     let inside = if spec.bare { t } else { t.inside() }
     let text_font = font(spec.size, ui.FACE_REGULAR)
@@ -39,13 +39,13 @@ pub fn input_with<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t:
     let ink = inside.fade(if value.is_empty() { t.muted_foreground } else { t.foreground }, dim)
     let rim: f32 = if spec.bare { 0.0 } else { 1.0 }
     let pad = ui.Insets { left: spec.left + rim, right: spec.right + rim }
-    let at = k.typing ?? recall.look.Typing { anchor: 0, caret: 0, slide: 0.0 }
+    let at = k.typing ?? findhound.look.Typing { anchor: 0, caret: 0, slide: 0.0 }
     let picked = k.held(id) && at.anchor != at.caret && at.anchor <= value.len && at.caret <= value.len
     v.stack(key, ui.Box { h: .Fixed(spec.height) }) { mut v =>
         if !spec.bare { shell(mut v, k, t, id, spec) }
         let look = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad, color: .Some(ink), caret_ink: .Some(if picked { ui.Color.clear() } else { t.foreground }), font: text_font })
         if spec.disabled {
-            v.row("field", ui.Box { h: .Fill, align: .Center, pad }) { mut v => recall.look.words(mut v, "text", if value.is_empty() { hint } else { value }, text_font, ink) }
+            v.row("field", ui.Box { h: .Fill, align: .Center, pad }) { mut v => findhound.look.words(mut v, "text", if value.is_empty() { hint } else { value }, text_font, ink) }
             v.describe_label(label)
             v.describe(ui.DISABLED, value)
         } else {
@@ -60,7 +60,7 @@ pub fn input_with<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t:
     }
 }
 /// Fill, border, shadow and ring, as the first children of a stack.
-fn shell<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, spec: InputSpec) {
+fn shell<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, spec: InputSpec) {
     let held = k.held(id) || (in_text(k) && k.within(id) is .Some(_))
     let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
     let edge = t.fade(if spec.invalid { t.destructive } else if held { t.ring } else { t.input }, dim)
@@ -69,7 +69,7 @@ fn shell<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, spec
     if spec.place != .Alone { return joined(mut v, spec.place, spec.radius, fill, edge, lift) }
     let look = v.style(shadow(lift, ui.Style { bg: .Some(fill), border_w: 1.0, border: .Some(edge), radius: spec.radius }))
     v.rect("shell", ui.Box { w: .Fill, h: .Fill, style: look })
-    if held && k.within(id) is .Some(a) { recall.look.outline(mut v, "ring", a.size, spec.radius, 0.0, 3.0, ring_ink(t, spec.invalid)) }
+    if held && k.within(id) is .Some(a) { findhound.look.outline(mut v, "ring", a.size, spec.radius, 0.0, 3.0, ring_ink(t, spec.invalid)) }
 }
 /// Selected text, over the same text. Blood's own selection is always blue.
 fn chosen<Msg>(mut v: ui.View<Msg>, t: Theme, text: str, lo: u64, hi: u64, text_font: ui.Font, slide: f32) {
@@ -89,7 +89,7 @@ fn chosen<Msg>(mut v: ui.View<Msg>, t: Theme, text: str, lo: u64, hi: u64, text_
     }
 }
 /// An Input that opens a file dialog. `file` is empty before one is chosen.
-pub fn file_input<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, file: str, spec: InputSpec, move msg: Msg) {
+pub fn file_input<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, file: str, spec: InputSpec, move msg: Msg) {
     let id = v.scope_id().child(key)
     let inside = t.inside()
     let ink = inside.fade(t.foreground, if spec.disabled { 0.5 } else { 1.0 })
@@ -98,8 +98,8 @@ pub fn file_input<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: s
         v.describe_label(label)
         shell(mut v, k, t, id, spec)
         v.row("face", ui.Box { h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets.xy(spec.left + 1.0, 0.0) }) { mut v =>
-            recall.look.words(mut v, "button", "Choose File", font(14.0, ui.FACE_MEDIUM), ink)
-            recall.look.words(mut v, "file", if file.is_empty() { "No file chosen" } else { file }, font(14.0, ui.FACE_REGULAR), ink)
+            findhound.look.words(mut v, "button", "Choose File", font(14.0, ui.FACE_MEDIUM), ink)
+            findhound.look.words(mut v, "file", if file.is_empty() { "No file chosen" } else { file }, font(14.0, ui.FACE_REGULAR), ink)
         }
     }
 }
@@ -138,7 +138,7 @@ pub enum Edit {
 }
 pub fn Draft.new(text: str) -> Draft { Draft { text: text.clone(), anchor: text.len, caret: text.len } }
 fn Draft.span(d: Draft) -> (u64, u64) { if d.anchor < d.caret { (d.anchor, d.caret) } else { (d.caret, d.anchor) } }
-pub fn Draft.on(mut d: Draft, mut k: recall.look.Kit, move edit: Edit) {
+pub fn Draft.on(mut d: Draft, mut k: findhound.look.Kit, move edit: Edit) {
     let (lo, hi) = d.span()
     match move edit {
         .Type(text) => {
@@ -268,7 +268,7 @@ pub struct TextareaSpec {
     pad: f32 = 8.0
 }
 /// Several lines of text. Blood's own editor draws no caret on the Mac, so this is one of its own.
-pub fn textarea<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, hint: str, d: Draft, spec: TextareaSpec, send: |move Edit| -> Msg) {
+pub fn textarea<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, hint: str, d: Draft, spec: TextareaSpec, send: |move Edit| -> Msg) {
     let id = field_of(v.scope_id().child(key))
     let inside = if spec.bare { t } else { t.inside() }
     let text_font = font(14.0, ui.FACE_REGULAR)
@@ -290,7 +290,7 @@ pub fn textarea<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: T
         v.col("field", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(side, above) }) { mut v =>
             if text.is_empty() && !held || text.is_empty() && !marked {
                 v.stack("empty", ui.Box { h: .Fixed(20.0) }) { mut v =>
-                    v.row("hint", ui.Box { h: .Fill, align: .Center }) { mut v => recall.look.words(mut v, "text", hint, text_font, inside.fade(t.muted_foreground, dim)) }
+                    v.row("hint", ui.Box { h: .Fill, align: .Center }) { mut v => findhound.look.words(mut v, "text", hint, text_font, inside.fade(t.muted_foreground, dim)) }
                     if held { caret_bar(mut v, t, 0.0) }
                 }
             } else {
@@ -404,7 +404,7 @@ pub const NUDGE_KEY: f32 = 5.6
 
 /// A frame around a `bare` Input or Textarea and its addons, in the order they appear. It shows the
 /// ring while its text has focus. `column` is for addons above or below.
-pub fn input_group<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, column: bool, spec: InputSpec, body: |mut ui.View<Msg>| -> ()) {
+pub fn input_group<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, column: bool, spec: InputSpec, body: |mut ui.View<Msg>| -> ()) {
     let id = v.scope_id().child(key)
     v.stack(key, ui.Box { h: if column { .Hug } else { .Fixed(spec.height) } }) { mut v =>
         v.describe_label(label)
@@ -414,7 +414,7 @@ pub fn input_group<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: 
     }
 }
 /// `tap` comes when it is clicked beside its buttons. Focus the group's text then.
-pub fn addon<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, spec: AddonSpec, move tap: Msg, body: |mut ui.View<Msg>| -> ()) {
+pub fn addon<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, spec: AddonSpec, move tap: Msg, body: |mut ui.View<Msg>| -> ()) {
     let beside = spec.side == .Start || spec.side == .End
     let far: f32 = if spec.input { 10.0 } else { 12.0 }
     let near: f32 = if spec.line { 12.0 } else { 6.0 }
@@ -440,16 +440,16 @@ pub fn addon<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, s
 }
 /// Plain text in an addon.
 pub fn addon_text<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, face: u8 = ui.FACE_MEDIUM, size: f32 = 14.0) {
-    recall.look.words(mut v, key, text, font(size, face), t.muted_foreground)
+    findhound.look.words(mut v, key, text, font(size, face), t.muted_foreground)
 }
 
 // Native select
 
 /// Looks like an Input and opens a list.
-pub fn native_select<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, value: str, spec: InputSpec, open: bool, move msg: Msg) {
+pub fn native_select<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, value: str, spec: InputSpec, open: bool, move msg: Msg) {
     let id = v.scope_id().child(key)
     let hot = hover(mut v, id, key, open, spec.disabled)
-    let white = recall.look.rgb(0xffffffu32)
+    let white = findhound.look.rgb(0xffffffu32)
     let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
     let inside = t.inside()
     v.stack(key, ui.Box { w: .Hug, h: .Fixed(spec.height) }) { mut v =>
@@ -457,24 +457,24 @@ pub fn native_select<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key
         v.describe_label(label)
         shell(mut v, k, t, id, spec)
         if t.dark && hot > 0.0 {
-            let lit = v.style(ui.Style { bg: .Some(recall.look.mix(t.field(), t.fade(white, 0.075), hot)), radius: spec.radius - 1.0 })
+            let lit = v.style(ui.Style { bg: .Some(findhound.look.mix(t.field(), t.fade(white, 0.075), hot)), radius: spec.radius - 1.0 })
             v.col("lit", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(1.0) }) { mut v => v.rect("color", ui.Box { w: .Fill, h: .Fill, style: lit }) }
         }
         v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 6.0, align: .Center, pad: ui.Insets { left: 13.0, right: 15.0 } }) { mut v =>
-            recall.look.words(mut v, "text", value, font(14.0, ui.FACE_REGULAR), inside.fade(t.foreground, dim))
-            recall.look.lucide(mut v, "arrow", .ChevronDown, 16.0, inside.fade(t.muted_foreground, 0.5 * dim))
+            findhound.look.words(mut v, "text", value, font(14.0, ui.FACE_REGULAR), inside.fade(t.foreground, dim))
+            findhound.look.lucide(mut v, "arrow", .ChevronDown, 16.0, inside.fade(t.muted_foreground, 0.5 * dim))
         }
         ring(mut v, k, t, id, spec.radius, spec.invalid)
     }
 }
 /// The list of a native select. `aim` is the option that the arrow keys or the pointer are on.
-pub fn native_options<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, options: [str], now: u64, aim: u64, choose: |u64| -> Msg, to: |u64| -> Msg, move shut: Msg) {
+pub fn native_options<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, options: [str], now: u64, aim: u64, choose: |u64| -> Msg, to: |u64| -> Msg, move shut: Msg) {
     let on = t.on(t.card)
     let text_font = font(14.0, ui.FACE_REGULAR)
     let width: f32 = if k.anchor(from) is .Some(r) { r.w } else { 0.0 }
     for o in options { width = std.f32.max(width, v.measure_text(o, text_font) + 50.0) }
     let n = options.len
-    recall.look.float(mut v, k, key, from, open, recall.look.Place { width, height: n.to_f32() * 32.0 + 10.0 }, .Some(move shut)) { mut v =>
+    findhound.look.float(mut v, k, key, from, open, findhound.look.Place { width, height: n.to_f32() * 32.0 + 10.0 }, .Some(move shut)) { mut v =>
         if open {
             v.key(.Down, ui.Mods {}, to(if aim + 1 < n { aim + 1 } else { aim }))
             v.key(.Up, ui.Mods {}, to(if aim > 0 { aim - 1 } else { 0u64 }))
@@ -491,9 +491,9 @@ pub fn native_options<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: rec
                     v.on_click(choose(i))
                     v.describe_label(options[i])
                     v.describe_radio(i == now)
-                    recall.look.words(mut v, "text", options[i], text_font, if i == aim { t.accent_foreground } else { t.foreground })
+                    findhound.look.words(mut v, "text", options[i], text_font, if i == aim { t.accent_foreground } else { t.foreground })
                     v.space()
-                    if i == now { recall.look.lucide(mut v, "check", .Check, 16.0, t.muted_foreground, 0.0, true) }
+                    if i == now { findhound.look.lucide(mut v, "check", .Check, 16.0, t.muted_foreground, 0.0, true) }
                 }
             }
         }

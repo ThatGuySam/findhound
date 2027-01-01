@@ -1,12 +1,12 @@
-namespace recall.gallery.data
+namespace findhound.gallery.data
 
-fn send(mut s: recall.shadcn.TableState, move msg: recall.shadcn.TableMsg) -> Option<u64> {
-    let k = recall.look.Kit {}
-    let cmds = ui.Cmds.new<recall.shadcn.TableMsg>()
+fn send(mut s: findhound.shadcn.TableState, move msg: findhound.shadcn.TableMsg) -> Option<u64> {
+    let k = findhound.look.Kit {}
+    let cmds = ui.Cmds.new<findhound.shadcn.TableMsg>()
     s.on(payments(), mut k, move msg, mut cmds)
 }
 test "a data table sorts by text and by amount, then the other way" {
-    let s = recall.shadcn.TableState {}
+    let s = findhound.shadcn.TableState {}
     let _ = send(mut s, .Sort(1))
     assert s.matches(payments())[0] == 1
     let _ = send(mut s, .Sort(2))
@@ -16,7 +16,7 @@ test "a data table sorts by text and by amount, then the other way" {
     assert s.matches(payments())[0] == 6
 }
 test "a filter ignores case and goes back to the first page" {
-    let s = recall.shadcn.TableState {}
+    let s = findhound.shadcn.TableState {}
     let _ = send(mut s, .Next)
     assert s.page == 1
     let _ = send(mut s, .Filter("KEN"))
@@ -25,14 +25,14 @@ test "a filter ignores case and goes back to the first page" {
     assert s.matches(payments()).is_empty()
 }
 test "pages stop at both ends" {
-    let s = recall.shadcn.TableState {}
+    let s = findhound.shadcn.TableState {}
     let _ = send(mut s, .Previous)
     assert s.page == 0
     for _ in 0..5 { let _ = send(mut s, .Next) }
     assert s.page == 2
 }
 test "select all takes the rows of this page, and again lets go of them" {
-    let s = recall.shadcn.TableState {}
+    let s = findhound.shadcn.TableState {}
     let _ = send(mut s, .Row(2))
     let _ = send(mut s, .AllRows)
     assert s.picked.len() == 5
@@ -43,7 +43,7 @@ test "select all takes the rows of this page, and again lets go of them" {
     assert s.picked.len() == 5
 }
 test "a row's menu gives back the action, and the menu of columns hides them" {
-    let s = recall.shadcn.TableState {}
+    let s = findhound.shadcn.TableState {}
     let id = ui.key("a button")
     let _ = send(mut s, .Menu(.Some(3), .Toggle(id)))
     assert s.menu.open && s.row == .Some(3)

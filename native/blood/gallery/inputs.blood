@@ -1,5 +1,5 @@
 /// Gallery page: inputs, text areas, input groups, codes, fields and a form.
-namespace recall.gallery.inputs
+namespace findhound.gallery.inputs
 
 /// Which text a message is about.
 @derive(Copy, Eq, Show)
@@ -10,8 +10,8 @@ pub enum Area { Plain, Filled, Chat, Script, Notes }
 pub enum Msg {
     Nothing
     Write(Text, str)
-    Edit(Area, recall.shadcn.Edit)
-    Code(u64, recall.shadcn.CodeEdit)
+    Edit(Area, findhound.shadcn.Edit)
+    Code(u64, findhound.shadcn.CodeEdit)
     Focus(ui.Id)
     File
     Fruit
@@ -25,8 +25,8 @@ pub enum Msg {
 }
 pub struct State {
     texts: Vec<str> = ["", "Rabbit", "A line that is much longer than its input is wide", "not an address", "", "", "", "", "", "", "", "", ""]
-    areas: Vec<recall.shadcn.Draft> = [recall.shadcn.Draft.new(""), recall.shadcn.Draft.new("It grows with its text.\nThis is the second line, which is long enough to break.\nA third one."), recall.shadcn.Draft.new(""), recall.shadcn.Draft.new(""), recall.shadcn.Draft.new("")]
-    codes: Vec<recall.shadcn.Code> = [recall.shadcn.Code { text: "12", at: 2 }, recall.shadcn.Code {}, recall.shadcn.Code { text: "4821", at: 4 }]
+    areas: Vec<findhound.shadcn.Draft> = [findhound.shadcn.Draft.new(""), findhound.shadcn.Draft.new("It grows with its text.\nThis is the second line, which is long enough to break.\nA third one."), findhound.shadcn.Draft.new(""), findhound.shadcn.Draft.new(""), findhound.shadcn.Draft.new("")]
+    codes: Vec<findhound.shadcn.Code> = [findhound.shadcn.Code { text: "12", at: 2 }, findhound.shadcn.Code {}, findhound.shadcn.Code { text: "4821", at: 4 }]
     file: str = ""
     fruit: u64 = 0
     aim: u64 = 0
@@ -54,260 +54,260 @@ fn State.email_errors(s: State) -> [str; 2] {
     [if text.contains("@") { "" } else { "An address has an @." }, if text.contains(".") { "" } else { "The part after the @ needs a dot." }]
 }
 fn State.notes_error(s: State) -> str { if s.areas[4].text.len > 100 { "Notes can have 100 characters." } else { "" } }
-fn State.check(s: State, i: u64) -> recall.shadcn.Check { if s.ticks[i] { .On } else { .Off } }
+fn State.check(s: State, i: u64) -> findhound.shadcn.Check { if s.ticks[i] { .On } else { .Off } }
 
 fn sheet<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) { v.col("sheet", ui.Box { w: .Fixed(WIDE), gap: 24.0 }) { mut v => body(mut v) } }
 fn write(w: Text, move text: str) -> Msg { .Write(w, move text) }
-fn icon(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str, name: recall.lucide.Icon) { recall.look.lucide(mut v, key, name, 16.0, t.muted_foreground) }
-fn ghost(size: recall.shadcn.Size, name: Option<recall.lucide.Icon>) -> recall.shadcn.ButtonSpec { recall.shadcn.ButtonSpec { variant: .Ghost, size, icon: name, inner: true } }
+fn icon(mut v: ui.View<Msg>, t: findhound.shadcn.Theme, key: str, name: findhound.lucide.Icon) { findhound.look.lucide(mut v, key, name, 16.0, t.muted_foreground) }
+fn ghost(size: findhound.shadcn.Size, name: Option<findhound.lucide.Icon>) -> findhound.shadcn.ButtonSpec { findhound.shadcn.ButtonSpec { variant: .Ghost, size, icon: name, inner: true } }
 
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
-    let plain = recall.shadcn.InputSpec {}
-    recall.gallery.section(mut v, k, "Input", "") { mut v => v.col("rows", ui.Box { gap: 12.0 }) { mut v =>
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    let plain = findhound.shadcn.InputSpec {}
+    findhound.gallery.section(mut v, k, "Input", "") { mut v => v.col("rows", ui.Box { gap: 12.0 }) { mut v =>
         v.row("one", ui.Box { gap: 16.0 }) { mut v =>
-            recall.shadcn.input(mut v, k, t, "empty", "Empty", "Email", s.text(.Plain), plain, { move x => write(.Plain, move x) })
-            recall.shadcn.input(mut v, k, t, "filled", "Filled", "Name", s.text(.Filled), plain, { move x => write(.Filled, move x) })
-            recall.shadcn.input(mut v, k, t, "long", "Long", "", s.text(.Long), plain, { move x => write(.Long, move x) })
+            findhound.shadcn.input(mut v, k, t, "empty", "Empty", "Email", s.text(.Plain), plain, { move x => write(.Plain, move x) })
+            findhound.shadcn.input(mut v, k, t, "filled", "Filled", "Name", s.text(.Filled), plain, { move x => write(.Filled, move x) })
+            findhound.shadcn.input(mut v, k, t, "long", "Long", "", s.text(.Long), plain, { move x => write(.Long, move x) })
         }
         v.row("two", ui.Box { gap: 16.0 }) { mut v =>
-            recall.shadcn.input(mut v, k, t, "invalid", "Invalid", "Email", s.text(.Invalid), recall.shadcn.InputSpec { invalid: true }, { move x => write(.Invalid, move x) })
-            recall.shadcn.input(mut v, k, t, "off", "Disabled", "Email", "", recall.shadcn.InputSpec { disabled: true }, { move _x => Msg.Nothing })
-            recall.shadcn.input(mut v, k, t, "offtext", "Disabled with text", "", "Cannot change", recall.shadcn.InputSpec { disabled: true }, { move _x => Msg.Nothing })
+            findhound.shadcn.input(mut v, k, t, "invalid", "Invalid", "Email", s.text(.Invalid), findhound.shadcn.InputSpec { invalid: true }, { move x => write(.Invalid, move x) })
+            findhound.shadcn.input(mut v, k, t, "off", "Disabled", "Email", "", findhound.shadcn.InputSpec { disabled: true }, { move _x => Msg.Nothing })
+            findhound.shadcn.input(mut v, k, t, "offtext", "Disabled with text", "", "Cannot change", findhound.shadcn.InputSpec { disabled: true }, { move _x => Msg.Nothing })
         }
         v.row("three", ui.Box { gap: 16.0, align: .Center }) { mut v =>
-            recall.shadcn.file_input(mut v, k, t, "file", "Picture", s.file, plain, .File)
-            recall.shadcn.native_select(mut v, k, t, "fruit", "Fruit", FRUITS[s.fruit], plain, s.open, .Fruit)
-            recall.shadcn.native_select(mut v, k, t, "small", "Small fruit", "Small", recall.shadcn.InputSpec { height: 32.0 }, false, .Nothing)
-            recall.shadcn.native_select(mut v, k, t, "wrong", "Invalid fruit", "Invalid", recall.shadcn.InputSpec { invalid: true }, false, .Nothing)
-            recall.shadcn.native_select(mut v, k, t, "off", "Disabled fruit", "Disabled", recall.shadcn.InputSpec { disabled: true }, false, .Nothing)
+            findhound.shadcn.file_input(mut v, k, t, "file", "Picture", s.file, plain, .File)
+            findhound.shadcn.native_select(mut v, k, t, "fruit", "Fruit", FRUITS[s.fruit], plain, s.open, .Fruit)
+            findhound.shadcn.native_select(mut v, k, t, "small", "Small fruit", "Small", findhound.shadcn.InputSpec { height: 32.0 }, false, .Nothing)
+            findhound.shadcn.native_select(mut v, k, t, "wrong", "Invalid fruit", "Invalid", findhound.shadcn.InputSpec { invalid: true }, false, .Nothing)
+            findhound.shadcn.native_select(mut v, k, t, "off", "Disabled fruit", "Disabled", findhound.shadcn.InputSpec { disabled: true }, false, .Nothing)
         }
-        recall.shadcn.input(mut v, k, t, "bare", "Search row", "Without a frame, 16 high text, as in a search row", s.text(.Row), recall.shadcn.InputSpec { size: 16.0, height: 52.0, left: 0.0, right: 0.0, bare: true }, { move x => write(.Row, move x) })
+        findhound.shadcn.input(mut v, k, t, "bare", "Search row", "Without a frame, 16 high text, as in a search row", s.text(.Row), findhound.shadcn.InputSpec { size: 16.0, height: 52.0, left: 0.0, right: 0.0, bare: true }, { move x => write(.Row, move x) })
     } }
-    recall.gallery.section(mut v, k, "Textarea", "") { mut v => v.row("row", ui.Box { gap: 16.0, align: .Start }) { mut v =>
-        recall.shadcn.textarea(mut v, k, t, "empty", "Message", "Type your message here.", s.areas[0], recall.shadcn.TextareaSpec { width: 240.0 }, { move e => Msg.Edit(.Plain, move e) })
-        recall.shadcn.textarea(mut v, k, t, "filled", "Story", "", s.areas[1], recall.shadcn.TextareaSpec { width: 240.0 }, { move e => Msg.Edit(.Filled, move e) })
+    findhound.gallery.section(mut v, k, "Textarea", "") { mut v => v.row("row", ui.Box { gap: 16.0, align: .Start }) { mut v =>
+        findhound.shadcn.textarea(mut v, k, t, "empty", "Message", "Type your message here.", s.areas[0], findhound.shadcn.TextareaSpec { width: 240.0 }, { move e => Msg.Edit(.Plain, move e) })
+        findhound.shadcn.textarea(mut v, k, t, "filled", "Story", "", s.areas[1], findhound.shadcn.TextareaSpec { width: 240.0 }, { move e => Msg.Edit(.Filled, move e) })
         v.col("states", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
-            recall.shadcn.textarea(mut v, k, t, "off", "Disabled", "Disabled", recall.shadcn.Draft.new(""), recall.shadcn.TextareaSpec { width: 200.0, disabled: true }, { move _e => Msg.Nothing })
-            recall.shadcn.textarea(mut v, k, t, "wrong", "Invalid", "Invalid", s.areas[0], recall.shadcn.TextareaSpec { width: 200.0, invalid: true }, { move e => Msg.Edit(.Plain, move e) })
+            findhound.shadcn.textarea(mut v, k, t, "off", "Disabled", "Disabled", findhound.shadcn.Draft.new(""), findhound.shadcn.TextareaSpec { width: 200.0, disabled: true }, { move _e => Msg.Nothing })
+            findhound.shadcn.textarea(mut v, k, t, "wrong", "Invalid", "Invalid", s.areas[0], findhound.shadcn.TextareaSpec { width: 200.0, invalid: true }, { move e => Msg.Edit(.Plain, move e) })
         }
     } }
-    recall.gallery.section(mut v, k, "Input group", "") { mut v => v.row("columns", ui.Box { gap: 24.0, align: .Start }) { mut v => groups(k, t, s, mut v); tall_groups(k, t, s, mut v) } }
-    recall.gallery.section(mut v, k, "Input OTP", "Digits only") { mut v => v.row("row", ui.Box { gap: 32.0, align: .Center }) { mut v =>
-        recall.shadcn.otp(mut v, k, t, "six", "Code", s.codes[0], [3u64, 3u64], recall.shadcn.OtpSpec {}, { move e => Msg.Code(0, move e) })
-        recall.shadcn.otp(mut v, k, t, "pairs", "Code in pairs", s.codes[1], [2u64, 2u64], recall.shadcn.OtpSpec { invalid: true }, { move e => Msg.Code(1, move e) })
-        recall.shadcn.otp(mut v, k, t, "off", "Disabled code", s.codes[2], [4u64], recall.shadcn.OtpSpec { disabled: true }, { move _e => Msg.Nothing })
+    findhound.gallery.section(mut v, k, "Input group", "") { mut v => v.row("columns", ui.Box { gap: 24.0, align: .Start }) { mut v => groups(k, t, s, mut v); tall_groups(k, t, s, mut v) } }
+    findhound.gallery.section(mut v, k, "Input OTP", "Digits only") { mut v => v.row("row", ui.Box { gap: 32.0, align: .Center }) { mut v =>
+        findhound.shadcn.otp(mut v, k, t, "six", "Code", s.codes[0], [3u64, 3u64], findhound.shadcn.OtpSpec {}, { move e => Msg.Code(0, move e) })
+        findhound.shadcn.otp(mut v, k, t, "pairs", "Code in pairs", s.codes[1], [2u64, 2u64], findhound.shadcn.OtpSpec { invalid: true }, { move e => Msg.Code(1, move e) })
+        findhound.shadcn.otp(mut v, k, t, "off", "Disabled code", s.codes[2], [4u64], findhound.shadcn.OtpSpec { disabled: true }, { move _e => Msg.Nothing })
     } }
-    recall.gallery.section(mut v, k, "Field", "") { mut v => v.row("row", ui.Box { gap: 40.0, align: .Start }) { mut v =>
+    findhound.gallery.section(mut v, k, "Field", "") { mut v => v.row("row", ui.Box { gap: 40.0, align: .Start }) { mut v =>
         sheet(mut v) { mut v => fields(k, t, s, mut v) }
         v.col("form", ui.Box { w: .Fixed(WIDE), gap: 32.0 }) { mut v => form(k, t, s, mut v); choices(k, t, s, mut v) }
     } }
-    recall.gallery.section(mut v, k, "Field, responsive", "Beside each other from 448") { mut v => wide_field(k, t, mut v, s) }
-    recall.gallery.section(mut v, k, "Attachment", "") { mut v => attachments(k, t, mut v) }
+    findhound.gallery.section(mut v, k, "Field, responsive", "Beside each other from 448") { mut v => wide_field(k, t, mut v, s) }
+    findhound.gallery.section(mut v, k, "Attachment", "") { mut v => attachments(k, t, mut v) }
 }
-fn groups(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
-    let frame = recall.shadcn.InputSpec {}
-    let both = recall.shadcn.InputSpec { bare: true, height: 34.0, left: 8.0, right: 8.0 }
-    let end = recall.shadcn.AddonSpec { side: .End }
-    let with_button = recall.shadcn.AddonSpec { side: .End, nudge: recall.shadcn.NUDGE_BUTTON }
+fn groups(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+    let frame = findhound.shadcn.InputSpec {}
+    let both = findhound.shadcn.InputSpec { bare: true, height: 34.0, left: 8.0, right: 8.0 }
+    let end = findhound.shadcn.AddonSpec { side: .End }
+    let with_button = findhound.shadcn.AddonSpec { side: .End, nudge: findhound.shadcn.NUDGE_BUTTON }
     let on = t.inside()
     sheet(mut v) { mut v =>
         let here = v.scope_id()
-        recall.shadcn.input_group(mut v, k, t, "search", "Search", false, frame) { mut v =>
-            recall.shadcn.addon(mut v, k, on, "icon", recall.shadcn.AddonSpec {}, .Focus(text_in(here, "search"))) { mut v => icon(mut v, on, "search", .Search) }
-            recall.shadcn.input(mut v, k, on, "text", "Search", "Search...", s.text(.Search), both, { move x => write(.Search, move x) })
-            recall.shadcn.addon(mut v, k, on, "count", end, .Focus(text_in(here, "search"))) { mut v => recall.shadcn.addon_text(mut v, on, "text", "12 results") }
+        findhound.shadcn.input_group(mut v, k, t, "search", "Search", false, frame) { mut v =>
+            findhound.shadcn.addon(mut v, k, on, "icon", findhound.shadcn.AddonSpec {}, .Focus(text_in(here, "search"))) { mut v => icon(mut v, on, "search", .Search) }
+            findhound.shadcn.input(mut v, k, on, "text", "Search", "Search...", s.text(.Search), both, { move x => write(.Search, move x) })
+            findhound.shadcn.addon(mut v, k, on, "count", end, .Focus(text_in(here, "search"))) { mut v => findhound.shadcn.addon_text(mut v, on, "text", "12 results") }
         }
-        recall.shadcn.input_group(mut v, k, t, "site", "Site", false, frame) { mut v =>
-            recall.shadcn.addon(mut v, k, on, "before", recall.shadcn.AddonSpec {}, .Focus(text_in(here, "site"))) { mut v => recall.shadcn.addon_text(mut v, on, "text", "https://", ui.FACE_REGULAR) }
-            recall.shadcn.input(mut v, k, on, "text", "Site", "example.com", s.text(.Site), recall.shadcn.InputSpec { left: 4.0, ..both }, { move x => write(.Site, move x) })
-            recall.shadcn.addon(mut v, k, on, "help", with_button, .Focus(text_in(here, "site"))) { mut v => recall.shadcn.button(mut v, k, on, "info", "About sites", recall.shadcn.ButtonSpec { round: true, ..ghost(.IconXs, .Some(.Info)) }, .Nothing) }
+        findhound.shadcn.input_group(mut v, k, t, "site", "Site", false, frame) { mut v =>
+            findhound.shadcn.addon(mut v, k, on, "before", findhound.shadcn.AddonSpec {}, .Focus(text_in(here, "site"))) { mut v => findhound.shadcn.addon_text(mut v, on, "text", "https://", ui.FACE_REGULAR) }
+            findhound.shadcn.input(mut v, k, on, "text", "Site", "example.com", s.text(.Site), findhound.shadcn.InputSpec { left: 4.0, ..both }, { move x => write(.Site, move x) })
+            findhound.shadcn.addon(mut v, k, on, "help", with_button, .Focus(text_in(here, "site"))) { mut v => findhound.shadcn.button(mut v, k, on, "info", "About sites", findhound.shadcn.ButtonSpec { round: true, ..ghost(.IconXs, .Some(.Info)) }, .Nothing) }
         }
-        recall.shadcn.input_group(mut v, k, t, "price", "Price", false, frame) { mut v =>
-            recall.shadcn.addon(mut v, k, on, "before", recall.shadcn.AddonSpec {}, .Focus(text_in(here, "price"))) { mut v => recall.shadcn.addon_text(mut v, on, "text", "$$", ui.FACE_REGULAR) }
-            recall.shadcn.input(mut v, k, on, "text", "Price", "0.00", s.text(.Price), both, { move x => write(.Price, move x) })
-            recall.shadcn.addon(mut v, k, on, "after", end, .Focus(text_in(here, "price"))) { mut v => recall.shadcn.addon_text(mut v, on, "text", "USD", ui.FACE_REGULAR) }
+        findhound.shadcn.input_group(mut v, k, t, "price", "Price", false, frame) { mut v =>
+            findhound.shadcn.addon(mut v, k, on, "before", findhound.shadcn.AddonSpec {}, .Focus(text_in(here, "price"))) { mut v => findhound.shadcn.addon_text(mut v, on, "text", "$$", ui.FACE_REGULAR) }
+            findhound.shadcn.input(mut v, k, on, "text", "Price", "0.00", s.text(.Price), both, { move x => write(.Price, move x) })
+            findhound.shadcn.addon(mut v, k, on, "after", end, .Focus(text_in(here, "price"))) { mut v => findhound.shadcn.addon_text(mut v, on, "text", "USD", ui.FACE_REGULAR) }
         }
-        recall.shadcn.input_group(mut v, k, t, "user", "User", false, frame) { mut v =>
-            recall.shadcn.input(mut v, k, on, "text", "User", "Type to search...", s.text(.User), recall.shadcn.InputSpec { left: 12.0, ..both }, { move x => write(.User, move x) })
-            recall.shadcn.addon(mut v, k, on, "keys", recall.shadcn.AddonSpec { side: .End, nudge: recall.shadcn.NUDGE_KEY }, .Focus(text_in(here, "user"))) { mut v => recall.shadcn.kbd_group(mut v, t, "caps", ["⌘", "K"], recall.shadcn.KbdSpec {}) }
-            recall.shadcn.addon(mut v, k, on, "go", with_button, .Focus(text_in(here, "user"))) { mut v => recall.shadcn.button(mut v, k, on, "go", "Search", recall.shadcn.ButtonSpec { variant: .Secondary, size: .Xs, inner: true }, .Nothing) }
+        findhound.shadcn.input_group(mut v, k, t, "user", "User", false, frame) { mut v =>
+            findhound.shadcn.input(mut v, k, on, "text", "User", "Type to search...", s.text(.User), findhound.shadcn.InputSpec { left: 12.0, ..both }, { move x => write(.User, move x) })
+            findhound.shadcn.addon(mut v, k, on, "keys", findhound.shadcn.AddonSpec { side: .End, nudge: findhound.shadcn.NUDGE_KEY }, .Focus(text_in(here, "user"))) { mut v => findhound.shadcn.kbd_group(mut v, t, "caps", ["⌘", "K"], findhound.shadcn.KbdSpec {}) }
+            findhound.shadcn.addon(mut v, k, on, "go", with_button, .Focus(text_in(here, "user"))) { mut v => findhound.shadcn.button(mut v, k, on, "go", "Search", findhound.shadcn.ButtonSpec { variant: .Secondary, size: .Xs, inner: true }, .Nothing) }
         }
-        recall.shadcn.input_group(mut v, k, t, "card", "Card", false, recall.shadcn.InputSpec { invalid: true }) { mut v =>
-            recall.shadcn.addon(mut v, k, on, "icon", recall.shadcn.AddonSpec {}, .Focus(text_in(here, "card"))) { mut v => icon(mut v, on, "card", .CreditCard) }
-            recall.shadcn.input(mut v, k, on, "text", "Card", "Card number", s.text(.Card), both, { move x => write(.Card, move x) })
-            recall.shadcn.addon(mut v, k, on, "marks", end, .Focus(text_in(here, "card"))) { mut v => icon(mut v, on, "star", .Star); icon(mut v, on, "info", .Info) }
+        findhound.shadcn.input_group(mut v, k, t, "card", "Card", false, findhound.shadcn.InputSpec { invalid: true }) { mut v =>
+            findhound.shadcn.addon(mut v, k, on, "icon", findhound.shadcn.AddonSpec {}, .Focus(text_in(here, "card"))) { mut v => icon(mut v, on, "card", .CreditCard) }
+            findhound.shadcn.input(mut v, k, on, "text", "Card", "Card number", s.text(.Card), both, { move x => write(.Card, move x) })
+            findhound.shadcn.addon(mut v, k, on, "marks", end, .Focus(text_in(here, "card"))) { mut v => icon(mut v, on, "star", .Star); icon(mut v, on, "info", .Info) }
         }
-        recall.shadcn.input_group(mut v, k, t, "busy", "Busy", false, recall.shadcn.InputSpec { disabled: true }) { mut v =>
-            recall.shadcn.input(mut v, k, on, "text", "Busy", "Saving changes...", "", recall.shadcn.InputSpec { left: 12.0, disabled: true, ..both }, { move _x => Msg.Nothing })
-            recall.shadcn.addon(mut v, k, on, "state", end, .Nothing) { mut v =>
-                recall.look.words(mut v, "text", "Saving...", recall.shadcn.font(14.0, ui.FACE_REGULAR), on.fade(t.muted_foreground, 0.5))
-                recall.shadcn.spinner(mut v, k, "spinner", 16.0, on.fade(t.muted_foreground, 0.5))
+        findhound.shadcn.input_group(mut v, k, t, "busy", "Busy", false, findhound.shadcn.InputSpec { disabled: true }) { mut v =>
+            findhound.shadcn.input(mut v, k, on, "text", "Busy", "Saving changes...", "", findhound.shadcn.InputSpec { left: 12.0, disabled: true, ..both }, { move _x => Msg.Nothing })
+            findhound.shadcn.addon(mut v, k, on, "state", end, .Nothing) { mut v =>
+                findhound.look.words(mut v, "text", "Saving...", findhound.shadcn.font(14.0, ui.FACE_REGULAR), on.fade(t.muted_foreground, 0.5))
+                findhound.shadcn.spinner(mut v, k, "spinner", 16.0, on.fade(t.muted_foreground, 0.5))
             }
         }
     }
 }
 /// The part that takes the keys, in the group `key` of the container `id`.
-fn text_in(id: ui.Id, key: str) -> ui.Id { recall.shadcn.field_of(id.child(key).child("parts").child("text")) }
-fn tall_groups(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
-    let frame = recall.shadcn.InputSpec {}
+fn text_in(id: ui.Id, key: str) -> ui.Id { findhound.shadcn.field_of(id.child(key).child("parts").child("text")) }
+fn tall_groups(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+    let frame = findhound.shadcn.InputSpec {}
     let on = t.inside()
     v.col("tall", ui.Box { w: .Fixed(WIDE), gap: 24.0 }) { mut v =>
         let here = v.scope_id()
-        recall.shadcn.input_group(mut v, k, t, "mail", "Email", true, frame) { mut v =>
-            recall.shadcn.addon(mut v, k, on, "top", recall.shadcn.AddonSpec { side: .Above, input: true }, .Focus(text_in(here, "mail"))) { mut v =>
-                recall.shadcn.label(mut v, on, "label", "Email", recall.shadcn.LabelSpec {})
+        findhound.shadcn.input_group(mut v, k, t, "mail", "Email", true, frame) { mut v =>
+            findhound.shadcn.addon(mut v, k, on, "top", findhound.shadcn.AddonSpec { side: .Above, input: true }, .Focus(text_in(here, "mail"))) { mut v =>
+                findhound.shadcn.label(mut v, on, "label", "Email", findhound.shadcn.LabelSpec {})
                 v.space()
-                recall.shadcn.button(mut v, k, on, "help", "Help", recall.shadcn.ButtonSpec { round: true, ..ghost(.IconXs, .Some(.Info)) }, .Nothing)
+                findhound.shadcn.button(mut v, k, on, "help", "Help", findhound.shadcn.ButtonSpec { round: true, ..ghost(.IconXs, .Some(.Info)) }, .Nothing)
             }
-            recall.shadcn.input(mut v, k, on, "text", "Email", "rabbit@example.com", s.text(.Mail), recall.shadcn.InputSpec { bare: true }, { move x => write(.Mail, move x) })
+            findhound.shadcn.input(mut v, k, on, "text", "Email", "rabbit@example.com", s.text(.Mail), findhound.shadcn.InputSpec { bare: true }, { move x => write(.Mail, move x) })
         }
-        recall.shadcn.input_group(mut v, k, t, "chat", "Chat", true, frame) { mut v =>
-            recall.shadcn.textarea(mut v, k, on, "text", "Chat", "Ask, Search or Chat...", s.areas[2], recall.shadcn.TextareaSpec { width: WIDE - 2.0, bare: true, pad: 12.0 }, { move e => Msg.Edit(.Chat, move e) })
-            recall.shadcn.addon(mut v, k, on, "bar", recall.shadcn.AddonSpec { side: .Below }, .Focus(text_in(here, "chat"))) { mut v =>
-                recall.shadcn.button(mut v, k, on, "add", "Add", recall.shadcn.ButtonSpec { variant: .Outline, size: .IconXs, icon: .Some(.Plus), inner: true, round: true }, .Nothing)
-                recall.shadcn.button(mut v, k, on, "auto", "Auto", ghost(.Xs, .None), .Nothing)
+        findhound.shadcn.input_group(mut v, k, t, "chat", "Chat", true, frame) { mut v =>
+            findhound.shadcn.textarea(mut v, k, on, "text", "Chat", "Ask, Search or Chat...", s.areas[2], findhound.shadcn.TextareaSpec { width: WIDE - 2.0, bare: true, pad: 12.0 }, { move e => Msg.Edit(.Chat, move e) })
+            findhound.shadcn.addon(mut v, k, on, "bar", findhound.shadcn.AddonSpec { side: .Below }, .Focus(text_in(here, "chat"))) { mut v =>
+                findhound.shadcn.button(mut v, k, on, "add", "Add", findhound.shadcn.ButtonSpec { variant: .Outline, size: .IconXs, icon: .Some(.Plus), inner: true, round: true }, .Nothing)
+                findhound.shadcn.button(mut v, k, on, "auto", "Auto", ghost(.Xs, .None), .Nothing)
                 v.space()
-                recall.shadcn.addon_text(mut v, on, "used", "52% used", ui.FACE_REGULAR)
+                findhound.shadcn.addon_text(mut v, on, "used", "52% used", ui.FACE_REGULAR)
                 v.rect("line", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: v.style(ui.Style { bg: .Some(on.border) }) })
-                recall.shadcn.button(mut v, k, on, "send", "Send", recall.shadcn.ButtonSpec { size: .IconXs, icon: .Some(.ArrowUp), inner: true, round: true, disabled: s.areas[2].text.is_empty() }, .Nothing)
+                findhound.shadcn.button(mut v, k, on, "send", "Send", findhound.shadcn.ButtonSpec { size: .IconXs, icon: .Some(.ArrowUp), inner: true, round: true, disabled: s.areas[2].text.is_empty() }, .Nothing)
             }
         }
-        recall.shadcn.input_group(mut v, k, t, "script", "Script", true, frame) { mut v =>
-            recall.shadcn.addon(mut v, k, on, "top", recall.shadcn.AddonSpec { side: .Above, line: true }, .Focus(text_in(here, "script"))) { mut v =>
+        findhound.shadcn.input_group(mut v, k, t, "script", "Script", true, frame) { mut v =>
+            findhound.shadcn.addon(mut v, k, on, "top", findhound.shadcn.AddonSpec { side: .Above, line: true }, .Focus(text_in(here, "script"))) { mut v =>
                 icon(mut v, on, "file", .FileText)
-                recall.shadcn.addon_text(mut v, on, "name", "script.js")
+                findhound.shadcn.addon_text(mut v, on, "name", "script.js")
                 v.space()
-                recall.shadcn.button(mut v, k, on, "again", "Reload", ghost(.IconXs, .Some(.RefreshCw)), .Nothing)
-                recall.shadcn.button(mut v, k, on, "copy", "Copy", ghost(.IconXs, .Some(.Copy)), .Nothing)
+                findhound.shadcn.button(mut v, k, on, "again", "Reload", ghost(.IconXs, .Some(.RefreshCw)), .Nothing)
+                findhound.shadcn.button(mut v, k, on, "copy", "Copy", ghost(.IconXs, .Some(.Copy)), .Nothing)
             }
-            recall.shadcn.textarea(mut v, k, on, "text", "Script", "console.log('Hello, world!');", s.areas[3], recall.shadcn.TextareaSpec { width: WIDE - 2.0, height: 100.0, bare: true, pad: 12.0 }, { move e => Msg.Edit(.Script, move e) })
-            recall.shadcn.addon(mut v, k, on, "bar", recall.shadcn.AddonSpec { side: .Below, line: true }, .Focus(text_in(here, "script"))) { mut v =>
-                recall.shadcn.addon_text(mut v, on, "where", "Line 1, Column 1", ui.FACE_REGULAR)
+            findhound.shadcn.textarea(mut v, k, on, "text", "Script", "console.log('Hello, world!');", s.areas[3], findhound.shadcn.TextareaSpec { width: WIDE - 2.0, height: 100.0, bare: true, pad: 12.0 }, { move e => Msg.Edit(.Script, move e) })
+            findhound.shadcn.addon(mut v, k, on, "bar", findhound.shadcn.AddonSpec { side: .Below, line: true }, .Focus(text_in(here, "script"))) { mut v =>
+                findhound.shadcn.addon_text(mut v, on, "where", "Line 1, Column 1", ui.FACE_REGULAR)
                 v.space()
-                recall.shadcn.button(mut v, k, on, "run", "Run", recall.shadcn.ButtonSpec { size: .Sm, after: .Some(.CornerDownLeft), inner: true }, .Nothing)
+                findhound.shadcn.button(mut v, k, on, "run", "Run", findhound.shadcn.ButtonSpec { size: .Sm, after: .Some(.CornerDownLeft), inner: true }, .Nothing)
             }
         }
     }
 }
-fn fields(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
-    let plain = recall.shadcn.LabelSpec {}
-    recall.shadcn.field_group(mut v, "all", 28.0) { mut v =>
-        recall.shadcn.field_set(mut v, t, "pay", "Payment method", "All transactions are secure and encrypted", recall.shadcn.SetSpec {}) { mut v =>
-            recall.shadcn.field_group(mut v, "group", 16.0) { mut v =>
-                recall.shadcn.field(mut v, "name", .Vertical, false) { mut v =>
-                    recall.shadcn.field_label(mut v, t, "label", "Name on card", plain)
-                    recall.shadcn.input(mut v, k, t, "input", "Name on card", "Evil Rabbit", s.text(.Plain), recall.shadcn.InputSpec {}, { move x => write(.Plain, move x) })
+fn fields(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+    let plain = findhound.shadcn.LabelSpec {}
+    findhound.shadcn.field_group(mut v, "all", 28.0) { mut v =>
+        findhound.shadcn.field_set(mut v, t, "pay", "Payment method", "All transactions are secure and encrypted", findhound.shadcn.SetSpec {}) { mut v =>
+            findhound.shadcn.field_group(mut v, "group", 16.0) { mut v =>
+                findhound.shadcn.field(mut v, "name", .Vertical, false) { mut v =>
+                    findhound.shadcn.field_label(mut v, t, "label", "Name on card", plain)
+                    findhound.shadcn.input(mut v, k, t, "input", "Name on card", "Evil Rabbit", s.text(.Plain), findhound.shadcn.InputSpec {}, { move x => write(.Plain, move x) })
                 }
-                recall.shadcn.field(mut v, "number", .Vertical, false) { mut v =>
-                    recall.shadcn.field_label(mut v, t, "label", "Card number", plain)
-                    recall.shadcn.input(mut v, k, t, "input", "Card number", "1234 5678 9012 3456", s.text(.Card), recall.shadcn.InputSpec {}, { move x => write(.Card, move x) })
-                    recall.shadcn.field_description(mut v, t, "note", "Enter your 16-digit card number")
+                findhound.shadcn.field(mut v, "number", .Vertical, false) { mut v =>
+                    findhound.shadcn.field_label(mut v, t, "label", "Card number", plain)
+                    findhound.shadcn.input(mut v, k, t, "input", "Card number", "1234 5678 9012 3456", s.text(.Card), findhound.shadcn.InputSpec {}, { move x => write(.Card, move x) })
+                    findhound.shadcn.field_description(mut v, t, "note", "Enter your 16-digit card number")
                 }
-                recall.shadcn.field(mut v, "off", .Vertical, false) { mut v =>
-                    recall.shadcn.field_label(mut v, t, "label", "Disabled", recall.shadcn.LabelSpec { disabled: true })
-                    recall.shadcn.input(mut v, k, t, "input", "Disabled", "Nothing to enter", "", recall.shadcn.InputSpec { disabled: true }, { move _x => Msg.Nothing })
+                findhound.shadcn.field(mut v, "off", .Vertical, false) { mut v =>
+                    findhound.shadcn.field_label(mut v, t, "label", "Disabled", findhound.shadcn.LabelSpec { disabled: true })
+                    findhound.shadcn.input(mut v, k, t, "input", "Disabled", "Nothing to enter", "", findhound.shadcn.InputSpec { disabled: true }, { move _x => Msg.Nothing })
                 }
             }
         }
-        recall.shadcn.field_separator(mut v, t, "or", "Or continue with")
-        recall.shadcn.field_set(mut v, t, "show", "Show these items on the desktop", "Select the items you want to show.", recall.shadcn.SetSpec { small: true, gap: 12.0 }) { mut v =>
+        findhound.shadcn.field_separator(mut v, t, "or", "Or continue with")
+        findhound.shadcn.field_set(mut v, t, "show", "Show these items on the desktop", "Select the items you want to show.", findhound.shadcn.SetSpec { small: true, gap: 12.0 }) { mut v =>
             let names: [str; 2] = ["Hard disks", "External disks"]
             for i in 0..2 {
-                recall.shadcn.checkbox(mut v, k, t, "item${i}", names[i], "", s.check(i), recall.shadcn.MarkSpec {}, .Tick(i))
+                findhound.shadcn.checkbox(mut v, k, t, "item${i}", names[i], "", s.check(i), findhound.shadcn.MarkSpec {}, .Tick(i))
             }
         }
-        recall.shadcn.field_separator(mut v, t, "line", "")
-        recall.shadcn.checkbox(mut v, k, t, "sync", "Sync folders", "Your folders are kept the same on all devices. You can open them from any of them.", s.check(2), recall.shadcn.MarkSpec {}, .Tick(2))
+        findhound.shadcn.field_separator(mut v, t, "line", "")
+        findhound.shadcn.checkbox(mut v, k, t, "sync", "Sync folders", "Your folders are kept the same on all devices. You can open them from any of them.", s.check(2), findhound.shadcn.MarkSpec {}, .Tick(2))
     }
 }
-fn choices(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
-    recall.shadcn.field_set(mut v, t, "plans", "Compute environment", "Select the environment for your cluster.", recall.shadcn.SetSpec { small: true, gap: 12.0 }) { mut v =>
+fn choices(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+    findhound.shadcn.field_set(mut v, t, "plans", "Compute environment", "Select the environment for your cluster.", findhound.shadcn.SetSpec { small: true, gap: 12.0 }) { mut v =>
         let names: [str; 3] = ["Kubernetes", "Virtual machine", "Mainframe"]
         let notes: [str; 3] = ["Run GPU workloads on a K8s configured cluster.", "Access a VM configured cluster to run GPU workloads.", "Not available here."]
         for i in 0..3 {
-            recall.shadcn.field_choice(mut v, k, t, "plan${i}", names[i], notes[i], recall.shadcn.ChoiceSpec { picked: s.plan == i, disabled: i == 2 }, .Plan(i))
+            findhound.shadcn.field_choice(mut v, k, t, "plan${i}", names[i], notes[i], findhound.shadcn.ChoiceSpec { picked: s.plan == i, disabled: i == 2 }, .Plan(i))
         }
     }
 }
-fn wide_field(k: recall.look.Kit, t: recall.shadcn.Theme, mut v: ui.View<Msg>, s: State) {
+fn wide_field(k: findhound.look.Kit, t: findhound.shadcn.Theme, mut v: ui.View<Msg>, s: State) {
     v.row("widths", ui.Box { gap: 40.0, align: .Start }) { mut v =>
         let widths: [f32; 2] = [480.0, 288.0]
         for i in 0..2 {
-            let way = recall.shadcn.Way.Responsive(widths[i])
+            let way = findhound.shadcn.Way.Responsive(widths[i])
             v.col_ix(i, ui.Box { w: .Fixed(widths[i]) }) { mut v =>
-                recall.shadcn.field(mut v, "name", way, true) { mut v =>
-                    recall.shadcn.field_content(mut v, "text") { mut v =>
-                        recall.shadcn.field_label(mut v, t, "label", "Name", recall.shadcn.LabelSpec {})
-                        recall.shadcn.field_description(mut v, t, "note", "Provide your full name for identification")
+                findhound.shadcn.field(mut v, "name", way, true) { mut v =>
+                    findhound.shadcn.field_content(mut v, "text") { mut v =>
+                        findhound.shadcn.field_label(mut v, t, "label", "Name", findhound.shadcn.LabelSpec {})
+                        findhound.shadcn.field_description(mut v, t, "note", "Provide your full name for identification")
                     }
-                    v.col("control", ui.Box { w: if way.beside() { .Fixed(200.0) } else { .Fill } }) { mut v => recall.shadcn.input(mut v, k, t, "input", "Name", "Evil Rabbit", s.text(.Plain), recall.shadcn.InputSpec {}, { move x => write(.Plain, move x) }) }
+                    v.col("control", ui.Box { w: if way.beside() { .Fixed(200.0) } else { .Fill } }) { mut v => findhound.shadcn.input(mut v, k, t, "input", "Name", "Evil Rabbit", s.text(.Plain), findhound.shadcn.InputSpec {}, { move x => write(.Plain, move x) }) }
                 }
             }
         }
     }
 }
-fn form(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+fn form(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
     let (name, emails, notes) = if s.tried { (s.name_error(), s.email_errors(), s.notes_error()) } else { ("", ["", ""], "") }
     let bad_email = !emails[0].is_empty() || !emails[1].is_empty()
-    recall.shadcn.field_group(mut v, "fields", 28.0) { mut v =>
-        recall.shadcn.field(mut v, "name", .Vertical, false) { mut v =>
-            recall.shadcn.field_label(mut v, t, "label", "Name", recall.shadcn.LabelSpec { invalid: !name.is_empty() })
-            recall.shadcn.input_with(mut v, k, t, "input", "Name", "Evil Rabbit", s.text(.Name), recall.shadcn.InputSpec { invalid: !name.is_empty() }, { move x => write(.Name, move x) }, { mut v => v.on_key(.Enter, ui.Mods {}, .Submit) })
-            recall.shadcn.field_error(mut v, t, "error", [name.clone()])
+    findhound.shadcn.field_group(mut v, "fields", 28.0) { mut v =>
+        findhound.shadcn.field(mut v, "name", .Vertical, false) { mut v =>
+            findhound.shadcn.field_label(mut v, t, "label", "Name", findhound.shadcn.LabelSpec { invalid: !name.is_empty() })
+            findhound.shadcn.input_with(mut v, k, t, "input", "Name", "Evil Rabbit", s.text(.Name), findhound.shadcn.InputSpec { invalid: !name.is_empty() }, { move x => write(.Name, move x) }, { mut v => v.on_key(.Enter, ui.Mods {}, .Submit) })
+            findhound.shadcn.field_error(mut v, t, "error", [name.clone()])
         }
-        recall.shadcn.field(mut v, "email", .Vertical, false) { mut v =>
-            recall.shadcn.field_label(mut v, t, "label", "Email", recall.shadcn.LabelSpec { invalid: bad_email })
-            recall.shadcn.input_with(mut v, k, t, "input", "Email", "rabbit@example.com", s.text(.Email), recall.shadcn.InputSpec { invalid: bad_email }, { move x => write(.Email, move x) }, { mut v => v.on_key(.Enter, ui.Mods {}, .Submit) })
-            recall.shadcn.field_description(mut v, t, "note", "We never share it.")
-            recall.shadcn.field_error(mut v, t, "error", [emails[0].clone(), emails[1].clone()])
+        findhound.shadcn.field(mut v, "email", .Vertical, false) { mut v =>
+            findhound.shadcn.field_label(mut v, t, "label", "Email", findhound.shadcn.LabelSpec { invalid: bad_email })
+            findhound.shadcn.input_with(mut v, k, t, "input", "Email", "rabbit@example.com", s.text(.Email), findhound.shadcn.InputSpec { invalid: bad_email }, { move x => write(.Email, move x) }, { mut v => v.on_key(.Enter, ui.Mods {}, .Submit) })
+            findhound.shadcn.field_description(mut v, t, "note", "We never share it.")
+            findhound.shadcn.field_error(mut v, t, "error", [emails[0].clone(), emails[1].clone()])
         }
-        recall.shadcn.field(mut v, "notes", .Vertical, false) { mut v =>
-            recall.shadcn.field_label(mut v, t, "label", "Notes", recall.shadcn.LabelSpec { invalid: !notes.is_empty() })
-            recall.shadcn.textarea(mut v, k, t, "input", "Notes", "Anything else?", s.areas[4], recall.shadcn.TextareaSpec { width: WIDE, invalid: !notes.is_empty() }, { move e => Msg.Edit(.Notes, move e) })
-            recall.shadcn.field_description(mut v, t, "note", "${s.areas[4].text.len}/100 characters")
-            recall.shadcn.field_error(mut v, t, "error", [notes.clone()])
+        findhound.shadcn.field(mut v, "notes", .Vertical, false) { mut v =>
+            findhound.shadcn.field_label(mut v, t, "label", "Notes", findhound.shadcn.LabelSpec { invalid: !notes.is_empty() })
+            findhound.shadcn.textarea(mut v, k, t, "input", "Notes", "Anything else?", s.areas[4], findhound.shadcn.TextareaSpec { width: WIDE, invalid: !notes.is_empty() }, { move e => Msg.Edit(.Notes, move e) })
+            findhound.shadcn.field_description(mut v, t, "note", "${s.areas[4].text.len}/100 characters")
+            findhound.shadcn.field_error(mut v, t, "error", [notes.clone()])
         }
-        recall.shadcn.field(mut v, "buttons", .Horizontal, false) { mut v =>
-            recall.shadcn.button(mut v, k, t, "submit", "Submit", recall.shadcn.ButtonSpec {}, .Submit)
-            recall.shadcn.button(mut v, k, t, "reset", "Reset", recall.shadcn.ButtonSpec { variant: .Outline }, .Reset)
-            if s.sent { recall.look.words(mut v, "sent", "Sent.", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground); v.describe_live_polite() }
+        findhound.shadcn.field(mut v, "buttons", .Horizontal, false) { mut v =>
+            findhound.shadcn.button(mut v, k, t, "submit", "Submit", findhound.shadcn.ButtonSpec {}, .Submit)
+            findhound.shadcn.button(mut v, k, t, "reset", "Reset", findhound.shadcn.ButtonSpec { variant: .Outline }, .Reset)
+            if s.sent { findhound.look.words(mut v, "sent", "Sent.", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground); v.describe_live_polite() }
         }
     }
 }
-fn attachments(k: recall.look.Kit, t: recall.shadcn.Theme, mut v: ui.View<Msg>) {
+fn attachments(k: findhound.look.Kit, t: findhound.shadcn.Theme, mut v: ui.View<Msg>) {
     let names: [str; 5] = ["selected-file.pdf", "design-system.zip", "market-research.pdf", "financial-model.xlsx", "uploaded-report.pdf"]
     let notes: [str; 5] = ["Ready to upload", "Uploading · 64%", "Processing document", "Upload failed. Try again.", "Uploaded · 1.8 MB"]
-    let states: [recall.shadcn.Upload; 5] = [.Idle, .Uploading, .Processing, .Failed, .Done]
-    let icons: [recall.lucide.Icon; 5] = [.Clock, .File, .FileText, .FileQuestionMark, .Check]
+    let states: [findhound.shadcn.Upload; 5] = [.Idle, .Uploading, .Processing, .Failed, .Done]
+    let icons: [findhound.lucide.Icon; 5] = [.Clock, .File, .FileText, .FileQuestionMark, .Check]
     v.row("all", ui.Box { gap: 24.0, align: .Start }) { mut v =>
         v.col("states", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
             for i in 0..5 {
                 let failed = states[i] == .Failed
-                recall.shadcn.attachment(mut v, k, t, "file${i}", names[i], notes[i], recall.shadcn.AttachmentSpec { state: states[i], icon: icons[i], width: 320.0, actions: if failed { 2.0 } else { 1.0 } }, { mut v, on =>
-                    if failed { recall.shadcn.attachment_action(mut v, k, on, "again", "Retry upload", .RefreshCw, .Nothing) }
-                    recall.shadcn.attachment_action(mut v, k, on, "remove", "Remove", .X, .Nothing)
+                findhound.shadcn.attachment(mut v, k, t, "file${i}", names[i], notes[i], findhound.shadcn.AttachmentSpec { state: states[i], icon: icons[i], width: 320.0, actions: if failed { 2.0 } else { 1.0 } }, { mut v, on =>
+                    if failed { findhound.shadcn.attachment_action(mut v, k, on, "again", "Retry upload", .RefreshCw, .Nothing) }
+                    findhound.shadcn.attachment_action(mut v, k, on, "remove", "Remove", .X, .Nothing)
                 })
             }
         }
         v.col("sizes", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
-            let sizes: [recall.shadcn.AttachmentSize; 3] = [.Default, .Sm, .Xs]
+            let sizes: [findhound.shadcn.AttachmentSize; 3] = [.Default, .Sm, .Xs]
             for i in 0..3 {
-                recall.shadcn.attachment(mut v, k, t, "size${i}", "briefing-notes-for-everyone.pdf", "PDF · 1.4 MB", recall.shadcn.AttachmentSpec { size: sizes[i], icon: .FileText }, { mut v, on => recall.shadcn.attachment_action(mut v, k, on, "remove", "Remove", .X, .Nothing) })
+                findhound.shadcn.attachment(mut v, k, t, "size${i}", "briefing-notes-for-everyone.pdf", "PDF · 1.4 MB", findhound.shadcn.AttachmentSpec { size: sizes[i], icon: .FileText }, { mut v, on => findhound.shadcn.attachment_action(mut v, k, on, "remove", "Remove", .X, .Nothing) })
             }
         }
-        recall.shadcn.attachment(mut v, k, t, "column", "photo.png", "820 KB", recall.shadcn.AttachmentSpec { icon: .Image, column: true }, { mut v, on => recall.shadcn.attachment_action(mut v, k, on, "remove", "Remove", .X, .Nothing) })
+        findhound.shadcn.attachment(mut v, k, t, "column", "photo.png", "820 KB", findhound.shadcn.AttachmentSpec { icon: .Image, column: true }, { mut v, on => findhound.shadcn.attachment_action(mut v, k, on, "remove", "Remove", .X, .Nothing) })
     }
 }
 /// Panels that lie above the page.
-pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
     let options: Vec<str> = []
     for f in FRUITS { options.push(f.clone()) }
-    recall.shadcn.native_options(mut v, k, t, "fruits", s.picker, s.open, options, s.fruit, s.aim, { i => Msg.Choose(i) }, { i => Msg.Aim(i) }, .Shut)
+    findhound.shadcn.native_options(mut v, k, t, "fruits", s.picker, s.open, options, s.fruit, s.aim, { i => Msg.Choose(i) }, { i => Msg.Aim(i) }, .Shut)
 }
-pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     let page = ui.key("root").child("window").child("scroll").child("page")
     let form = page.child("Field").child("body").child("row").child("form").child("fields")
     match move msg {
@@ -333,8 +333,8 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
             let emails = s.email_errors()
             let first = if !s.name_error().is_empty() { "name" } else if !emails[0].is_empty() || !emails[1].is_empty() { "email" } else if !s.notes_error().is_empty() { "notes" } else { "" }
             s.sent = first.is_empty()
-            if s.sent { s.tried = false } else { cmds.focus(recall.shadcn.field_of(form.child(first).child("input"))) }
+            if s.sent { s.tried = false } else { cmds.focus(findhound.shadcn.field_of(form.child(first).child("input"))) }
         }
-        .Reset => { s.tried = false; s.sent = false; s.texts[11] = ""; s.texts[12] = ""; s.areas[4] = recall.shadcn.Draft.new("") }
+        .Reset => { s.tried = false; s.sent = false; s.texts[11] = ""; s.texts[12] = ""; s.areas[4] = findhound.shadcn.Draft.new("") }
     }
 }

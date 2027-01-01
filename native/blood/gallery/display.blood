@@ -1,5 +1,5 @@
 /// Gallery page: badges, key caps and other small parts that show something.
-namespace recall.gallery.display
+namespace findhound.gallery.display
 
 @derive(Eq, Show)
 pub enum Msg { Nothing, Page(u64), Crumb(u64) }
@@ -11,124 +11,124 @@ pub struct State {
     whole: bool = false
 }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
-    let kinds: [recall.shadcn.Variant; 6] = [.Default, .Secondary, .Destructive, .Outline, .Ghost, .Link]
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    let kinds: [findhound.shadcn.Variant; 6] = [.Default, .Secondary, .Destructive, .Outline, .Ghost, .Link]
     let names: [str; 6] = ["Default", "Secondary", "Destructive", "Outline", "Ghost", "Link"]
-    recall.gallery.section(mut v, k, "Badge", "The second row is links") { mut v =>
+    findhound.gallery.section(mut v, k, "Badge", "The second row is links") { mut v =>
         v.col("rows", ui.Box { gap: 8.0 }) { mut v =>
             v.row("plain", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                for i in 0..6 { recall.shadcn.badge(mut v, k, t, "b${i}", names[i], variant: kinds[i]) }
-                recall.shadcn.badge(mut v, k, t, "verified", "Verified", icon: .Some(.BadgeCheck), fill: .Some(recall.look.rgb(if k.dark { 0x155dfcu32 } else { 0x2b7fffu32 })), ink: .Some(recall.look.rgb(0xffffffu32)))
-                recall.shadcn.badge(mut v, k, t, "n1", "8", number: true)
-                recall.shadcn.badge(mut v, k, t, "n2", "99", number: true, variant: .Destructive)
-                recall.shadcn.badge(mut v, k, t, "n3", "20+", number: true, variant: .Outline)
+                for i in 0..6 { findhound.shadcn.badge(mut v, k, t, "b${i}", names[i], variant: kinds[i]) }
+                findhound.shadcn.badge(mut v, k, t, "verified", "Verified", icon: .Some(.BadgeCheck), fill: .Some(findhound.look.rgb(if k.dark { 0x155dfcu32 } else { 0x2b7fffu32 })), ink: .Some(findhound.look.rgb(0xffffffu32)))
+                findhound.shadcn.badge(mut v, k, t, "n1", "8", number: true)
+                findhound.shadcn.badge(mut v, k, t, "n2", "99", number: true, variant: .Destructive)
+                findhound.shadcn.badge(mut v, k, t, "n3", "20+", number: true, variant: .Outline)
             }
             v.row("links", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                for i in 0..6 { recall.shadcn.badge_link(mut v, k, t, "b${i}", names[i], recall.shadcn.BadgeSpec { variant: kinds[i], after: .Some(.ArrowUpRight) }, .Nothing) }
+                for i in 0..6 { findhound.shadcn.badge_link(mut v, k, t, "b${i}", names[i], findhound.shadcn.BadgeSpec { variant: kinds[i], after: .Some(.ArrowUpRight) }, .Nothing) }
             }
             v.row("parts", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                recall.shadcn.badge(mut v, k, t, "s1", "Syncing", icon: .Some(.LoaderCircle), spin: true)
-                recall.shadcn.badge(mut v, k, t, "s2", "Updating", icon: .Some(.LoaderCircle), spin: true, variant: .Secondary)
-                recall.shadcn.badge(mut v, k, t, "s3", "Processing", icon: .Some(.LoaderCircle), spin: true, variant: .Outline)
-                recall.shadcn.badge(mut v, k, t, "open", "Open in Notes", variant: .Secondary, dot: .Some(recall.look.rgb(0x22c55eu32)), height: 18.0)
-                recall.shadcn.badge(mut v, k, t, "gone", "File missing", variant: .Outline, icon: .Some(.TriangleAlert), ink: .Some(t.destructive), height: 18.0)
-                recall.shadcn.badge(mut v, k, t, "bad", "Invalid", variant: .Outline, invalid: true)
+                findhound.shadcn.badge(mut v, k, t, "s1", "Syncing", icon: .Some(.LoaderCircle), spin: true)
+                findhound.shadcn.badge(mut v, k, t, "s2", "Updating", icon: .Some(.LoaderCircle), spin: true, variant: .Secondary)
+                findhound.shadcn.badge(mut v, k, t, "s3", "Processing", icon: .Some(.LoaderCircle), spin: true, variant: .Outline)
+                findhound.shadcn.badge(mut v, k, t, "open", "Open in Notes", variant: .Secondary, dot: .Some(findhound.look.rgb(0x22c55eu32)), height: 18.0)
+                findhound.shadcn.badge(mut v, k, t, "gone", "File missing", variant: .Outline, icon: .Some(.TriangleAlert), ink: .Some(t.destructive), height: 18.0)
+                findhound.shadcn.badge(mut v, k, t, "bad", "Invalid", variant: .Outline, invalid: true)
             }
         }
     }
-    recall.gallery.section(mut v, k, "Kbd", "") { mut v =>
-        recall.shadcn.kbd_group(mut v, t, "mac", ["⌘", "⇧", "⌥", "⌃"], recall.shadcn.KbdSpec {})
-        recall.shadcn.kbd_group(mut v, t, "plus", ["Ctrl", "+", "B"], recall.shadcn.KbdSpec {})
-        recall.shadcn.button_with(mut v, k, t, "accept", "Accept", recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm, end: .Some(8.0) }, .Nothing) { mut v => recall.shadcn.kbd(mut v, t, "cap", "⏎", recall.shadcn.KbdSpec {}) }
-        recall.shadcn.button_with(mut v, k, t, "cancel", "Cancel", recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm, end: .Some(8.0) }, .Nothing) { mut v => recall.shadcn.kbd(mut v, t, "cap", "Esc", recall.shadcn.KbdSpec {}) }
+    findhound.gallery.section(mut v, k, "Kbd", "") { mut v =>
+        findhound.shadcn.kbd_group(mut v, t, "mac", ["⌘", "⇧", "⌥", "⌃"], findhound.shadcn.KbdSpec {})
+        findhound.shadcn.kbd_group(mut v, t, "plus", ["Ctrl", "+", "B"], findhound.shadcn.KbdSpec {})
+        findhound.shadcn.button_with(mut v, k, t, "accept", "Accept", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm, end: .Some(8.0) }, .Nothing) { mut v => findhound.shadcn.kbd(mut v, t, "cap", "⏎", findhound.shadcn.KbdSpec {}) }
+        findhound.shadcn.button_with(mut v, k, t, "cancel", "Cancel", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm, end: .Some(8.0) }, .Nothing) { mut v => findhound.shadcn.kbd(mut v, t, "cap", "Esc", findhound.shadcn.KbdSpec {}) }
         let tip = t.on(t.foreground)
-        v.row("tip", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 6.0), style: v.style(ui.Style { bg: .Some(t.foreground), radius: recall.shadcn.MD }) }) { mut v =>
-            recall.look.words(mut v, "text", "Print document", recall.shadcn.font(12.0, ui.FACE_REGULAR), t.background)
-            recall.shadcn.kbd_group(mut v, tip, "keys", ["Ctrl", "P"], tip: true)
+        v.row("tip", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 6.0), style: v.style(ui.Style { bg: .Some(t.foreground), radius: findhound.shadcn.MD }) }) { mut v =>
+            findhound.look.words(mut v, "text", "Print document", findhound.shadcn.font(12.0, ui.FACE_REGULAR), t.background)
+            findhound.shadcn.kbd_group(mut v, tip, "keys", ["Ctrl", "P"], tip: true)
         }
-        let field = v.style(recall.shadcn.shadow(.Xs, ui.Style { bg: .Some(t.field()), border_w: 1.0, border: .Some(t.input), radius: recall.shadcn.MD }))
+        let field = v.style(findhound.shadcn.shadow(.Xs, ui.Style { bg: .Some(t.field()), border_w: 1.0, border: .Some(t.input), radius: findhound.shadcn.MD }))
         v.row("field", ui.Box { w: .Fixed(220.0), h: .Fixed(36.0), gap: 8.0, align: .Center, pad: ui.Insets { left: 12.0, right: 8.0 }, style: field }) { mut v =>
-            recall.look.lucide(mut v, "icon", .Search, 16.0, t.muted_foreground)
-            recall.look.words(mut v, "hint", "Search...", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+            findhound.look.lucide(mut v, "icon", .Search, 16.0, t.muted_foreground)
+            findhound.look.words(mut v, "hint", "Search...", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
             v.space()
-            recall.shadcn.kbd_group(mut v, t, "keys", ["⌘", "K"], recall.shadcn.KbdSpec {})
+            findhound.shadcn.kbd_group(mut v, t, "keys", ["⌘", "K"], findhound.shadcn.KbdSpec {})
         }
     }
-    recall.gallery.section(mut v, k, "Separator", "") { mut v =>
+    findhound.gallery.section(mut v, k, "Separator", "") { mut v =>
         v.col("text", ui.Box { w: .Fixed(320.0), gap: 16.0 }) { mut v =>
-            recall.look.words(mut v, "about", "A small set of parts for native apps.", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
-            recall.shadcn.separator(mut v, t, "line")
+            findhound.look.words(mut v, "about", "A small set of parts for native apps.", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+            findhound.shadcn.separator(mut v, t, "line")
             v.row("links", ui.Box { h: .Fixed(20.0), gap: 16.0, align: .Center }) { mut v =>
-                recall.look.words(mut v, "a", "Blog", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
-                recall.shadcn.separator(mut v, t, "l1", true)
-                recall.look.words(mut v, "b", "Docs", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
-                recall.shadcn.separator(mut v, t, "l2", true)
-                recall.look.words(mut v, "c", "Source", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+                findhound.look.words(mut v, "a", "Blog", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+                findhound.shadcn.separator(mut v, t, "l1", true)
+                findhound.look.words(mut v, "b", "Docs", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+                findhound.shadcn.separator(mut v, t, "l2", true)
+                findhound.look.words(mut v, "c", "Source", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
             }
-            recall.shadcn.separator_text(mut v, t, "or", "Or continue with")
+            findhound.shadcn.separator_text(mut v, t, "or", "Or continue with")
         }
     }
-    recall.gallery.section(mut v, k, "Skeleton", "") { mut v =>
-        recall.shadcn.skeleton(mut v, k, t, "face", .Fixed(48.0), 48.0, 24.0)
+    findhound.gallery.section(mut v, k, "Skeleton", "") { mut v =>
+        findhound.shadcn.skeleton(mut v, k, t, "face", .Fixed(48.0), 48.0, 24.0)
         v.col("lines", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
-            recall.shadcn.skeleton(mut v, k, t, "l1", .Fixed(250.0), 16.0)
-            recall.shadcn.skeleton(mut v, k, t, "l2", .Fixed(200.0), 16.0)
+            findhound.shadcn.skeleton(mut v, k, t, "l1", .Fixed(250.0), 16.0)
+            findhound.shadcn.skeleton(mut v, k, t, "l2", .Fixed(200.0), 16.0)
         }
         v.col("card", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
-            recall.shadcn.skeleton(mut v, k, t, "picture", .Fixed(250.0), 125.0, recall.shadcn.XL)
+            findhound.shadcn.skeleton(mut v, k, t, "picture", .Fixed(250.0), 125.0, findhound.shadcn.XL)
             v.col("lines", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
-                recall.shadcn.skeleton(mut v, k, t, "l1", .Fixed(250.0), 16.0)
-                recall.shadcn.skeleton(mut v, k, t, "l2", .Fixed(200.0), 16.0)
+                findhound.shadcn.skeleton(mut v, k, t, "l1", .Fixed(250.0), 16.0)
+                findhound.shadcn.skeleton(mut v, k, t, "l2", .Fixed(200.0), 16.0)
             }
         }
     }
     avatars(k, t, s, mut v)
-    recall.gallery.section(mut v, k, "Spinner", "") { mut v =>
+    findhound.gallery.section(mut v, k, "Spinner", "") { mut v =>
         let sizes: [f32; 4] = [12.0, 16.0, 24.0, 32.0]
-        for i in 0..4 { recall.shadcn.spinner(mut v, k, "s${i}", sizes[i], t.foreground) }
+        for i in 0..4 { findhound.shadcn.spinner(mut v, k, "s${i}", sizes[i], t.foreground) }
         let inks: [u32; 4] = [0xfb2c36u32, 0x00c950u32, 0x2b7fffu32, 0xf0b100u32]
-        for i in 0..4 { recall.shadcn.spinner(mut v, k, "c${i}", 24.0, recall.look.rgb(inks[i])) }
+        for i in 0..4 { findhound.shadcn.spinner(mut v, k, "c${i}", 24.0, findhound.look.rgb(inks[i])) }
     }
-    recall.gallery.section(mut v, k, "Alert", "") { mut v =>
+    findhound.gallery.section(mut v, k, "Alert", "") { mut v =>
         v.col("all", ui.Box { w: .Fixed(576.0), gap: 16.0 }) { mut v =>
-            recall.shadcn.alert(mut v, t, "done", "Your changes are saved", "The next start uses them.", recall.shadcn.AlertSpec { icon: .Some(.CircleCheck) }) { mut _v => }
-            recall.shadcn.alert(mut v, t, "short", "This one has just a title and an icon.", "", recall.shadcn.AlertSpec { icon: .Some(.Info) }) { mut _v => }
-            recall.shadcn.alert(mut v, t, "action", "A new version is ready", "It takes a minute to install.", recall.shadcn.AlertSpec {}) { mut v =>
-                recall.shadcn.button(mut v, k, t.on(t.card), "install", "Install", recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Nothing)
+            findhound.shadcn.alert(mut v, t, "done", "Your changes are saved", "The next start uses them.", findhound.shadcn.AlertSpec { icon: .Some(.CircleCheck) }) { mut _v => }
+            findhound.shadcn.alert(mut v, t, "short", "This one has just a title and an icon.", "", findhound.shadcn.AlertSpec { icon: .Some(.Info) }) { mut _v => }
+            findhound.shadcn.alert(mut v, t, "action", "A new version is ready", "It takes a minute to install.", findhound.shadcn.AlertSpec {}) { mut v =>
+                findhound.shadcn.button(mut v, k, t.on(t.card), "install", "Install", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Nothing)
             }
-            recall.shadcn.alert(mut v, t, "bad", "The payment did not go through", "Check these and try again.\n•  Your card number\n•  Your address", recall.shadcn.AlertSpec { destructive: true, icon: .Some(.CircleAlert) }) { mut _v => }
+            findhound.shadcn.alert(mut v, t, "bad", "The payment did not go through", "Check these and try again.\n•  Your card number\n•  Your address", findhound.shadcn.AlertSpec { destructive: true, icon: .Some(.CircleAlert) }) { mut _v => }
         }
     }
-    recall.gallery.section(mut v, k, "Breadcrumb", "The dots show the rest") { mut v =>
+    findhound.gallery.section(mut v, k, "Breadcrumb", "The dots show the rest") { mut v =>
         v.col("all", ui.Box { gap: 16.0 }) { mut v =>
-            let first = if s.whole { [recall.shadcn.Crumb { label: "Home" }, recall.shadcn.Crumb { label: "Library" }, recall.shadcn.Crumb { label: "Parts" }, recall.shadcn.Crumb { label: "Breadcrumb", kind: .Page }] } else { [recall.shadcn.Crumb { label: "Home" }, recall.shadcn.Crumb { label: "Show all", kind: .More }, recall.shadcn.Crumb { label: "Parts" }, recall.shadcn.Crumb { label: "Breadcrumb", kind: .Page }] }
-            recall.shadcn.breadcrumb(mut v, k, t, "dots", first, .ChevronRight) { i => .Crumb(i) }
-            recall.shadcn.breadcrumb(mut v, k, t, "menu", [recall.shadcn.Crumb { label: "Home" }, recall.shadcn.Crumb { label: "Parts", kind: .Menu }, recall.shadcn.Crumb { label: "Breadcrumb", kind: .Page }], .Slash) { _i => .Nothing }
+            let first = if s.whole { [findhound.shadcn.Crumb { label: "Home" }, findhound.shadcn.Crumb { label: "Library" }, findhound.shadcn.Crumb { label: "Parts" }, findhound.shadcn.Crumb { label: "Breadcrumb", kind: .Page }] } else { [findhound.shadcn.Crumb { label: "Home" }, findhound.shadcn.Crumb { label: "Show all", kind: .More }, findhound.shadcn.Crumb { label: "Parts" }, findhound.shadcn.Crumb { label: "Breadcrumb", kind: .Page }] }
+            findhound.shadcn.breadcrumb(mut v, k, t, "dots", first, .ChevronRight) { i => .Crumb(i) }
+            findhound.shadcn.breadcrumb(mut v, k, t, "menu", [findhound.shadcn.Crumb { label: "Home" }, findhound.shadcn.Crumb { label: "Parts", kind: .Menu }, findhound.shadcn.Crumb { label: "Breadcrumb", kind: .Page }], .Slash) { _i => .Nothing }
         }
     }
-    recall.gallery.section(mut v, k, "Pagination", "") { mut v =>
+    findhound.gallery.section(mut v, k, "Pagination", "") { mut v =>
         v.col("all", ui.Box { gap: 12.0 }) { mut v =>
-            recall.shadcn.pagination(mut v, k, t, "few", std.num.min<u64>(s.page, 3), 3) { n => .Page(n) }
-            recall.shadcn.pagination(mut v, k, t, "many", s.page, 20) { n => .Page(n) }
+            findhound.shadcn.pagination(mut v, k, t, "few", std.num.min<u64>(s.page, 3), 3) { n => .Page(n) }
+            findhound.shadcn.pagination(mut v, k, t, "many", s.page, 20) { n => .Page(n) }
         }
     }
-    recall.gallery.section(mut v, k, "Aspect ratio", "16 to 9, and square") { mut v =>
-        let ink = recall.look.mix(t.accent, t.muted_foreground, 0.5)
-        recall.shadcn.aspect_ratio(mut v, t, "wide", 320.0, 16.0 / 9.0) { mut v => hills(mut v, ui.Size { w: 320.0, h: 180.0 }, ink) }
-        recall.shadcn.aspect_ratio(mut v, t, "square", 180.0, 1.0) { mut v => hills(mut v, ui.Size { w: 180.0, h: 180.0 }, ink) }
+    findhound.gallery.section(mut v, k, "Aspect ratio", "16 to 9, and square") { mut v =>
+        let ink = findhound.look.mix(t.accent, t.muted_foreground, 0.5)
+        findhound.shadcn.aspect_ratio(mut v, t, "wide", 320.0, 16.0 / 9.0) { mut v => hills(mut v, ui.Size { w: 320.0, h: 180.0 }, ink) }
+        findhound.shadcn.aspect_ratio(mut v, t, "square", 180.0, 1.0) { mut v => hills(mut v, ui.Size { w: 180.0, h: 180.0 }, ink) }
     }
     article(k, t, mut v)
 }
-fn avatars(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
-    let green = recall.look.rgb(0x00a63eu32)
-    recall.gallery.section(mut v, k, "Avatar", "") { mut v =>
-        let sizes: [recall.shadcn.AvatarSize; 3] = [.Sm, .Default, .Lg]
-        for i in 0..3 { recall.shadcn.avatar(mut v, t, "image${i}", "Ada Park", "AP", recall.shadcn.AvatarSpec { size: sizes[i], image: face(s, i) }) }
-        for i in 0..3 { recall.shadcn.avatar(mut v, t, "letters${i}", "Ben Cole", "BC", recall.shadcn.AvatarSpec { size: sizes[i] }) }
-        for i in 0..3 { recall.shadcn.avatar(mut v, t, "badge${i}", "Cleo Diaz", "CD", recall.shadcn.AvatarSpec { size: sizes[i], badge: .Some(if i == 1 { green } else { t.primary }), badge_icon: if i == 2 { .Some(.Plus) } else { .None } }) }
-        recall.shadcn.avatar(mut v, t, "square", "Ada Park", "AP", recall.shadcn.AvatarSpec { image: face(s, 1), radius: .Some(recall.shadcn.LG) })
-        for i in 0..3 { recall.shadcn.avatar_group(mut v, t, "group${i}", [recall.shadcn.Person { name: "Ada Park", letters: "AP", image: face(s, 0) }, recall.shadcn.Person { name: "Ben Cole", letters: "BC", image: face(s, 1) }, recall.shadcn.Person { name: "Cleo Diaz", letters: "CD", image: face(s, 2) }], if i == 0 { "+2" } else { "+3" }, sizes[i]) }
+fn avatars(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+    let green = findhound.look.rgb(0x00a63eu32)
+    findhound.gallery.section(mut v, k, "Avatar", "") { mut v =>
+        let sizes: [findhound.shadcn.AvatarSize; 3] = [.Sm, .Default, .Lg]
+        for i in 0..3 { findhound.shadcn.avatar(mut v, t, "image${i}", "Ada Park", "AP", findhound.shadcn.AvatarSpec { size: sizes[i], image: face(s, i) }) }
+        for i in 0..3 { findhound.shadcn.avatar(mut v, t, "letters${i}", "Ben Cole", "BC", findhound.shadcn.AvatarSpec { size: sizes[i] }) }
+        for i in 0..3 { findhound.shadcn.avatar(mut v, t, "badge${i}", "Cleo Diaz", "CD", findhound.shadcn.AvatarSpec { size: sizes[i], badge: .Some(if i == 1 { green } else { t.primary }), badge_icon: if i == 2 { .Some(.Plus) } else { .None } }) }
+        findhound.shadcn.avatar(mut v, t, "square", "Ada Park", "AP", findhound.shadcn.AvatarSpec { image: face(s, 1), radius: .Some(findhound.shadcn.LG) })
+        for i in 0..3 { findhound.shadcn.avatar_group(mut v, t, "group${i}", [findhound.shadcn.Person { name: "Ada Park", letters: "AP", image: face(s, 0) }, findhound.shadcn.Person { name: "Ben Cole", letters: "BC", image: face(s, 1) }, findhound.shadcn.Person { name: "Cleo Diaz", letters: "CD", image: face(s, 2) }], if i == 0 { "+2" } else { "+3" }, sizes[i]) }
     }
 }
 fn face(s: State, i: u64) -> ui.ImageId { if i < s.faces.len() { s.faces[i] } else { ui.ImageId.none() } }
@@ -161,31 +161,31 @@ fn hills(mut v: ui.View<Msg>, size: ui.Size, ink: ui.Color) {
     }
     v.decorative()
 }
-fn article(k: recall.look.Kit, t: recall.shadcn.Theme, mut v: ui.View<Msg>) {
-    recall.gallery.section(mut v, k, "Typography", "") { mut v =>
+fn article(k: findhound.look.Kit, t: findhound.shadcn.Theme, mut v: ui.View<Msg>) {
+    findhound.gallery.section(mut v, k, "Typography", "") { mut v =>
         v.col("all", ui.Box { w: .Fixed(640.0), gap: 24.0 }) { mut v =>
-            recall.shadcn.prose(mut v, t, "h1", .H1, "A short history of finding things")
-            recall.shadcn.prose(mut v, t, "lead", .Lead, "People have always lost what they wrote down. This is what they did about it.")
-            recall.shadcn.prose(mut v, t, "h2", .H2, "The first lists")
-            recall.shadcn.prose(mut v, t, "p", .P, "A list tells you where something is, as long as someone keeps it up to date. That was hard work, and it was often a few days behind.")
-            recall.shadcn.quote(mut v, t, "quote", "The best place for a thing is the first place where you would look for it, which is rarely where you put it.")
-            recall.shadcn.prose(mut v, t, "h3", .H3, "Three ways to look")
-            recall.shadcn.bullets(mut v, t, "list", ["By name, if you remember it", "By date, if you remember when", "By what it says, if you remember neither"])
-            recall.shadcn.prose(mut v, t, "h4", .H4, "How long it took")
-            recall.shadcn.prose_table(mut v, t, "table", [["Way", "Time"], ["By hand", "An hour"], ["With a list", "Ten minutes"], ["With a search", "A second"]])
-            recall.shadcn.prose(mut v, t, "large", .Large, "Are you sure?")
-            recall.shadcn.prose(mut v, t, "small", .Small, "Email address")
-            recall.shadcn.prose(mut v, t, "muted", .Muted, "Enter your email address.")
+            findhound.shadcn.prose(mut v, t, "h1", .H1, "A short history of finding things")
+            findhound.shadcn.prose(mut v, t, "lead", .Lead, "People have always lost what they wrote down. This is what they did about it.")
+            findhound.shadcn.prose(mut v, t, "h2", .H2, "The first lists")
+            findhound.shadcn.prose(mut v, t, "p", .P, "A list tells you where something is, as long as someone keeps it up to date. That was hard work, and it was often a few days behind.")
+            findhound.shadcn.quote(mut v, t, "quote", "The best place for a thing is the first place where you would look for it, which is rarely where you put it.")
+            findhound.shadcn.prose(mut v, t, "h3", .H3, "Three ways to look")
+            findhound.shadcn.bullets(mut v, t, "list", ["By name, if you remember it", "By date, if you remember when", "By what it says, if you remember neither"])
+            findhound.shadcn.prose(mut v, t, "h4", .H4, "How long it took")
+            findhound.shadcn.prose_table(mut v, t, "table", [["Way", "Time"], ["By hand", "An hour"], ["With a list", "Ten minutes"], ["With a search", "A second"]])
+            findhound.shadcn.prose(mut v, t, "large", .Large, "Are you sure?")
+            findhound.shadcn.prose(mut v, t, "small", .Small, "Email address")
+            findhound.shadcn.prose(mut v, t, "muted", .Muted, "Enter your email address.")
             v.row("inline", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-                recall.shadcn.prose(mut v, t, "before", .Muted, "Install it with")
-                recall.shadcn.code(mut v, t, "code", "install @example/parts")
+                findhound.shadcn.prose(mut v, t, "before", .Muted, "Install it with")
+                findhound.shadcn.code(mut v, t, "code", "install @example/parts")
             }
         }
     }
 }
 /// Panels that lie above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+pub fn float(_k: findhound.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
+pub fn on(mut _k: findhound.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
     match move msg { 
         .Nothing => {}
         .Page(n) => { s.page = n }

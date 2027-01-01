@@ -1,5 +1,5 @@
 /// Questions that an agent asks, one at a time.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 pub struct QuestionChoice { label: str, note: str = "" }
 pub struct Question {
@@ -87,10 +87,10 @@ fn QuestionState.pick(mut s: QuestionState, many: bool, i: u64) {
     s.invalid = false
 }
 /// `submit` is what the last button says. Letters pick an answer while one of them has focus.
-pub fn questionnaire(mut v: ui.View<QuestionMsg>, k: recall.look.Kit, t: Theme, key: str, questions: [Question], s: QuestionState, submit: str) {
+pub fn questionnaire(mut v: ui.View<QuestionMsg>, k: findhound.look.Kit, t: Theme, key: str, questions: [Question], s: QuestionState, submit: str) {
     let id = v.scope_id().child(key)
     v.col(key, ui.Box { gap: 24.0 }) { mut v =>
-        recall.look.words(mut v, "progress", "Question ${s.at + 1} of ${questions.len}", font(12.0, ui.FACE_MEDIUM), t.muted_foreground)
+        findhound.look.words(mut v, "progress", "Question ${s.at + 1} of ${questions.len}", font(12.0, ui.FACE_MEDIUM), t.muted_foreground)
         // A key of its own, so that nothing of the last question glides into this one.
         question(mut v, k, t, id, "q${s.at}", questions[s.at], s.answers[s.at], s.invalid)
         v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
@@ -101,7 +101,7 @@ pub fn questionnaire(mut v: ui.View<QuestionMsg>, k: recall.look.Kit, t: Theme, 
         }
     }
 }
-fn question(mut v: ui.View<QuestionMsg>, k: recall.look.Kit, t: Theme, whole: ui.Id, key: str, q: Question, a: QuestionAnswer, invalid: bool) {
+fn question(mut v: ui.View<QuestionMsg>, k: findhound.look.Kit, t: Theme, whole: ui.Id, key: str, q: Question, a: QuestionAnswer, invalid: bool) {
     let n = q.choices.len()
     // The field comes after the last choice.
     let stops_of = if q.other.is_empty() { n } else { n + 1 }
@@ -126,16 +126,16 @@ fn question(mut v: ui.View<QuestionMsg>, k: recall.look.Kit, t: Theme, whole: ui
                 }
             }
         }
-        if invalid { recall.look.words(mut v, "error", if q.needed { "Choose an answer to continue." } else { "Choose an answer or skip this question." }, font(14.0, ui.FACE_REGULAR), t.destructive) }
+        if invalid { findhound.look.words(mut v, "error", if q.needed { "Choose an answer to continue." } else { "Choose an answer or skip this question." }, font(14.0, ui.FACE_REGULAR), t.destructive) }
     }
 }
-fn question_choice(mut v: ui.View<QuestionMsg>, k: recall.look.Kit, t: Theme, i: u64, c: QuestionChoice, many: bool, on: bool, invalid: bool) {
+fn question_choice(mut v: ui.View<QuestionMsg>, k: findhound.look.Kit, t: Theme, i: u64, c: QuestionChoice, many: bool, on: bool, invalid: bool) {
     let key = "i${i}"
     let id = v.scope_id().child(key)
     let hot = hover(mut v, id, key)
-    let white = recall.look.rgb(0xffffffu32)
+    let white = findhound.look.rgb(0xffffffu32)
     let rest = if t.dark { t.fade(white, 0.03) } else { t.background }
-    let fill = if on { t.accent } else { recall.look.mix(rest, t.fade(t.accent, 0.5), hot) }
+    let fill = if on { t.accent } else { findhound.look.mix(rest, t.fade(t.accent, 0.5), hot) }
     let edge = if k.focused(id) { t.ring } else if invalid { t.destructive } else if on { t.fade(t.primary, 0.4) } else { t.input }
     let here = t.on(fill)
     v.stack(key, ui.Box { h: .Hug, min_h: 44.0, style: v.style(shadow(.Xs, ui.Style { bg: .Some(fill), border_w: 1.0, border: .Some(edge), radius: MD })) }) { mut v =>
@@ -151,7 +151,7 @@ fn question_choice(mut v: ui.View<QuestionMsg>, k: recall.look.Kit, t: Theme, i:
             }
             v.col("key", ui.Box { w: .Hug, h: .Fixed(20.0), pad: ui.Insets { top: 2.0 } }) { mut v =>
                 v.row("cap", ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), align: .Center, justify: .Center, style: v.style(shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.input), radius: MD })) }) { mut v =>
-                    recall.look.words(mut v, "letter", LETTERS[i..i+1], ui.Font.sized(10.0, ui.FACE_MONO), t.muted_foreground)
+                    findhound.look.words(mut v, "letter", LETTERS[i..i+1], ui.Font.sized(10.0, ui.FACE_MONO), t.muted_foreground)
                 }
             }
         }

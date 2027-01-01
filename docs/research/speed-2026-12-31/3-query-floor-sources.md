@@ -1,6 +1,6 @@
 # Sources: same top 80, no text scan
 
-Dec 31, 2026. Read: 45 links and 27 code files (7 are Recall's own). Counted from this table; the skill's script was not available.
+Dec 31, 2026. Read: 45 links and 27 code files (7 are Findhound's own). Counted from this table; the skill's script was not available.
 
 Most web pages came through a fetch tool that returns excerpts, quotes and figures, not whole pages. A link is `read` only if those bore on a question; summaries and paraphrases are `thin`. Outside code was opened on its main branch on this date, because commit IDs could not be looked up.
 
@@ -81,17 +81,17 @@ Questions: Q1 what exactly must be reproduced. Q2 which index design. Q3 can sca
 | 59 | link | off-topic | [HN 12564442, ripgrep](https://news.ycombinator.com/item?id=12564442) | Q3 | Relevant comments not in the part read |
 | 60 | link | blocked | [Reddit mirror, memchr vs StringZilla](https://reddit.zackpollard.pro/r/rust/comments/1ayngf6/memchr_vs_stringzilla_benchmarks_up_to_7x) | Q3 | Refused by the session's permission check; not retried |
 | 61 | link | blocked | [Bahle et al., auxiliary index](https://ir.webis.de/anthology/2002.sigirconf_conference-2002.29) | Q1 | Listing only |
-| 62 | code | read | [Recall main.rs](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/main.rs) | Q1 | Scoring, candidate gate, tie order |
-| 63 | code | read | [Recall store.rs](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/store.rs) | Q1 | Catalog order; rebuild on change |
-| 64 | code | read | [Recall tags.rs](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/tags.rs) | Q1 | Query split, joined with one space; filter rules |
-| 65 | code | read | [Recall missing.rs](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/missing.rs) | Q1 | Penalty 40, set after load |
-| 66 | code | read | [Recall preview.rs](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/preview.rs) | Q1 | Row text can lowercase a whole excerpt |
-| 67 | code | read | [Recall live.rs](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/live.rs) | Q1 | Open tabs merge after the top 80 |
-| 68 | code | read | [Recall palette.rs](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/palette.rs) | Q1 | 80 rows rendered per search |
+| 62 | code | read | [Findhound main.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/main.rs) | Q1 | Scoring, candidate gate, tie order |
+| 63 | code | read | [Findhound store.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/store.rs) | Q1 | Catalog order; rebuild on change |
+| 64 | code | read | [Findhound tags.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/tags.rs) | Q1 | Query split, joined with one space; filter rules |
+| 65 | code | read | [Findhound missing.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/missing.rs) | Q1 | Penalty 40, set after load |
+| 66 | code | read | [Findhound preview.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/preview.rs) | Q1 | Row text can lowercase a whole excerpt |
+| 67 | code | read | [Findhound live.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/live.rs) | Q1 | Open tabs merge after the top 80 |
+| 68 | code | read | [Findhound palette.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/palette.rs) | Q1 | 80 rows rendered per search |
 | 69 | code | read | [Lucene MaxScoreBulkScorer](https://raw.githubusercontent.com/apache/lucene/main/lucene/core/src/java/org/apache/lucene/search/MaxScoreBulkScorer.java) | Q2 | Adds term by term into a window; needs a float rounding guard we avoid with whole numbers |
 | 70 | code | read | [Lucene DenseConjunctionBulkScorer](https://raw.githubusercontent.com/apache/lucene/main/lucene/core/src/java/org/apache/lucene/search/DenseConjunctionBulkScorer.java) | Q2 | 4,096-doc bitset windows for dense clauses |
 | 71 | code | read | [Lucene MultiTermQueryConstantScoreBlendedWrapper](https://raw.githubusercontent.com/apache/lucene/main/lucene/core/src/java/org/apache/lucene/search/MultiTermQueryConstantScoreBlendedWrapper.java) | Q2 | Prefix ranges: lists up to 512 docs merged into one bitset |
-| 72 | code | read | [Lucene EdgeNGramTokenFilter](https://raw.githubusercontent.com/apache/lucene/main/lucene/analysis/common/src/java/org/apache/lucene/analysis/ngram/EdgeNGramTokenFilter.java) | Q2 | Prefixes counted in code points, like Recall |
+| 72 | code | read | [Lucene EdgeNGramTokenFilter](https://raw.githubusercontent.com/apache/lucene/main/lucene/analysis/common/src/java/org/apache/lucene/analysis/ngram/EdgeNGramTokenFilter.java) | Q2 | Prefixes counted in code points, like Findhound |
 | 73 | code | read | [Lucene CommonGramsFilter](https://raw.githubusercontent.com/apache/lucene/main/lucene/analysis/common/src/java/org/apache/lucene/analysis/commongrams/CommonGramsFilter.java) | Q1 | Pairs only where one word is common |
 | 74 | code | read | [tantivy buffered_union.rs](https://raw.githubusercontent.com/quickwit-oss/tantivy/main/src/query/union/buffered_union.rs) | Q2 | 4,096-doc window of bitsets and scores |
 | 75 | code | read | [tantivy automaton_weight.rs](https://raw.githubusercontent.com/quickwit-oss/tantivy/main/src/query/automaton_weight.rs) | Q2 | Pattern query ORs every matching list into one bitset |

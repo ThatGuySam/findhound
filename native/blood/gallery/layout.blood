@@ -1,168 +1,168 @@
 /// Gallery page: scroll areas, resizable panels, direction and sidebars.
-namespace recall.gallery.layout
+namespace findhound.gallery.layout
 
 @derive(Eq, Show)
 pub enum Msg {
     Press
-    Tags(recall.shadcn.ScrollMsg)
-    Shots(recall.shadcn.ScrollMsg)
-    Grid(recall.shadcn.ScrollMsg)
+    Tags(findhound.shadcn.ScrollMsg)
+    Shots(findhound.shadcn.ScrollMsg)
+    Grid(findhound.shadcn.ScrollMsg)
     /// One of the lines between panels.
-    Line(u64, recall.shadcn.ResizeMsg)
+    Line(u64, findhound.shadcn.ResizeMsg)
     /// Fold a sidebar, go to a page of the first one, and open or close a part of it.
     Fold(u64)
     Go(u64)
     Part(u64, ui.Id)
 }
 pub struct State {
-    tags: recall.shadcn.ScrollState = recall.shadcn.ScrollState {}
-    shots: recall.shadcn.ScrollState = recall.shadcn.ScrollState {}
-    grid: recall.shadcn.ScrollState = recall.shadcn.ScrollState { x: 60.0, y: 90.0 }
-    lines: [recall.shadcn.ResizeState; 4] = [recall.shadcn.ResizeState {}, recall.shadcn.ResizeState { at: 0.25 }, recall.shadcn.ResizeState { at: 0.25 }, recall.shadcn.ResizeState { at: 0.4 }]
+    tags: findhound.shadcn.ScrollState = findhound.shadcn.ScrollState {}
+    shots: findhound.shadcn.ScrollState = findhound.shadcn.ScrollState {}
+    grid: findhound.shadcn.ScrollState = findhound.shadcn.ScrollState { x: 60.0, y: 90.0 }
+    lines: [findhound.shadcn.ResizeState; 4] = [findhound.shadcn.ResizeState {}, findhound.shadcn.ResizeState { at: 0.25 }, findhound.shadcn.ResizeState { at: 0.25 }, findhound.shadcn.ResizeState { at: 0.4 }]
     /// The sidebars that are open.
     bars: [bool; 3] = [true, true, true]
     at: u64 = 1
     /// The first page's list and the last group are open.
     parts: [bool; 2] = [true, true]
 }
-const TAGS: recall.shadcn.ScrollSpec = recall.shadcn.ScrollSpec { size: ui.Size { w: 190.0, h: 286.0 }, content: ui.Size { w: 190.0, h: 1897.0 } }
-const SHOTS: recall.shadcn.ScrollSpec = recall.shadcn.ScrollSpec { size: ui.Size { w: 300.0, h: 220.0 }, content: ui.Size { w: 648.0, h: 220.0 } }
-const GRID: recall.shadcn.ScrollSpec = recall.shadcn.ScrollSpec { size: ui.Size { w: 200.0, h: 220.0 }, content: ui.Size { w: 480.0, h: 480.0 } }
+const TAGS: findhound.shadcn.ScrollSpec = findhound.shadcn.ScrollSpec { size: ui.Size { w: 190.0, h: 286.0 }, content: ui.Size { w: 190.0, h: 1897.0 } }
+const SHOTS: findhound.shadcn.ScrollSpec = findhound.shadcn.ScrollSpec { size: ui.Size { w: 300.0, h: 220.0 }, content: ui.Size { w: 648.0, h: 220.0 } }
+const GRID: findhound.shadcn.ScrollSpec = findhound.shadcn.ScrollSpec { size: ui.Size { w: 200.0, h: 220.0 }, content: ui.Size { w: 480.0, h: 480.0 } }
 /// The pair side by side, the one in its second panel, the one below each other, and the one with a grip.
-fn panels(i: u64, s: State) -> recall.shadcn.ResizeSpec {
+fn panels(i: u64, s: State) -> findhound.shadcn.ResizeSpec {
     match i {
-        0 => recall.shadcn.ResizeSpec { size: ui.Size { w: 300.0, h: 200.0 } }
-        1 => { let (_, b) = panels(0, s).parts(s.lines[0]); recall.shadcn.ResizeSpec { size: b, down: true } }
-        2 => recall.shadcn.ResizeSpec { size: ui.Size { w: 160.0, h: 200.0 }, down: true, grip: true }
-        _ => recall.shadcn.ResizeSpec { size: ui.Size { w: 240.0, h: 200.0 }, grip: true }
+        0 => findhound.shadcn.ResizeSpec { size: ui.Size { w: 300.0, h: 200.0 } }
+        1 => { let (_, b) = panels(0, s).parts(s.lines[0]); findhound.shadcn.ResizeSpec { size: b, down: true } }
+        2 => findhound.shadcn.ResizeSpec { size: ui.Size { w: 160.0, h: 200.0 }, down: true, grip: true }
+        _ => findhound.shadcn.ResizeSpec { size: ui.Size { w: 240.0, h: 200.0 }, grip: true }
     }
 }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
-    recall.gallery.section(mut v, k, "Scroll area", "Down, across and both") { mut v => areas(mut v, k, t, s) }
-    recall.gallery.section(mut v, k, "Resizable", "Nested, and with a grip in both directions") { mut v =>
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    findhound.gallery.section(mut v, k, "Scroll area", "Down, across and both") { mut v => areas(mut v, k, t, s) }
+    findhound.gallery.section(mut v, k, "Resizable", "Nested, and with a grip in both directions") { mut v =>
         frame(mut v, t, "nested") { mut v =>
-            recall.shadcn.resizable(mut v, k, t, "one", "Width of the first panel", panels(0, s), s.lines[0], |m| .Line(0, m), { mut v => named(mut v, t, "One") }, { mut v =>
-                recall.shadcn.resizable(mut v, k, t, "two", "Height of the second panel", panels(1, s), s.lines[1], |m| .Line(1, m), { mut v => named(mut v, t, "Two") }, { mut v => named(mut v, t, "Three") })
+            findhound.shadcn.resizable(mut v, k, t, "one", "Width of the first panel", panels(0, s), s.lines[0], |m| .Line(0, m), { mut v => named(mut v, t, "One") }, { mut v =>
+                findhound.shadcn.resizable(mut v, k, t, "two", "Height of the second panel", panels(1, s), s.lines[1], |m| .Line(1, m), { mut v => named(mut v, t, "Two") }, { mut v => named(mut v, t, "Three") })
             })
         }
         frame(mut v, t, "down") { mut v =>
-            recall.shadcn.resizable(mut v, k, t, "one", "Height of the header", panels(2, s), s.lines[2], |m| .Line(2, m), { mut v => named(mut v, t, "Header") }, { mut v => named(mut v, t, "Content") })
+            findhound.shadcn.resizable(mut v, k, t, "one", "Height of the header", panels(2, s), s.lines[2], |m| .Line(2, m), { mut v => named(mut v, t, "Header") }, { mut v => named(mut v, t, "Content") })
         }
         frame(mut v, t, "grip") { mut v =>
-            recall.shadcn.resizable(mut v, k, t, "one", "Width of the sidebar", panels(3, s), s.lines[3], |m| .Line(3, m), { mut v => named(mut v, t, "Sidebar") }, { mut v => named(mut v, t, "Content") })
+            findhound.shadcn.resizable(mut v, k, t, "one", "Width of the sidebar", panels(3, s), s.lines[3], |m| .Line(3, m), { mut v => named(mut v, t, "Sidebar") }, { mut v => named(mut v, t, "Content") })
         }
     }
-    recall.gallery.section(mut v, k, "Sidebar", "⌘B folds it") { mut v => sidebars(mut v, k, t, s) }
-    recall.gallery.section(mut v, k, "Floating and inset sidebars", "") { mut v => variants(mut v, k, t, s) }
-    recall.gallery.section(mut v, k, "Direction", "Left to right, and right to left") { mut v =>
+    findhound.gallery.section(mut v, k, "Sidebar", "⌘B folds it") { mut v => sidebars(mut v, k, t, s) }
+    findhound.gallery.section(mut v, k, "Floating and inset sidebars", "") { mut v => variants(mut v, k, t, s) }
+    findhound.gallery.section(mut v, k, "Direction", "Left to right, and right to left") { mut v =>
         way(mut v, k, t, "ltr", .LeftToRight, ["Basic item", "A simple item with a title and a description.", "Action", "Your profile has been verified."])
         way(mut v, k, t, "rtl", .RightToLeft, ["פריט בסיסי", "פריט פשוט עם כותרת ותיאור.", "פעולה", "הפרופיל שלך אומת."])
     }
 }
 @inline
-fn frame(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str, body: |mut ui.View<Msg>| -> ()) {
-    v.col(key, ui.Box { w: .Hug, pad: ui.Insets.all(1.0), style: v.style(ui.Style { border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.LG }) }) { mut v => body(mut v) }
+fn frame(mut v: ui.View<Msg>, t: findhound.shadcn.Theme, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { w: .Hug, pad: ui.Insets.all(1.0), style: v.style(ui.Style { border_w: 1.0, border: .Some(t.border), radius: findhound.shadcn.LG }) }) { mut v => body(mut v) }
 }
-fn named(mut v: ui.View<Msg>, t: recall.shadcn.Theme, text: str) {
-    v.col("name", ui.Box { h: .Fill, justify: .Center }) { mut v => recall.shadcn.para(mut v, "text", text, 16.0, ui.FACE_SEMIBOLD, 24.0, t.foreground, .Fill, .Center) }
+fn named(mut v: ui.View<Msg>, t: findhound.shadcn.Theme, text: str) {
+    v.col("name", ui.Box { h: .Fill, justify: .Center }) { mut v => findhound.shadcn.para(mut v, "text", text, 16.0, ui.FACE_SEMIBOLD, 24.0, t.foreground, .Fill, .Center) }
 }
-fn areas(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+fn areas(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State) {
     frame(mut v, t, "tags") { mut v =>
-        recall.shadcn.scroll_area(mut v, k, t, "area", "Tags", TAGS, s.tags, |m| .Tags(m)) { mut v =>
+        findhound.shadcn.scroll_area(mut v, k, t, "area", "Tags", TAGS, s.tags, |m| .Tags(m)) { mut v =>
             v.col("list", ui.Box { pad: ui.Insets.all(16.0) }) { mut v =>
-                recall.shadcn.para(mut v, "title", "Tags", 14.0, ui.FACE_MEDIUM, 14.0, t.foreground)
+                findhound.shadcn.para(mut v, "title", "Tags", 14.0, ui.FACE_MEDIUM, 14.0, t.foreground)
                 v.spacer("below", .Fill, .Fixed(16.0))
                 for i in 0..50 {
-                    recall.shadcn.para(mut v, "tag${i}", "v1.2.0-beta.${50 - i}", 14.0, ui.FACE_REGULAR, 20.0, t.foreground)
-                    v.col("under${i}", ui.Box { pad: ui.Insets.xy(0.0, 8.0) }) { mut v => if i < 49 { recall.shadcn.separator(mut v, t, "line") } }
+                    findhound.shadcn.para(mut v, "tag${i}", "v1.2.0-beta.${50 - i}", 14.0, ui.FACE_REGULAR, 20.0, t.foreground)
+                    v.col("under${i}", ui.Box { pad: ui.Insets.xy(0.0, 8.0) }) { mut v => if i < 49 { findhound.shadcn.separator(mut v, t, "line") } }
                 }
             }
         }
     }
     frame(mut v, t, "shots") { mut v =>
-        recall.shadcn.scroll_area(mut v, k, t, "area", "Pictures", SHOTS, s.shots, |m| .Shots(m)) { mut v =>
+        findhound.shadcn.scroll_area(mut v, k, t, "area", "Pictures", SHOTS, s.shots, |m| .Shots(m)) { mut v =>
             v.row("list", ui.Box { pad: ui.Insets.all(16.0), gap: 16.0 }) { mut v =>
                 for (name, tint) in [("Dunes", 0xfde68au32), ("Harbor", 0xa5d8ffu32), ("Meadow", 0xbbf7d0u32), ("Dusk", 0xe9d5ffu32)] {
                     v.col(name, ui.Box { w: .Fixed(142.0), gap: 8.0 }) { mut v =>
-                        v.rect("picture", ui.Box { h: .Fixed(150.0), style: v.style(ui.Style { bg: .Some(recall.look.rgb(tint)), radius: recall.shadcn.MD }) })
-                        recall.shadcn.para(mut v, "name", name, 12.0, ui.FACE_REGULAR, 16.0, t.muted_foreground)
+                        v.rect("picture", ui.Box { h: .Fixed(150.0), style: v.style(ui.Style { bg: .Some(findhound.look.rgb(tint)), radius: findhound.shadcn.MD }) })
+                        findhound.shadcn.para(mut v, "name", name, 12.0, ui.FACE_REGULAR, 16.0, t.muted_foreground)
                     }
                 }
             }
         }
     }
     frame(mut v, t, "grid") { mut v =>
-        recall.shadcn.scroll_area(mut v, k, t, "area", "Numbers", GRID, s.grid, |m| .Grid(m)) { mut v =>
+        findhound.shadcn.scroll_area(mut v, k, t, "area", "Numbers", GRID, s.grid, |m| .Grid(m)) { mut v =>
             for y in 1..11 {
                 v.row("row${y}", ui.Box {}) { mut v =>
-                    for x in 1..11 { v.col("x${x}", ui.Box { w: .Fixed(48.0), h: .Fixed(48.0), justify: .Center }) { mut v => recall.shadcn.para(mut v, "n", "${x * y}", 14.0, ui.FACE_REGULAR, 20.0, t.muted_foreground, .Fill, .Center) } }
+                    for x in 1..11 { v.col("x${x}", ui.Box { w: .Fixed(48.0), h: .Fixed(48.0), justify: .Center }) { mut v => findhound.shadcn.para(mut v, "n", "${x * y}", 14.0, ui.FACE_REGULAR, 20.0, t.muted_foreground, .Fill, .Center) } }
                 }
             }
         }
     }
 }
 /// The same two items in either direction.
-fn way(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: str, direction: ui.Direction, words: [str; 4]) {
+fn way(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, key: str, direction: ui.Direction, words: [str; 4]) {
     v.col(key, ui.Box { w: .Fixed(360.0), gap: 12.0, style: v.style(ui.Style { direction }) }) { mut v =>
-        recall.shadcn.item(mut v, k, t, "basic", words[0], recall.shadcn.ItemSpec { variant: .Outline }, .None) { mut v, move t =>
-            recall.shadcn.item_content(mut v, t, words[0], words[1])
-            recall.shadcn.button(mut v, k, t, "action", words[2], recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press)
+        findhound.shadcn.item(mut v, k, t, "basic", words[0], findhound.shadcn.ItemSpec { variant: .Outline }, .None) { mut v, move t =>
+            findhound.shadcn.item_content(mut v, t, words[0], words[1])
+            findhound.shadcn.button(mut v, k, t, "action", words[2], findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press)
         }
-        recall.shadcn.item(mut v, k, t, "verified", words[3], recall.shadcn.ItemSpec { variant: .Outline, small: true }, .Some(.Press)) { mut v, move t =>
-            recall.shadcn.item_media(mut v) { mut v => recall.look.lucide(mut v, "icon", .BadgeCheck, 20.0, t.foreground) }
-            recall.shadcn.item_content(mut v, t, words[3], "")
-            recall.look.lucide(mut v, "go", if direction == .RightToLeft { .ChevronLeft } else { .ChevronRight }, 16.0, t.foreground)
+        findhound.shadcn.item(mut v, k, t, "verified", words[3], findhound.shadcn.ItemSpec { variant: .Outline, small: true }, .Some(.Press)) { mut v, move t =>
+            findhound.shadcn.item_media(mut v) { mut v => findhound.look.lucide(mut v, "icon", .BadgeCheck, 20.0, t.foreground) }
+            findhound.shadcn.item_content(mut v, t, words[3], "")
+            findhound.look.lucide(mut v, "go", if direction == .RightToLeft { .ChevronLeft } else { .ChevronRight }, 16.0, t.foreground)
         }
     }
 }
-const PAGES: [(str, recall.lucide.Icon); 4] = [("Playground", .SquareTerminal), ("Inbox", .Inbox), ("Calendar", .Calendar), ("Settings", .Settings2)]
-fn sidebars(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
-    let plain = recall.shadcn.SidebarSpec {}
+const PAGES: [(str, findhound.lucide.Icon); 4] = [("Playground", .SquareTerminal), ("Inbox", .Inbox), ("Calendar", .Calendar), ("Settings", .Settings2)]
+fn sidebars(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State) {
+    let plain = findhound.shadcn.SidebarSpec {}
     window(mut v, k, t, "full", 758.0, 560.0, plain, s, 0) { mut v, move b =>
-        recall.shadcn.sidebar_part(mut v, "header") { mut v => team(mut v, k, b) }
-        recall.shadcn.sidebar_content(mut v) { mut v =>
-            recall.shadcn.sidebar_part(mut v, "platform") { mut v =>
-                recall.shadcn.sidebar_label(mut v, b, "Platform") { mut v => recall.shadcn.square_button(mut v, k, b.theme, "add", "Add a page", .Plus, 20.0, b.theme.accent, false, .Press) }
-                recall.shadcn.sidebar_menu(mut v, "menu") { mut v =>
+        findhound.shadcn.sidebar_part(mut v, "header") { mut v => team(mut v, k, b) }
+        findhound.shadcn.sidebar_content(mut v) { mut v =>
+            findhound.shadcn.sidebar_part(mut v, "platform") { mut v =>
+                findhound.shadcn.sidebar_label(mut v, b, "Platform") { mut v => findhound.shadcn.square_button(mut v, k, b.theme, "add", "Add a page", .Plus, 20.0, b.theme.accent, false, .Press) }
+                findhound.shadcn.sidebar_menu(mut v, "menu") { mut v =>
                     let id = v.scope_id().child("list")
-                    recall.shadcn.sidebar_button(mut v, k, b, "page0", .Some(PAGES[0].1), PAGES[0].0, "", recall.shadcn.SidebarSpot { fold: .Some(s.parts[0]), active: s.at == 0 }, .Part(0, id))
-                    recall.shadcn.collapsible(mut v, k, "list", s.parts[0] && b.open) { mut v =>
-                        recall.shadcn.sidebar_sub(mut v, b, "sub") { mut v =>
-                            for (i, name) in [(10u64, "History"), (11u64, "Starred"), (12u64, "Settings")] { recall.shadcn.sidebar_sub_button(mut v, k, b, name, name, s.at == i, .Go(i)) }
+                    findhound.shadcn.sidebar_button(mut v, k, b, "page0", .Some(PAGES[0].1), PAGES[0].0, "", findhound.shadcn.SidebarSpot { fold: .Some(s.parts[0]), active: s.at == 0 }, .Part(0, id))
+                    findhound.shadcn.collapsible(mut v, k, "list", s.parts[0] && b.open) { mut v =>
+                        findhound.shadcn.sidebar_sub(mut v, b, "sub") { mut v =>
+                            for (i, name) in [(10u64, "History"), (11u64, "Starred"), (12u64, "Settings")] { findhound.shadcn.sidebar_sub_button(mut v, k, b, name, name, s.at == i, .Go(i)) }
                         }
                     }
-                    for i in 1..4 { recall.shadcn.sidebar_button(mut v, k, b, "page${i}", .Some(PAGES[i].1), PAGES[i].0, if i == 1 { "24" } else { "" }, recall.shadcn.SidebarSpot { active: s.at == i }, .Go(i)) }
+                    for i in 1..4 { findhound.shadcn.sidebar_button(mut v, k, b, "page${i}", .Some(PAGES[i].1), PAGES[i].0, if i == 1 { "24" } else { "" }, findhound.shadcn.SidebarSpot { active: s.at == i }, .Go(i)) }
                 }
             }
-            recall.shadcn.sidebar_part(mut v, "projects") { mut v =>
+            findhound.shadcn.sidebar_part(mut v, "projects") { mut v =>
                 let id = v.scope_id().child("list")
-                recall.shadcn.sidebar_fold(mut v, k, b, "fold", "Projects", s.parts[1], .Part(1, id))
-                recall.shadcn.collapsible(mut v, k, "list", s.parts[1]) { mut v =>
-                    recall.shadcn.sidebar_menu(mut v, "menu") { mut v =>
-                        for (i, name, icon) in [(20u64, "Design engineering", recall.lucide.Icon.Frame), (21u64, "Travel", recall.lucide.Icon.Map)] {
-                            recall.shadcn.sidebar_action(mut v, k, b, name, .Ellipsis, "More for ${name}", i == 21, false, .Press) { mut v =>
-                                recall.shadcn.sidebar_button(mut v, k, b, "go", .Some(icon), name, "", recall.shadcn.SidebarSpot { action: true, active: s.at == i }, .Go(i))
+                findhound.shadcn.sidebar_fold(mut v, k, b, "fold", "Projects", s.parts[1], .Part(1, id))
+                findhound.shadcn.collapsible(mut v, k, "list", s.parts[1]) { mut v =>
+                    findhound.shadcn.sidebar_menu(mut v, "menu") { mut v =>
+                        for (i, name, icon) in [(20u64, "Design engineering", findhound.lucide.Icon.Frame), (21u64, "Travel", findhound.lucide.Icon.Map)] {
+                            findhound.shadcn.sidebar_action(mut v, k, b, name, .Ellipsis, "More for ${name}", i == 21, false, .Press) { mut v =>
+                                findhound.shadcn.sidebar_button(mut v, k, b, "go", .Some(icon), name, "", findhound.shadcn.SidebarSpot { action: true, active: s.at == i }, .Go(i))
                             }
                         }
-                        recall.shadcn.sidebar_skeleton(mut v, k, b, "waiting", 0.6)
+                        findhound.shadcn.sidebar_skeleton(mut v, k, b, "waiting", 0.6)
                     }
                 }
             }
         }
-        recall.shadcn.sidebar_part(mut v, "footer") { mut v => person(mut v, k, b) }
+        findhound.shadcn.sidebar_part(mut v, "footer") { mut v => person(mut v, k, b) }
     }
 }
 /// The inset one goes away when it folds.
-fn variants(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+fn variants(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State) {
     for i in 1..3 {
-        let spec = recall.shadcn.SidebarSpec { variant: if i == 1 { .Floating } else { .Inset }, icons: i == 1, shortcut: false }
+        let spec = findhound.shadcn.SidebarSpec { variant: if i == 1 { .Floating } else { .Inset }, icons: i == 1, shortcut: false }
         window(mut v, k, t, "bar${i}", 373.0, 320.0, spec, s, i) { mut v, move b =>
-            recall.shadcn.sidebar_part(mut v, "group") { mut v =>
-                recall.shadcn.sidebar_label(mut v, b, "Application") { mut _v => }
-                recall.shadcn.sidebar_menu(mut v, "menu") { mut v =>
-                    for p in 1..4 { recall.shadcn.sidebar_button(mut v, k, b, "page${p}", .Some(PAGES[p].1), PAGES[p].0, "", recall.shadcn.SidebarSpot { active: p == 2, disabled: p == 3, outline: p == 1 }, .Press) }
+            findhound.shadcn.sidebar_part(mut v, "group") { mut v =>
+                findhound.shadcn.sidebar_label(mut v, b, "Application") { mut _v => }
+                findhound.shadcn.sidebar_menu(mut v, "menu") { mut v =>
+                    for p in 1..4 { findhound.shadcn.sidebar_button(mut v, k, b, "page${p}", .Some(PAGES[p].1), PAGES[p].0, "", findhound.shadcn.SidebarSpot { active: p == 2, disabled: p == 3, outline: p == 1 }, .Press) }
                 }
             }
         }
@@ -170,15 +170,15 @@ fn variants(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: 
 }
 /// A sidebar next to a page, in a frame the size of a small window.
 @inline
-fn window(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: str, w: f32, h: f32, spec: recall.shadcn.SidebarSpec, s: State, i: u64, body: |mut ui.View<Msg>, move recall.shadcn.Bar| -> ()) {
-    let back = if spec.variant == .Inset { recall.shadcn.sidebar_theme(t).background } else { t.background }
-    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { bg: .Some(back), border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.LG, clip_children: true }) }) { mut v =>
+fn window(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, key: str, w: f32, h: f32, spec: findhound.shadcn.SidebarSpec, s: State, i: u64, body: |mut ui.View<Msg>, move findhound.shadcn.Bar| -> ()) {
+    let back = if spec.variant == .Inset { findhound.shadcn.sidebar_theme(t).background } else { t.background }
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { bg: .Some(back), border_w: 1.0, border: .Some(t.border), radius: findhound.shadcn.LG, clip_children: true }) }) { mut v =>
         v.row("parts", ui.Box { h: .Fill }) { mut v =>
-            recall.shadcn.sidebar(mut v, t, "sidebar", spec, s.bars[i], .Fold(i)) { mut v, move b => body(mut v, b) }
-            recall.shadcn.sidebar_page(mut v, t, "main", spec, s.bars[i]) { mut v =>
+            findhound.shadcn.sidebar(mut v, t, "sidebar", spec, s.bars[i], .Fold(i)) { mut v, move b => body(mut v, b) }
+            findhound.shadcn.sidebar_page(mut v, t, "main", spec, s.bars[i]) { mut v =>
                 v.col("main", ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.all(16.0) }) { mut v =>
-                    recall.shadcn.sidebar_trigger(mut v, k, t, "trigger", .Fold(i))
-                    let block = v.style(ui.Style { bg: .Some(t.fade(t.accent, 0.5)), radius: recall.shadcn.XL })
+                    findhound.shadcn.sidebar_trigger(mut v, k, t, "trigger", .Fold(i))
+                    let block = v.style(ui.Style { bg: .Some(t.fade(t.accent, 0.5)), radius: findhound.shadcn.XL })
                     v.rect("above", ui.Box { h: .Fixed(96.0), style: block })
                     v.rect("below", ui.Box { h: .Fill, style: block })
                 }
@@ -188,37 +188,37 @@ fn window(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: 
 }
 /// Two lines next to a picture, as at the top and the bottom of a sidebar.
 @inline
-fn pair(mut v: ui.View<Msg>, k: recall.look.Kit, b: recall.shadcn.Bar, key: str, first: str, second: str, tile: |mut ui.View<Msg>| -> ()) {
-    recall.shadcn.sidebar_button_with(mut v, k, b, key, first, recall.shadcn.SidebarSpot { size: .Large }, .Press) { mut v, move ink =>
+fn pair(mut v: ui.View<Msg>, k: findhound.look.Kit, b: findhound.shadcn.Bar, key: str, first: str, second: str, tile: |mut ui.View<Msg>| -> ()) {
+    findhound.shadcn.sidebar_button_with(mut v, k, b, key, first, findhound.shadcn.SidebarSpot { size: .Large }, .Press) { mut v, move ink =>
         tile(mut v)
         v.col("words", ui.Box {}) { mut v =>
-            recall.shadcn.clipped(mut v, "first", first, recall.shadcn.font(14.0, ui.FACE_MEDIUM), ink)
-            recall.shadcn.clipped(mut v, "second", second, recall.shadcn.font(12.0, ui.FACE_REGULAR), ink)
+            findhound.shadcn.clipped(mut v, "first", first, findhound.shadcn.font(14.0, ui.FACE_MEDIUM), ink)
+            findhound.shadcn.clipped(mut v, "second", second, findhound.shadcn.font(12.0, ui.FACE_REGULAR), ink)
         }
-        recall.look.lucide(mut v, "more", .ChevronsUpDown, 16.0, ink)
+        findhound.look.lucide(mut v, "more", .ChevronsUpDown, 16.0, ink)
     }
 }
-fn team(mut v: ui.View<Msg>, k: recall.look.Kit, b: recall.shadcn.Bar) {
+fn team(mut v: ui.View<Msg>, k: findhound.look.Kit, b: findhound.shadcn.Bar) {
     pair(mut v, k, b, "team", "Acme Inc", "Enterprise") { mut v =>
-        v.row("tile", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(b.theme.primary), radius: recall.shadcn.LG }) }) { mut v =>
-            recall.look.lucide(mut v, "icon", .Command, 16.0, b.theme.primary_foreground)
+        v.row("tile", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(b.theme.primary), radius: findhound.shadcn.LG }) }) { mut v =>
+            findhound.look.lucide(mut v, "icon", .Command, 16.0, b.theme.primary_foreground)
         }
     }
 }
-fn person(mut v: ui.View<Msg>, k: recall.look.Kit, b: recall.shadcn.Bar) {
+fn person(mut v: ui.View<Msg>, k: findhound.look.Kit, b: findhound.shadcn.Bar) {
     pair(mut v, k, b, "person", "Robin Vale", "robin@example.com") { mut v =>
-        v.row("tile", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, style: v.style(ui.Style { bg: .Some(recall.look.rgb(0xa5d8ffu32)), radius: recall.shadcn.LG }) }) { mut v =>
-            recall.shadcn.para(mut v, "text", "RV", 12.0, ui.FACE_MEDIUM, 16.0, recall.look.rgb(0x171717u32), .Fill, .Center)
+        v.row("tile", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, style: v.style(ui.Style { bg: .Some(findhound.look.rgb(0xa5d8ffu32)), radius: findhound.shadcn.LG }) }) { mut v =>
+            findhound.shadcn.para(mut v, "text", "RV", 12.0, ui.FACE_MEDIUM, 16.0, findhound.look.rgb(0x171717u32), .Fill, .Center)
         }
     }
 }
 /// Panels that lie above the page.
-pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
     if s.bars[0] { return }
     let menu = ui.key("root").child("window").child("scroll").child("page").child("Sidebar").child("body").child("full").child("parts").child("sidebar").child("slide").child("space").child("bar").child("content").child("platform").child("menu")
-    for i in 0..4 { recall.shadcn.tooltip(mut v, k, recall.shadcn.theme(k.dark), menu.child("page${i}"), PAGES[i].0, "", recall.shadcn.TooltipSpec { side: .Right }) }
+    for i in 0..4 { findhound.shadcn.tooltip(mut v, k, findhound.shadcn.theme(k.dark), menu.child("page${i}"), PAGES[i].0, "", findhound.shadcn.TooltipSpec { side: .Right }) }
 }
-pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
     match move msg {
         .Press => {}
         .Tags(m) => s.tags.on(TAGS, m)

@@ -1,38 +1,38 @@
-namespace recall.gallery.chat
+namespace findhound.gallery.chat
 
-fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+fn show(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State) {
     let sh = ui.FakeShell {}
     for _ in 0..3 {
-        recall.look.follow(mut w, mut s.kit)
+        findhound.look.follow(mut w, mut s.kit)
         w.invalidate()
-        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, findhound.gallery.draw)
     }
 }
-fn send(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, input: ui.Input) {
-    w.input_with(mut s, input, recall.gallery.draw, recall.gallery.on)
+fn send(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State, input: ui.Input) {
+    w.input_with(mut s, input, findhound.gallery.draw, findhound.gallery.on)
     show(mut w, mut s)
 }
 /// Lets this much time pass, 50 ms at a time.
-fn wait(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, mut now: u64, ms: u64) {
+fn wait(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State, mut now: u64, ms: u64) {
     for _ in 0..ms / 50 {
         now += 50000000
         send(mut w, mut s, .Tick { now_ns: now })
     }
 }
-fn click(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, id: ui.Id) {
+fn click(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State, id: ui.Id) {
     let assert .Some(r) = w.rect_of(id)
     let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
     send(mut w, mut s, .Down { x, y })
     send(mut w, mut s, .Up { x, y })
 }
 fn part(title: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(title).child("body") }
-fn page(mut w: ui.Scene<recall.gallery.Msg>) -> recall.gallery.State {
-    let s = recall.gallery.State { page: recall.gallery.page_named(.Shadcn, "chat"), kit: recall.look.Kit { look: .Shadcn } }
+fn page(mut w: ui.Scene<findhound.gallery.Msg>) -> findhound.gallery.State {
+    let s = findhound.gallery.State { page: findhound.gallery.page_named(.Shadcn, "chat"), kit: findhound.look.Kit { look: .Shadcn } }
     show(mut w, mut s)
     move s
 }
 test "a conversation opens at its end, and stays there while an answer comes in" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 3600.0)
     let s = page(mut w)
     let now: u64 = 1000000000
     let id = part("Message scroller").child("frame").child("talk")
@@ -47,7 +47,7 @@ test "a conversation opens at its end, and stays there while an answer comes in"
     assert after.h > before.h && std.f32.abs(after.y + after.h - frame.y - frame.h) < 1.0
 }
 test "scrolling up holds the place while text comes in, and the button goes back to the end" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 3600.0)
     let s = page(mut w)
     let now: u64 = 1000000000
     let id = part("Message scroller").child("frame").child("talk")
@@ -69,7 +69,7 @@ test "scrolling up holds the place while text comes in, and the button goes back
     assert std.f32.abs(three.y + three.h - frame.y - frame.h) < 1.0
 }
 test "a questionnaire needs an answer, takes letters and arrows, and can go back" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 3600.0)
     let s = page(mut w)
     let plan = part("Questionnaire").child("frame").child("ask").child("plan")
     let first = plan.child("q0").child("choices")
@@ -82,7 +82,7 @@ test "a questionnaire needs an answer, takes letters and arrows, and can go back
     assert s.chat.asked.answers[0].picked == 4 && w.focused() == first.child("i2")
     // Down from the last choice leads to the field. What is typed there replaces the choice.
     send(mut w, mut s, .Key { key: .Down })
-    assert w.focused() == recall.shadcn.field_of(first.child("i3"))
+    assert w.focused() == findhound.shadcn.field_of(first.child("i3"))
     send(mut w, mut s, .Commit { text: "abc" })
     assert s.chat.asked.answers[0].picked == 0 && s.chat.asked.answers[0].other == "abc"
     send(mut w, mut s, .Key { key: .Enter })
@@ -101,7 +101,7 @@ test "a questionnaire needs an answer, takes letters and arrows, and can go back
     assert s.chat.saved
 }
 test "a code block copies its text and says so for two seconds" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 3600.0)
     let s = page(mut w)
     let now: u64 = 1000000000
     click(mut w, mut s, part("Code block").child("left").child("code1").child("over").child("copy").child("button"))
@@ -110,7 +110,7 @@ test "a code block copies its text and says so for two seconds" {
     assert !s.chat.blocks[1].copied
 }
 test "a step of a trace closes and opens" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 3600.0)
     let s = page(mut w)
     let now: u64 = 1000000000
     let turn = part("Trace").child("left").child("turn")

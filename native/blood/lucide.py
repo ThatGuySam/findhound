@@ -178,7 +178,7 @@ def main():
     title = {n: "".join(p.title() for p in n.split("-")) for n in NAMES}
     print("/// Lucide icons as strokes. Written by lucide.py, not by hand.")
     print("/// Lucide is ISC licensed, copyright Lucide Icons and Contributors. https://lucide.dev/license")
-    print("namespace recall.lucide\n")
+    print("namespace findhound.lucide\n")
     print("@derive(Copy, Eq, Show)\npub enum Icon {")
     line = "   "
     for n in NAMES:

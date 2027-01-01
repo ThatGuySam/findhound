@@ -1,5 +1,5 @@
 /// Toasts, as the library Sonner shows them: short messages at the bottom right, one behind the other.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 @derive(Copy, Eq, Show)
 pub enum ToastKind { Plain, Success, Info, Warning, Error, Loading }
@@ -41,7 +41,7 @@ pub enum ToastMsg {
 }
 const TICK: u64 = 250
 /// Shows it, and gives back its id for `change`.
-pub fn Toasts.show(mut s: Toasts, mut k: recall.look.Kit, move note: Note, mut cmds: ui.Cmds<ToastMsg>) -> u64 {
+pub fn Toasts.show(mut s: Toasts, mut k: findhound.look.Kit, move note: Note, mut cmds: ui.Cmds<ToastMsg>) -> u64 {
     if !s.ticking { s.ticking = true; cmds.after(std.time.millis(TICK.to_i64()), .Tick) }
     s.last += 1
     let left = note.ms
@@ -89,7 +89,7 @@ pub fn Toasts.on(mut s: Toasts, msg: ToastMsg, mut cmds: ui.Cmds<ToastMsg>) -> O
 /// What `Kit.measure` knows a toast by. A few are enough, as only three show.
 fn toast_link(id: u64) -> ui.Id { ui.key("toast").index(id % 16) }
 /// Draw it last, at the end of the window's root.
-pub fn toasts<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, s: Toasts, send: |move ToastMsg| -> Msg) {
+pub fn toasts<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, s: Toasts, send: |move ToastMsg| -> Msg) {
     let n = s.list.len()
     if n == 0 { return }
     let t = t.on(t.card)
@@ -124,11 +124,11 @@ pub fn toasts<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
             let base = if s.open { lift } else { 14.0 * before.to_f32() }
             let up = if !s.list[i].here { 0.0 - own } else if gone { base - own * (if before > 0 && !s.open { 0.4 } else { 1.0 }) } else { base }
             let name = "${key}.${s.list[i].id}"
-            let y = recall.look.move_to(mut v, "${name}.y", up, 400.0, .Ease)
-            let size = recall.look.move_to(mut v, "${name}.size", if s.open { 1.0 } else { 1.0 - 0.05 * before.to_f32() }, 400.0, .Ease)
-            let high = recall.look.move_to(mut v, "${name}.high", if s.open || before == 0 { own } else { front }, 400.0, .Ease)
-            let there = recall.look.glide(mut v, "${name}.there", s.list[i].here && !gone && before < 3, 400.0, .Ease)
-            let words = recall.look.glide(mut v, "${name}.words", s.open || before == 0, 400.0, .Ease)
+            let y = findhound.look.move_to(mut v, "${name}.y", up, 400.0, .Ease)
+            let size = findhound.look.move_to(mut v, "${name}.size", if s.open { 1.0 } else { 1.0 - 0.05 * before.to_f32() }, 400.0, .Ease)
+            let high = findhound.look.move_to(mut v, "${name}.high", if s.open || before == 0 { own } else { front }, 400.0, .Ease)
+            let there = findhound.look.glide(mut v, "${name}.there", s.list[i].here && !gone && before < 3, 400.0, .Ease)
+            let words = findhound.look.glide(mut v, "${name}.words", s.open || before == 0, 400.0, .Ease)
             if s.list[i].here && there < 0.01 { continue }
             v.col_ix(s.list[i].id, ui.Box { pad: ui.Insets { left: left - OUT, top: vh - 24.0 - y - high - OUT } }) { mut v =>
                 let look = v.style(ui.Style {
@@ -153,22 +153,22 @@ fn feel<Msg>(mut v: ui.View<Msg>, quiet: bool, send: |move ToastMsg| -> Msg) {
         match e.kind { .Move => if quiet { .Pass } else { .Send(send(.Over)) }, .Leave => .Send(send(.Off)), _ => .Pass }
     }
 }
-fn toast_card<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, x: Toast, words: f32, send: |move ToastMsg| -> Msg) {
+fn toast_card<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, x: Toast, words: f32, send: |move ToastMsg| -> Msg) {
     let n = x.note
-    let back = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: LG, shadow_blur: 12.0, shadow_dy: 4.0, shadow_alpha: recall.look.black(0.1) })
+    let back = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: LG, shadow_blur: 12.0, shadow_dy: 4.0, shadow_alpha: findhound.look.black(0.1) })
     v.stack("card", ui.Box { w: .Fill, h: .Fill, style: back }) { mut v =>
         v.col("room", ui.Box { h: .Fixed(2000.0), pad: ui.Insets.all(1.0), style: v.style(ui.Style { overlay: true, blocks_input: false, opacity: words, group_opacity: words < 1.0 }) }) { mut v =>
             v.row("content", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets.all(16.0), style: v.style(ui.Style { overlay: true, blocks_input: false, focus_for: toast_link(x.id) }) }) { mut v =>
-                let icon: Option<recall.lucide.Icon> = match n.kind { .Success => .Some(.CircleCheck), .Info => .Some(.Info), .Warning => .Some(.TriangleAlert), .Error => .Some(.OctagonX), _ => .None }
+                let icon: Option<findhound.lucide.Icon> = match n.kind { .Success => .Some(.CircleCheck), .Info => .Some(.Info), .Warning => .Some(.TriangleAlert), .Error => .Some(.OctagonX), _ => .None }
                 if n.kind != .Plain {
                     // It starts 3 to the left, and 4 more are after it.
                     v.row("icon", ui.Box { w: .Fixed(17.0), h: .Fixed(16.0) }) { mut v =>
-                        if icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, t.foreground, 0.0, true) } else { spinner(mut v, k, "icon", 16.0, t.foreground, true) }
+                        if icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 16.0, t.foreground, 0.0, true) } else { spinner(mut v, k, "icon", 16.0, t.foreground, true) }
                     }
                 }
                 v.col("words", ui.Box { gap: 2.0 }) { mut v =>
                     lines(mut v, "title", n.title, 13.0, 19.5, ui.FACE_MEDIUM, t.foreground)
-                    if !n.description.is_empty() { lines(mut v, "description", n.description, 13.0, 18.2, ui.FACE_REGULAR, if t.dark { recall.look.rgb(0xe8e8e8u32) } else { recall.look.rgb(0x3f3f3fu32) }) }
+                    if !n.description.is_empty() { lines(mut v, "description", n.description, 13.0, 18.2, ui.FACE_REGULAR, if t.dark { findhound.look.rgb(0xe8e8e8u32) } else { findhound.look.rgb(0x3f3f3fu32) }) }
                     v.describe_live_polite()
                 }
                 if !n.cancel.is_empty() { toast_button(mut v, k, t, "cancel", n.cancel, false, send(.Close(x.id))) }
@@ -177,7 +177,7 @@ fn toast_card<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, x: Toast, 
         }
     }
 }
-fn toast_x<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, words: f32, move msg: Msg) {
+fn toast_x<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, words: f32, move msg: Msg) {
     let id = v.scope_id().child("close")
     let hot = hover(mut v, id, "close")
     let look = v.style(ui.Style { overlay: true, bg: .Some(t.fade(t.accent, hot)), border_w: 1.0, border: .Some(t.border), radius: 10.0, opacity: words })
@@ -185,16 +185,16 @@ fn toast_x<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, words: f32, m
         v.on_click(move msg)
         v.describe_label("Close")
         ring(mut v, k, t, id, 10.0, false, true)
-        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => recall.look.lucide(mut v, "icon", .X, 12.0, t.foreground, 0.0, true) }
+        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => findhound.look.lucide(mut v, "icon", .X, 12.0, t.foreground, 0.0, true) }
     }
 }
-fn toast_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, main: bool, move msg: Msg) {
+fn toast_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, main: bool, move msg: Msg) {
     let id = v.scope_id().child(key)
     let back = if main { t.foreground } else if t.dark { t.fade(t.foreground, 0.3) } else { t.fade(t.foreground, 0.08) }
     v.stack(key, ui.Box { w: .Hug, h: .Fixed(24.0), style: v.style(ui.Style { bg: .Some(back), radius: 4.0 }) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(label)
         ring(mut v, k, t, id, 4.0, false, true)
-        v.row("face", ui.Box { w: .Hug, h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v => recall.look.words(mut v, "label", label, font(12.0, ui.FACE_MEDIUM), if main { t.background } else { t.foreground }) }
+        v.row("face", ui.Box { w: .Hug, h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v => findhound.look.words(mut v, "label", label, font(12.0, ui.FACE_MEDIUM), if main { t.background } else { t.foreground }) }
     }
 }

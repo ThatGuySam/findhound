@@ -1,11 +1,11 @@
 /// Dialogs, alert dialogs, sheets and drawers, which cover the whole window.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 /// A popover, dialog, sheet or drawer that is open or closed, and the control it opened from.
 pub struct Panel { open: bool = false, from: ui.Id = ui.NO_KEY }
 /// Call from `on` when its control is pressed. Something without a control, such as a shortcut,
 /// passes `ui.NO_KEY`.
-pub fn Panel.toggle<Msg>(mut p: Panel, mut k: recall.look.Kit, from: ui.Id, mut cmds: ui.Cmds<Msg>) {
+pub fn Panel.toggle<Msg>(mut p: Panel, mut k: findhound.look.Kit, from: ui.Id, mut cmds: ui.Cmds<Msg>) {
     if p.open { p.close(mut k, mut cmds); return }
     k.watch(from)
     k.measure(from.child("panel"))
@@ -13,7 +13,7 @@ pub fn Panel.toggle<Msg>(mut p: Panel, mut k: recall.look.Kit, from: ui.Id, mut 
     p.open = true
     p.from = from
 }
-pub fn Panel.close<Msg>(mut p: Panel, mut k: recall.look.Kit, mut cmds: ui.Cmds<Msg>) {
+pub fn Panel.close<Msg>(mut p: Panel, mut k: findhound.look.Kit, mut cmds: ui.Cmds<Msg>) {
     p.open = false
     k.give_back(p.from, mut cmds)
 }
@@ -21,9 +21,9 @@ pub fn Panel.close<Msg>(mut p: Panel, mut k: recall.look.Kit, mut cmds: ui.Cmds<
 /// Without `leave` a click on it does nothing.
 @inline
 fn cover<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, p: Panel, close: Msg, leave: bool, body: |mut ui.View<Msg>| -> ()) {
-    let shade = recall.look.glide(mut v, "${key}.shade", p.open, 150.0, .Ease)
+    let shade = findhound.look.glide(mut v, "${key}.shade", p.open, 150.0, .Ease)
     v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: p.open }) }) { mut v =>
-        v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(recall.look.rgb(0u32).with_alpha(recall.look.black(0.5 * shade))) }) })
+        v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(findhound.look.rgb(0u32).with_alpha(findhound.look.black(0.5 * shade))) }) })
         if p.open && leave { v.on_click(close.clone()) }
         v.decorative()
         if p.open { v.key(.Escape, ui.Mods {}, close.clone()) }
@@ -31,15 +31,15 @@ fn cover<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, p: Panel, close: Msg, le
     }
 }
 /// The small x in a corner.
-fn close_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, inset: f32, move msg: Msg) {
+fn close_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, inset: f32, move msg: Msg) {
     v.row("corner", ui.Box { w: .Fill, h: .Hug, justify: .End, pad: ui.Insets { top: inset, right: inset } }) { mut v =>
         let id = v.scope_id().child("close")
         let hot = hover(mut v, id, "close")
         v.stack("close", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0) }) { mut v =>
             v.on_click(move msg)
             v.describe_label("Close")
-            if k.focused(id) { recall.look.outline(mut v, "ring", ui.Size { w: 16.0, h: 16.0 }, XS, 2.0, 2.0, t.ring, true) }
-            recall.look.lucide(mut v, "icon", .X, 16.0, t.fade(t.foreground, 0.7 + 0.3 * hot), 0.0, true)
+            if k.focused(id) { findhound.look.outline(mut v, "ring", ui.Size { w: 16.0, h: 16.0 }, XS, 2.0, 2.0, t.ring, true) }
+            findhound.look.lucide(mut v, "icon", .X, 16.0, t.fade(t.foreground, 0.7 + 0.3 * hot), 0.0, true)
         }
     }
 }
@@ -56,8 +56,8 @@ pub struct DialogSpec {
 }
 /// Draw it at the end of the window's root. Escape, the x and a click outside send `close`. `name`
 /// is what a screen reader calls it, mostly its title.
-pub fn dialog<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, p: Panel, name: str, spec: DialogSpec, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
-    let shown = recall.look.glide(mut v, "${key}.open", p.open, 200.0, .Ease)
+pub fn dialog<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Panel, name: str, spec: DialogSpec, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let shown = findhound.look.glide(mut v, "${key}.open", p.open, 200.0, .Ease)
     if !p.open && shown < 0.01 { return }
     cover(mut v, key, p, close, true) { mut v =>
         dialog_box(mut v, t, name, shown, spec.width) { mut v =>
@@ -98,20 +98,20 @@ pub fn dialog_footer<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
 @derive(Copy)
 pub struct AlertDialogSpec {
     small: bool = false
-    icon: Option<recall.lucide.Icon> = .None
+    icon: Option<findhound.lucide.Icon> = .None
     /// How the button that does it looks.
     action: Variant = .Default
 }
 /// A question that has to be answered, so only its buttons and Escape close it.
-pub fn alert_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, p: Panel, title: str, description: str, cancel: str, action: str, spec: AlertDialogSpec, move close: Msg, move act: Msg) {
-    let shown = recall.look.glide(mut v, "${key}.open", p.open, 200.0, .Ease)
+pub fn alert_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Panel, title: str, description: str, cancel: str, action: str, spec: AlertDialogSpec, move close: Msg, move act: Msg) {
+    let shown = findhound.look.glide(mut v, "${key}.open", p.open, 200.0, .Ease)
     if !p.open && shown < 0.01 { return }
     let no = close.clone()
     cover(mut v, key, p, close, false) { mut v =>
         dialog_box(mut v, t, title, shown, if spec.small { 320.0 } else { 512.0 }) { mut v => alert_content(mut v, k, t, title, description, cancel, action, spec, no.clone(), act.clone()) }
     }
 }
-fn alert_content<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, title: str, description: str, cancel: str, action: str, spec: AlertDialogSpec, move close: Msg, move act: Msg) {
+fn alert_content<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, title: str, description: str, cancel: str, action: str, spec: AlertDialogSpec, move close: Msg, move act: Msg) {
     let small = spec.small
     v.col("content", ui.Box { gap: 16.0, pad: ui.Insets.all(25.0) }) { mut v =>
         if small {
@@ -134,9 +134,9 @@ fn alert_content<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, title: 
         }
     }
 }
-fn alert_media<Msg>(mut v: ui.View<Msg>, t: Theme, icon: recall.lucide.Icon) {
+fn alert_media<Msg>(mut v: ui.View<Msg>, t: Theme, icon: findhound.lucide.Icon) {
     v.row("media", ui.Box { w: .Fixed(64.0), h: .Fixed(64.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(t.accent), radius: MD }) }) { mut v =>
-        recall.look.lucide(mut v, "icon", icon, 32.0, t.foreground, 0.0, true)
+        findhound.look.lucide(mut v, "icon", icon, 32.0, t.foreground, 0.0, true)
     }
 }
 fn alert_words<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str, align: ui.TextAlign) {
@@ -149,7 +149,7 @@ fn alert_words<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str,
 @derive(Copy)
 pub struct SheetSpec {
     /// The edge it comes from: `.Above` is the top and `.Below` the bottom.
-    side: recall.look.Side = .Right
+    side: findhound.look.Side = .Right
     /// How wide it is at the left or right. At the top or bottom it is as high as it needs to be.
     width: f32 = 384.0
     x: bool = true
@@ -157,7 +157,7 @@ pub struct SheetSpec {
     drawer: bool = false
 }
 /// Draw it at the end of the window's root. Escape, the x and a click outside send `close`.
-pub fn sheet<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, p: Panel, name: str, spec: SheetSpec, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+pub fn sheet<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Panel, name: str, spec: SheetSpec, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
     let beside = spec.side == .Left || spec.side == .Right
     let link = p.from.child("panel")
     let size = k.anchor(link)
@@ -165,7 +165,7 @@ pub fn sheet<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, 
     let ready = beside || size is .Some(_)
     let ms: f32 = if p.open || spec.drawer { 500.0 } else { 300.0 }
     // The spring swings a little past its end, which would leave a gap at the window's edge.
-    let shown = std.f32.clamp(recall.look.glide(mut v, "${key}.open", p.open && ready, ms, if spec.drawer { .Out } else { .InOut }), 0.0, 1.0)
+    let shown = std.f32.clamp(findhound.look.glide(mut v, "${key}.open", p.open && ready, ms, if spec.drawer { .Out } else { .InOut }), 0.0, 1.0)
     if !p.open && shown < 0.001 { return }
     let (vw, vh) = (v.width(), v.height())
     let (w, h): (f32, f32) = if beside { (std.f32.min(spec.width, vw * 0.75), vh) } else { (vw, if size is .Some(r) { r.h } else { vh }) }
@@ -184,7 +184,7 @@ pub fn sheet<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, 
         }
     }
 }
-fn sheet_box<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, name: str, spec: SheetSpec, w: f32, h: ui.Sizing, link: ui.Id, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+fn sheet_box<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, name: str, spec: SheetSpec, w: f32, h: ui.Sizing, link: ui.Id, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
     let r: f32 = if spec.drawer { LG } else { 0.0 }
     let radii = match spec.side {
         .Right => ui.CornerRadii.new(r, 0.0, 0.0, r)

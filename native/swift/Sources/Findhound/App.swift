@@ -43,7 +43,7 @@ struct FindhoundApp: App {
 
 final class Delegate: NSObject, NSApplicationDelegate {
     @MainActor static let model = Model(
-        query: ProcessInfo.processInfo.environment["RECALL_QUERY"] ?? "")
+        query: ProcessInfo.processInfo.environment["FINDHOUND_QUERY"] ?? "")
 
     func applicationWillFinishLaunching(_ note: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false

@@ -1,25 +1,25 @@
-namespace recall.gallery.layout
+namespace findhound.gallery.layout
 
-fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+fn show(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State) {
     let sh = ui.FakeShell {}
     for _ in 0..3 {
-        recall.look.follow(mut w, mut s.kit)
+        findhound.look.follow(mut w, mut s.kit)
         w.invalidate()
-        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, findhound.gallery.draw)
     }
 }
-fn send(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, input: ui.Input) {
-    w.input_with(mut s, input, recall.gallery.draw, recall.gallery.on)
+fn send(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State, input: ui.Input) {
+    w.input_with(mut s, input, findhound.gallery.draw, findhound.gallery.on)
     show(mut w, mut s)
 }
 fn part(title: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(title).child("body") }
-fn page(mut w: ui.Scene<recall.gallery.Msg>) -> recall.gallery.State {
-    let s = recall.gallery.State { page: recall.gallery.page_named(.Shadcn, "layout"), kit: recall.look.Kit { look: .Shadcn } }
+fn page(mut w: ui.Scene<findhound.gallery.Msg>) -> findhound.gallery.State {
+    let s = findhound.gallery.State { page: findhound.gallery.page_named(.Shadcn, "layout"), kit: findhound.look.Kit { look: .Shadcn } }
     show(mut w, mut s)
     move s
 }
 test "a scroll area follows the wheel, its thumb and the keys, and stops at the ends" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 1200.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 1200.0)
     let s = page(mut w)
     let id = part("Scroll area").child("tags").child("area")
     let .Some(r) = w.rect_of(id) else { assert false; return }
@@ -38,7 +38,7 @@ test "a scroll area follows the wheel, its thumb and the keys, and stops at the 
     assert s.layout.tags.y < TAGS.content.h - TAGS.size.h
 }
 test "a press next to the thumb brings it there" {
-    let s = recall.shadcn.ScrollState {}
+    let s = findhound.shadcn.ScrollState {}
     let .Some(thumb) = GRID.thumb(true, 0.0) else { assert false; return }
     s.on(GRID, thumb.press(true, 130.0))
     assert s.y > 150.0 && s.x == 0.0
@@ -46,7 +46,7 @@ test "a press next to the thumb brings it there" {
     assert s.y == 260.0
 }
 test "a line between panels can be dragged and moved with the keys, but not to the edge" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 1200.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 1200.0)
     let s = page(mut w)
     let id = part("Resizable").child("nested").child("one").child("over").child("handle")
     let .Some(r) = w.rect_of(id) else { assert false; return }
@@ -63,7 +63,7 @@ test "a line between panels can be dragged and moved with the keys, but not to t
     assert panels(1, s.layout).size.w == 30.0
 }
 test "command B folds the first sidebar, its actions go away, and it opens again" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2000.0)
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 2000.0)
     let s = page(mut w)
     let bar = part("Sidebar").child("full").child("parts").child("sidebar")
     let add = bar.child("slide").child("space").child("bar").child("content").child("platform").child("label").child("line").child("add")

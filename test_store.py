@@ -86,10 +86,38 @@ class Store(unittest.TestCase):
                     self.assertEqual(store.home(), Path(tmp) / new)
                     (Path(tmp) / old).mkdir(parents=True)
                     self.assertEqual(store.home(), Path(tmp) / old)
+                    # An old schedule names the folder itself.
+                    with patch.dict(os.environ, {"RECALL_HOME": tmp}):
+                        self.assertEqual(store.home(), Path(tmp))
                     if here == system and FINDER.exists():
                         run = [FINDER, "store"]  # The finder agrees with store.py.
                         said = subprocess.run(run, capture_output=True, text=True)
                         self.assertIn(old, said.stdout)
+
+    def test_a_store_from_before_the_new_name_is_kept(self):
+        with store.opened() as db:
+            store.ingest(db, "local", scan("Codex", row("a", "Kept")))
+        new = store.ROOT / "findhound.sqlite"
+        self.assertEqual(store.file(), new)
+        new.rename(store.ROOT / "recall.sqlite")
+        with store.opened() as db:
+            self.assertEqual(self.titles(db), ["Kept"])
+        self.assertFalse(new.exists())
+        if FINDER.exists():  # The finder reads the same file.
+            run = [FINDER, "search", "Kept"]
+            env = {**os.environ, "FINDHOUND_HOME": str(store.ROOT)}
+            said = subprocess.run(run, capture_output=True, text=True, env=env)
+            self.assertIn("Kept", said.stdout)
+
+    def test_a_schedule_from_before_the_new_name_counts_until_it_is_stopped(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(store.Path, "home", lambda: home))
+        agents = home / "Library/LaunchAgents"
+        agents.mkdir(parents=True)
+        self.assertEqual(store.schedule().stem, "lc.sam.findhound.index")
+        old = agents / "lc.sam.recall.index.plist"
+        old.touch()
+        self.assertEqual(store.schedule(), old)
 
     def test_unreadable_items_keep_old_copies(self):
         with store.opened() as db:
@@ -252,7 +280,7 @@ class Clients(unittest.TestCase):
 
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.env = {**os.environ, "RECALL_HOME": str(self.home)}
+        self.env = {**os.environ, "FINDHOUND_HOME": str(self.home)}
         # An installed copy has real files beside the code. Mark them as already
         # imported, so only the synthetic records reach this store.
         old = store.CHECKOUT.resolve()

@@ -1,5 +1,5 @@
 /// The settings page. native/settings.py writes its rows and saves what changes.
-namespace recall
+namespace findhound
 
 fn heading(r: Setting) -> bool { r.kind == "section" || r.kind == "error" }
 fn move_setting(mut s: State, down: bool) {
@@ -83,7 +83,7 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
     }
     v.col("settings-page", ui.Box { h: .Fill }) { mut v =>
         v.row("header", ui.Box { h: .Fixed(52.0), align: .Center, pad: ui.Insets { left: 90.0, right: 12.0 } }) { mut v =>
-            recall.look.words(mut v, "title", "Settings", ui.Font.sized(15.0, ui.FACE_SEMIBOLD), p.ink)
+            findhound.look.words(mut v, "title", "Settings", ui.Font.sized(15.0, ui.FACE_SEMIBOLD), p.ink)
             v.describe_heading()
             v.spacer("gap", .Fill, .Hug)
             push_button(s, mut v, "done", "Done", .Done)
@@ -111,65 +111,65 @@ fn sections(s: State, mut v: ui.View<Msg>) {
 }
 /// A section of a grouped form.
 fn box(s: State, head: Option<u64>, start: u64, end: u64, mut v: ui.View<Msg>) {
-    let t = recall.swift.theme(s.kit.dark)
+    let t = findhound.swift.theme(s.kit.dark)
     let (title, note, bad): (str, str, bool) = if head is .Some(h) { (s.rows[h].label.clone(), s.rows[h].detail.clone(), s.rows[h].kind == "error") } else { ("", "", false) }
-    recall.swift.group(mut v, t, "group${start}", title, note, bad) { mut v =>
+    findhound.swift.group(mut v, t, "group${start}", title, note, bad) { mut v =>
         for i in start..end {
             let image = if s.rows[i].kind == "choice" { ui.ImageId.none() } else { setting_icon(s, i, 0) }
-            recall.swift.setting(mut v, t, "setting${i}", s.rows[i].label, i == start, s.keys && i == s.setting, image) { mut v => control(s, i, mut v) }
+            findhound.swift.setting(mut v, t, "setting${i}", s.rows[i].label, i == start, s.keys && i == s.setting, image) { mut v => control(s, i, mut v) }
         }
     }
 }
 fn control(s: State, i: u64, mut v: ui.View<Msg>) {
     let r = s.rows[i]
-    let t = recall.swift.theme(s.kit.dark).group()
+    let t = findhound.swift.theme(s.kit.dark).group()
     if r.kind == "switch" {
-        recall.swift.switch(mut v, s.kit, t, "control", r.label, r.value == "on", .Small, false, .Press(i))
+        findhound.swift.switch(mut v, s.kit, t, "control", r.label, r.value == "on", .Small, false, .Press(i))
     } else if r.kind == "button" {
-        if r.options.len() > 0 { recall.swift.button(mut v, s.kit, t, "control", r.options[0], recall.swift.ButtonSpec {}, .Press(i)) }
+        if r.options.len() > 0 { findhound.swift.button(mut v, s.kit, t, "control", r.options[0], findhound.swift.ButtonSpec {}, .Press(i)) }
     } else {
-        recall.swift.picker(mut v, s.kit, t, "control", r.label, r.value, recall.swift.PickerSpec { plain: true, image: option_icon(s, i) }, s.menu.open && s.lists == .Choice(i), .Choose(i))
+        findhound.swift.picker(mut v, s.kit, t, "control", r.label, r.value, findhound.swift.PickerSpec { plain: true, image: option_icon(s, i) }, s.menu.open && s.lists == .Choice(i), .Choose(i))
     }
 }
 /// One Card for each section, with its rows as horizontal Fields.
 fn section(s: State, head: Option<u64>, start: u64, end: u64, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(s.kit.dark)
-    recall.shadcn.card_small(mut v, t, "group${start}") { mut v, move t =>
+    let t = findhound.shadcn.theme(s.kit.dark)
+    findhound.shadcn.card_small(mut v, t, "group${start}") { mut v, move t =>
         if head is .Some(h) {
             let r = s.rows[h]
             v.col("head", ui.Box { gap: 4.0, pad: ui.Insets { left: 16.0, right: 16.0, bottom: 8.0 } }) { mut v =>
-                recall.look.words(mut v, "label", r.label, ui.Font.sized(14.0, ui.FACE_SEMIBOLD), t.foreground)
+                findhound.look.words(mut v, "label", r.label, ui.Font.sized(14.0, ui.FACE_SEMIBOLD), t.foreground)
                 v.describe_heading()
-                if !r.detail.is_empty() { recall.look.words(mut v, "detail", r.detail, ui.Font { line_height: 20.0, ..ui.Font.sized(14.0, ui.FACE_REGULAR) }, if r.kind == "error" { t.destructive } else { t.muted_foreground }) }
+                if !r.detail.is_empty() { findhound.look.words(mut v, "detail", r.detail, ui.Font { line_height: 20.0, ..ui.Font.sized(14.0, ui.FACE_REGULAR) }, if r.kind == "error" { t.destructive } else { t.muted_foreground }) }
             }
         }
         for i in start..end {
             if i > start { v.row("line${i}", ui.Box { pad: ui.Insets.xy(16.0, 0.0) }) { mut v => rule(s, mut v, "line") } }
             let current = s.keys && i == s.setting
             let back = if current { t.accent } else { t.background }
-            let look = v.style(ui.Style { bg: if current { .Some(back) } else { .None }, radius: recall.shadcn.SM })
+            let look = v.style(ui.Style { bg: if current { .Some(back) } else { .None }, radius: findhound.shadcn.SM })
             v.col("around${i}", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
                 v.row("setting${i}", ui.Box { min_h: 48.0, gap: 12.0, align: .Center, pad: ui.Insets.xy(8.0, 8.0), style: look }) { mut v => setting(s, i, t.on(back), mut v) }
             }
         }
     }
 }
-fn setting(s: State, i: u64, t: recall.shadcn.Theme, mut v: ui.View<Msg>) {
+fn setting(s: State, i: u64, t: findhound.shadcn.Theme, mut v: ui.View<Msg>) {
     let r = s.rows[i]
     let image = if r.kind == "choice" { ui.ImageId.none() } else { setting_icon(s, i, 0) }
     if !image.is_none() { v.image("icon", ui.Size { w: 20.0, h: 20.0 }, image); v.decorative() }
-    recall.look.words(mut v, "label", r.label, ui.Font.sized(14.0, ui.FACE_MEDIUM), t.foreground)
+    findhound.look.words(mut v, "label", r.label, ui.Font.sized(14.0, ui.FACE_MEDIUM), t.foreground)
     v.spacer("gap", .Fill, .Hug)
     if r.kind == "switch" {
-        recall.shadcn.switch(mut v, s.kit, t, "control", r.label, r.value == "on", recall.shadcn.SwitchSpec {}, .Press(i))
+        findhound.shadcn.switch(mut v, s.kit, t, "control", r.label, r.value == "on", findhound.shadcn.SwitchSpec {}, .Press(i))
     } else if r.kind == "button" {
-        if r.options.len() > 0 { recall.shadcn.button(mut v, s.kit, t, "control", r.options[0], recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press(i)) }
+        if r.options.len() > 0 { findhound.shadcn.button(mut v, s.kit, t, "control", r.options[0], findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press(i)) }
     } else if r.id == "kit" {
-        let items: Vec<recall.shadcn.Toggle> = []
-        for option in r.options { items.push(recall.shadcn.Toggle { label: option.clone(), on: option == r.value }) }
-        recall.shadcn.toggle_group(mut v, s.kit, t, "control", items, recall.shadcn.ToggleSpec { outline: true, size: .Sm, single: true }, |c| .Toggled(i, c))
+        let items: Vec<findhound.shadcn.Toggle> = []
+        for option in r.options { items.push(findhound.shadcn.Toggle { label: option.clone(), on: option == r.value }) }
+        findhound.shadcn.toggle_group(mut v, s.kit, t, "control", items, findhound.shadcn.ToggleSpec { outline: true, size: .Sm, single: true }, |c| .Toggled(i, c))
     } else {
-        recall.shadcn.select_trigger(mut v, s.kit, t, "control", r.label, r.value, "", s.menu.open && s.lists == .Choice(i), recall.shadcn.SelectSpec { small: true, image: option_icon(s, i) }, .Choose(i))
+        findhound.shadcn.select_trigger(mut v, s.kit, t, "control", r.label, r.value, "", s.menu.open && s.lists == .Choice(i), findhound.shadcn.SelectSpec { small: true, image: option_icon(s, i) }, .Choose(i))
     }
 }
 fn no_settings(s: State, mut v: ui.View<Msg>) {

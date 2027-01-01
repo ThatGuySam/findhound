@@ -1,6 +1,6 @@
-namespace recall.gallery.dates
+namespace findhound.gallery.dates
 
-fn at(year: i64, month: i64, day: i64) -> recall.shadcn.Date { recall.shadcn.Date { year, month, day } }
+fn at(year: i64, month: i64, day: i64) -> findhound.shadcn.Date { findhound.shadcn.Date { year, month, day } }
 test "day numbers go both ways, across leap years and before 1970" {
     assert at(1970, 1, 1).number() == 0
     assert at(1969, 12, 31).number() == 0 - 1
@@ -9,18 +9,18 @@ test "day numbers go both ways, across leap years and before 1970" {
     let n = at(1899, 12, 30).number()
     let before = at(1899, 12, 29)
     while n < at(2101, 1, 2).number() {
-        let d = recall.shadcn.Date.from_number(n)
+        let d = findhound.shadcn.Date.from_number(n)
         assert d.number() == n
         // Each day follows the one before it.
-        assert if d.day > 1 { d.day == before.day + 1 && d.month == before.month } else { before.day == recall.shadcn.days_in(before.year, before.month) }
+        assert if d.day > 1 { d.day == before.day + 1 && d.month == before.month } else { before.day == findhound.shadcn.days_in(before.year, before.month) }
         before = d
         n += 1
     }
 }
 test "months have the right length" {
-    assert recall.shadcn.days_in(2024, 2) == 29 && recall.shadcn.days_in(2026, 2) == 28
-    assert recall.shadcn.days_in(2000, 2) == 29 && recall.shadcn.days_in(1900, 2) == 28
-    assert recall.shadcn.days_in(2026, 4) == 30 && recall.shadcn.days_in(2026, 12) == 31
+    assert findhound.shadcn.days_in(2024, 2) == 29 && findhound.shadcn.days_in(2026, 2) == 28
+    assert findhound.shadcn.days_in(2000, 2) == 29 && findhound.shadcn.days_in(1900, 2) == 28
+    assert findhound.shadcn.days_in(2026, 4) == 30 && findhound.shadcn.days_in(2026, 12) == 31
 }
 test "adding months keeps the day, or takes the last one of a shorter month" {
     assert at(2026, 1, 31).plus_months(1) == at(2026, 2, 28)
@@ -38,13 +38,13 @@ test "dates in words" {
     assert at(2026, 6, 1).long() == "June 1st, 2026" && at(2026, 6, 12).long() == "June 12th, 2026"
     assert at(2026, 6, 22).long() == "June 22nd, 2026" && at(2026, 2, 3).brief() == "Feb 03, 2026"
 }
-fn pick(mut s: recall.shadcn.CalendarState, mode: recall.shadcn.CalendarMode, d: recall.shadcn.Date) {
-    let cmds = ui.Cmds.new<recall.shadcn.CalendarMsg>()
-    let k = recall.look.Kit {}
-    s.on(recall.shadcn.CalendarSpec { mode, today: june(12), from: .Some(june(2)) }, mut k, .Pick(d), mut cmds)
+fn pick(mut s: findhound.shadcn.CalendarState, mode: findhound.shadcn.CalendarMode, d: findhound.shadcn.Date) {
+    let cmds = ui.Cmds.new<findhound.shadcn.CalendarMsg>()
+    let k = findhound.look.Kit {}
+    s.on(findhound.shadcn.CalendarSpec { mode, today: june(12), from: .Some(june(2)) }, mut k, .Pick(d), mut cmds)
 }
 test "a single day, several days, and days that are blocked" {
-    let s = recall.shadcn.CalendarState.new(june(12), [])
+    let s = findhound.shadcn.CalendarState.new(june(12), [])
     pick(mut s, .Single, june(5)); pick(mut s, .Single, june(6))
     assert s.picked == [june(6)]
     pick(mut s, .Single, june(1))
@@ -55,7 +55,7 @@ test "a single day, several days, and days that are blocked" {
     assert s.picked == [june(9)]
 }
 test "a range grows at either end" {
-    let s = recall.shadcn.CalendarState.new(june(12), [])
+    let s = findhound.shadcn.CalendarState.new(june(12), [])
     pick(mut s, .Range, june(10))
     assert s.picked == [june(10), june(10)]
     pick(mut s, .Range, june(20))
@@ -67,21 +67,21 @@ test "a range grows at either end" {
     pick(mut s, .Range, june(15))
     assert s.picked.is_empty()
 }
-fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+fn show(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State) {
     let sh = ui.FakeShell {}
     for _ in 0..3 {
-        recall.look.follow(mut w, mut s.kit)
+        findhound.look.follow(mut w, mut s.kit)
         w.invalidate()
-        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, findhound.gallery.draw)
     }
 }
-fn press(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, key: ui.KeyIn, shift: bool = false) {
-    w.input_with(mut s, ui.Input.Key { key, mods: ui.Mods { shift } }, recall.gallery.draw, recall.gallery.on)
+fn press(mut w: ui.Scene<findhound.gallery.Msg>, mut s: findhound.gallery.State, key: ui.KeyIn, shift: bool = false) {
+    w.input_with(mut s, ui.Input.Key { key, mods: ui.Mods { shift } }, findhound.gallery.draw, findhound.gallery.on)
     show(mut w, mut s)
 }
 test "the keys move through days, weeks, months and years, and Enter picks" {
-    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 1400.0)
-    let s = recall.gallery.State { page: recall.gallery.page_named(.Shadcn, "dates"), kit: recall.look.Kit { look: .Shadcn } }
+    let w = ui.Scene.new<findhound.gallery.Msg>(1000.0, 1400.0)
+    let s = findhound.gallery.State { page: findhound.gallery.page_named(.Shadcn, "dates"), kit: findhound.look.Kit { look: .Shadcn } }
     show(mut w, mut s)
     let base = ui.key("root").child("window").child("scroll").child("page").child("Single, multiple and range").child("body").child("frame0").child("days").child("calendar")
     let next = base.child("months").child("month0").child("caption").child("next")

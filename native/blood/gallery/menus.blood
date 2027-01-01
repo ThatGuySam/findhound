@@ -1,172 +1,172 @@
 /// Gallery page: menus, selects, commands and the navigation menu.
-namespace recall.gallery.menus
+namespace findhound.gallery.menus
 
 @derive(Eq, Show)
 pub enum Msg {
-    Drop(recall.shadcn.MenuMsg)
-    Context(recall.shadcn.MenuMsg)
+    Drop(findhound.shadcn.MenuMsg)
+    Context(findhound.shadcn.MenuMsg)
     /// A select and which one.
-    Pick(u64, recall.shadcn.MenuMsg)
-    Bar(recall.shadcn.BarMsg)
+    Pick(u64, findhound.shadcn.MenuMsg)
+    Bar(findhound.shadcn.BarMsg)
     /// A Combobox and which one.
-    Combo(u64, recall.shadcn.ComboMsg)
-    Command(recall.shadcn.CommandMsg)
+    Combo(u64, findhound.shadcn.ComboMsg)
+    Command(findhound.shadcn.CommandMsg)
     /// The Command that covers the window, and the one in a popover.
     Palette(ui.Id)
-    PaletteMsg(recall.shadcn.CommandMsg)
+    PaletteMsg(findhound.shadcn.CommandMsg)
     PaletteClose
     Finder(ui.Id)
-    FinderMsg(recall.shadcn.CommandMsg)
+    FinderMsg(findhound.shadcn.CommandMsg)
     FinderClose
-    Nav(recall.shadcn.NavMsg)
+    Nav(findhound.shadcn.NavMsg)
     NavGo
 }
 pub struct State {
-    drop: recall.shadcn.Menu = recall.shadcn.Menu {}
-    context: recall.shadcn.Menu = recall.shadcn.Menu {}
-    bar: recall.shadcn.Menubar = recall.shadcn.Menubar {}
+    drop: findhound.shadcn.Menu = findhound.shadcn.Menu {}
+    context: findhound.shadcn.Menu = findhound.shadcn.Menu {}
+    bar: findhound.shadcn.Menubar = findhound.shadcn.Menubar {}
     bookmarks: bool = true
     urls: bool = false
     person: u64 = 20
     /// The open select, and what each has chosen.
-    select: recall.shadcn.Menu = recall.shadcn.Menu {}
+    select: findhound.shadcn.Menu = findhound.shadcn.Menu {}
     which: u64 = 0
     chosen: [Option<u64>; 5] = [.None, .None, .Some(7), .Some(2), .Some(3)]
-    combos: Vec<recall.shadcn.Combobox> = [recall.shadcn.Combobox {}, recall.shadcn.Combobox {}, recall.shadcn.Combobox { chosen: [2] }, recall.shadcn.Combobox { many: true, chosen: [1, 3] }]
-    command: recall.shadcn.Command = recall.shadcn.Command {}
+    combos: Vec<findhound.shadcn.Combobox> = [findhound.shadcn.Combobox {}, findhound.shadcn.Combobox {}, findhound.shadcn.Combobox { chosen: [2] }, findhound.shadcn.Combobox { many: true, chosen: [1, 3] }]
+    command: findhound.shadcn.Command = findhound.shadcn.Command {}
     /// What was chosen in a Command last.
     ran: str = ""
-    palette: recall.shadcn.Panel = recall.shadcn.Panel {}
-    asked: recall.shadcn.Command = recall.shadcn.Command {}
-    finder: recall.shadcn.Panel = recall.shadcn.Panel {}
-    sought: recall.shadcn.Command = recall.shadcn.Command {}
+    palette: findhound.shadcn.Panel = findhound.shadcn.Panel {}
+    asked: findhound.shadcn.Command = findhound.shadcn.Command {}
+    finder: findhound.shadcn.Panel = findhound.shadcn.Panel {}
+    sought: findhound.shadcn.Command = findhound.shadcn.Command {}
     framework: Option<u64> = .None
-    nav: recall.shadcn.NavMenu = recall.shadcn.NavMenu {}
+    nav: findhound.shadcn.NavMenu = findhound.shadcn.NavMenu {}
 }
-fn item(move label: str, move shortcut: str) -> recall.shadcn.MenuItem { recall.shadcn.MenuItem { label: move label, shortcut: move shortcut } }
-fn account() -> Vec<recall.shadcn.MenuItem> {
+fn item(move label: str, move shortcut: str) -> findhound.shadcn.MenuItem { findhound.shadcn.MenuItem { label: move label, shortcut: move shortcut } }
+fn account() -> Vec<findhound.shadcn.MenuItem> {
     [
-        recall.shadcn.menu_label("My Account")
+        findhound.shadcn.menu_label("My Account")
         item("Profile", "⇧⌘P"), item("Billing", "⌘B"), item("Settings", "⌘S"), item("Keyboard shortcuts", "⌘K")
-        recall.shadcn.menu_line()
+        findhound.shadcn.menu_line()
         item("Team", "")
-        recall.shadcn.MenuItem { kind: .Sub, label: "Invite users", items: [
+        findhound.shadcn.MenuItem { kind: .Sub, label: "Invite users", items: [
             item("Email", ""), item("Message", "")
-            recall.shadcn.menu_line()
-            recall.shadcn.MenuItem { kind: .Sub, label: "More...", items: [item("Calendar", ""), item("Chat", "")] }
+            findhound.shadcn.menu_line()
+            findhound.shadcn.MenuItem { kind: .Sub, label: "More...", items: [item("Calendar", ""), item("Chat", "")] }
         ] }
         item("New Team", "⌘+T")
-        recall.shadcn.menu_line()
+        findhound.shadcn.menu_line()
         item("GitHub", ""), item("Support", "")
-        recall.shadcn.MenuItem { label: "API", disabled: true }
-        recall.shadcn.menu_line()
+        findhound.shadcn.MenuItem { label: "API", disabled: true }
+        findhound.shadcn.menu_line()
         item("Log out", "⇧⌘Q")
     ]
 }
-fn page_menu(s: State) -> Vec<recall.shadcn.MenuItem> {
+fn page_menu(s: State) -> Vec<findhound.shadcn.MenuItem> {
     [
-        recall.shadcn.MenuItem { label: "Back", shortcut: "⌘[", inset: true }
-        recall.shadcn.MenuItem { label: "Forward", shortcut: "⌘]", inset: true, disabled: true }
-        recall.shadcn.MenuItem { label: "Reload", shortcut: "⌘R", inset: true }
-        recall.shadcn.MenuItem { kind: .Sub, label: "More Tools", inset: true, items: [
+        findhound.shadcn.MenuItem { label: "Back", shortcut: "⌘[", inset: true }
+        findhound.shadcn.MenuItem { label: "Forward", shortcut: "⌘]", inset: true, disabled: true }
+        findhound.shadcn.MenuItem { label: "Reload", shortcut: "⌘R", inset: true }
+        findhound.shadcn.MenuItem { kind: .Sub, label: "More Tools", inset: true, items: [
             item("Save Page...", ""), item("Create Shortcut...", ""), item("Name Window...", "")
-            recall.shadcn.menu_line()
+            findhound.shadcn.menu_line()
             item("Developer Tools", "")
-            recall.shadcn.menu_line()
-            recall.shadcn.MenuItem { label: "Delete", destructive: true }
+            findhound.shadcn.menu_line()
+            findhound.shadcn.MenuItem { label: "Delete", destructive: true }
         ] }
-        recall.shadcn.menu_line()
-        recall.shadcn.MenuItem { kind: .Check, label: "Show Bookmarks", on: s.bookmarks, id: 10 }
-        recall.shadcn.MenuItem { kind: .Check, label: "Show Full URLs", on: s.urls, id: 11 }
-        recall.shadcn.menu_line()
-        recall.shadcn.MenuItem { kind: .Label, label: "People", inset: true }
-        recall.shadcn.MenuItem { kind: .Radio, label: "Robin Vale", on: s.person == 20, id: 20 }
-        recall.shadcn.MenuItem { kind: .Radio, label: "Kim Sorel", on: s.person == 21, id: 21 }
+        findhound.shadcn.menu_line()
+        findhound.shadcn.MenuItem { kind: .Check, label: "Show Bookmarks", on: s.bookmarks, id: 10 }
+        findhound.shadcn.MenuItem { kind: .Check, label: "Show Full URLs", on: s.urls, id: 11 }
+        findhound.shadcn.menu_line()
+        findhound.shadcn.MenuItem { kind: .Label, label: "People", inset: true }
+        findhound.shadcn.MenuItem { kind: .Radio, label: "Robin Vale", on: s.person == 20, id: 20 }
+        findhound.shadcn.MenuItem { kind: .Radio, label: "Kim Sorel", on: s.person == 21, id: 21 }
     ]
 }
-fn bar(s: State) -> Vec<recall.shadcn.BarMenu> {
+fn bar(s: State) -> Vec<findhound.shadcn.BarMenu> {
     [
-        recall.shadcn.BarMenu { label: "File", items: [
-            item("New Tab", "⌘T"), item("New Window", "⌘N"), recall.shadcn.MenuItem { label: "New Incognito Window", disabled: true }
-            recall.shadcn.menu_line()
-            recall.shadcn.MenuItem { kind: .Sub, label: "Share", items: [item("Email link", ""), item("Messages", ""), item("Notes", "")] }
-            recall.shadcn.menu_line()
+        findhound.shadcn.BarMenu { label: "File", items: [
+            item("New Tab", "⌘T"), item("New Window", "⌘N"), findhound.shadcn.MenuItem { label: "New Incognito Window", disabled: true }
+            findhound.shadcn.menu_line()
+            findhound.shadcn.MenuItem { kind: .Sub, label: "Share", items: [item("Email link", ""), item("Messages", ""), item("Notes", "")] }
+            findhound.shadcn.menu_line()
             item("Print...", "⌘P")
         ] }
-        recall.shadcn.BarMenu { label: "Edit", items: [
+        findhound.shadcn.BarMenu { label: "Edit", items: [
             item("Undo", "⌘Z"), item("Redo", "⇧⌘Z")
-            recall.shadcn.menu_line()
-            recall.shadcn.MenuItem { kind: .Sub, label: "Find", items: [item("Search the web", ""), recall.shadcn.menu_line(), item("Find...", ""), item("Find Next", ""), item("Find Previous", "")] }
-            recall.shadcn.menu_line()
+            findhound.shadcn.menu_line()
+            findhound.shadcn.MenuItem { kind: .Sub, label: "Find", items: [item("Search the web", ""), findhound.shadcn.menu_line(), item("Find...", ""), item("Find Next", ""), item("Find Previous", "")] }
+            findhound.shadcn.menu_line()
             item("Cut", ""), item("Copy", ""), item("Paste", "")
         ] }
-        recall.shadcn.BarMenu { label: "View", items: [
-            recall.shadcn.MenuItem { kind: .Check, label: "Always Show Bookmarks Bar", on: s.bookmarks, id: 10 }
-            recall.shadcn.MenuItem { kind: .Check, label: "Always Show Full URLs", on: s.urls, id: 11 }
-            recall.shadcn.menu_line()
-            recall.shadcn.MenuItem { label: "Reload", shortcut: "⌘R", inset: true }
-            recall.shadcn.MenuItem { label: "Force Reload", shortcut: "⇧⌘R", inset: true, disabled: true }
+        findhound.shadcn.BarMenu { label: "View", items: [
+            findhound.shadcn.MenuItem { kind: .Check, label: "Always Show Bookmarks Bar", on: s.bookmarks, id: 10 }
+            findhound.shadcn.MenuItem { kind: .Check, label: "Always Show Full URLs", on: s.urls, id: 11 }
+            findhound.shadcn.menu_line()
+            findhound.shadcn.MenuItem { label: "Reload", shortcut: "⌘R", inset: true }
+            findhound.shadcn.MenuItem { label: "Force Reload", shortcut: "⇧⌘R", inset: true, disabled: true }
         ] }
-        recall.shadcn.BarMenu { label: "Profiles", items: [
-            recall.shadcn.MenuItem { kind: .Radio, label: "Robin", on: s.person == 20, id: 20 }
-            recall.shadcn.MenuItem { kind: .Radio, label: "Kim", on: s.person == 21, id: 21 }
-            recall.shadcn.menu_line()
-            recall.shadcn.MenuItem { label: "Add Profile...", inset: true }
+        findhound.shadcn.BarMenu { label: "Profiles", items: [
+            findhound.shadcn.MenuItem { kind: .Radio, label: "Robin", on: s.person == 20, id: 20 }
+            findhound.shadcn.MenuItem { kind: .Radio, label: "Kim", on: s.person == 21, id: 21 }
+            findhound.shadcn.menu_line()
+            findhound.shadcn.MenuItem { label: "Add Profile...", inset: true }
         ] }
     ]
 }
-fn icons() -> Vec<recall.shadcn.MenuItem> {
+fn icons() -> Vec<findhound.shadcn.MenuItem> {
     [
-        recall.shadcn.MenuItem { label: "Profile", icon: .Some(.User), shortcut: "⇧⌘P" }
-        recall.shadcn.MenuItem { label: "Billing", icon: .Some(.CreditCard), shortcut: "⌘B", disabled: true }
-        recall.shadcn.MenuItem { kind: .Sub, label: "Invite users", icon: .Some(.Users) }
-        recall.shadcn.menu_line()
-        recall.shadcn.MenuItem { label: "Move to Trash", icon: .Some(.Trash2), destructive: true, shortcut: "⌘⌫" }
-        recall.shadcn.MenuItem { label: "Log out", icon: .Some(.LogOut), destructive: true, disabled: true }
+        findhound.shadcn.MenuItem { label: "Profile", icon: .Some(.User), shortcut: "⇧⌘P" }
+        findhound.shadcn.MenuItem { label: "Billing", icon: .Some(.CreditCard), shortcut: "⌘B", disabled: true }
+        findhound.shadcn.MenuItem { kind: .Sub, label: "Invite users", icon: .Some(.Users) }
+        findhound.shadcn.menu_line()
+        findhound.shadcn.MenuItem { label: "Move to Trash", icon: .Some(.Trash2), destructive: true, shortcut: "⌘⌫" }
+        findhound.shadcn.MenuItem { label: "Log out", icon: .Some(.LogOut), destructive: true, disabled: true }
     ]
 }
-fn heading(move label: str) -> recall.shadcn.MenuItem { recall.shadcn.menu_label(move label) }
-fn option(move label: str, id: u64) -> recall.shadcn.MenuItem { recall.shadcn.MenuItem { label: move label, id } }
+fn heading(move label: str) -> findhound.shadcn.MenuItem { findhound.shadcn.menu_label(move label) }
+fn option(move label: str, id: u64) -> findhound.shadcn.MenuItem { findhound.shadcn.MenuItem { label: move label, id } }
 /// What the selects offer.
-fn options(which: u64) -> Vec<recall.shadcn.MenuItem> {
+fn options(which: u64) -> Vec<findhound.shadcn.MenuItem> {
     match which {
         0 => [heading("Fruits"), option("Apple", 1), option("Banana", 2), option("Blueberry", 3), option("Grapes", 4), option("Pineapple", 5)]
         1 | 2 => [
             heading("North America"), option("Eastern Standard Time", 1), option("Central Standard Time", 2), option("Mountain Standard Time", 3), option("Pacific Standard Time", 4)
-            recall.shadcn.menu_line()
+            findhound.shadcn.menu_line()
             heading("Europe"), option("Greenwich Mean Time", 5), option("Central European Time", 6), option("Eastern European Time", 7)
-            recall.shadcn.menu_line()
+            findhound.shadcn.menu_line()
             heading("Asia"), option("India Standard Time", 8), option("China Standard Time", 9), option("Japan Standard Time", 10), option("Korea Standard Time", 11)
-            recall.shadcn.menu_line()
+            findhound.shadcn.menu_line()
             heading("Pacific"), option("Australian Western Time", 12), option("Australian Eastern Time", 13), option("New Zealand Time", 14), option("Fiji Time", 15)
         ]
         3 => [
-            recall.shadcn.MenuItem { label: "Line", id: 1, icon: .Some(.ChartLine) }
-            recall.shadcn.MenuItem { label: "Bar", id: 2, icon: .Some(.ChartColumn) }
-            recall.shadcn.MenuItem { label: "Rising", id: 3, icon: .Some(.TrendingUp), disabled: true }
+            findhound.shadcn.MenuItem { label: "Line", id: 1, icon: .Some(.ChartLine) }
+            findhound.shadcn.MenuItem { label: "Bar", id: 2, icon: .Some(.ChartColumn) }
+            findhound.shadcn.MenuItem { label: "Rising", id: 3, icon: .Some(.TrendingUp), disabled: true }
         ]
-        _ => [option("Todo", 1), option("In Progress", 2), option("Done", 3), recall.shadcn.MenuItem { label: "Cancelled", id: 4, disabled: true }]
+        _ => [option("Todo", 1), option("In Progress", 2), option("Done", 3), findhound.shadcn.MenuItem { label: "Cancelled", id: 4, disabled: true }]
     }
 }
-fn commands() -> Vec<recall.shadcn.MenuItem> {
+fn commands() -> Vec<findhound.shadcn.MenuItem> {
     [
         heading("Suggestions")
-        recall.shadcn.MenuItem { label: "Calendar", icon: .Some(.Calendar), id: 1 }
-        recall.shadcn.MenuItem { label: "Search Emoji", icon: .Some(.Smile), id: 2 }
-        recall.shadcn.MenuItem { label: "Calculator", icon: .Some(.Calculator), id: 3, disabled: true }
-        recall.shadcn.menu_line()
+        findhound.shadcn.MenuItem { label: "Calendar", icon: .Some(.Calendar), id: 1 }
+        findhound.shadcn.MenuItem { label: "Search Emoji", icon: .Some(.Smile), id: 2 }
+        findhound.shadcn.MenuItem { label: "Calculator", icon: .Some(.Calculator), id: 3, disabled: true }
+        findhound.shadcn.menu_line()
         heading("Settings")
-        recall.shadcn.MenuItem { label: "Profile", icon: .Some(.User), shortcut: "⌘P", id: 4 }
-        recall.shadcn.MenuItem { label: "Billing", icon: .Some(.CreditCard), shortcut: "⌘B", id: 5 }
-        recall.shadcn.MenuItem { label: "Settings", icon: .Some(.Settings), shortcut: "⌘S", id: 6 }
+        findhound.shadcn.MenuItem { label: "Profile", icon: .Some(.User), shortcut: "⌘P", id: 4 }
+        findhound.shadcn.MenuItem { label: "Billing", icon: .Some(.CreditCard), shortcut: "⌘B", id: 5 }
+        findhound.shadcn.MenuItem { label: "Settings", icon: .Some(.Settings), shortcut: "⌘S", id: 6 }
     ]
 }
-const NAV: [recall.shadcn.NavItem; 6] = [
-    recall.shadcn.NavItem { label: "Home", width: 500.0 }, recall.shadcn.NavItem { label: "Components", width: 600.0 }, recall.shadcn.NavItem { label: "Docs" }
-    recall.shadcn.NavItem { label: "List", width: 300.0 }, recall.shadcn.NavItem { label: "Simple", width: 200.0 }, recall.shadcn.NavItem { label: "With Icon", width: 200.0 }
+const NAV: [findhound.shadcn.NavItem; 6] = [
+    findhound.shadcn.NavItem { label: "Home", width: 500.0 }, findhound.shadcn.NavItem { label: "Components", width: 600.0 }, findhound.shadcn.NavItem { label: "Docs" }
+    findhound.shadcn.NavItem { label: "List", width: 300.0 }, findhound.shadcn.NavItem { label: "Simple", width: 200.0 }, findhound.shadcn.NavItem { label: "With Icon", width: 200.0 }
 ]
-fn place(move title: str, move description: str) -> recall.shadcn.NavLink { recall.shadcn.NavLink { title: move title, description: move description } }
-fn places(item: u64) -> Vec<recall.shadcn.NavLink> {
+fn place(move title: str, move description: str) -> findhound.shadcn.NavLink { findhound.shadcn.NavLink { title: move title, description: move description } }
+fn places(item: u64) -> Vec<findhound.shadcn.NavLink> {
     match item {
         0 => [place("Introduction", "Components you can use again, built with Blood."), place("Installation", "How to install it and structure your app."), place("Typography", "Styles for headings, paragraphs, lists and more.")]
         1 => [
@@ -175,112 +175,112 @@ fn places(item: u64) -> Vec<recall.shadcn.NavLink> {
             place("Tabs", "Pages in one place, of which one shows at a time."), place("Tooltip", "Tells what a control does when it is pointed at.")
         ]
         3 => [place("Components", "Browse all components in the library."), place("Documentation", "Learn how to use the library."), place("Blog", "Read our latest blog posts.")]
-        4 => [recall.shadcn.NavLink { title: "Components", active: true }, place("Documentation", ""), place("Blocks", "")]
-        _ => [recall.shadcn.NavLink { title: "Backlog", icon: .Some(.CircleAlert) }, recall.shadcn.NavLink { title: "To Do", icon: .Some(.Circle) }, recall.shadcn.NavLink { title: "Done", icon: .Some(.CircleCheck) }]
+        4 => [findhound.shadcn.NavLink { title: "Components", active: true }, place("Documentation", ""), place("Blocks", "")]
+        _ => [findhound.shadcn.NavLink { title: "Backlog", icon: .Some(.CircleAlert) }, findhound.shadcn.NavLink { title: "To Do", icon: .Some(.Circle) }, findhound.shadcn.NavLink { title: "Done", icon: .Some(.CircleCheck) }]
     }
 }
-fn nav_page(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, item: u64) {
+fn nav_page(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, item: u64) {
     let links = places(item)
     if item == 1 {
         for line in 0..3 {
             v.row_ix(line, ui.Box { gap: 8.0, pad: ui.Insets { top: if line > 0 { 8.0 } else { 0.0 } } }) { mut v =>
-                for i in line * 2..line * 2 + 2 { v.col("half${i}", ui.Box { w: .Fixed(296.0) }) { mut v => recall.shadcn.nav_link(mut v, k, t, "link", links[i], .NavGo) } }
+                for i in line * 2..line * 2 + 2 { v.col("half${i}", ui.Box { w: .Fixed(296.0) }) { mut v => findhound.shadcn.nav_link(mut v, k, t, "link", links[i], .NavGo) } }
             }
         }
         return
     }
     v.row("parts", ui.Box { gap: 8.0 }) { mut v =>
         if item == 0 {
-            v.col("card", ui.Box { w: .Fixed(211.0), h: .Fill, justify: .End, gap: 8.0, pad: ui.Insets.all(24.0), style: v.style(ui.Style { overlay: true, bg: .Some(t.accent), radius: recall.shadcn.MD }) }) { mut v =>
-                recall.look.words(mut v, "title", "Findhound", recall.shadcn.font(18.0, ui.FACE_MEDIUM), t.foreground)
-                recall.shadcn.lines(mut v, "about", "Finds what you said, wherever you said it.", 14.0, 17.5, ui.FACE_REGULAR, t.muted_foreground)
+            v.col("card", ui.Box { w: .Fixed(211.0), h: .Fill, justify: .End, gap: 8.0, pad: ui.Insets.all(24.0), style: v.style(ui.Style { overlay: true, bg: .Some(t.accent), radius: findhound.shadcn.MD }) }) { mut v =>
+                findhound.look.words(mut v, "title", "Findhound", findhound.shadcn.font(18.0, ui.FACE_MEDIUM), t.foreground)
+                findhound.shadcn.lines(mut v, "about", "Finds what you said, wherever you said it.", 14.0, 17.5, ui.FACE_REGULAR, t.muted_foreground)
             }
         }
-        v.col("links", ui.Box { gap: if item == 0 { 8.0 } else { 0.0 } }) { mut v => for i in 0..links.len() { recall.shadcn.nav_link(mut v, k, t, "link${i}", links[i], .NavGo) } }
+        v.col("links", ui.Box { gap: if item == 0 { 8.0 } else { 0.0 } }) { mut v => for i in 0..links.len() { findhound.shadcn.nav_link(mut v, k, t, "link${i}", links[i], .NavGo) } }
     }
 }
 const FRAMEWORKS: [str; 5] = ["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]
 /// `chosen` gets a check, for a list that doesn't do that itself.
-fn frameworks(chosen: Option<u64>) -> Vec<recall.shadcn.MenuItem> {
-    let out: Vec<recall.shadcn.MenuItem> = []
-    for i in 0..FRAMEWORKS.len() { out.push(recall.shadcn.MenuItem { label: FRAMEWORKS[i].clone(), id: i + 1, on: chosen == .Some(i + 1) }) }
+fn frameworks(chosen: Option<u64>) -> Vec<findhound.shadcn.MenuItem> {
+    let out: Vec<findhound.shadcn.MenuItem> = []
+    for i in 0..FRAMEWORKS.len() { out.push(findhound.shadcn.MenuItem { label: FRAMEWORKS[i].clone(), id: i + 1, on: chosen == .Some(i + 1) }) }
     out
 }
-fn combo_items(which: u64) -> Vec<recall.shadcn.MenuItem> { if which == 1 { options(1) } else { frameworks(.None) } }
-fn pick(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State, which: u64, name: str, hint: str, spec: recall.shadcn.SelectSpec) {
+fn combo_items(which: u64) -> Vec<findhound.shadcn.MenuItem> { if which == 1 { options(1) } else { frameworks(.None) } }
+fn pick(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, which: u64, name: str, hint: str, spec: findhound.shadcn.SelectSpec) {
     let key = "select${which}"
     let id = v.scope_id().child(key)
-    recall.shadcn.select_trigger(mut v, k, t, key, name, recall.shadcn.chosen_label(options(which), s.chosen[which]), hint, s.select.open && s.which == which, spec, .Pick(which, .Toggle(id)))
+    findhound.shadcn.select_trigger(mut v, k, t, key, name, findhound.shadcn.chosen_label(options(which), s.chosen[which]), hint, s.select.open && s.which == which, spec, .Pick(which, .Toggle(id)))
 }
 /// An open menu that lies on the page.
-fn still(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str, items: [recall.shadcn.MenuItem], at: u64) {
-    v.scope(key, |move m: recall.shadcn.MenuMsg| -> Msg { .Drop(move m) }) { mut v =>
-        let size = recall.shadcn.menu_size(mut v, items, 208.0)
-        recall.shadcn.menu_list(mut v, t.on(t.card), recall.shadcn.Menu { at: .Some(at) }, items, 0, size, ui.NO_KEY, false)
+fn still(mut v: ui.View<Msg>, t: findhound.shadcn.Theme, key: str, items: [findhound.shadcn.MenuItem], at: u64) {
+    v.scope(key, |move m: findhound.shadcn.MenuMsg| -> Msg { .Drop(move m) }) { mut v =>
+        let size = findhound.shadcn.menu_size(mut v, items, 208.0)
+        findhound.shadcn.menu_list(mut v, t.on(t.card), findhound.shadcn.Menu { at: .Some(at) }, items, 0, size, ui.NO_KEY, false)
     }
 }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
-    recall.gallery.section(mut v, k, "Dropdown and context menu", "") { mut v =>
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    findhound.gallery.section(mut v, k, "Dropdown and context menu", "") { mut v =>
         let id = v.scope_id().child("drop")
-        recall.shadcn.button(mut v, k, t, "drop", "Open", recall.shadcn.ButtonSpec { variant: .Outline, open: s.drop.open }, .Drop(.Toggle(id)))
-        recall.shadcn.opener(mut v, s.drop.open, .Drop(.Toggle(id)))
+        findhound.shadcn.button(mut v, k, t, "drop", "Open", findhound.shadcn.ButtonSpec { variant: .Outline, open: s.drop.open }, .Drop(.Toggle(id)))
+        findhound.shadcn.opener(mut v, s.drop.open, .Drop(.Toggle(id)))
         let area = v.scope_id().child("area")
         v.stack("area", ui.Box { w: .Fixed(300.0), h: .Fixed(150.0) }) { mut v =>
             dashes(mut v, ui.Size { w: 300.0, h: 150.0 }, t.border)
             v.row("words", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                recall.look.words(mut v, "text", "Right click here", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+                findhound.look.words(mut v, "text", "Right click here", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
             }
         }
         v.on_input_masked(ui.InputMask.of(.Down)) { move e =>
             if e.kind is .Down { button, .. } && button == .Right { .Send(.Context(.Spot { from: area, x: e.rect.x + e.x, y: e.rect.y + e.y })) } else { .Pass }
         }
     }
-    recall.gallery.section(mut v, k, "Menubar", "") { mut v => recall.shadcn.menubar(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) } }
-    recall.gallery.section(mut v, k, "Select", "Below its control, with a long list, over its control, small with icons") { mut v =>
-        pick(mut v, k, t, s, 0, "Fruit", "Select a fruit", recall.shadcn.SelectSpec { width: 180.0 })
-        pick(mut v, k, t, s, 1, "Timezone", "Select a timezone", recall.shadcn.SelectSpec { width: 240.0 })
-        pick(mut v, k, t, s, 2, "Timezone", "", recall.shadcn.SelectSpec { width: 210.0 })
-        pick(mut v, k, t, s, 3, "Chart", "", recall.shadcn.SelectSpec { small: true, icon: .Some(.ChartColumn) })
+    findhound.gallery.section(mut v, k, "Menubar", "") { mut v => findhound.shadcn.menubar(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) } }
+    findhound.gallery.section(mut v, k, "Select", "Below its control, with a long list, over its control, small with icons") { mut v =>
+        pick(mut v, k, t, s, 0, "Fruit", "Select a fruit", findhound.shadcn.SelectSpec { width: 180.0 })
+        pick(mut v, k, t, s, 1, "Timezone", "Select a timezone", findhound.shadcn.SelectSpec { width: 240.0 })
+        pick(mut v, k, t, s, 2, "Timezone", "", findhound.shadcn.SelectSpec { width: 210.0 })
+        pick(mut v, k, t, s, 3, "Chart", "", findhound.shadcn.SelectSpec { small: true, icon: .Some(.ChartColumn) })
     }
-    recall.gallery.section(mut v, k, "Disabled, invalid and native select", "") { mut v =>
-        recall.shadcn.select_trigger(mut v, k, t, "off", "Disabled", "", "Disabled", false, recall.shadcn.SelectSpec { width: 140.0, disabled: true }, Msg.Drop(.Halt))
-        recall.shadcn.select_trigger(mut v, k, t, "wrong", "Invalid", "", "Invalid", false, recall.shadcn.SelectSpec { width: 140.0, invalid: true }, Msg.Drop(.Halt))
-        pick(mut v, k, t, s, 4, "Status", "Select status", recall.shadcn.SelectSpec { native: true })
-        recall.shadcn.select_trigger(mut v, k, t, "small", "Small", "", "Small", false, recall.shadcn.SelectSpec { native: true, small: true }, Msg.Drop(.Halt))
-        recall.shadcn.select_trigger(mut v, k, t, "native off", "Disabled", "", "Disabled", false, recall.shadcn.SelectSpec { native: true, disabled: true }, Msg.Drop(.Halt))
-        recall.shadcn.select_trigger(mut v, k, t, "native wrong", "Invalid", "", "Invalid", false, recall.shadcn.SelectSpec { native: true, invalid: true }, Msg.Drop(.Halt))
+    findhound.gallery.section(mut v, k, "Disabled, invalid and native select", "") { mut v =>
+        findhound.shadcn.select_trigger(mut v, k, t, "off", "Disabled", "", "Disabled", false, findhound.shadcn.SelectSpec { width: 140.0, disabled: true }, Msg.Drop(.Halt))
+        findhound.shadcn.select_trigger(mut v, k, t, "wrong", "Invalid", "", "Invalid", false, findhound.shadcn.SelectSpec { width: 140.0, invalid: true }, Msg.Drop(.Halt))
+        pick(mut v, k, t, s, 4, "Status", "Select status", findhound.shadcn.SelectSpec { native: true })
+        findhound.shadcn.select_trigger(mut v, k, t, "small", "Small", "", "Small", false, findhound.shadcn.SelectSpec { native: true, small: true }, Msg.Drop(.Halt))
+        findhound.shadcn.select_trigger(mut v, k, t, "native off", "Disabled", "", "Disabled", false, findhound.shadcn.SelectSpec { native: true, disabled: true }, Msg.Drop(.Halt))
+        findhound.shadcn.select_trigger(mut v, k, t, "native wrong", "Invalid", "", "Invalid", false, findhound.shadcn.SelectSpec { native: true, invalid: true }, Msg.Drop(.Halt))
     }
-    recall.gallery.section(mut v, k, "Combobox", "One, with groups, with an x, disabled") { mut v =>
-        let off = recall.shadcn.Combobox {}
-        combo(mut v, k, t, s.combos[0], 0, "Framework", "Select a framework", 200.0, recall.shadcn.ComboSpec {})
-        combo(mut v, k, t, s.combos[1], 1, "Timezone", "Select a timezone", 230.0, recall.shadcn.ComboSpec {})
-        combo(mut v, k, t, s.combos[2], 2, "Framework", "Select a framework", 170.0, recall.shadcn.ComboSpec { clear: true })
-        combo(mut v, k, t, off, 8, "Disabled", "Disabled", 120.0, recall.shadcn.ComboSpec { disabled: true })
+    findhound.gallery.section(mut v, k, "Combobox", "One, with groups, with an x, disabled") { mut v =>
+        let off = findhound.shadcn.Combobox {}
+        combo(mut v, k, t, s.combos[0], 0, "Framework", "Select a framework", 200.0, findhound.shadcn.ComboSpec {})
+        combo(mut v, k, t, s.combos[1], 1, "Timezone", "Select a timezone", 230.0, findhound.shadcn.ComboSpec {})
+        combo(mut v, k, t, s.combos[2], 2, "Framework", "Select a framework", 170.0, findhound.shadcn.ComboSpec { clear: true })
+        combo(mut v, k, t, off, 8, "Disabled", "Disabled", 120.0, findhound.shadcn.ComboSpec { disabled: true })
     }
-    recall.gallery.section(mut v, k, "Combobox with chips, a Command in a popover, and an invalid Combobox", "") { mut v =>
-        recall.shadcn.combobox_chips(mut v, k, t, "combo3", "Frameworks", "Add a framework", 320.0, s.combos[3], frameworks(.None), recall.shadcn.ComboSpec {}) { move m => .Combo(3, move m) }
+    findhound.gallery.section(mut v, k, "Combobox with chips, a Command in a popover, and an invalid Combobox", "") { mut v =>
+        findhound.shadcn.combobox_chips(mut v, k, t, "combo3", "Frameworks", "Add a framework", 320.0, s.combos[3], frameworks(.None), findhound.shadcn.ComboSpec {}) { move m => .Combo(3, move m) }
         let id = v.scope_id().child("finder")
-        let name = recall.shadcn.chosen_label(frameworks(.None), s.framework)
-        recall.shadcn.button(mut v, k, t, "finder", if name.is_empty() { "Select framework..." } else { name }, recall.shadcn.ButtonSpec { variant: .Outline, after: .Some(.ChevronsUpDown), open: s.finder.open }, .Finder(id))
-        combo(mut v, k, t, recall.shadcn.Combobox {}, 9, "Invalid", "Invalid", 120.0, recall.shadcn.ComboSpec { invalid: true })
+        let name = findhound.shadcn.chosen_label(frameworks(.None), s.framework)
+        findhound.shadcn.button(mut v, k, t, "finder", if name.is_empty() { "Select framework..." } else { name }, findhound.shadcn.ButtonSpec { variant: .Outline, after: .Some(.ChevronsUpDown), open: s.finder.open }, .Finder(id))
+        combo(mut v, k, t, findhound.shadcn.Combobox {}, 9, "Invalid", "Invalid", 120.0, findhound.shadcn.ComboSpec { invalid: true })
     }
-    recall.gallery.section(mut v, k, "Command", if s.ran.is_empty() { "⌘J opens one over the window" } else { "${s.ran} was chosen" }) { mut v =>
-        recall.shadcn.command(mut v, k, t, "command", s.command, commands(), recall.shadcn.CommandSpec { width: 450.0 }) { move m => .Command(move m) }
+    findhound.gallery.section(mut v, k, "Command", if s.ran.is_empty() { "⌘J opens one over the window" } else { "${s.ran} was chosen" }) { mut v =>
+        findhound.shadcn.command(mut v, k, t, "command", s.command, commands(), findhound.shadcn.CommandSpec { width: 450.0 }) { move m => .Command(move m) }
         let id = v.scope_id().child("palette")
-        recall.shadcn.button(mut v, k, t, "palette", "Open dialog", recall.shadcn.ButtonSpec { variant: .Outline }, .Palette(id))
+        findhound.shadcn.button(mut v, k, t, "palette", "Open dialog", findhound.shadcn.ButtonSpec { variant: .Outline }, .Palette(id))
         v.key(.Char { ch: 106 }, ui.Mods { cmd: true }, .Palette(id))
     }
-    recall.gallery.section(mut v, k, "Navigation menu", "") { mut v => recall.shadcn.navigation_menu(mut v, k, t, "nav", s.nav, NAV, { move m => .Nav(move m) }, { _i => .NavGo }) }
-    recall.gallery.section(mut v, k, "Every kind of item", "") { mut v =>
+    findhound.gallery.section(mut v, k, "Navigation menu", "") { mut v => findhound.shadcn.navigation_menu(mut v, k, t, "nav", s.nav, NAV, { move m => .Nav(move m) }, { _i => .NavGo }) }
+    findhound.gallery.section(mut v, k, "Every kind of item", "") { mut v =>
         still(mut v, t, "icons", icons(), 0)
         still(mut v, t, "danger", icons(), 4)
         still(mut v, t, "page", page_menu(s), 5)
     }
 }
-fn combo(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, c: recall.shadcn.Combobox, which: u64, label: str, hint: str, width: f32, spec: recall.shadcn.ComboSpec) {
-    v.col("box${which}", ui.Box { w: .Fixed(width) }) { mut v => recall.shadcn.combobox(mut v, k, t, "combo", label, hint, c, combo_items(which), spec) { move m => .Combo(which, move m) } }
+fn combo(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, c: findhound.shadcn.Combobox, which: u64, label: str, hint: str, width: f32, spec: findhound.shadcn.ComboSpec) {
+    v.col("box${which}", ui.Box { w: .Fixed(width) }) { mut v => findhound.shadcn.combobox(mut v, k, t, "combo", label, hint, c, combo_items(which), spec) { move m => .Combo(which, move m) } }
 }
 fn dashes(mut v: ui.View<Msg>, size: ui.Size, ink: ui.Color) {
     v.canvas_static("dashes", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
@@ -291,74 +291,74 @@ fn dashes(mut v: ui.View<Msg>, size: ui.Size, ink: ui.Color) {
     v.decorative()
 }
 /// Panels that lie above the page.
-pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
-    recall.shadcn.menu(mut v, k, t, "drop", s.drop, account(), recall.shadcn.MenuSpec { width: 224.0 }) { move m => .Drop(move m) }
-    recall.shadcn.menu(mut v, k, t, "context", s.context, page_menu(s), recall.shadcn.MenuSpec { width: 208.0, ..recall.shadcn.CONTEXT }) { move m => .Context(move m) }
-    recall.shadcn.menubar_menus(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) }
-    recall.shadcn.select(mut v, k, t, "select", s.select, options(s.which), s.chosen[s.which], s.which == 2 || s.which == 4) { move m => .Pick(s.which, move m) }
-    recall.shadcn.navigation_panel(mut v, k, t, "nav", s.nav, NAV, { move m => .Nav(move m) }) { mut v, move t, i => nav_page(mut v, k, t, i) }
-    for i in 0..s.combos.len() { recall.shadcn.combobox_list(mut v, k, t, "list${i}", s.combos[i], combo_items(i), "No items found.") { move m => .Combo(i, move m) } }
-    recall.shadcn.popover(mut v, k, t, "finder", s.finder, recall.shadcn.PopoverSpec { align: .Start, width: 200.0, pad: 0.0 }, .FinderClose) { mut v, move t =>
-        recall.shadcn.command(mut v, k, t, "command", s.sought, frameworks(s.framework), recall.shadcn.CommandSpec { hint: "Search framework...", empty: "No framework found.", framed: false }) { move m => .FinderMsg(move m) }
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    findhound.shadcn.menu(mut v, k, t, "drop", s.drop, account(), findhound.shadcn.MenuSpec { width: 224.0 }) { move m => .Drop(move m) }
+    findhound.shadcn.menu(mut v, k, t, "context", s.context, page_menu(s), findhound.shadcn.MenuSpec { width: 208.0, ..findhound.shadcn.CONTEXT }) { move m => .Context(move m) }
+    findhound.shadcn.menubar_menus(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) }
+    findhound.shadcn.select(mut v, k, t, "select", s.select, options(s.which), s.chosen[s.which], s.which == 2 || s.which == 4) { move m => .Pick(s.which, move m) }
+    findhound.shadcn.navigation_panel(mut v, k, t, "nav", s.nav, NAV, { move m => .Nav(move m) }) { mut v, move t, i => nav_page(mut v, k, t, i) }
+    for i in 0..s.combos.len() { findhound.shadcn.combobox_list(mut v, k, t, "list${i}", s.combos[i], combo_items(i), "No items found.") { move m => .Combo(i, move m) } }
+    findhound.shadcn.popover(mut v, k, t, "finder", s.finder, findhound.shadcn.PopoverSpec { align: .Start, width: 200.0, pad: 0.0 }, .FinderClose) { mut v, move t =>
+        findhound.shadcn.command(mut v, k, t, "command", s.sought, frameworks(s.framework), findhound.shadcn.CommandSpec { hint: "Search framework...", empty: "No framework found.", framed: false }) { move m => .FinderMsg(move m) }
     }
-    recall.shadcn.command_dialog(mut v, k, t, "palette", s.palette, s.asked, commands(), recall.shadcn.CommandSpec {}, .PaletteClose) { move m => .PaletteMsg(move m) }
+    findhound.shadcn.command_dialog(mut v, k, t, "palette", s.palette, s.asked, commands(), findhound.shadcn.CommandSpec {}, .PaletteClose) { move m => .PaletteMsg(move m) }
 }
-pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Drop(m) => {
-            let child: ui.Cmds<recall.shadcn.MenuMsg> = ui.Cmds.new()
+            let child: ui.Cmds<findhound.shadcn.MenuMsg> = ui.Cmds.new()
             let _ = s.drop.on(mut k, account(), m, mut child)
-            recall.look.relay(mut cmds, move child, |move m| { .Drop(move m) })
+            findhound.look.relay(mut cmds, move child, |move m| { .Drop(move m) })
         }
         .Pick(which, m) => {
             s.which = which
-            let child: ui.Cmds<recall.shadcn.MenuMsg> = ui.Cmds.new()
+            let child: ui.Cmds<findhound.shadcn.MenuMsg> = ui.Cmds.new()
             let out = s.select.choose(mut k, options(which), s.chosen[which], m, mut child)
-            recall.look.relay(mut cmds, move child, |move m| { .Pick(which, move m) })
+            findhound.look.relay(mut cmds, move child, |move m| { .Pick(which, move m) })
             if out is .Some(_) { s.chosen[which] = out }
         }
         .Context(m) => {
             let items = page_menu(s)
-            let child: ui.Cmds<recall.shadcn.MenuMsg> = ui.Cmds.new()
+            let child: ui.Cmds<findhound.shadcn.MenuMsg> = ui.Cmds.new()
             let chosen = s.context.on(mut k, items, m, mut child)
-            recall.look.relay(mut cmds, move child, |move m| { .Context(move m) })
+            findhound.look.relay(mut cmds, move child, |move m| { .Context(move m) })
             s.choose(chosen)
         }
         .Bar(m) => {
             let menus = bar(s)
-            let child: ui.Cmds<recall.shadcn.BarMsg> = ui.Cmds.new()
+            let child: ui.Cmds<findhound.shadcn.BarMsg> = ui.Cmds.new()
             let chosen = s.bar.on(mut k, menus, m, mut child)
-            recall.look.relay(mut cmds, move child, |move m| { .Bar(move m) })
+            findhound.look.relay(mut cmds, move child, |move m| { .Bar(move m) })
             s.choose(chosen)
         }
         .Combo(which, m) => {
-            let child: ui.Cmds<recall.shadcn.ComboMsg> = ui.Cmds.new()
+            let child: ui.Cmds<findhound.shadcn.ComboMsg> = ui.Cmds.new()
             s.combos[which].on(mut k, combo_items(which), move m, mut child)
-            recall.look.relay(mut cmds, move child, |move m| { .Combo(which, move m) })
+            findhound.look.relay(mut cmds, move child, |move m| { .Combo(which, move m) })
         }
         .Command(m) => s.run(s.command.on(mut k, commands(), move m, mut cmds))
-        .Palette(id) => { s.asked = recall.shadcn.Command {}; s.palette.toggle(mut k, id, mut cmds) }
+        .Palette(id) => { s.asked = findhound.shadcn.Command {}; s.palette.toggle(mut k, id, mut cmds) }
         .PaletteMsg(m) => {
             let out = s.asked.on(mut k, commands(), move m, mut cmds)
             if out is .Some(_) { s.run(out); s.palette.close(mut k, mut cmds) }
         }
         .PaletteClose => s.palette.close(mut k, mut cmds)
-        .Finder(id) => { s.sought = recall.shadcn.Command {}; s.finder.toggle(mut k, id, mut cmds) }
+        .Finder(id) => { s.sought = findhound.shadcn.Command {}; s.finder.toggle(mut k, id, mut cmds) }
         .FinderMsg(m) => {
             let out = s.sought.on(mut k, frameworks(.None), move m, mut cmds)
             if out is .Some(_) { s.framework = if out == s.framework { .None } else { out }; s.finder.close(mut k, mut cmds) }
         }
         .Nav(m) => {
-            let child: ui.Cmds<recall.shadcn.NavMsg> = ui.Cmds.new()
+            let child: ui.Cmds<findhound.shadcn.NavMsg> = ui.Cmds.new()
             s.nav.on(mut k, m, mut child)
-            recall.look.relay(mut cmds, move child, |move m| { .Nav(move m) })
+            findhound.look.relay(mut cmds, move child, |move m| { .Nav(move m) })
         }
         .NavGo => s.nav.close(mut k, mut cmds)
         .FinderClose => s.finder.close(mut k, mut cmds)
     }
 }
-fn State.run(mut s: State, out: Option<u64>) { if out is .Some(_) { s.ran = recall.shadcn.chosen_label(commands(), out) } }
+fn State.run(mut s: State, out: Option<u64>) { if out is .Some(_) { s.ran = findhound.shadcn.chosen_label(commands(), out) } }
 fn State.choose(mut s: State, chosen: Option<u64>) {
     match chosen {
         .Some(10) => { s.bookmarks = !s.bookmarks }

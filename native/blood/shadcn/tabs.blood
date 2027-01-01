@@ -1,7 +1,7 @@
 /// Tabs. The caller draws what the chosen tab shows.
-namespace recall.shadcn
+namespace findhound.shadcn
 
-pub struct Tab { label: str, icon: Option<recall.lucide.Icon> = .None, disabled: bool = false }
+pub struct Tab { label: str, icon: Option<findhound.lucide.Icon> = .None, disabled: bool = false }
 @derive(Copy)
 pub struct TabsSpec {
     /// Marks the chosen tab with a line instead of a raised background.
@@ -9,7 +9,7 @@ pub struct TabsSpec {
     vertical: bool = false
 }
 /// `at` is the chosen tab. Arrow keys choose as they move.
-pub fn tabs<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, items: [Tab], at: u64, spec: TabsSpec, pick: |Choice| -> Msg) {
+pub fn tabs<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, items: [Tab], at: u64, spec: TabsSpec, pick: |Choice| -> Msg) {
     let group = v.scope_id().child(key)
     let n = items.len()
     let off: u64 = 0
@@ -36,27 +36,27 @@ pub fn tabs<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, it
         }
     }
 }
-fn tab<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, key: str, item: Tab, on: bool, spec: TabsSpec, w: f32) {
-    let lit = recall.look.glide(mut v, "${key}.on", on, 150.0, .Standard)
+fn tab<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, key: str, item: Tab, on: bool, spec: TabsSpec, w: f32) {
+    let lit = findhound.look.glide(mut v, "${key}.on", on, 150.0, .Standard)
     let hot = hover(mut v, id, key, on, item.disabled)
     let dim: f32 = if item.disabled { 0.5 } else { 1.0 }
     let h: f32 = if spec.vertical { 30.0 } else { 29.0 }
     let raised = if t.dark { t.field() } else { theme(false).background }
-    let fill = if spec.line { t.background } else { recall.look.mix(t.background, raised, lit) }
+    let fill = if spec.line { t.background } else { findhound.look.mix(t.background, raised, lit) }
     // The chosen tab has a border in dark mode only, and the focused one always has.
-    let edge = if k.focused(id) { t.ring } else { recall.look.mix(fill, recall.look.over(fill, recall.look.rgb(0xffffffu32), 0.15), lit) }
+    let edge = if k.focused(id) { t.ring } else { findhound.look.mix(fill, findhound.look.over(fill, findhound.look.rgb(0xffffffu32), 0.15), lit) }
     let look = ui.Style { radius: MD, bg: if spec.line || lit <= 0.0 { .None } else { .Some(fill) }, border_w: if k.focused(id) || (t.dark && !spec.line && lit > 0.0) { 1.0 } else { 0.0 }, border: .Some(edge) }
     let raise = shadow(if spec.line { .None } else { .Sm }, look)
     let rest = if t.dark { t.muted_foreground } else { t.fade(t.foreground, 0.6) }
-    let ink = recall.look.over(fill, recall.look.mix(rest, t.foreground, hot), dim)
+    let ink = findhound.look.over(fill, findhound.look.mix(rest, t.foreground, hot), dim)
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { shadow_alpha: raise.shadow_alpha * lit, ..raise }) }) { mut v =>
         v.describe_label(item.label)
         ring(mut v, k, t, id, MD)
-        if k.focused(id) { recall.look.outline(mut v, "edge", ui.Size { w, h }, MD, 0.0, 1.0, t.ring) }
+        if k.focused(id) { findhound.look.outline(mut v, "edge", ui.Size { w, h }, MD, 0.0, 1.0, t.ring) }
         v.row("face", ui.Box { w: .Fill, h: .Fill, gap: 6.0, align: .Center, justify: if spec.vertical { .Start } else { .Center }, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
             v.decorative()
-            if item.icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, ink) }
-            recall.look.words(mut v, "label", item.label, font(14.0, ui.FACE_MEDIUM), ink)
+            if item.icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 16.0, ink) }
+            findhound.look.words(mut v, "label", item.label, font(14.0, ui.FACE_MEDIUM), ink)
         }
         if spec.line && lit > 0.0 {
             // 2 thick and just outside the tab: 5 below its edge, or 4 to the right.

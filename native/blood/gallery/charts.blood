@@ -1,75 +1,75 @@
 /// Gallery page: charts and carousels.
-namespace recall.gallery.charts
+namespace findhound.gallery.charts
 
 @derive(Eq, Show)
 pub enum Msg {
     /// The chart's number, and its point under the pointer.
-    Spot(u64, Option<recall.shadcn.ChartSpot>)
-    Slide(u64, recall.shadcn.CarouselMsg)
+    Spot(u64, Option<findhound.shadcn.ChartSpot>)
+    Slide(u64, findhound.shadcn.CarouselMsg)
     Numbers
 }
 pub struct State {
     /// Only one chart is pointed at.
     chart: u64 = 0
-    spot: Option<recall.shadcn.ChartSpot> = .None
-    carousels: Vec<recall.shadcn.Carousel> = [recall.shadcn.Carousel {}, recall.shadcn.Carousel {}, recall.shadcn.Carousel {}]
+    spot: Option<findhound.shadcn.ChartSpot> = .None
+    carousels: Vec<findhound.shadcn.Carousel> = [findhound.shadcn.Carousel {}, findhound.shadcn.Carousel {}, findhound.shadcn.Carousel {}]
     /// Which of two sets of numbers the first bar chart shows.
     other: bool = false
 }
 const SLIDES: u64 = 5
-fn months(series: u64) -> recall.shadcn.ChartData {
+fn months(series: u64) -> findhound.shadcn.ChartData {
     let names: [str; 6] = ["January", "February", "March", "April", "May", "June"]
     let numbers: [[f32; 3]; 6] = [[186.0, 80.0, 45.0], [305.0, 200.0, 100.0], [237.0, 120.0, 150.0], [73.0, 190.0, 50.0], [209.0, 130.0, 100.0], [214.0, 140.0, 160.0]]
     let keys: [str; 3] = ["desktop", "mobile", "other"]
     let labels: [str; 3] = ["Desktop", "Mobile", "Other"]
-    let d = recall.shadcn.ChartData { series: [], points: [] }
-    for s in 0..series { d.series.push(recall.shadcn.ChartSeries { key: keys[s].clone(), label: labels[s].clone(), color: recall.shadcn.chart_color(s) }) }
+    let d = findhound.shadcn.ChartData { series: [], points: [] }
+    for s in 0..series { d.series.push(findhound.shadcn.ChartSeries { key: keys[s].clone(), label: labels[s].clone(), color: findhound.shadcn.chart_color(s) }) }
     for i in 0..6 {
         let values: Vec<f32> = []
         for s in 0..series { values.push(numbers[i][s]) }
-        d.points.push(recall.shadcn.ChartPoint { category: names[i].clone(), values })
+        d.points.push(findhound.shadcn.ChartPoint { category: names[i].clone(), values })
     }
     d
 }
-fn browsers() -> recall.shadcn.ChartData {
+fn browsers() -> findhound.shadcn.ChartData {
     let names: [str; 5] = ["Chrome", "Safari", "Firefox", "Edge", "Other"]
     let numbers: [f32; 5] = [275.0, 200.0, 187.0, 173.0, 90.0]
-    let d = recall.shadcn.ChartData { series: [recall.shadcn.ChartSeries { key: "visitors", label: "Visitors", color: recall.shadcn.chart_color(1) }], points: [] }
-    for i in 0..5 { d.points.push(recall.shadcn.ChartPoint { category: names[i].clone(), values: [numbers[i]], color: .Some(recall.shadcn.chart_color(i)) }) }
+    let d = findhound.shadcn.ChartData { series: [findhound.shadcn.ChartSeries { key: "visitors", label: "Visitors", color: findhound.shadcn.chart_color(1) }], points: [] }
+    for i in 0..5 { d.points.push(findhound.shadcn.ChartPoint { category: names[i].clone(), values: [numbers[i]], color: .Some(findhound.shadcn.chart_color(i)) }) }
     d
 }
 /// A card with a chart in it. `at` is the chart's number, by which its messages know it.
 @inline
-fn panel(mut v: ui.View<Msg>, t: recall.shadcn.Theme, at: u64, title: str, note: str, round: bool, body: |mut ui.View<Msg>, recall.shadcn.Theme| -> ()) {
-    recall.shadcn.card(mut v, t, "chart${at}", .Fixed(if round { 262.0 } else { 400.0 })) { mut v, move t =>
-        recall.shadcn.card_header(mut v, t, title, note, false) { mut _v => }
+fn panel(mut v: ui.View<Msg>, t: findhound.shadcn.Theme, at: u64, title: str, note: str, round: bool, body: |mut ui.View<Msg>, findhound.shadcn.Theme| -> ()) {
+    findhound.shadcn.card(mut v, t, "chart${at}", .Fixed(if round { 262.0 } else { 400.0 })) { mut v, move t =>
+        findhound.shadcn.card_header(mut v, t, title, note, false) { mut _v => }
         v.col("content", ui.Box { align: .Center }) { mut v => body(mut v, t) }
     }
 }
 /// Rows of cards under one title.
 @inline
-fn rows(mut v: ui.View<Msg>, k: recall.look.Kit, title: str, n: u64, body: |mut ui.View<Msg>, u64| -> ()) {
-    recall.gallery.section(mut v, k, title, "") { mut v =>
+fn rows(mut v: ui.View<Msg>, k: findhound.look.Kit, title: str, n: u64, body: |mut ui.View<Msg>, u64| -> ()) {
+    findhound.gallery.section(mut v, k, title, "") { mut v =>
         v.col("rows", ui.Box { gap: 12.0 }) { mut v =>
             for row in 0..n { v.row_ix(row, ui.Box { gap: 12.0 }) { mut v => body(mut v, row) } }
         }
     }
 }
-fn areas(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
+fn areas(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
     let titles: [str; 6] = ["Natural", "Linear", "Step", "Gradient", "Stacked", "Stacked to 100%"]
     let notes: [str; 6] = ["A smooth curve", "Straight lines", "A step halfway between months", "Two series that fade down", "With a legend and numbers", "Shares of each month"]
-    let curves: [recall.shadcn.ChartCurve; 6] = [.Natural, .Linear, .Step, .Natural, .Natural, .Natural]
+    let curves: [findhound.shadcn.ChartCurve; 6] = [.Natural, .Linear, .Step, .Natural, .Natural, .Natural]
     let series: [u64; 6] = [1, 1, 1, 2, 2, 3]
     for i in row*2..row*2+2 {
         panel(mut v, t, i, titles[i], notes[i], false) { mut v, t =>
-            let stack: recall.shadcn.ChartStack = if i == 5 { .Expand } else if i > 2 { .Stacked } else { .None }
-            let spec = recall.shadcn.ChartSpec { width: 350.0, tip: if i == 0 || i == 5 { .Line } else { .Dot }, title: i != 1, legend: i == 4, cursor: i == 3 }
-            let line = recall.shadcn.LineSpec { curve: curves[i], stack, fill: if i == 3 { .Gradient } else { .Flat }, numbers: i == 4, letters: 3 }
-            recall.shadcn.line_chart(mut v, k, t, "area", titles[i], months(series[i]), spec, line, s.at(i)) { p => .Spot(i, p) }
+            let stack: findhound.shadcn.ChartStack = if i == 5 { .Expand } else if i > 2 { .Stacked } else { .None }
+            let spec = findhound.shadcn.ChartSpec { width: 350.0, tip: if i == 0 || i == 5 { .Line } else { .Dot }, title: i != 1, legend: i == 4, cursor: i == 3 }
+            let line = findhound.shadcn.LineSpec { curve: curves[i], stack, fill: if i == 3 { .Gradient } else { .Flat }, numbers: i == 4, letters: 3 }
+            findhound.shadcn.line_chart(mut v, k, t, "area", titles[i], months(series[i]), spec, line, s.at(i)) { p => .Spot(i, p) }
         }
     }
 }
-fn bars(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
+fn bars(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
     let titles: [str; 8] = ["Vertical", "Horizontal", "Several", "Stacked", "Negative", "Labels", "Active bar", "Labels in bars"]
     let notes: [str; 8] = ["Press the button for other numbers", "Names on the left", "Two series side by side", "With a legend, and a band under the pointer", "Months at the end of each bar", "Numbers above the bars", "The second bar stands out", "Names inside, numbers at the end"]
     for i in row*2..row*2+2 {
@@ -78,126 +78,126 @@ fn bars(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg
             if i == 0 && s.other { for p in mut d.points { p.values[0] = 380.0 - p.values[0] } }
             if i == 4 {
                 let lows: [f32; 6] = [186.0, 205.0, -207.0, 173.0, -209.0, 214.0]
-                for m in 0..6 { d.points[m].values[0] = lows[m]; if lows[m] < 0.0 { d.points[m].color = .Some(recall.shadcn.chart_color(1)) } }
+                for m in 0..6 { d.points[m].values[0] = lows[m]; if lows[m] < 0.0 { d.points[m].color = .Some(findhound.shadcn.chart_color(1)) } }
             }
             let flat = i == 1 || i == 7
-            let spec = recall.shadcn.ChartSpec { width: 350.0, tip: if i == 2 { .Dashed } else if i == 4 { .Plain } else if i == 7 { .Line } else { .Dot }, title: i == 2 || i == 7, legend: i == 3, cursor: i == 3 }
+            let spec = findhound.shadcn.ChartSpec { width: 350.0, tip: if i == 2 { .Dashed } else if i == 4 { .Plain } else if i == 7 { .Line } else { .Dot }, title: i == 2 || i == 7, legend: i == 3, cursor: i == 3 }
             let radius: f32 = if i == 1 { 5.0 } else if i == 2 || i == 3 || i == 7 { 4.0 } else if i == 4 { 0.0 } else { 8.0 }
-            let bar = recall.shadcn.BarSpec {
+            let bar = findhound.shadcn.BarSpec {
                 flat, stack: i == 3, radius, grid: i != 1, names: i != 4 && i != 7, letters: if i == 6 || i == 4 { 0 } else { 3 }
                 labels: if i == 4 { .Category } else if i == 5 { .Value } else if i == 7 { .Both } else { .None }
                 active: if i == 6 { .Some(1) } else { .None }
             }
-            recall.shadcn.bar_chart(mut v, k, t, "bar", titles[i], d, spec, bar, s.at(10 + i)) { p => .Spot(10 + i, p) }
+            findhound.shadcn.bar_chart(mut v, k, t, "bar", titles[i], d, spec, bar, s.at(10 + i)) { p => .Spot(10 + i, p) }
         }
     }
 }
-fn lines(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
+fn lines(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
     let titles: [str; 6] = ["Natural", "Linear", "Step", "Several", "Dots", "Labels"]
     let notes: [str; 6] = ["A smooth curve", "Straight lines", "A step halfway between months", "Monotone curves with a cursor", "Larger under the pointer", "Numbers above the points"]
-    let curves: [recall.shadcn.ChartCurve; 6] = [.Natural, .Linear, .Step, .Monotone, .Natural, .Natural]
+    let curves: [findhound.shadcn.ChartCurve; 6] = [.Natural, .Linear, .Step, .Monotone, .Natural, .Natural]
     for i in row*2..row*2+2 {
         panel(mut v, t, 20 + i, titles[i], notes[i], false) { mut v, t =>
-            let spec = recall.shadcn.ChartSpec { width: 350.0, title: i == 3 || i == 5, tip: if i == 5 { .Line } else { .Dot }, cursor: i == 3 }
-            let line = recall.shadcn.LineSpec { curve: curves[i], dots: i > 3, labels: i == 5, letters: 3 }
-            recall.shadcn.line_chart(mut v, k, t, "line", titles[i], months(if i == 3 { 2 } else { 1 }), spec, line, s.at(20 + i)) { p => .Spot(20 + i, p) }
+            let spec = findhound.shadcn.ChartSpec { width: 350.0, title: i == 3 || i == 5, tip: if i == 5 { .Line } else { .Dot }, cursor: i == 3 }
+            let line = findhound.shadcn.LineSpec { curve: curves[i], dots: i > 3, labels: i == 5, letters: 3 }
+            findhound.shadcn.line_chart(mut v, k, t, "line", titles[i], months(if i == 3 { 2 } else { 1 }), spec, line, s.at(20 + i)) { p => .Spot(20 + i, p) }
         }
     }
 }
-fn pies(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
+fn pies(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
     let titles: [str; 9] = ["Simple", "Donut", "Donut with text", "Active slice", "Labels", "Names", "No separators", "Values", "Legend"]
     for i in row*3..row*3+3 {
         panel(mut v, t, 30 + i, titles[i], "", true) { mut v, t =>
-            let spec = recall.shadcn.ChartSpec { width: 250.0, title: false, legend: i == 8, height: if i == 8 { 302.0 } else { 0.0 } }
-            let pie = recall.shadcn.PieSpec {
+            let spec = findhound.shadcn.ChartSpec { width: 250.0, title: false, legend: i == 8, height: if i == 8 { 302.0 } else { 0.0 } }
+            let pie = findhound.shadcn.PieSpec {
                 inner: if i > 0 && i < 4 { 60.0 } else { 0.0 }, gap: if i == 6 { 0.0 } else if i == 2 || i == 3 { 5.0 } else { 1.0 }, active: if i == 3 { .Some(0) } else { .None }
                 labels: if i == 4 { .Line } else if i == 5 { .Inside } else if i == 7 { .Value } else { .None }
             }
-            recall.shadcn.pie_chart(mut v, k, t, "pie", titles[i], browsers(), spec, pie, if i == 2 { "925" } else { "" }, "Visitors", s.at(30 + i)) { p => .Spot(30 + i, p) }
+            findhound.shadcn.pie_chart(mut v, k, t, "pie", titles[i], browsers(), spec, pie, if i == 2 { "925" } else { "" }, "Visitors", s.at(30 + i)) { p => .Spot(30 + i, p) }
         }
     }
 }
-fn radars(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
+fn radars(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
     let titles: [str; 6] = ["Polygon", "Circle", "Dots", "Filled grid", "Lines only", "Several"]
     for i in row*3..row*3+3 {
         panel(mut v, t, 40 + i, titles[i], "", true) { mut v, t =>
             let d = months(if i > 3 { 2 } else { 1 })
             d.points[3].values[0] = 273.0
-            let spec = recall.shadcn.ChartSpec { width: 250.0, tip: if i > 3 { .Line } else { .Dot }, legend: i == 5, height: if i == 5 { 278.0 } else { 0.0 } }
-            let radar = recall.shadcn.RadarSpec { circle: i == 1, tint: i == 3, spokes: i != 4, dots: i == 1 || i == 2, lines: i == 4 }
-            recall.shadcn.radar_chart(mut v, k, t, "radar", titles[i], d, spec, radar, s.at(40 + i)) { p => .Spot(40 + i, p) }
+            let spec = findhound.shadcn.ChartSpec { width: 250.0, tip: if i > 3 { .Line } else { .Dot }, legend: i == 5, height: if i == 5 { 278.0 } else { 0.0 } }
+            let radar = findhound.shadcn.RadarSpec { circle: i == 1, tint: i == 3, spokes: i != 4, dots: i == 1 || i == 2, lines: i == 4 }
+            findhound.shadcn.radar_chart(mut v, k, t, "radar", titles[i], d, spec, radar, s.at(40 + i)) { p => .Spot(40 + i, p) }
         }
     }
 }
-fn radials(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
+fn radials(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>, row: u64) {
     let titles: [str; 6] = ["Bars and a grid", "Track", "Labels", "Text", "Stacked half", "Square ends"]
     for i in row*3..row*3+3 {
         panel(mut v, t, 50 + i, titles[i], "", true) { mut v, t =>
             let d = browsers()
-            let spec = recall.shadcn.ChartSpec { width: 250.0, title: false }
-            let radial = recall.shadcn.RadialSpec { track: .None, grid: true, outer: 100.0 }
-            if i == 1 { radial = recall.shadcn.RadialSpec {} }
-            if i == 2 { radial = recall.shadcn.RadialSpec { from: -90.0, to: 380.0, labels: true } }
-            if i == 3 || i == 5 { d.points = [recall.shadcn.ChartPoint { category: "Safari", values: [1260.0] }] }
-            if i == 3 { radial = recall.shadcn.RadialSpec { inner: 80.0, outer: 90.0, to: 250.0, track: .Ring, radius: 10.0 } }
-            if i == 5 { radial = recall.shadcn.RadialSpec { inner: 65.0, outer: 95.0, to: 100.0 } }
+            let spec = findhound.shadcn.ChartSpec { width: 250.0, title: false }
+            let radial = findhound.shadcn.RadialSpec { track: .None, grid: true, outer: 100.0 }
+            if i == 1 { radial = findhound.shadcn.RadialSpec {} }
+            if i == 2 { radial = findhound.shadcn.RadialSpec { from: -90.0, to: 380.0, labels: true } }
+            if i == 3 || i == 5 { d.points = [findhound.shadcn.ChartPoint { category: "Safari", values: [1260.0] }] }
+            if i == 3 { radial = findhound.shadcn.RadialSpec { inner: 80.0, outer: 90.0, to: 250.0, track: .Ring, radius: 10.0 } }
+            if i == 5 { radial = findhound.shadcn.RadialSpec { inner: 65.0, outer: 95.0, to: 100.0 } }
             if i == 4 {
                 d = months(2)
-                d.points = [recall.shadcn.ChartPoint { category: "January", values: [1260.0, 570.0] }]
-                radial = recall.shadcn.RadialSpec { inner: 80.0, to: 180.0, radius: 5.0, stack: true }
+                d.points = [findhound.shadcn.ChartPoint { category: "January", values: [1260.0, 570.0] }]
+                radial = findhound.shadcn.RadialSpec { inner: 80.0, to: 180.0, radius: 5.0, stack: true }
             }
-            recall.shadcn.radial_chart(mut v, k, t, "radial", titles[i], d, spec, radial, if i == 3 || i == 5 { "1,260" } else if i == 4 { "1,830" } else { "" }, "Visitors", s.at(50 + i)) { p => .Spot(50 + i, p) }
+            findhound.shadcn.radial_chart(mut v, k, t, "radial", titles[i], d, spec, radial, if i == 3 || i == 5 { "1,260" } else if i == 4 { "1,830" } else { "" }, "Visitors", s.at(50 + i)) { p => .Spot(50 + i, p) }
         }
     }
 }
 /// The tooltip by itself, with every mark, then with a single name.
-fn tooltips(t: recall.shadcn.Theme, mut v: ui.View<Msg>, n: u64) {
-    let tips: [recall.shadcn.ChartTip; 4] = [.Dot, .Line, .Dashed, .Plain]
-    for i in 0..4 { recall.shadcn.chart_tooltip(mut v, t, "tip${i}", "February", recall.shadcn.series_keys(months(n), 1), tips[i]) }
-    let keys = recall.shadcn.series_keys(months(n), 1)
+fn tooltips(t: findhound.shadcn.Theme, mut v: ui.View<Msg>, n: u64) {
+    let tips: [findhound.shadcn.ChartTip; 4] = [.Dot, .Line, .Dashed, .Plain]
+    for i in 0..4 { findhound.shadcn.chart_tooltip(mut v, t, "tip${i}", "February", findhound.shadcn.series_keys(months(n), 1), tips[i]) }
+    let keys = findhound.shadcn.series_keys(months(n), 1)
     if n == 2 { keys[0].icon = .Some(.ArrowDown); keys[1].icon = .Some(.ArrowUp) }
-    recall.shadcn.chart_tooltip(mut v, t, "last", if n == 2 { "February" } else { "" }, keys, .Dot)
+    findhound.shadcn.chart_tooltip(mut v, t, "last", if n == 2 { "February" } else { "" }, keys, .Dot)
 }
-fn slides(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>, which: u64) {
+fn slides(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>, which: u64) {
     let spec = carousel_spec(which)
-    recall.shadcn.carousel(mut v, k, t, "carousel${which}", "Numbers", SLIDES, spec, s.carousels[which], { m => .Slide(which, m) }) { mut v, i =>
+    findhound.shadcn.carousel(mut v, k, t, "carousel${which}", "Numbers", SLIDES, spec, s.carousels[which], { m => .Slide(which, m) }) { mut v, i =>
         // 4 free around each card leaves room for its shadow.
         v.col("room", ui.Box { h: .Fill, pad: ui.Insets.all(4.0) }) { mut v =>
-            let look = recall.shadcn.shadow(.Sm, ui.Style { bg: .Some(t.card), border_w: 1.0, border: .Some(t.on(t.card).border), radius: recall.shadcn.XL })
+            let look = findhound.shadcn.shadow(.Sm, ui.Style { bg: .Some(t.card), border_w: 1.0, border: .Some(t.on(t.card).border), radius: findhound.shadcn.XL })
             v.row("card", ui.Box { h: .Fill, align: .Center, justify: .Center, style: v.style(look) }) { mut v =>
-                recall.look.words(mut v, "number", "${i + 1}", ui.Font.sized(if which == 0 { 36.0 } else { 30.0 }, ui.FACE_SEMIBOLD), t.foreground)
+                findhound.look.words(mut v, "number", "${i + 1}", ui.Font.sized(if which == 0 { 36.0 } else { 30.0 }, ui.FACE_SEMIBOLD), t.foreground)
             }
         }
     }
 }
-fn carousel_spec(which: u64) -> recall.shadcn.CarouselSpec {
+fn carousel_spec(which: u64) -> findhound.shadcn.CarouselSpec {
     match which {
-        0 => recall.shadcn.CarouselSpec { width: 240.0, height: 240.0 }
-        1 => recall.shadcn.CarouselSpec { width: 240.0, height: 200.0, vertical: true, shown: 2, gap: 4.0 }
-        _ => recall.shadcn.CarouselSpec { width: 384.0, height: 128.0, shown: 3 }
+        0 => findhound.shadcn.CarouselSpec { width: 240.0, height: 240.0 }
+        1 => findhound.shadcn.CarouselSpec { width: 240.0, height: 200.0, vertical: true, shown: 2, gap: 4.0 }
+        _ => findhound.shadcn.CarouselSpec { width: 384.0, height: 128.0, shown: 3 }
     }
 }
-fn State.at(s: State, chart: u64) -> Option<recall.shadcn.ChartSpot> { if s.chart == chart { s.spot } else { .None } }
+fn State.at(s: State, chart: u64) -> Option<findhound.shadcn.ChartSpot> { if s.chart == chart { s.spot } else { .None } }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
     rows(mut v, k, "Areas", 3) { mut v, row => areas(k, t, s, mut v, row) }
-    recall.gallery.section(mut v, k, "Change the first bar chart", "") { mut v =>
-        recall.shadcn.button(mut v, k, t, "numbers", "Other numbers", recall.shadcn.ButtonSpec { variant: .Outline }, .Numbers)
+    findhound.gallery.section(mut v, k, "Change the first bar chart", "") { mut v =>
+        findhound.shadcn.button(mut v, k, t, "numbers", "Other numbers", findhound.shadcn.ButtonSpec { variant: .Outline }, .Numbers)
     }
     rows(mut v, k, "Bars", 4) { mut v, row => bars(k, t, s, mut v, row) }
     rows(mut v, k, "Lines", 3) { mut v, row => lines(k, t, s, mut v, row) }
     rows(mut v, k, "Pies", 3) { mut v, row => pies(k, t, s, mut v, row) }
     rows(mut v, k, "Radars", 2) { mut v, row => radars(k, t, s, mut v, row) }
     rows(mut v, k, "Radial bars", 2) { mut v, row => radials(k, t, s, mut v, row) }
-    recall.gallery.section(mut v, k, "Tooltips: dot, line, dashed, none, icons", "") { mut v => tooltips(t, mut v, 2) }
-    recall.gallery.section(mut v, k, "Tooltips with one name, and without a title", "") { mut v => tooltips(t, mut v, 1) }
-    recall.gallery.section(mut v, k, "Carousel", "Slide ${s.carousels[0].at + 1} of ${SLIDES}") { mut v => slides(k, t, s, mut v, 0); slides(k, t, s, mut v, 1) }
-    recall.gallery.section(mut v, k, "Several slides in view", "") { mut v => slides(k, t, s, mut v, 2) }
+    findhound.gallery.section(mut v, k, "Tooltips: dot, line, dashed, none, icons", "") { mut v => tooltips(t, mut v, 2) }
+    findhound.gallery.section(mut v, k, "Tooltips with one name, and without a title", "") { mut v => tooltips(t, mut v, 1) }
+    findhound.gallery.section(mut v, k, "Carousel", "Slide ${s.carousels[0].at + 1} of ${SLIDES}") { mut v => slides(k, t, s, mut v, 0); slides(k, t, s, mut v, 1) }
+    findhound.gallery.section(mut v, k, "Several slides in view", "") { mut v => slides(k, t, s, mut v, 2) }
 }
 /// Tooltips stay inside their charts, so nothing lies above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+pub fn float(_k: findhound.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
+pub fn on(mut _k: findhound.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
     match move msg {
         .Spot(chart, spot) => { s.chart = chart; s.spot = spot }
         .Slide(i, m) => { s.carousels[i].on(SLIDES, carousel_spec(i), m) }

@@ -478,6 +478,12 @@ enum Prose {
     }
 
     private static func inline(_ line: String, _ bare: String) -> AttributedString {
+        if bare == ">" || bare.hasPrefix("> ") {
+            let said = String(bare.dropFirst(2))
+            var out = AttributedString("▎ ")
+            out.foregroundColor = Color.secondary.opacity(0.6)
+            return out + inline(said, said)
+        }
         var line = line
         let heading = bare.prefix { $0 == "#" }.count
         let titled = (1...6).contains(heading) && bare.dropFirst(heading).first == " "

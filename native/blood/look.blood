@@ -1,6 +1,6 @@
 /// What both component kits share: which look is on, focus, floating panels, motion and color math.
 /// The kits are in swift/ and shadcn/. Their values come from docs/looks.md.
-namespace recall.look
+namespace findhound.look
 
 @derive(Copy, Eq, Show)
 pub enum Look { Swift, Shadcn }
@@ -422,22 +422,22 @@ pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, g
     v.decorative()
 }
 /// A Lucide icon. `turn` is clockwise, in degrees.
-pub fn lucide<Msg>(mut v: ui.View<Msg>, key: str, icon: recall.lucide.Icon, size: f32, ink: ui.Color, turn: f32 = 0.0, overlay: bool = false, stroke: f32 = 2.0) {
+pub fn lucide<Msg>(mut v: ui.View<Msg>, key: str, icon: findhound.lucide.Icon, size: f32, ink: ui.Color, turn: f32 = 0.0, overlay: bool = false, stroke: f32 = 2.0) {
     let look = v.style(ui.Style { overlay, blocks_input: false })
     v.canvas_static_styled(key, ui.Size { w: size, h: size }, look) { mut c =>
-        let (at, end) = recall.lucide.range(icon)
+        let (at, end) = findhound.lucide.range(icon)
         let k = size / 24.0
         let st = ui.canvas.StrokeStyle { width: stroke * k, ink, caps: 1u32 }
         let angle = turn * 0.017453292
         let middle = ui.canvas.Pt { x: size / 2.0, y: size / 2.0 }
         while at < end {
-            let kind = recall.lucide.SHAPES[at]
+            let kind = findhound.lucide.SHAPES[at]
             let a = point(at + 1, k, angle, middle)
             if kind == 0.0 {
                 c.line(a, point(at + 3, k, angle, middle), st)
                 at += 5
             } else if kind == 1.0 {
-                c.arc(a, recall.lucide.SHAPES[at+3] * k, recall.lucide.SHAPES[at+4] + angle, recall.lucide.SHAPES[at+5] + angle, st)
+                c.arc(a, findhound.lucide.SHAPES[at+3] * k, findhound.lucide.SHAPES[at+4] + angle, findhound.lucide.SHAPES[at+5] + angle, st)
                 at += 6
             } else {
                 c.cubic_bezier(a, point(at + 3, k, angle, middle), point(at + 5, k, angle, middle), point(at + 7, k, angle, middle), st)
@@ -448,7 +448,7 @@ pub fn lucide<Msg>(mut v: ui.View<Msg>, key: str, icon: recall.lucide.Icon, size
     v.decorative()
 }
 priv fn point(at: u64, k: f32, angle: f32, middle: ui.canvas.Pt) -> ui.canvas.Pt {
-    let p = ui.canvas.Pt { x: recall.lucide.SHAPES[at] * k, y: recall.lucide.SHAPES[at+1] * k }
+    let p = ui.canvas.Pt { x: findhound.lucide.SHAPES[at] * k, y: findhound.lucide.SHAPES[at+1] * k }
     if angle == 0.0 { p } else { p.rotate(middle, angle) }
 }
 
@@ -547,7 +547,7 @@ pub fn words<Msg>(mut v: ui.View<Msg>, key: str, text: str, font: ui.Font, ink: 
 
 // Pictures
 
-/// RECALL_PLAY lists what to do before a picture is taken, separated by spaces: click:x,y,
+/// FINDHOUND_PLAY lists what to do before a picture is taken, separated by spaces: click:x,y,
 /// right:x,y, hover:x,y, down:x,y, type:text, wait:ms, or a key such as tab, down, enter or cmd+k.
 ///
 /// Blood's clock stands still while it draws without a window. So this also moves the time, by

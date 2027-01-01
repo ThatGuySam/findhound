@@ -1,5 +1,5 @@
 /// Label, Field and its parts: sets, groups, descriptions, errors and choice cards.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 /// A font whose every line is `line` high, as in CSS.
 fn lined(size: f32, face: u8, line: f32) -> ui.Font { ui.Font { line_height: line, trim_line_height: false, ..ui.Font.sized(size, face) } }
@@ -12,7 +12,7 @@ pub fn label<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, spec: Labe
 pub fn field_label<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, spec: LabelSpec) { named(mut v, t, key, text, spec, 19.25) }
 fn named<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, spec: LabelSpec, line: f32) {
     let ink = t.fade(if spec.invalid { t.destructive } else { t.foreground }, if spec.disabled { 0.5 } else { 1.0 })
-    recall.look.words(mut v, key, text, lined(14.0, if spec.regular { ui.FACE_REGULAR } else { ui.FACE_MEDIUM }, line), ink)
+    findhound.look.words(mut v, key, text, lined(14.0, if spec.regular { ui.FACE_REGULAR } else { ui.FACE_MEDIUM }, line), ink)
 }
 /// Goes below a control, or between it and its label.
 pub fn field_description<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) {
@@ -68,7 +68,7 @@ pub struct SetSpec {
 /// Groups of fields under a legend. Leave `note` empty for none.
 pub fn field_set<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, legend: str, note: str, spec: SetSpec, body: |mut ui.View<Msg>| -> ()) {
     v.col(key, ui.Box {}) { mut v =>
-        recall.look.words(mut v, "legend", legend, if spec.small { lined(14.0, ui.FACE_MEDIUM, 20.0) } else { lined(16.0, ui.FACE_MEDIUM, 24.0) }, t.foreground)
+        findhound.look.words(mut v, "legend", legend, if spec.small { lined(14.0, ui.FACE_MEDIUM, 20.0) } else { lined(16.0, ui.FACE_MEDIUM, 24.0) }, t.foreground)
         v.describe_heading()
         if !note.is_empty() {
             v.spacer("space", .Fill, .Fixed(6.0))
@@ -85,7 +85,7 @@ pub fn field_separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) 
     v.row(key, ui.Box { h: .Fixed(4.0), align: .Center, gap: 8.0 }) { mut v =>
         v.rect("left", ui.Box { h: .Fixed(1.0), style: line })
         if !text.is_empty() {
-            recall.look.words(mut v, "text", text, text_font, t.muted_foreground)
+            findhound.look.words(mut v, "text", text, text_font, t.muted_foreground)
             v.rect("right", ui.Box { h: .Fixed(1.0), style: line })
         }
     }
@@ -93,7 +93,7 @@ pub fn field_separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) 
 @derive(Copy)
 pub struct ChoiceSpec { picked: bool = false, disabled: bool = false, radio: bool = true }
 /// A bordered Field around a checkbox or radio button. The whole card is the control.
-pub fn field_choice<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, title: str, note: str, spec: ChoiceSpec, move msg: Msg) {
+pub fn field_choice<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, title: str, note: str, spec: ChoiceSpec, move msg: Msg) {
     let id = v.scope_id().child(key)
     let fill = if spec.picked { t.fade(t.primary, if t.dark { 0.10 } else { 0.05 }) } else { t.background }
     let on = t.on(fill)

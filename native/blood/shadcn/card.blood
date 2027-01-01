@@ -1,5 +1,5 @@
 /// Cards, items and empty states.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 /// A paragraph with lines of this height. It wraps when `w` is Fill or Fixed.
 fn para<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, face: u8, height: f32, ink: ui.Color, w: ui.Sizing = .Fill, align: ui.TextAlign = .Left, overlay: bool = false) {
@@ -75,12 +75,12 @@ pub struct ItemSpec {
 /// A row with media, words and actions, which `body` draws with the theme it gets. With `msg`
 /// it is a link, and `label` is what a screen reader says.
 @inline
-pub fn item<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ItemSpec, move msg: Option<Msg>, body: |mut ui.View<Msg>, move Theme| -> ()) {
+pub fn item<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, spec: ItemSpec, move msg: Option<Msg>, body: |mut ui.View<Msg>, move Theme| -> ()) {
     let id = v.scope_id().child(key)
     let link = msg is .Some(_)
-    let lit = recall.look.glide(mut v, "${key}.hover", link && (spec.hot || v.hover_within(id)), 100.0, .Standard)
+    let lit = findhound.look.glide(mut v, "${key}.hover", link && (spec.hot || v.hover_within(id)), 100.0, .Standard)
     let rest = if spec.variant == .Muted { t.fade(t.accent, 0.5) } else { t.background }
-    let on = t.on(recall.look.mix(rest, t.fade(t.accent, 0.5), lit))
+    let on = t.on(findhound.look.mix(rest, t.fade(t.accent, 0.5), lit))
     let focused = k.focused(id)
     let look = v.style(ui.Style {
         bg: if spec.variant == .Muted || lit > 0.0 { .Some(on.background) } else { .None }
@@ -98,10 +98,10 @@ pub fn item<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, la
     }
 }
 /// An icon on a small bordered tile.
-pub fn item_icon<Msg>(mut v: ui.View<Msg>, t: Theme, icon: recall.lucide.Icon) {
+pub fn item_icon<Msg>(mut v: ui.View<Msg>, t: Theme, icon: findhound.lucide.Icon) {
     let tile = v.style(ui.Style { bg: .Some(t.accent), border_w: 1.0, border: .Some(t.on(t.accent).border), radius: SM })
     item_media(mut v) { mut v =>
-        v.row("tile", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: tile }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, t.foreground) }
+        v.row("tile", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: tile }) { mut v => findhound.look.lucide(mut v, "icon", icon, 16.0, t.foreground) }
     }
 }
 /// Any picture in front of an item's words. It stays at the top, 2 lower, as in the source.
@@ -124,7 +124,7 @@ pub fn item_separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str) { rule(mut v
 pub enum EmptyVariant { Plain, Outline, Background }
 @derive(Copy)
 pub struct EmptySpec {
-    icon: Option<recall.lucide.Icon> = .None
+    icon: Option<findhound.lucide.Icon> = .None
     variant: EmptyVariant = .Plain
     /// An outline and a background need the size. A plain one is as high as its parts, or fills with Fill.
     size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
@@ -152,7 +152,7 @@ pub fn empty<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, descripti
                 if spec.icon is .Some(icon) {
                     v.col("media", ui.Box { w: .Hug, pad: ui.Insets { bottom: 8.0 } }) { mut v =>
                         v.row("tile", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(t.accent), radius: LG }) }) { mut v =>
-                            recall.look.lucide(mut v, "icon", icon, 24.0, t.foreground)
+                            findhound.look.lucide(mut v, "icon", icon, 24.0, t.foreground)
                         }
                     }
                 }

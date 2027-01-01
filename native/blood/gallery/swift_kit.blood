@@ -1,5 +1,5 @@
 /// Gallery page: the parts of the main window.
-namespace recall.gallery.swift_kit
+namespace findhound.gallery.swift_kit
 
 @derive(Eq, Show)
 pub enum Msg { Press, Edit(str), Pick(u64), Action(u64, u64) }
@@ -32,20 +32,20 @@ fn icon(side: u64) -> std.bytes.Bytes {
     }
     out
 }
-fn mark(from: u64, to: u64) -> recall.item.Mark { recall.item.Mark { from, to } }
+fn mark(from: u64, to: u64) -> findhound.item.Mark { findhound.item.Mark { from, to } }
 
 const SYMBOLS: [str; 6] = ["clock.arrow.circlepath", "gearshape", "info.circle", "folder", "doc.on.doc", "list.bullet"]
 const SOURCES: [str; 7] = ["Project", "Section", "Site", "Device", "Files", "Findhound", "Chat"]
 const KEYS: [str; 4] = ["⇧", "⌃", "esc", "⌘Y"]
-fn act(label: str, icon: str) -> recall.item.Action { recall.item.Action { label: label.clone(), icon: icon.clone(), hint: "" } }
-fn items() -> Vec<recall.item.Item> {
+fn act(label: str, icon: str) -> findhound.item.Action { findhound.item.Action { label: label.clone(), icon: icon.clone(), hint: "" } }
+fn items() -> Vec<findhound.item.Item> {
     [
-        recall.item.Item { title: "Conference planning", marks: [mark(0, 10)], source: "Codex", open: "Codex", age: "today", tags: ["website"], actions: [act("App", "app"), act("Web", "act-web"), act("Terminal", "act-show"), act("Folder", "act-folder")] }
-        recall.item.Item { title: "Venue shortlist for the spring conference, with prices, dates and the names of everyone we still have to call back", marks: [mark(31, 41)], source: "Project", age: "3d", tags: ["events", "a long list of tags that does not fit next to the buttons of this row"], actions: [act("App", "app"), act("Folder", "act-folder")] }
-        recall.item.Item { title: "Travel receipts", source: "Files", age: "2mo", tags: ["expenses"], missing: "The file is gone", actions: [act("Details", "act-details")] }
+        findhound.item.Item { title: "Conference planning", marks: [mark(0, 10)], source: "Codex", open: "Codex", age: "today", tags: ["website"], actions: [act("App", "app"), act("Web", "act-web"), act("Terminal", "act-show"), act("Folder", "act-folder")] }
+        findhound.item.Item { title: "Venue shortlist for the spring conference, with prices, dates and the names of everyone we still have to call back", marks: [mark(31, 41)], source: "Project", age: "3d", tags: ["events", "a long list of tags that does not fit next to the buttons of this row"], actions: [act("App", "app"), act("Folder", "act-folder")] }
+        findhound.item.Item { title: "Travel receipts", source: "Files", age: "2mo", tags: ["expenses"], missing: "The file is gone", actions: [act("Details", "act-details")] }
     ]
 }
-fn face(s: State, icon: str) -> recall.swift.Face {
+fn face(s: State, icon: str) -> findhound.swift.Face {
     match icon {
         "act-details" => .Symbol("info.circle")
         "act-folder" => .Symbol("folder")
@@ -55,87 +55,87 @@ fn face(s: State, icon: str) -> recall.swift.Face {
     }
 }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.swift.theme(k.dark)
-    recall.gallery.section(mut v, k, "Main window", s.said) { mut v =>
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.swift.theme(k.dark)
+    findhound.gallery.section(mut v, k, "Main window", s.said) { mut v =>
         let edge = v.style(ui.Style { border_w: 1.0, border: .Some(t.line), radius: 10.0, corners: .Squircle })
         v.col("window", ui.Box { w: .Fixed(660.0), h: .Hug, style: edge }) { mut v =>
-            recall.swift.header_bar(mut v, t, "header") { mut v =>
-                recall.swift.search_field(mut v, t, "search", "Search conversations, projects and files", s.query, |move text| .Edit(move text))
+            findhound.swift.header_bar(mut v, t, "header") { mut v =>
+                findhound.swift.search_field(mut v, t, "search", "Search conversations, projects and files", s.query, |move text| .Edit(move text))
                 v.row("buttons", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
-                    if !s.query.is_empty() { recall.swift.icon_button(mut v, k, t, "clear", "Clear the search", "xmark.circle.fill", t.tertiary, .Edit("")) }
-                    recall.swift.icon_button(mut v, k, t, "recent", "Recent searches", "clock.arrow.circlepath", t.secondary, .Press)
-                    recall.swift.icon_button(mut v, k, t, "settings", "Settings", "gearshape", t.secondary, .Press)
+                    if !s.query.is_empty() { findhound.swift.icon_button(mut v, k, t, "clear", "Clear the search", "xmark.circle.fill", t.tertiary, .Edit("")) }
+                    findhound.swift.icon_button(mut v, k, t, "recent", "Recent searches", "clock.arrow.circlepath", t.secondary, .Press)
+                    findhound.swift.icon_button(mut v, k, t, "settings", "Settings", "gearshape", t.secondary, .Press)
                 }
             }
-            v.col("rows", ui.Box { h: .Hug, pad: ui.Insets.all(recall.item.INSET) }) { mut v =>
-                recall.swift.heading(mut v, t, "heading", "Past week")
+            v.col("rows", ui.Box { h: .Hug, pad: ui.Insets.all(findhound.item.INSET) }) { mut v =>
+                findhound.swift.heading(mut v, t, "heading", "Past week")
                 let list = items()
                 for i in 0..list.len() {
-                    let faces: Vec<recall.swift.Face> = []
+                    let faces: Vec<findhound.swift.Face> = []
                     for action in list[i].actions { faces.push(face(s, action.icon)) }
-                    recall.swift.result(mut v, k, t, "row${i}", list[i], recall.swift.RowSpec { image: if i == 0 { s.app } else { ui.ImageId.none() }, picked: s.picked == i, width: 660.0 - 2.0 * recall.item.INSET, faces }, |which| if which is .Some(j) { .Action(i, j) } else { .Pick(i) })
+                    findhound.swift.result(mut v, k, t, "row${i}", list[i], findhound.swift.RowSpec { image: if i == 0 { s.app } else { ui.ImageId.none() }, picked: s.picked == i, width: 660.0 - 2.0 * findhound.item.INSET, faces }, |which| if which is .Some(j) { .Action(i, j) } else { .Pick(i) })
                 }
             }
-            recall.swift.footer_bar(mut v, t, "footer", "3 results") { mut v =>
-                recall.swift.bar_button(mut v, k, t, "first", "Open in Codex", ["↩"], .Press)
-                recall.swift.bar_button(mut v, k, t, "second", "Open on Web", ["⌥", "↩"], .Press)
-                recall.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Press)
+            findhound.swift.footer_bar(mut v, t, "footer", "3 results") { mut v =>
+                findhound.swift.bar_button(mut v, k, t, "first", "Open in Codex", ["↩"], .Press)
+                findhound.swift.bar_button(mut v, k, t, "second", "Open on Web", ["⌥", "↩"], .Press)
+                findhound.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Press)
             }
         }
     }
-    recall.gallery.section(mut v, k, "Icon buttons", "Pressed ${s.presses} times") { mut v =>
+    findhound.gallery.section(mut v, k, "Icon buttons", "Pressed ${s.presses} times") { mut v =>
         for i in 0..SYMBOLS.len() {
-            recall.swift.icon_button(mut v, k, t, SYMBOLS[i], SYMBOLS[i], SYMBOLS[i], t.secondary, .Press)
+            findhound.swift.icon_button(mut v, k, t, SYMBOLS[i], SYMBOLS[i], SYMBOLS[i], t.secondary, .Press)
         }
-        recall.swift.icon_button(mut v, k, t, "clear", "Clear", "xmark.circle.fill", t.tertiary, .Press)
-        recall.swift.icon_button(mut v, k, t, "open", "With its menu open", "gearshape", t.secondary, .Press, true)
-        recall.swift.image_button(mut v, k, t, "image", "An app", s.image, .Press)
+        findhound.swift.icon_button(mut v, k, t, "clear", "Clear", "xmark.circle.fill", t.tertiary, .Press)
+        findhound.swift.icon_button(mut v, k, t, "open", "With its menu open", "gearshape", t.secondary, .Press, true)
+        findhound.swift.image_button(mut v, k, t, "image", "An app", s.image, .Press)
     }
-    recall.gallery.section(mut v, k, "Bar buttons and key caps", "") { mut v =>
-        recall.swift.bar_button(mut v, k, t, "open", "Open in Codex", ["↩"], .Press)
-        recall.swift.bar_button(mut v, k, t, "web", "Open on Web", ["⌥", "↩"], .Press)
-        recall.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Press, true)
-        for i in 0..KEYS.len() { recall.swift.key_cap(mut v, t, KEYS[i], KEYS[i]) }
+    findhound.gallery.section(mut v, k, "Bar buttons and key caps", "") { mut v =>
+        findhound.swift.bar_button(mut v, k, t, "open", "Open in Codex", ["↩"], .Press)
+        findhound.swift.bar_button(mut v, k, t, "web", "Open on Web", ["⌥", "↩"], .Press)
+        findhound.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Press, true)
+        for i in 0..KEYS.len() { findhound.swift.key_cap(mut v, t, KEYS[i], KEYS[i]) }
     }
-    recall.gallery.section(mut v, k, "Badges", "On the window, and on the picked row") { mut v =>
+    findhound.gallery.section(mut v, k, "Badges", "On the window, and on the picked row") { mut v =>
         badges(t, mut v)
         let back = v.style(ui.Style { bg: .Some(t.picked), radius: 10.0, corners: .Squircle })
         v.row("picked", ui.Box { w: .Hug, gap: 8.0, pad: ui.Insets.all(8.0), style: back }) { mut v => badges(t.on(t.picked), mut v) }
     }
-    recall.gallery.section(mut v, k, "Source icons", "The last two are missing") { mut v =>
+    findhound.gallery.section(mut v, k, "Source icons", "The last two are missing") { mut v =>
         for i in 0..SOURCES.len() {
-            recall.swift.tile(mut v, t, SOURCES[i], recall.swift.source_symbol(SOURCES[i]))
+            findhound.swift.tile(mut v, t, SOURCES[i], findhound.swift.source_symbol(SOURCES[i]))
         }
-        recall.swift.app_icon(mut v, "app", s.app)
-        recall.swift.tile(mut v, t, "gone", "doc.text", true)
-        recall.swift.app_icon(mut v, "gone-app", s.app, true)
+        findhound.swift.app_icon(mut v, "app", s.app)
+        findhound.swift.tile(mut v, t, "gone", "doc.text", true)
+        findhound.swift.app_icon(mut v, "gone-app", s.app, true)
     }
-    recall.gallery.section(mut v, k, "Marked text", "The first two lines are the same. Marks don't move the letters") { mut v =>
+    findhound.gallery.section(mut v, k, "Marked text", "The first two lines are the same. Marks don't move the letters") { mut v =>
         v.col("lines", ui.Box { gap: 4.0 }) { mut v =>
             let text = "AVAWATo Conference planning · …before the conference printer closes"
-            let font = recall.swift.title()
-            let short = recall.look.cut(mut v, text, font, 340.0)
-            recall.swift.marked(mut v, t, "plain", text, [], font, t.primary)
-            recall.swift.marked(mut v, t, "marks", text, [mark(2, 5), mark(8, 18), mark(45, 55)], font, t.primary)
-            recall.swift.marked(mut v, t, "cut", short, [mark(8, 18), mark(45, 55)], font, t.primary)
-            recall.swift.marked(mut v, t, "large", "Conference planning", [mark(0, 10)], ui.Font.sized(18.0, ui.FACE_REGULAR), t.primary)
+            let font = findhound.swift.title()
+            let short = findhound.look.cut(mut v, text, font, 340.0)
+            findhound.swift.marked(mut v, t, "plain", text, [], font, t.primary)
+            findhound.swift.marked(mut v, t, "marks", text, [mark(2, 5), mark(8, 18), mark(45, 55)], font, t.primary)
+            findhound.swift.marked(mut v, t, "cut", short, [mark(8, 18), mark(45, 55)], font, t.primary)
+            findhound.swift.marked(mut v, t, "large", "Conference planning", [mark(0, 10)], ui.Font.sized(18.0, ui.FACE_REGULAR), t.primary)
         }
     }
-    recall.gallery.section(mut v, k, "Heading and placeholders", "") { mut v =>
+    findhound.gallery.section(mut v, k, "Heading and placeholders", "") { mut v =>
         v.col("rows", ui.Box {}) { mut v =>
-            recall.swift.heading(mut v, t, "heading", "Past week")
-            for i in 0..4 { recall.swift.placeholder(mut v, k, t, "row${i}", i) }
+            findhound.swift.heading(mut v, t, "heading", "Past week")
+            for i in 0..4 { findhound.swift.placeholder(mut v, k, t, "row${i}", i) }
         }
     }
 }
-fn badges(t: recall.swift.Theme, mut v: ui.View<Msg>) {
-    recall.swift.badge(mut v, t, "open", "Open in Codex", "circle.fill", t.green)
-    recall.swift.badge(mut v, t, "missing", "File missing", "exclamationmark.triangle.fill", t.orange)
+fn badges(t: findhound.swift.Theme, mut v: ui.View<Msg>) {
+    findhound.swift.badge(mut v, t, "open", "Open in Codex", "circle.fill", t.green)
+    findhound.swift.badge(mut v, t, "missing", "File missing", "exclamationmark.triangle.fill", t.orange)
 }
 /// Panels that lie above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+pub fn float(_k: findhound.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
+pub fn on(mut _k: findhound.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
     match move msg {
         .Press => { s.presses += 1 }
         .Edit(text) => { s.query = move text }

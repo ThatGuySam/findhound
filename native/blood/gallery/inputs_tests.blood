@@ -1,22 +1,22 @@
-namespace recall.gallery.inputs
+namespace findhound.gallery.inputs
 
 /// The page in a window of its own, drawn and pressed without a screen.
-struct Bench { w: ui.Scene<recall.gallery.Msg>, s: recall.gallery.State }
+struct Bench { w: ui.Scene<findhound.gallery.Msg>, s: findhound.gallery.State }
 fn bench() -> Bench {
-    let b = Bench { w: ui.Scene.new<recall.gallery.Msg>(1000.0, 2500.0), s: recall.gallery.State { page: 1, kit: recall.look.Kit { look: .Shadcn } } }
+    let b = Bench { w: ui.Scene.new<findhound.gallery.Msg>(1000.0, 2500.0), s: findhound.gallery.State { page: 1, kit: findhound.look.Kit { look: .Shadcn } } }
     b.show()
     b
 }
 fn Bench.show(mut b: Bench) {
     let sh = ui.FakeShell {}
     for _ in 0..3 {
-        recall.look.follow(mut b.w, mut b.s.kit)
+        findhound.look.follow(mut b.w, mut b.s.kit)
         b.w.invalidate()
-        let _ = b.w.step_with(b.s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+        let _ = b.w.step_with(b.s, mut sh, ui.OutlineText {}, findhound.gallery.draw)
     }
 }
 fn Bench.send(mut b: Bench, input: ui.Input) {
-    b.w.input_with(mut b.s, input, recall.gallery.draw, recall.gallery.on)
+    b.w.input_with(mut b.s, input, findhound.gallery.draw, findhound.gallery.on)
     b.show()
 }
 fn Bench.key(mut b: Bench, key: ui.KeyIn, mods: ui.Mods = ui.Mods {}) { b.send(ui.Input.Key { key, mods }) }
@@ -36,10 +36,10 @@ test "a form that is not right shows its errors and goes to the first wrong fiel
     let submit = body("Field").child("row").child("form").child("fields").child("buttons").child("submit")
     b.click(submit, 10.0, 10.0)
     assert b.s.inputs.tried && !b.s.inputs.sent
-    assert b.w.focused() == recall.shadcn.field_of(part("name"))
+    assert b.w.focused() == findhound.shadcn.field_of(part("name"))
     b.type("Rabbit")
     b.key(.Enter)
-    assert b.w.focused() == recall.shadcn.field_of(part("email"))
+    assert b.w.focused() == findhound.shadcn.field_of(part("email"))
     b.type("rabbit@example.com")
     b.key(.Enter)
     assert b.s.inputs.sent && b.s.inputs.text(.Name) == "Rabbit"
@@ -54,7 +54,7 @@ test "notes that are too long keep the form from being sent" {
     b.type(std.text.repeat("a", 101))
     b.click(part("name"), 20.0, 10.0)
     b.key(.Enter)
-    assert !b.s.inputs.sent && b.w.focused() == recall.shadcn.field_of(part("notes"))
+    assert !b.s.inputs.sent && b.w.focused() == findhound.shadcn.field_of(part("notes"))
 }
 test "a code takes only digits, and a full box takes the next one" {
     let b = bench()
@@ -144,14 +144,14 @@ test "Tab goes from text to text, past the icons and words beside it" {
     assert b.w.focused() == text_in(sheet, "search")
 }
 test "copied and pasted text goes through the kit" {
-    let k = recall.look.Kit {}
-    let c = recall.shadcn.Code { text: "12", at: 2 }
+    let k = findhound.look.Kit {}
+    let c = findhound.shadcn.Code { text: "12", at: 2 }
     c.on(mut k, 4, .Copy)
-    assert k.clip == recall.look.Clip.Copy("12")
-    let d = recall.shadcn.Draft.new("one")
+    assert k.clip == findhound.look.Clip.Copy("12")
+    let d = findhound.shadcn.Draft.new("one")
     d.on(mut k, .Pick { anchor: 0, caret: 2, goal: -1.0, dragging: false })
     d.on(mut k, .Cut)
-    assert k.clip == recall.look.Clip.Copy("on") && d.text == "e"
+    assert k.clip == findhound.look.Clip.Copy("on") && d.text == "e"
     d.on(mut k, .Paste)
-    assert k.clip == recall.look.Clip.Paste
+    assert k.clip == findhound.look.Clip.Paste
 }

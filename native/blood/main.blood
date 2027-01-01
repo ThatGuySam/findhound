@@ -1,4 +1,4 @@
-namespace recall
+namespace findhound
 
 @derive(Eq, Show)
 enum Msg {
@@ -22,9 +22,9 @@ enum Msg {
     Recents
     Actions
     RowMenu { row: u64, x: f32, y: f32 }
-    Menu(recall.shadcn.MenuMsg)
+    Menu(findhound.shadcn.MenuMsg)
     Set(u64, u64)
-    Toggled(u64, recall.shadcn.Choice)
+    Toggled(u64, findhound.shadcn.Choice)
     Choose(u64)
     Press(u64)
     Flip
@@ -42,7 +42,7 @@ struct Setting { kind: str, id: str, label: str, detail: str, value: str, option
 const LATE: u64 = 200000000
 /// How often to ask again while a search waits.
 const RETRY: u64 = 50000000
-const PLACEHOLDERS: u64 = recall.item.PLACEHOLDERS
+const PLACEHOLDERS: u64 = findhound.item.PLACEHOLDERS
 /// What the results area showed, and since when.
 struct Shown {
     since: u64
@@ -50,18 +50,18 @@ struct Shown {
     number: u64
     /// How far the list was scrolled.
     scroll: f32 = 0.0
-    hits: Vec<recall.item.Item> = []
-    layout: recall.item.Layout = recall.item.Layout {}
+    hits: Vec<findhound.item.Item> = []
+    layout: findhound.item.Layout = findhound.item.Layout {}
     loading: Option<bool> = .None
 }
 /// What a press was aimed at.
 @derive(Eq, Show)
 enum Aim { Open(u64, u64, u64), Here, Nothing }
 struct State {
-    kit: recall.look.Kit = recall.look.Kit {}
-    /// RECALL_KIT decides the look until someone changes it here.
+    kit: findhound.look.Kit = findhound.look.Kit {}
+    /// FINDHOUND_KIT decides the look until someone changes it here.
     forced: bool = false
-    menu: recall.shadcn.Menu = recall.shadcn.Menu {}
+    menu: findhound.shadcn.Menu = findhound.shadcn.Menu {}
     lists: Lists = .Recents
     /// Earlier searches, newest first: the name to show and the search itself.
     recents: Vec<(str, str)> = []
@@ -70,8 +70,8 @@ struct State {
     dirty: bool = false
     failed: bool = false
     query: str = ""
-    hits: Vec<recall.item.Item> = []
-    layout: recall.item.Layout = recall.item.Layout {}
+    hits: Vec<findhound.item.Item> = []
+    layout: findhound.item.Layout = findhound.item.Layout {}
     picked: u64 = 0
     /// Bring the picked row into view on the next frame.
     follow: bool = false
@@ -207,7 +207,7 @@ fn take(mut s: State, move reply: Option<str>) {
     s.number += 1
     s.loading = .None
     s.hits.clear()
-    s.layout = recall.item.slots(0)
+    s.layout = findhound.item.slots(0)
     s.picked = 0
     s.follow = true
     s.failed = true
@@ -215,7 +215,7 @@ fn take(mut s: State, move reply: Option<str>) {
     if text.starts_with("\tloading\t") {
         s.failed = false
         s.loading = .Some(text.starts_with("\tloading\t1"))
-        s.layout = recall.item.slots(PLACEHOLDERS + 1)
+        s.layout = findhound.item.slots(PLACEHOLDERS + 1)
         return
     }
     let at: u64 = 0
@@ -225,11 +225,11 @@ fn take(mut s: State, move reply: Option<str>) {
         let start = at
         let end = std.bytes.next_line(data, mut at)
         if end == start { continue }
-        let .Some(item) = recall.item.parse(text[start..end].clone()) else { s.hits.clear(); return }
+        let .Some(item) = findhound.item.parse(text[start..end].clone()) else { s.hits.clear(); return }
         s.hits.push(move item)
     }
     s.failed = false
-    s.layout = recall.item.lay_out(s.hits, std.text.trim(s.query).is_empty())
+    s.layout = findhound.item.lay_out(s.hits, std.text.trim(s.query).is_empty())
 }
 /// Ask for the settings, or change one. Either way the reply is every row as it now stands.
 fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
@@ -262,7 +262,7 @@ fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
         })
     }
     if line == "settings" && s.forced { return }
-    for row in s.rows { if row.id == "kit" { s.kit.look = recall.look.Look.named(row.value) } }
+    for row in s.rows { if row.id == "kit" { s.kit.look = findhound.look.Look.named(row.value) } }
 }
 fn page() -> ui.Id { ui.key("root").child("page") }
 fn search_field() -> ui.Id { page().child("header").child("search") }
@@ -275,12 +275,12 @@ fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     let now = scene.scroll_of(results_list())
     let top = s.layout.top_of(s.picked)
     // The first row brings its heading along.
-    let high = if s.picked < s.hits.len() { s.hits[s.picked].height() } else { recall.item.ROW }
+    let high = if s.picked < s.hits.len() { s.hits[s.picked].height() } else { findhound.item.ROW }
     let to = if s.picked == 0 { 0.0 } else if top < now { top } else if top + high > now + view.height { top + high - view.height } else { now }
     if to != now && scene.eph.scroll_by(results_list(), to - now, view.most, scene.now_ns) { scene.invalidate() }
 }
 /// Queue an action of a row in one of the lists. The palette keeps the last few of them too.
-fn choose(mut s: State, number: u64, hits: Vec<recall.item.Item>, row: u64, action: u64) {
+fn choose(mut s: State, number: u64, hits: Vec<findhound.item.Item>, row: u64, action: u64) {
     if row >= hits.len() || hits[row].actions.len() == 0 { return }
     let alt = if action < hits[row].actions.len() { action } else { 0u64 }
     // Show all lists what belongs to a project, section or device.
@@ -362,35 +362,35 @@ fn pick(mut s: State, row: u64) {
     s.pointing = false
 }
 /// The lines of the open menu, and the number each gives back.
-fn menu_items(s: State) -> Vec<recall.shadcn.MenuItem> {
-    let out: Vec<recall.shadcn.MenuItem> = []
+fn menu_items(s: State) -> Vec<findhound.shadcn.MenuItem> {
+    let out: Vec<findhound.shadcn.MenuItem> = []
     match s.lists {
         .Row(row) => {
             if row >= s.hits.len() { return out }
-            for i in 0..s.hits[row].actions.len() { out.push(recall.shadcn.MenuItem { label: s.hits[row].says(i), id: i, shortcut: "⌘${i + 1}" }) }
+            for i in 0..s.hits[row].actions.len() { out.push(findhound.shadcn.MenuItem { label: s.hits[row].says(i), id: i, shortcut: "⌘${i + 1}" }) }
         }
         .Recents => {
-            out.push(recall.shadcn.menu_label(if s.recents.len() == 0 { "No recent searches" } else { "Recent searches" }))
-            for i in 0..s.recents.len() { out.push(recall.shadcn.MenuItem { label: s.recents[i].0.clone(), id: i }) }
+            out.push(findhound.shadcn.menu_label(if s.recents.len() == 0 { "No recent searches" } else { "Recent searches" }))
+            for i in 0..s.recents.len() { out.push(findhound.shadcn.MenuItem { label: s.recents[i].0.clone(), id: i }) }
         }
         .Choice(row) => {
             if row >= s.rows.len() { return out }
             let options = s.rows[row].options
             for i in 0..options.len() {
-                if i > 0 && asks(options[i]) && !asks(options[i-1]) { out.push(recall.shadcn.menu_line()) }
-                out.push(recall.shadcn.MenuItem { label: options[i].clone(), id: i, image: setting_icon(s, row, i) })
+                if i > 0 && asks(options[i]) && !asks(options[i-1]) { out.push(findhound.shadcn.menu_line()) }
+                out.push(findhound.shadcn.MenuItem { label: options[i].clone(), id: i, image: setting_icon(s, row, i) })
             }
         }
     }
     out
 }
-fn turn(mut m: recall.shadcn.Menu, mut k: recall.look.Kit, items: [recall.shadcn.MenuItem], chosen: Option<u64>, msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
-    let c = ui.Cmds.new<recall.shadcn.MenuMsg>()
+fn turn(mut m: findhound.shadcn.Menu, mut k: findhound.look.Kit, items: [findhound.shadcn.MenuItem], chosen: Option<u64>, msg: findhound.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+    let c = ui.Cmds.new<findhound.shadcn.MenuMsg>()
     let out = if chosen is .Some(_) { m.choose(mut k, items, chosen, msg, mut c) } else { m.on(mut k, items, msg, mut c) }
-    recall.look.relay(mut cmds, move c) { move m => .Menu(move m) }
+    findhound.look.relay(mut cmds, move c) { move m => .Menu(move m) }
     out
 }
-fn menu(mut s: State, msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
+fn menu(mut s: State, msg: findhound.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
     let items = menu_items(s)
     // Typing goes on in the search box, whatever the menu opened from.
     if s.menu.open && !(s.lists is .Choice(_)) { s.menu.back = search_field() }
@@ -540,7 +540,7 @@ fn pass(mut s: State, mut child: std.sys.IoChild, ms: u64) {
         let _ = refresh(mut s, mut child)
     }
 }
-/// Search while the sample data loads in two steps. Run with RECALL_SLOW=400.
+/// Search while the sample data loads in two steps. Run with FINDHOUND_SLOW=400.
 fn test_loading(mut s: State, mut child: std.sys.IoChild) -> bool {
     s.query = "conference"
     s.dirty = true
@@ -555,7 +555,7 @@ fn test_loading(mut s: State, mut child: std.sys.IoChild) -> bool {
     if s.loading is .Some(_) || s.failed || s.hits.len() == 0 { return false }
     true
 }
-fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, look: str, move play: recall.look.Play) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
+fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, look: str, move play: findhound.look.Play) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
     let sh = ui.Window.open(size.w, size.h, "Findhound · Blood", if s.kit.dark { .Dark } else { .Light }, .Standard { unified_toolbar: true, min_w_pt: 560.0, min_h_pt: 320.0 })
     if !sh.is_open() { return 2u8 }
     defer sh.close()
@@ -569,7 +569,7 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, l
         s.now = std.perf.now_ns()
         s.scroll = scene.scroll_of(results_list())
         for e in play.next() { scene.input_with(mut s, e, draw, on) }
-        if play.right is .Some(at) { recall.look.click_right(mut scene, mut s, at, draw, on) }
+        if play.right is .Some(at) { findhound.look.click_right(mut scene, mut s, at, draw, on) }
         if play.on() { scene.invalidate() }
         if !s.target.is_empty() {
             let recents = s.target == "recents"
@@ -580,11 +580,11 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, l
             scene.invalidate()
         }
         if refresh(mut s, mut child) { scene.invalidate() }
-        recall.look.follow(mut scene, mut s.kit)
+        findhound.look.follow(mut scene, mut s.kit)
         follow(mut scene, mut s)
         follow_setting(mut scene, mut s)
         let kind = scene.step_host_with(s, mut sh, draw)
-        recall.look.hide_focus_ring(mut scene)
+        findhound.look.hide_focus_ring(mut scene)
         if !(kind is ui.engine.FrameKind.Idle) {
             let _ = sh.present(mut scene, kind, scene.wants_frame())
         }
@@ -614,9 +614,9 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, l
     }
     0u8
 }
-/// Follow the Mac's light or dark mode and Reduce Motion. RECALL_LOOK overrides the first.
+/// Follow the Mac's light or dark mode and Reduce Motion. FINDHOUND_LOOK overrides the first.
 fn appearance(mut s: State, look: str) needs { std.sys.Process } {
-    let system = recall.look.ask_system()
+    let system = findhound.look.ask_system()
     s.kit.dark = if look.is_empty() { system.dark } else { look != "light" }
     s.kit.still = system.reduced
 }
@@ -627,21 +627,27 @@ fn size_of(text: str) -> ui.Size {
     let h = try { std.num.parse_f32(text[x+1..text.len()])? } catch { std.Malformed { .. } => 600.0 }
     ui.Size { w, h }
 }
+fn exists(path: str) -> bool needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => return false }
+    true
+}
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    let look = std.sys.Env.var("RECALL_LOOK") ?? ""
-    let forced = std.sys.Env.var("RECALL_KIT") ?? ""
-    let size = size_of(std.sys.Env.var("RECALL_SIZE") ?? "")
-    let play = recall.look.Play.new(std.sys.Env.var("RECALL_PLAY") ?? "")
-    let s = State { query: std.sys.Env.var("RECALL_QUERY") ?? "", now: std.perf.now_ns(), forced: !forced.is_empty() }
-    s.kit.look = recall.look.Look.named(forced)
-    if (std.sys.Env.var("RECALL_VIEW") ?? "") == "kit" {
+    let look = std.sys.Env.var("FINDHOUND_LOOK") ?? ""
+    let forced = std.sys.Env.var("FINDHOUND_KIT") ?? ""
+    let size = size_of(std.sys.Env.var("FINDHOUND_SIZE") ?? "")
+    let play = findhound.look.Play.new(std.sys.Env.var("FINDHOUND_PLAY") ?? "")
+    let s = State { query: std.sys.Env.var("FINDHOUND_QUERY") ?? "", now: std.perf.now_ns(), forced: !forced.is_empty() }
+    s.kit.look = findhound.look.Look.named(forced)
+    if (std.sys.Env.var("FINDHOUND_VIEW") ?? "") == "kit" {
         appearance(mut s, look)
-        let page = recall.gallery.page_named(s.kit.look, std.sys.Env.var("RECALL_PAGE") ?? "")
-        let g = recall.gallery.State { kit: s.kit.clone(), page }
-        return provide { ui.WindowHost } { recall.gallery.window(mut g, size.w, size.h, move play) }
+        let page = findhound.gallery.page_named(s.kit.look, std.sys.Env.var("FINDHOUND_PAGE") ?? "")
+        let g = findhound.gallery.State { kit: s.kit.clone(), page }
+        return provide { ui.WindowHost } { findhound.gallery.window(mut g, size.w, size.h, move play) }
     }
     let home = std.sys.Env.var("HOME") ?? ""
-    let process = std.sys.command("${home}/Library/Application Support/Recall/target/release/finder")
+    // The second place of each pair is where things were before the new name.
+    let support = "${home}/Library/Application Support"
+    let process = std.sys.command(if exists("${home}/findhound/target/release/finder.d") { "${home}/findhound/target/release/finder" } else { "${support}/Recall/target/release/finder" })
     std.sys.arg(mut process, "palette")
     std.sys.arg(mut process, "--retry")
     std.sys.arg(mut process, "--excerpts")
@@ -649,11 +655,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
         std.sys.IoError { .. } => return 3u8
     }
     appearance(mut s, look)
-    if !s.forced { s.kit.look = recall.look.Look.named(std.text.trim(ask(mut child, "\tkit\n", 10000000000u64) ?? "")) }
+    if !s.forced { s.kit.look = findhound.look.Look.named(std.text.trim(ask(mut child, "\tkit\n", 10000000000u64) ?? "")) }
     update(mut s, mut child)
-    if (std.sys.Env.var("RECALL_VIEW") ?? "") == "settings" { s.target = "settings" }
+    if (std.sys.Env.var("FINDHOUND_VIEW") ?? "") == "settings" { s.target = "settings" }
     let code = 0u8
-    let queries = std.sys.Env.var("RECALL_PROBE") ?? ""
+    let queries = std.sys.Env.var("FINDHOUND_PROBE") ?? ""
     if !queries.is_empty() {
         let at: u64 = 0
         let data = std.bytes.of_str(queries)
@@ -670,14 +676,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
             let _ = try std.sys.Stdio.write_out("${ids}\n")
             if s.failed { code = 6u8; break }
         }
-    } else if (std.sys.Env.var("RECALL_TEST") ?? "") == "1" {
+    } else if (std.sys.Env.var("FINDHOUND_TEST") ?? "") == "1" {
         if s.hits.len() == 0 { code = 5u8 }
         // Demo mode answers from fixed sample rows and saves nothing.
-        if (std.sys.Env.var("RECALL_DEMO") ?? "") == "1" && !test_settings(mut s, mut child) { code = 7u8 }
-    } else if (std.sys.Env.var("RECALL_LOADS") ?? "") == "1" {
+        if (std.sys.Env.var("FINDHOUND_DEMO") ?? "") == "1" && !test_settings(mut s, mut child) { code = 7u8 }
+    } else if (std.sys.Env.var("FINDHOUND_LOADS") ?? "") == "1" {
         if !test_loading(mut s, mut child) { code = 8u8 }
     } else {
-        code = provide { ui.WindowHost } { window(mut s, mut child, "${home}/Library/Application Support/Recall/local/icons", size, look, move play) }
+        code = provide { ui.WindowHost } { window(mut s, mut child, if exists("${support}/Recall/local/icons/index.txt") { "${support}/Recall/local/icons" } else { "${support}/Findhound/icons" }, size, look, move play) }
     }
     child.close_stdin()
     let _ = try child.wait()
