@@ -1,16 +1,128 @@
-/// Gallery page: Menus.
+/// Gallery page: menus, selects, commands and the navigation menu.
 namespace recall.gallery.menus
 
 @derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+pub enum Msg {
+    Drop(recall.shadcn.MenuMsg)
+    Context(recall.shadcn.MenuMsg)
+}
+pub struct State {
+    drop: recall.shadcn.Menu = recall.shadcn.Menu {}
+    context: recall.shadcn.Menu = recall.shadcn.Menu {}
+    bookmarks: bool = true
+    urls: bool = false
+    person: u64 = 20
+}
+fn item(move label: str, move shortcut: str) -> recall.shadcn.MenuItem { recall.shadcn.MenuItem { label: move label, shortcut: move shortcut } }
+fn account() -> Vec<recall.shadcn.MenuItem> {
+    [
+        recall.shadcn.menu_label("My Account")
+        item("Profile", "⇧⌘P"), item("Billing", "⌘B"), item("Settings", "⌘S"), item("Keyboard shortcuts", "⌘K")
+        recall.shadcn.menu_line()
+        item("Team", "")
+        recall.shadcn.MenuItem { kind: .Sub, label: "Invite users", items: [
+            item("Email", ""), item("Message", "")
+            recall.shadcn.menu_line()
+            recall.shadcn.MenuItem { kind: .Sub, label: "More...", items: [item("Calendar", ""), item("Chat", "")] }
+        ] }
+        item("New Team", "⌘+T")
+        recall.shadcn.menu_line()
+        item("GitHub", ""), item("Support", "")
+        recall.shadcn.MenuItem { label: "API", disabled: true }
+        recall.shadcn.menu_line()
+        item("Log out", "⇧⌘Q")
+    ]
+}
+fn page_menu(s: State) -> Vec<recall.shadcn.MenuItem> {
+    [
+        recall.shadcn.MenuItem { label: "Back", shortcut: "⌘[", inset: true }
+        recall.shadcn.MenuItem { label: "Forward", shortcut: "⌘]", inset: true, disabled: true }
+        recall.shadcn.MenuItem { label: "Reload", shortcut: "⌘R", inset: true }
+        recall.shadcn.MenuItem { kind: .Sub, label: "More Tools", inset: true, items: [
+            item("Save Page...", ""), item("Create Shortcut...", ""), item("Name Window...", "")
+            recall.shadcn.menu_line()
+            item("Developer Tools", "")
+            recall.shadcn.menu_line()
+            recall.shadcn.MenuItem { label: "Delete", destructive: true }
+        ] }
+        recall.shadcn.menu_line()
+        recall.shadcn.MenuItem { kind: .Check, label: "Show Bookmarks", on: s.bookmarks, id: 10 }
+        recall.shadcn.MenuItem { kind: .Check, label: "Show Full URLs", on: s.urls, id: 11 }
+        recall.shadcn.menu_line()
+        recall.shadcn.MenuItem { kind: .Label, label: "People", inset: true }
+        recall.shadcn.MenuItem { kind: .Radio, label: "Robin Vale", on: s.person == 20, id: 20 }
+        recall.shadcn.MenuItem { kind: .Radio, label: "Kim Sorel", on: s.person == 21, id: 21 }
+    ]
+}
+fn icons() -> Vec<recall.shadcn.MenuItem> {
+    [
+        recall.shadcn.MenuItem { label: "Profile", icon: .Some(.User), shortcut: "⇧⌘P" }
+        recall.shadcn.MenuItem { label: "Billing", icon: .Some(.CreditCard), shortcut: "⌘B", disabled: true }
+        recall.shadcn.MenuItem { kind: .Sub, label: "Invite users", icon: .Some(.Users) }
+        recall.shadcn.menu_line()
+        recall.shadcn.MenuItem { label: "Move to Trash", icon: .Some(.Trash2), destructive: true, shortcut: "⌘⌫" }
+        recall.shadcn.MenuItem { label: "Log out", icon: .Some(.LogOut), destructive: true, disabled: true }
+    ]
+}
+/// An open menu that lies on the page.
+fn still(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str, items: [recall.shadcn.MenuItem], at: u64) {
+    v.scope(key, |move m: recall.shadcn.MenuMsg| -> Msg { .Drop(move m) }) { mut v =>
+        let size = recall.shadcn.menu_size(mut v, items, 208.0)
+        recall.shadcn.menu_list(mut v, t.on(t.card), recall.shadcn.Menu { at: .Some(at) }, items, 0, size, false, false)
+    }
+}
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+    recall.gallery.section(mut v, k, "Dropdown and context menu", "") { mut v =>
+        let id = v.scope_id().child("drop")
+        recall.shadcn.button(mut v, k, t, "drop", "Open", recall.shadcn.ButtonSpec { variant: .Outline, open: s.drop.open }, .Drop(.Toggle(id)))
+        recall.shadcn.opener(mut v, s.drop.open, .Drop(.Toggle(id)))
+        let area = v.scope_id().child("area")
+        v.stack("area", ui.Box { w: .Fixed(300.0), h: .Fixed(150.0) }) { mut v =>
+            dashes(mut v, ui.Size { w: 300.0, h: 150.0 }, t.border)
+            v.row("words", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                recall.look.words(mut v, "text", "Right click here", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+            }
+        }
+        v.on_input_masked(ui.InputMask.of(.Down)) { move e =>
+            if e.kind is .Down { button, .. } && button == .Right { .Send(.Context(.Spot { from: area, x: e.rect.x + e.x, y: e.rect.y + e.y })) } else { .Pass }
+        }
+    }
+    recall.gallery.section(mut v, k, "Every kind of item", "") { mut v =>
+        still(mut v, t, "icons", icons(), 0)
+        still(mut v, t, "danger", icons(), 4)
+        still(mut v, t, "page", page_menu(s), 5)
+    }
+}
+fn dashes(mut v: ui.View<Msg>, size: ui.Size, ink: ui.Color) {
+    v.canvas_static("dashes", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        let st = ui.canvas.StrokeStyle { width: 1.0, ink, dash_period: 6.0, dash_duty: 0.5, caps: 16u32 }
+        let corners: [ui.canvas.Pt; 5] = [ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(size.w, 0.0), ui.canvas.Pt.new(size.w, size.h), ui.canvas.Pt.new(0.0, size.h), ui.canvas.Pt.new(0.0, 0.0)]
+        for i in 0..4 { c.line(corners[i], corners[i+1], st) }
+    }
+    v.decorative()
 }
 /// Panels that lie above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = recall.shadcn.theme(k.dark)
+    recall.shadcn.menu(mut v, k, t, "drop", s.drop, account(), recall.shadcn.MenuSpec { width: 224.0 }) { move m => .Drop(move m) }
+    recall.shadcn.menu(mut v, k, t, "context", s.context, page_menu(s), recall.shadcn.MenuSpec { width: 208.0, ..recall.shadcn.CONTEXT }) { move m => .Context(move m) }
+}
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Drop(m) => {
+            let _ = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Drop(move m) }) { mut c => s.drop.on(mut k, account(), m, mut c) }
+        }
+        .Context(m) => {
+            let items = page_menu(s)
+            let chosen = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Context(move m) }) { mut c => s.context.on(mut k, items, m, mut c) }
+            match chosen {
+                .Some(10) => { s.bookmarks = !s.bookmarks }
+                .Some(11) => { s.urls = !s.urls }
+                .Some(id) if id >= 20 => { s.person = id }
+                _ => {}
+            }
+        }
+    }
 }
