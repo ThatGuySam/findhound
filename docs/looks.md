@@ -130,6 +130,10 @@ at commit `00d00f6a`, MIT licensed, with `rem` and Tailwind steps turned into po
 turned from oklch into sRGB. The shadcn website itself uses a slightly
 different theme, so a screenshot of it won't match exactly.
 
+shadcn has several styles. At this commit new projects start with rhea, the docs preview
+nova and the website itself uses New York. This look is New York, the classic one. Keep
+colors, corners and heights in tokens, so another style stays a small change.
+
 ### Colors
 
 | Token | Light | Dark |
@@ -271,5 +275,41 @@ so each can be compared with the shadcn site.
 | Toast (Sonner) | popover, border, radius lg. Slides in at the bottom right, stacks, and leaves after 4 s unless pointed at |
 | Kbd, Empty, Command | As above |
 
-Charts, calendars, carousels, chat messages, sidebars, navigation menus, code inputs
-and forms are left out, because nothing in a launcher needs them.
+### The rest of the catalog
+
+Findhound does not use these yet. They belong to the kit all the same. Build them after
+the components above.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| chart-1 to chart-5 | `#d4d4d4` `#737373` `#525252` `#404040` `#262626` | same |
+| sidebar | `#fafafa` | `#171717` |
+| sidebar-foreground | `#0a0a0a` | `#fafafa` |
+| sidebar-primary | `#171717` | `#1447e6` |
+| sidebar-primary-foreground | `#fafafa` | `#fafafa` |
+| sidebar-accent | `#f5f5f5` | `#262626` |
+| sidebar-accent-foreground | `#171717` | `#fafafa` |
+| sidebar-border | `#e5e5e5` | `#ffffff/10%` |
+| sidebar-ring | `#a1a1a1` | `#737373` |
+
+| Component | Values |
+| --- | --- |
+| Calendar | 12 inside, cells 32 × 32, weeks 8 apart. Month centered in a 32 high row, 14 medium, with ghost icon buttons at both ends. Weekdays 12.8, muted-foreground. Days are ghost buttons, regular. Today: accent, radius md. Chosen: primary with primary-foreground. A range has primary ends, an accent middle without corners, and round outer corners. Days of other months muted-foreground, disabled days at 50% |
+| Date picker | Outline button with `calendar` and the date, which opens a Popover with a Calendar and no padding |
+| Chart | 16:9. Text 12. Grid lines border/50%, axis text muted-foreground, series chart-1 to chart-5. Tooltip: background, border/50%, radius lg, 10 and 6 inside, shadow `0 20 25 -5` and `0 8 10 -6` at 10%, at least 128 wide, lines 6 apart, values in medium monospace digits, 10 square with radius 2 as the marker. Legend: 16 between items, 8 square with radius 2. Kinds: area, bar, line, pie, radar, radial |
+| Carousel | One slide fills the width, 16 between slides. Round 32 outline buttons with `arrow-left` and `arrow-right`, 48 outside each edge, disabled at the ends. Arrow keys and dragging move it |
+| Combobox | An Input group with `chevron-down` that filters while typing. The list is popover, radius md, foreground/10% outline, shadow md, at most 384 high, 100 ms. Items like Select. Group label 12 muted-foreground. Empty text 14 muted-foreground. Chosen values can be chips: 22 high, radius sm, muted, 12 medium, with a small `x` at 50% |
+| Command dialog | A Command inside a Dialog without padding. Input 48 high, items 12 above and below |
+| Input OTP | Joined boxes of 36 × 36, 14, border input, shadow xs, outer corners md. The active one has the focus ring and a 1 × 16 foreground caret that blinks once a second. A `minus` separates groups |
+| Native select | Like Input, with `chevron-down` at 50%, 14 from the right. sm is 32 high |
+| Form | A Field with its label, control, description and message. A wrong value turns label and message destructive and marks the control invalid |
+| Menubar | 36 high, 4 inside and between, border, radius md, background, shadow xs. Triggers 14 medium, 8 and 4 inside, radius sm, accent when open. Menus at least 192 wide. With one open, moving to the next trigger opens that one |
+| Navigation menu | Triggers 36 high, 16 at the sides, 14 medium, radius md, accent on hover, accent/50% when open, with a 12 `chevron-down` that turns in 300 ms. One panel 6 below, popover, border, radius md, shadow sm, scales from 90%. Content slides 208 sideways towards the new trigger while it fades. Links 8 inside, radius sm |
+| Sidebar | 256 wide, 48 as icons, sidebar color, border on the inner edge. Opens and closes in 200 ms, linear, with ⌘B or its trigger. Groups 8 inside, label 32 high, 12 medium, sidebar-foreground/70%. Items 32 high (sm 28, lg 48), 8 inside, 4 apart, radius md, 14, icon 16, sidebar-accent on hover and medium text when active. Sub-items 28 high behind a 1 px line. Badge 20 high, 12 medium. Variants: sidebar, floating (radius lg, border, shadow sm), inset (content radius xl, 8 around) |
+| Resizable | 1 px border line, which can be grabbed 4 wide. Optional handle 12 × 16, radius xs, border, with `grip-vertical` 10 |
+| Message | Row with an 8 gap, 14. Avatar at least 32, at the bottom. Own messages on the right. Header and footer 12 medium, muted-foreground, 12 at the sides. Parts 10 apart |
+| Bubble | At most 80% wide, radius xl, 12 and 8 inside, 14 with line height 1.625. Variants default, secondary, muted, tinted, outline, ghost and destructive. Tinted is `#e8e8e8`, in dark `#2e2e2e`. Reactions: a muted capsule that overlaps the edge by a quarter, with a 3 wide ring in card |
+| Message scroller | Messages 32 apart. Follows new text while it is at the end. A round button 16 from the bottom goes to the end. It appears in 200 ms with `cubic-bezier(0.23, 1, 0.32, 1)` and leaves in 400 ms with `cubic-bezier(0.7, 0, 0.84, 0)`, from 95% and its own height lower |
+| Marker | 14 muted-foreground with a 16 icon, 8 apart. The separator variant has a border line on both sides, the border variant one below |
+| Attachment | card, border, radius xl, 14, 10 and 8 inside, at least 160 wide. Tile 40 with radius lg in muted. Name medium, details 12 muted-foreground. sm has a 32 tile and xs a 28 one. Not chosen yet: dashed border. Uploading: a shimmer runs over the name. Failed: border destructive/30%, tile destructive/10% |
+| Aspect ratio, Direction | A box that keeps its proportions, and right-to-left layout. Use what the toolkit has |
