@@ -147,6 +147,7 @@ pub fn window(mut s: State, w: f32, h: f32, move play: recall.look.Play) -> u8 n
     let open = true
     while open {
         for e in play.next() { scene.input_with(mut s, e, draw, on) }
+        if play.right is .Some(at) { recall.look.click_right(mut scene, mut s, at, draw, on) }
         if play.on() { scene.invalidate() }
         recall.look.follow(mut scene, mut s.kit)
         let kind = scene.step_host_with(s, mut sh, draw)
