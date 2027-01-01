@@ -1,7 +1,37 @@
 namespace recall
 
 @derive(Eq, Show)
-enum Msg { Edit(str), Prev, Next, Go(u64, Option<u64>), Here, Enter(u64), Exit, Focus, Settings, Done, Recent, Set(u64, u64), Press(u64), Flip, Move(bool), Shift(bool) }
+enum Msg {
+    Edit(str)
+    Clear
+    Retry
+    Prev
+    Next
+    /// Eight rows on or back, and to an end of the list.
+    Page(bool)
+    End(bool)
+    Go(u64, Option<u64>)
+    Here
+    Enter(u64)
+    Number(u64)
+    Exit
+    Focus
+    Settings
+    Done
+    Recent
+    Recents
+    Actions
+    RowMenu { row: u64, x: f32, y: f32 }
+    Menu(recall.shadcn.MenuMsg)
+    Set(u64, u64)
+    Press(u64)
+    Flip
+    Move(bool)
+    Shift(bool)
+}
+/// What the open menu lists: the actions of a row, or earlier searches.
+@derive(Eq, Show)
+enum Lists { Row(u64), Recents }
 /// One row of the settings page, as native/settings.py wrote it.
 struct Setting { kind: str, id: str, label: str, detail: str, value: str, options: Vec<str>, icons: Vec<str> }
 /// A press this soon after the list changes was aimed at what was there before.
@@ -26,6 +56,15 @@ struct Shown {
 @derive(Eq, Show)
 enum Aim { Open(u64, u64, u64), Here, Nothing }
 struct State {
+    kit: recall.look.Kit = recall.look.Kit {}
+    /// RECALL_KIT decides the look until someone changes it here.
+    forced: bool = false
+    menu: recall.shadcn.Menu = recall.shadcn.Menu {}
+    lists: Lists = .Recents
+    /// Earlier searches, newest first: the name to show and the search itself.
+    recents: Vec<(str, str)> = []
+    /// The mouse moved last, rather than the keys. Only then do rows light up under the pointer.
+    pointing: bool = true
     dirty: bool = false
     failed: bool = false
     query: str = ""
@@ -62,10 +101,10 @@ struct State {
     follow_setting: bool = false
     /// Highlight the current settings row once arrow keys are in use.
     keys: bool = false
-    /// The control that Tab reached, so its label shows as it would under the pointer.
-    focus: ui.Id = ui.NO_KEY
     icon_names: Vec<str> = []
     icon_images: Vec<ui.ImageId> = []
+    /// The same icons without the room at their sides, 20 by 20.
+    app_images: Vec<ui.ImageId> = []
 }
 fn column(data: [u8], start: u64, n: u64) -> str {
     let a = start
@@ -77,6 +116,10 @@ fn named_icon(s: State, name: str) -> ui.ImageId {
     for i in 0..s.icon_names.len() {
         if s.icon_names[i] == name { return s.icon_images[i] }
     }
+    ui.ImageId.none()
+}
+fn app_icon(s: State, name: str) -> ui.ImageId {
+    for i in 0..s.app_images.len() { if s.icon_names[i] == name { return s.app_images[i] } }
     ui.ImageId.none()
 }
 /// The icon of one option on the settings page, or of the whole row.
@@ -96,7 +139,11 @@ fn load_icons(mut s: State, mut sh: ui.Window, index: str, sheet_path: str) need
         let end = std.bytes.next_line(data, mut at)
         let name = std.text.from_utf8_lossy(data[start..end])
         if named_icon(s, name).is_none() {
-            s.icon_images.push(sh.upload_image(sheet.view_of()[n*bytes..(n+1)*bytes], 72, 60))
+            let whole = sheet.view_of()[n*bytes..(n+1)*bytes]
+            s.icon_images.push(sh.upload_image(whole, 72, 60))
+            let app = std.bytes.Bytes.with_capacity(60 * 60 * 4)
+            for y in 0..60 { app.push_bytes(whole[(y*72+6)*4..(y*72+66)*4]) }
+            s.app_images.push(sh.upload_image(app.view_of(), 60, 60))
             s.icon_names.push(move name)
         }
         n = n + 1
@@ -212,6 +259,8 @@ fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
             detail: column(reply, start, 3), value: column(reply, start, 4), options: move options, icons: move icons
         })
     }
+    if line == "settings" && s.forced { return }
+    for row in s.rows { if row.id == "kit" { s.kit.look = recall.look.Look.named(row.value) } }
 }
 fn heading(r: Setting) -> bool { r.kind == "section" || r.kind == "error" }
 fn move_setting(mut s: State, down: bool) {
@@ -363,193 +412,9 @@ fn draw_settings(s: State, mut v: ui.View<Msg>) {
         }
     }
 }
-/// The width of a line, added up like in cut().
-fn wide_as(mut v: ui.View<Msg>, text: str) -> f32 {
-    let data = std.bytes.of_str(text)
-    let sum: f32 = 0.0
-    let at: u64 = 0
-    while at < data.len() {
-        let end = at + 1
-        while end < data.len() && (data[end] & 0xC0u8) == 0x80u8 { end += 1 }
-        sum += v.measure_text(std.text.from_utf8_lossy(data[at..end]), ui.Font {})
-        at = end
-    }
-    sum
-}
-// Text wraps, so cut each line to the room beside the actions. Blood can guess the width of
-// a long string, so add up its characters.
-fn cut(mut v: ui.View<Msg>, text: str, room: f32) -> str {
-    let font = ui.Font {}
-    let data = std.bytes.of_str(text)
-    let short = room - v.measure_text("…", font)
-    let used: f32 = 0.0
-    let kept: u64 = 0
-    let at: u64 = 0
-    while at < data.len() {
-        let end = at + 1
-        // A UTF-8 character runs until the next byte that starts one.
-        while end < data.len() && (data[end] & 0xC0u8) == 0x80u8 { end += 1 }
-        used += v.measure_text(std.text.from_utf8_lossy(data[at..end]), font)
-        if used <= short { kept = end }
-        if used > room { return "${std.text.from_utf8_lossy(data[0..kept])}…" }
-        at = end
-    }
-    text.clone()
-}
-/// The title in pieces, with a background behind each matched word.
-fn draw_title(item: recall.item.Item, top: str, ink: ui.StyleId, mut v: ui.View<Msg>) {
-    let mark = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x7a5600u32, 1.0)), radius: 3.0, corners: .Squircle })
-    // A shortened title ends in an ellipsis of three bytes.
-    let kept = if top == item.title { top.len() } else if top.len() > 3 { top.len() - 3 } else { 0u64 }
-    let from: u64 = 0
-    for m in item.marks {
-        let end = if m.to < kept { m.to } else { kept }
-        if m.from < from || m.from >= end { continue }
-        if m.from > from { v.text("plain${from}", top[from..m.from], ink) }
-        // Text ignores a background, so the box around it carries the colour.
-        v.row("mark${m.from}", ui.Box { w: .Hug, style: mark }) { mut v => v.text("word", top[m.from..end], ui.StyleId.none()) }
-        from = end
-    }
-    if from < top.len() { v.text("plain${from}", top[from..top.len()], ink) }
-}
-/// An icon with room to click, or its label when no icon was drawn.
-fn button_width(s: State, action: recall.item.Action, mut v: ui.View<Msg>) -> f32 {
-    if named_icon(s, action.icon).is_none() { v.measure_text(action.label, ui.Font {}) + 20.0 } else { 38.0 }
-}
-/// Rows that stand in for results while records load, in the same places as the results.
-fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
-    let t = ui.Theme.dark()
-    let turn = (s.now - s.since).to_f32() / 1400000000.0
-    let glow = 0.14 - 0.04 * std.f32.cos(turn * 6.2831855)
-    let card = v.style(ui.Style { bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
-    let bar = v.style(ui.Style { bg: .Some(ui.Color.over_srgb(t.surface, ui.Color.from_rgb(0xffffffu32, 1.0), glow)), radius: 4.0, corners: .Squircle })
-    for i in 0..PLACEHOLDERS {
-        v.col("wait${i}", ui.Box { h: .Fixed(recall.item.ROW), gap: 7.0, justify: .Center, pad: ui.Insets { left: 10.0 }, style: card }) { mut v =>
-            v.decorative()
-            v.col("title", ui.Box { w: .Fixed(190.0 + (i * 67 % 130).to_f32()), h: .Fixed(11.0), style: bar }) { mut _v => }
-            v.col("detail", ui.Box { w: .Fixed(120.0), h: .Fixed(8.0), style: bar }) { mut _v => }
-        }
-    }
-    if others {
-        v.row("wait${PLACEHOLDERS}", ui.Box { h: .Fixed(recall.item.ROW), align: .Center, justify: .Center }) { mut v =>
-            let look = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x3a3a42u32, 1.0)), hover_bg: .Some(ui.Color.from_rgb(0x52525bu32, 1.0)), radius: 7.0, corners: .Squircle, pad: ui.Insets { left: 12.0, right: 12.0, top: 7.0, bottom: 7.0 } })
-            v.button_styled("this-device", "Search this device only", look, .Here)
-        }
-    }
-}
-fn draw(s: State, mut v: ui.View<Msg>) {
-    if s.settings { draw_settings(s, mut v); return }
-    v.key(.Char { ch: 44u32 }, ui.Mods { cmd: true }, .Settings)
-    // These also work when a button has focus. Return is left to that button.
-    v.key(.Down, ui.Mods {}, .Next)
-    v.key(.Up, ui.Mods {}, .Prev)
-    v.key(.Escape, ui.Mods {}, .Exit)
-    let t = ui.Theme.dark()
-    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets { left: 18.0, right: 18.0, top: 36.0, bottom: 16.0 } })
-    // The same colours as native/search.rs.
-    let normal = v.style(ui.Style { bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
-    let normal_over = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x3a3a44u32, 1.0)), radius: 9.0, corners: .Squircle })
-    let selected = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x284779u32, 1.0)), radius: 9.0, corners: .Squircle })
-    let selected_over = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x33598fu32, 1.0)), radius: 9.0, corners: .Squircle })
-    let chip = v.style(ui.Style { bg: .Some(t.bg), hover_bg: .Some(ui.Color.from_rgb(0x52525bu32, 1.0)), inherit_hover: true, radius: 6.0, corners: .Squircle })
-    let label = v.style(ui.Style { bg: .Some(t.bg), radius: 6.0, corners: .Squircle })
-    let muted = v.style(ui.Style { color: .Some(t.muted) })
-    let hint = ""
-    v.col("root", ui.Box { h: .Fill, gap: 6.0, style: root }) { mut v =>
-        v.row("header",ui.Box { h: .Fixed(50.0), gap: 8.0, align: .Center }) { mut v =>
-            v.field("search", "Search threads and files", s.query, ui.FieldSpec { h: .Fixed(50.0), font: .Some(ui.Font.sized(19.0, ui.FACE_SEMIBOLD)) }, |move value| .Edit(move value))
-            // Keys go to the focused control first, so the field has to pass these on itself.
-            if !s.dirty && s.loading is .None && s.picked < s.hits.len() && s.hits[s.picked].actions.len() > 0 && s.hits[s.picked].actions[0].label == "Complete" {
-                v.on_key(.Tab, ui.Mods {}, .Enter(0))
-            }
-            v.on_key(.Enter, ui.Mods {}, .Enter(0))
-            v.on_key(.Enter, ui.Mods { opt: true }, .Enter(1))
-            v.on_key(.Down, ui.Mods {}, .Next)
-            v.on_key(.Up, ui.Mods {}, .Prev)
-            v.on_key(.Escape, ui.Mods {}, .Exit)
-            v.button("recent","Recent",.Recent)
-            v.button("settings","Settings",.Settings)
-        }
-        v.scroll("results",ui.Box { h: .Fill, pad: ui.Insets.all(recall.item.INSET) }) { mut v =>
-        if s.loading is .Some(others) { placeholders(s, others, mut v) }
-        for i in 0..s.hits.len() {
-            let item = s.hits[i]
-            let why = item.missing.clone()
-            let over = v.hover_within(v.scope_id().child("row${i}"))
-            let style = if i == s.picked { if over { selected_over } else { selected } } else if over { normal_over } else { normal }
-            let ink = if why.is_empty() { ui.StyleId.none() } else { muted }
-            v.stack("row${i}", ui.Box { h: .Fixed(recall.item.ROW) }) { mut v =>
-                v.row("line", ui.Box { h: .Fixed(recall.item.ROW), align: .Center, pad: ui.Insets { right: 6.0 }, style: style }) { mut v =>
-                    // Window padding 36, title padding 18, row padding 6 and 8 for rounding, then the buttons.
-                    let room = v.width() - 68.0
-                    // The name of the button under the pointer or with focus. It sits in the row,
-                    // because the list would cut off anything that hangs out of the last one.
-                    let tip = ""
-                    for j in 0..item.actions.len() {
-                        room -= button_width(s, item.actions[j], mut v)
-                        let id = v.scope_id().child("action${i}-${j}")
-                        if v.hover_within(id) || s.focus == id {
-                            tip = item.says(j)
-                            if item.actions[j].label == "Details" { hint = why.clone() }
-                        }
-                    }
-                    let tip_width = if tip.is_empty() { 0.0 } else { wide_as(mut v, tip) + 20.0 }
-                    room -= tip_width
-                    let top = cut(mut v, item.title, room)
-                    let below = cut(mut v, item.details(), room)
-                    v.col("item${i}", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets { left: 10.0, right: 8.0 } }) { mut v =>
-                        v.on_click(.Go(i, .None))
-                        v.describe_label("${top}\n${below}")
-                        v.row("title", ui.Box { w: .Hug }) { mut v => draw_title(item, top, ink, mut v) }
-                        v.text("detail", below, ui.StyleId.none())
-                    }
-                    if !why.is_empty() && v.hover_within(v.scope_id().child("item${i}")) { hint = why.clone() }
-                    if !tip.is_empty() {
-                        v.row("tip", ui.Box { w: .Fixed(tip_width), h: .Fixed(24.0), align: .Center, justify: .Center, style: label }) { mut v =>
-                            v.text("name", tip, ui.StyleId.none())
-                            v.decorative()
-                        }
-                    }
-                    for j in 0..item.actions.len() {
-                        {
-                            let action = item.actions[j].label.clone()
-                            let key = "action${i}-${j}"
-                            let image = named_icon(s, item.actions[j].icon)
-                            let wide = button_width(s, item.actions[j], mut v)
-                            // The buttons fill the row's height and touch, so there is no gap to miss.
-                            v.row(key, ui.Box { w: .Fixed(wide), h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                                v.on_click(.Go(i, .Some(j)))
-                                v.describe_label(item.says(j))
-                                v.row("chip", ui.Box { w: .Fixed(wide - 4.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: chip }) { mut v =>
-                                    if image.is_none() {
-                                        v.text("label", action, ui.StyleId.none())
-                                    } else {
-                                        v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image)
-                                    }
-                                    v.decorative()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        }
-        if hint.is_empty() {
-            hint = "↑ ↓  Navigate"
-            if s.picked < s.hits.len() {
-                let actions = s.hits[s.picked].actions
-                if actions.len() > 0 { hint = "${hint}     Return  ${actions[0].label}" }
-                if actions.len() > 1 { hint = "${hint}     ⌥ Return  ${actions[1].label}" }
-            }
-        }
-        // Always two lines high, so a long reason doesn't move the list.
-        v.col("footer", ui.Box { h: .Fixed(36.0) }) { mut v => v.text("hint", hint, muted) }
-        if s.hits.len() == 0 && s.loading is .None { v.text("none", if s.failed { "Search unavailable" } else { "No matches" }, muted) }
-    }
-}
-fn search_field() -> ui.Id { ui.key("root").child("header").child("search") }
-fn results_list() -> ui.Id { ui.key("root").child("results") }
+fn page() -> ui.Id { ui.key("root").child("page") }
+fn search_field() -> ui.Id { page().child("header").child("search") }
+fn results_list() -> ui.Id { page().child("results") }
 /// Scroll just far enough to show the whole picked row.
 fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     if !s.follow || s.settings { return }
@@ -567,7 +432,7 @@ fn follow_setting(mut scene: ui.Scene<Msg>, mut s: State) {
     let i = s.setting
     let start = i
     while start > 0 && !heading(s.rows[start-1]) { start = start - 1 }
-    let list = ui.key("settings-page").child("rows")
+    let list = ui.key("root").child("settings-page").child("rows")
     let .Some(row) = scene.rect_of(list.child("group${start}").child("setting${i}")) else { return }
     let .Some(view) = scene.rect_of(list) else { return }
     let .Some(range) = scene.scroll_range_of(list) else { s.follow_setting = false; return }
@@ -584,9 +449,9 @@ fn choose(mut s: State, number: u64, hits: Vec<recall.item.Item>, row: u64, acti
     let all = label == "Show all" || label == "Complete"
     s.target = if all { "show:${number}/${row}" } else { "${number}/${row}:${alt}" }
 }
-/// Queue an action of the picked row.
-fn enter(mut s: State, action: u64) {
-    let (number, hits, row) = (s.number, s.hits.clone(), s.picked)
+/// Queue an action of a row that is on screen.
+fn run(mut s: State, row: u64, action: u64) {
+    let (number, hits) = (s.number, s.hits.clone())
     choose(mut s, number, hits, row, action)
 }
 /// What a press at this time on a row that is on screen now was aimed at.
@@ -635,9 +500,8 @@ fn click(mut s: State, row: u64, button: Option<u64>) {
             choose(mut s, number, hits, was, action)
         }
         .Here => {
-            s.query = std.text.trim("${std.text.trim(s.query)} device:this")
-            s.dirty = true
-            s.waiting = .None
+            let query = std.text.trim("${std.text.trim(s.query)} device:this")
+            search_for(mut s, query)
         }
         .Nothing => {}
     }
@@ -647,19 +511,80 @@ fn press_changed(mut s: State, down: bool, spot: f32) {
     s.held = down
     if down { s.pressed = .Some(s.now); s.released = .None; s.spot = spot } else { s.released = .Some(s.now) }
 }
+/// Run this search on the next turn of the window loop.
+fn search_for(mut s: State, move query: str) {
+    s.query = move query
+    s.dirty = true
+    s.waiting = .None
+}
+fn pick(mut s: State, row: u64) {
+    s.picked = row
+    s.follow = true
+    s.pointing = false
+}
+/// The lines of the open menu, and the number each gives back.
+fn menu_items(s: State) -> Vec<recall.shadcn.MenuItem> {
+    let out: Vec<recall.shadcn.MenuItem> = []
+    match s.lists {
+        .Row(row) => {
+            if row >= s.hits.len() { return out }
+            for i in 0..s.hits[row].actions.len() { out.push(recall.shadcn.MenuItem { label: s.hits[row].says(i), id: i, shortcut: "⌘${i + 1}" }) }
+        }
+        .Recents => {
+            out.push(recall.shadcn.menu_label(if s.recents.len() == 0 { "No recent searches" } else { "Recent searches" }))
+            for i in 0..s.recents.len() { out.push(recall.shadcn.MenuItem { label: s.recents[i].0.clone(), id: i }) }
+        }
+    }
+    out
+}
+fn turn(mut m: recall.shadcn.Menu, mut k: recall.look.Kit, items: [recall.shadcn.MenuItem], msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+    cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Menu(move m) }) { mut c => m.on(mut k, items, msg, mut c) }
+}
+fn menu(mut s: State, msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
+    let items = menu_items(s)
+    // Typing goes on in the search box, whatever the menu opened from.
+    if s.menu.open { s.menu.back = search_field() }
+    let chosen = turn(mut s.menu, mut s.kit, items, msg, mut cmds)
+    let .Some(i) = chosen else { return }
+    match s.lists {
+        .Row(row) => run(mut s, row, i)
+        .Recents => { let query = s.recents[i].1.clone(); search_for(mut s, move query) }
+    }
+}
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     let n = s.hits.len()
     match move msg {
-        .Edit(value) => { s.query = move value; s.dirty = true; s.waiting = .None }
-        .Next => { if n > 0 { s.picked = (s.picked + 1) % n; s.follow = true }; cmds.focus(search_field()) }
-        .Prev => { if n > 0 { s.picked = (s.picked + n - 1) % n; s.follow = true }; cmds.focus(search_field()) }
+        .Edit(value) => search_for(mut s, move value)
+        .Clear => { search_for(mut s, ""); cmds.focus(search_field()) }
+        .Retry => { s.dirty = true; cmds.focus(search_field()) }
+        .Next => { if n > 0 { pick(mut s, (s.picked + 1) % n) }; cmds.focus(search_field()) }
+        .Prev => { if n > 0 { pick(mut s, (s.picked + n - 1) % n) }; cmds.focus(search_field()) }
+        // These stop at the ends instead of starting over.
+        .Page(down) => { if n > 0 { pick(mut s, if down { std.num.min(s.picked + 8, n - 1) } else if s.picked > 8 { s.picked - 8 } else { 0u64 }) } }
+        .End(last) => { if n > 0 { pick(mut s, if last { n - 1 } else { 0u64 }) } }
         .Go(i, button) => { click(mut s, i, button); cmds.focus(search_field()) }
         .Here => { click(mut s, PLACEHOLDERS, .None); cmds.focus(search_field()) }
         // Return always means the latest search, so it waits if the results are not there yet.
-        .Enter(alt) => { if s.dirty || s.loading is .Some(_) { s.waiting = .Some(alt) } else { enter(mut s, alt) } }
+        .Enter(alt) => { if s.dirty || s.loading is .Some(_) { s.waiting = .Some(alt) } else { let row = s.picked; run(mut s, row, alt) } }
+        .Number(i) => {
+            let row = if s.menu.open && s.lists is .Row(row) { row } else { s.picked }
+            if row < n && i < s.hits[row].actions.len() {
+                if s.menu.open { menu(mut s, .Close, mut cmds) }
+                if row == s.picked && (s.dirty || s.loading is .Some(_)) { s.waiting = .Some(i) } else { run(mut s, row, i) }
+            }
+        }
         .Focus => cmds.focus(search_field())
         .Settings => { s.target = "settings" }
-        .Recent => { s.target = "recent"; cmds.focus(search_field()) }
+        .Recent => { if s.menu.open { menu(mut s, .Close, mut cmds) } else { s.target = "recents" } }
+        .Recents => { s.lists = .Recents; menu(mut s, .Toggle(page().child("header").child("buttons").child("recent")), mut cmds) }
+        .Actions => {
+            if s.menu.open { menu(mut s, .Close, mut cmds) }
+            else if s.picked < n && s.hits[s.picked].actions.len() > 0 { s.lists = .Row(s.picked); menu(mut s, .Toggle(page().child("footer").child("actions")), mut cmds) }
+        }
+        .RowMenu { row, x, y } => {
+            if row < n && s.hits[row].actions.len() > 0 { s.lists = .Row(row); menu(mut s, .Spot { from: results_list(), x, y }, mut cmds) }
+        }
+        .Menu(m) => menu(mut s, m, mut cmds)
         .Done => {
             s.settings = false
             cmds.focus(search_field())
@@ -683,7 +608,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
                 }
             }
         }
-        .Exit => { if s.query.is_empty() { cmds.quit() } else { s.query = ""; s.dirty = true; s.waiting = .None } }
+        .Exit => { if s.query.is_empty() { cmds.quit() } else { search_for(mut s, "") } }
     }
     move cmds
 }
@@ -699,12 +624,17 @@ fn send(mut s: State, mut child: std.sys.IoChild) {
         move_setting(mut s, true)
     } else if line.starts_with("set\t") {
         ask_settings(mut s, mut child, line)
-    } else if line == "recent" || line.starts_with("show:") {
+    } else if line == "recents" {
+        s.recents.clear()
+        let reply = ask(mut child, "\t${line}\n", 300000000000u64) ?? ""
+        for row in std.text.split(reply, "\n") {
+            let parts = std.text.split(row, "\t")
+            if parts.len() == 2 { s.recents.push((parts[0].clone(), parts[1].clone())) }
+        }
+    } else if line.starts_with("show:") {
         let query = ask(mut child, "\t${line}\n", 300000000000u64) ?? ""
         if query.len() > 1 {
-            s.query = std.text.from_utf8_lossy(std.bytes.of_str(query)[0..query.len()-1])
-            s.dirty = true
-            s.waiting = .None
+            search_for(mut s, std.text.from_utf8_lossy(std.bytes.of_str(query)[0..query.len()-1]))
         }
     } else {
         let _ = try { child.write_all(std.bytes.of_str("\t${line}\n"))?; true } catch { std.sys.IoError { .. } => false }
@@ -723,7 +653,8 @@ fn refresh(mut s: State, mut child: std.sys.IoChild) -> bool {
     s.now = now
     if s.loading is .None && s.waiting is .Some(alt) {
         s.waiting = .None
-        enter(mut s, alt)
+        let row = s.picked
+        run(mut s, row, alt)
         if !s.target.is_empty() { send(mut s, mut child) }
     }
     true
@@ -762,30 +693,36 @@ fn test_loading(mut s: State, mut child: std.sys.IoChild) -> bool {
     if s.loading is .Some(_) || s.failed || s.hits.len() == 0 { return false }
     true
 }
-fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui.WindowHost, std.sys.Fs } {
-    let sh = ui.Window.open(750.0, 592.0, "Findhound · Blood", .Dark, .Standard {})
+fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, look: str, move play: recall.look.Play) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
+    let sh = ui.Window.open(size.w, size.h, "Findhound · Blood", if s.kit.dark { .Dark } else { .Light }, .Standard { unified_toolbar: true, min_w_pt: 560.0, min_h_pt: 320.0 })
     if !sh.is_open() { return 2u8 }
     defer sh.close()
     load_icons(mut s, mut sh, "${icons}/index.txt", "${icons}/sheet.rgba")
-    let scene = ui.Scene.new<Msg>(750.0, 592.0)
+    let scene = ui.Scene.new<Msg>(size.w, size.h)
+    if s.kit.still { scene.prefer(.Reduced) }
     let ev = std.buf.filled<ui.engine.HostEvent>(1, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     ui.dispatch_with(mut scene, mut s, .Focus, draw, on)
     let open = true
     while open {
         s.now = std.perf.now_ns()
         s.scroll = scene.scroll_of(results_list())
+        for e in play.next() { scene.input_with(mut s, e, draw, on) }
+        if play.right is .Some(at) { recall.look.click_right(mut scene, mut s, at, draw, on) }
+        if play.on() { scene.invalidate() }
         if !s.target.is_empty() {
+            let recents = s.target == "recents"
             send(mut s, mut child)
+            if recents { ui.dispatch_with(mut scene, mut s, .Recents, draw, on) }
             // Opening settings, or adding a browser there, can draw icons for new apps.
             if s.settings { load_icons(mut s, mut sh, "${icons}/apps.txt", "${icons}/apps.rgba") }
             scene.invalidate()
         }
         if refresh(mut s, mut child) { scene.invalidate() }
-        let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
-        if focus != s.focus { s.focus = focus; scene.invalidate() }
+        recall.look.follow(mut scene, mut s.kit)
         follow(mut scene, mut s)
         follow_setting(mut scene, mut s)
         let kind = scene.step_host_with(s, mut sh, draw)
+        recall.look.hide_focus_ring(mut scene)
         if !(kind is ui.engine.FrameKind.Idle) {
             let _ = sh.present(mut scene, kind, scene.wants_frame())
         }
@@ -801,23 +738,45 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui
                 let top = if scene.rect_of(results_list()) is .Some(r) { r.y } else { 0.0 }
                 press_changed(mut s, true, ev[0].b.to_f32() / 16.0 - top)
             } else if kind == ui.engine.EV_UP || kind == ui.engine.EV_BLUR { press_changed(mut s, false, 0.0) }
+            else if kind == ui.engine.EV_MOVE || kind == ui.engine.EV_SCROLL {
+                // Rows that move under a resting pointer do not light up.
+                if !s.pointing { s.pointing = true; scene.invalidate() }
+            } else if kind == ui.engine.EV_FOCUS {
+                let was = s.kit.dark
+                appearance(mut s, look)
+                if s.kit.dark != was { let _ = sh.set_theme(if s.kit.dark { .Dark } else { .Light }) }
+                if s.kit.still { scene.prefer(.Reduced) } else { scene.prefer(.Full) }
+                scene.invalidate()
+            }
         }
     }
     0u8
 }
+/// Follow the Mac's light or dark mode and Reduce Motion. RECALL_LOOK overrides the first.
+fn appearance(mut s: State, look: str) needs { std.sys.Process } {
+    let system = recall.look.ask_system()
+    s.kit.dark = if look.is_empty() { system.dark } else { look != "light" }
+    s.kit.still = system.reduced
+}
+/// A size such as 900x700.
+fn size_of(text: str) -> ui.Size {
+    let x = try { std.text.find(text, "x")? } catch { std.NotFound { .. } => return ui.Size { w: 760.0, h: 600.0 } }
+    let w = try { std.num.parse_f32(text[0..x])? } catch { std.Malformed { .. } => 760.0 }
+    let h = try { std.num.parse_f32(text[x+1..text.len()])? } catch { std.Malformed { .. } => 600.0 }
+    ui.Size { w, h }
+}
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let look = std.sys.Env.var("RECALL_LOOK") ?? ""
+    let forced = std.sys.Env.var("RECALL_KIT") ?? ""
+    let size = size_of(std.sys.Env.var("RECALL_SIZE") ?? "")
+    let play = recall.look.Play.new(std.sys.Env.var("RECALL_PLAY") ?? "")
+    let s = State { query: std.sys.Env.var("RECALL_QUERY") ?? "", now: std.perf.now_ns(), forced: !forced.is_empty() }
+    s.kit.look = recall.look.Look.named(forced)
     if (std.sys.Env.var("RECALL_VIEW") ?? "") == "kit" {
-        let system = recall.look.ask_system()
-        let light = std.sys.Env.var("RECALL_LOOK") ?? ""
-        let dark = if light.is_empty() { system.dark } else { light != "light" }
-        let kit = recall.look.Kit { look: recall.look.Look.named(std.sys.Env.var("RECALL_KIT") ?? ""), dark, still: system.reduced }
-        let page = recall.gallery.page_named(kit.look, std.sys.Env.var("RECALL_PAGE") ?? "")
-        let s = recall.gallery.State { kit: move kit, page }
-        let size = std.sys.Env.var("RECALL_SIZE") ?? "900x700"
-        let x = try { std.text.find(size, "x")? } catch { std.NotFound { .. } => 0u64 }
-        let w = try { std.num.parse_f32(size[0..x])? } catch { std.Malformed { .. } => 900.0 }
-        let h = try { std.num.parse_f32(size[x+1..size.len()])? } catch { std.Malformed { .. } => 700.0 }
-        return provide { ui.WindowHost } { recall.gallery.window(mut s, w, h, recall.look.Play.new(std.sys.Env.var("RECALL_PLAY") ?? "")) }
+        appearance(mut s, look)
+        let page = recall.gallery.page_named(s.kit.look, std.sys.Env.var("RECALL_PAGE") ?? "")
+        let g = recall.gallery.State { kit: s.kit.clone(), page }
+        return provide { ui.WindowHost } { recall.gallery.window(mut g, size.w, size.h, move play) }
     }
     let home = std.sys.Env.var("HOME") ?? ""
     let process = std.sys.command("${home}/Library/Application Support/Recall/target/release/finder")
@@ -826,7 +785,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     let child = try { std.sys.spawn_io(process, std.sys.SpawnOptions.piped())? } catch {
         std.sys.IoError { .. } => return 3u8
     }
-    let s = State { query: std.sys.Env.var("RECALL_QUERY") ?? "", now: std.perf.now_ns() }
+    appearance(mut s, look)
+    if !s.forced { s.kit.look = recall.look.Look.named(std.text.trim(ask(mut child, "\tkit\n", 10000000000u64) ?? "")) }
     update(mut s, mut child)
     if (std.sys.Env.var("RECALL_VIEW") ?? "") == "settings" { s.target = "settings" }
     let code = 0u8
@@ -854,7 +814,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     } else if (std.sys.Env.var("RECALL_LOADS") ?? "") == "1" {
         if !test_loading(mut s, mut child) { code = 8u8 }
     } else {
-        code = provide { ui.WindowHost } { window(mut s, mut child, "${home}/Library/Application Support/Recall/local/icons") }
+        code = provide { ui.WindowHost } { window(mut s, mut child, "${home}/Library/Application Support/Recall/local/icons", size, look, move play) }
     }
     child.close_stdin()
     let _ = try child.wait()

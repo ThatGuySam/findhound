@@ -21,6 +21,9 @@ pub struct ButtonSpec {
     open: bool = false
     /// Replaces the label's and icons' color.
     ink: Option<ui.Color> = .None
+    /// Replaces the color at rest, and the fill under the pointer.
+    rest: Option<ui.Color> = .None
+    lit: Option<ui.Color> = .None
     /// Which corners are round and which sides have a border, for groups.
     place: Place = .Alone
     /// Fill the width instead of hugging the label.
@@ -77,6 +80,8 @@ pub fn button_with<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: 
     let (height, side, near, gap, icon_size, text_size) = metrics(spec.size)
     let hot = hover(mut v, id, key, spec.open, spec.disabled)
     let (fill, fill_hot, ink, ink_hot) = paints(t, spec.variant)
+    fill_hot = spec.lit ?? fill_hot
+    ink = spec.rest ?? ink
     let focused = k.focused(id)
     let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
     let back = t.fade(recall.look.mix(fill, fill_hot, hot), dim)
