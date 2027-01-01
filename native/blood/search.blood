@@ -230,7 +230,7 @@ fn command_item(s: State, i: u64, image: ui.ImageId, date: bool, width: f32, mut
         v.describe_label("${item.title}, ${item.source}")
         v.describe(if picked { ui.SELECTED } else { 0u8 }, item.missing)
         if image.is_none() { tile(t.on(back), item, mut v) } else { findhound.swift.app_icon(mut v, "icon", image, !item.missing.is_empty()) }
-        words(s, t.on(back), item, room, mut v)
+        words(s, t.on(back), item, room, picked, mut v)
         v.row("end", ui.Box { w: .Fixed(buttons), h: .Fill, gap: 2.0, align: .Center, justify: .End }) { mut v =>
             if lit { for j in 0..item.actions.len() { row_button(s, i, j, t.on(back), picked, mut v) } }
             else if date && !item.age.is_empty() { findhound.look.words(mut v, "when", findhound.item.when(item.age), ui.Font.sized(12.0, ui.FACE_REGULAR), t.muted_foreground) }
@@ -251,8 +251,10 @@ fn tile(t: findhound.shadcn.Theme, item: findhound.item.Item, mut v: ui.View<Msg
     let look = v.style(ui.Style { bg: .Some(t.accent), border_w: 1.0, border: .Some(t.on(t.accent).border), radius: findhound.shadcn.SM })
     v.row("icon", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: look }) { mut v => findhound.look.lucide(mut v, "icon", icon, 16.0, t.on(t.accent).fade(t.foreground, if item.missing.is_empty() { 1.0 } else { 0.5 })) }
 }
+/// What shows on a row: the accent would not show on the accent of the selected one.
+fn raised(s: State, t: findhound.shadcn.Theme, picked: bool) -> ui.Color { if picked { t.fade(t.foreground, if s.kit.dark { 0.10 } else { 0.08 }) } else { t.accent } }
 /// Title, the words around the match, and details.
-fn words(s: State, t: findhound.shadcn.Theme, item: findhound.item.Item, room: f32, mut v: ui.View<Msg>) {
+fn words(s: State, t: findhound.shadcn.Theme, item: findhound.item.Item, room: f32, picked: bool, mut v: ui.View<Msg>) {
     // shadcn has no mark, so this keeps to its neutral colors.
     let marker = findhound.swift.Theme { mark: t.fade(t.foreground, if s.kit.dark { 0.25 } else { 0.15 }), ..findhound.swift.theme(s.kit.dark) }
     let (large, small) = (ui.Font.sized(14.0, ui.FACE_MEDIUM), ui.Font.sized(12.0, ui.FACE_REGULAR))
@@ -267,7 +269,7 @@ fn words(s: State, t: findhound.shadcn.Theme, item: findhound.item.Item, room: f
             if !item.open.is_empty() {
                 let text = "Live in ${item.open}"
                 left -= v.measure_text(text, small) + 36.0
-                findhound.shadcn.badge(mut v, s.kit, t, "open", text, findhound.shadcn.BadgeSpec { variant: .Secondary, dot: .Some(findhound.look.rgb(0x22c55eu32)), height: 18.0 })
+                findhound.shadcn.badge(mut v, s.kit, t, "open", text, findhound.shadcn.BadgeSpec { variant: .Secondary, fill: .Some(raised(s, t, picked)), dot: .Some(findhound.look.rgb(0x22c55eu32)), height: 18.0 })
             }
             if !item.missing.is_empty() && item.source != "Findhound" {
                 left -= v.measure_text("File missing", small) + 42.0
@@ -281,8 +283,7 @@ fn words(s: State, t: findhound.shadcn.Theme, item: findhound.item.Item, room: f
 fn row_button(s: State, i: u64, j: u64, t: findhound.shadcn.Theme, picked: bool, mut v: ui.View<Msg>) {
     let action = s.hits[i].actions[j]
     let (_, icon) = symbols(s, action)
-    // The accent would not show on the selected row, which has that color.
-    let lit = if picked { t.fade(t.foreground, if s.kit.dark { 0.10 } else { 0.08 }) } else { t.accent }
+    let lit = raised(s, t, picked)
     findhound.shadcn.button_with(mut v, s.kit, t, "action${j}", s.hits[i].says(j), findhound.shadcn.ButtonSpec { variant: .Ghost, size: .IconSm, icon, rest: .Some(t.muted_foreground), lit: .Some(lit) }, .Go(i, .Some(j))) { mut v =>
         if icon is .None { v.image("icon", ui.Size { w: 24.0, h: 20.0 }, named_icon(s, action.icon)) }
     }
