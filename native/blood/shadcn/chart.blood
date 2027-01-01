@@ -172,7 +172,7 @@ fn spans(now: Vec<Vec<f32>>, stack: ChartStack) -> Vec<Vec<(f32, f32)>> {
     }
     out
 }
-fn reach(all: Vec<Vec<(f32, f32)>>) -> (f32, f32, f32) {
+fn span(all: Vec<Vec<(f32, f32)>>) -> (f32, f32, f32) {
     let (low, high): (f32, f32) = (0.0, 0.0)
     for row in all { for (_, to) in row { low = std.f32.min(low, to); high = std.f32.max(high, to) } }
     nice(low, high)
@@ -237,7 +237,7 @@ fn split(text: str) -> Vec<str> {
     }
     out
 }
-fn short(text: str, letters: u64) -> str {
+fn abbreviated(text: str, letters: u64) -> str {
     if letters == 0 { return text.clone() }
     let out = ""
     let all = split(text)
@@ -526,7 +526,7 @@ fn slopes(ys: Vec<f32>, curve: ChartCurve) -> Vec<f32> {
     for back in 1..n { let i = n - 1 - back; out[i] -= over[i] * out[i+1] }
     out
 }
-fn trace(xs: Vec<f32>, ys: Vec<f32>, curve: ChartCurve) -> Vec<Piece> {
+fn curved(xs: Vec<f32>, ys: Vec<f32>, curve: ChartCurve) -> Vec<Piece> {
     let out: Vec<Piece> = []
     if xs.len() < 2 { return out }
     let steep = if curve == .Natural || curve == .Monotone { slopes(ys, curve) } else { [] }
@@ -645,7 +645,7 @@ pub fn line_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: s
     let n = d.points.len()
     let grow = enter(mut v, k, 1500.0)
     let all = spans(moving(mut v, d, 1500.0), line.stack)
-    let (low, high, step) = reach(spans(goals(d), line.stack))
+    let (low, high, step) = span(spans(goals(d), line.stack))
     let left = if line.numbers { side_numbers(mut v, low, step) } else { 12.0 }
     let top: f32 = if line.labels { 24.0 } else { 5.0 }
     let room = ui.Rect.new(left, top, size.w - left - 12.0, size.h - top - 35.0 - legend_room(mut v, d, spec))
@@ -665,14 +665,14 @@ pub fn line_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: s
     plane.grid(mut v, t, true, line.numbers)
     let over: Option<u64> = if spot is .Some(s) && s.at < n { .Some(s.at) } else { .None }
     if spec.cursor && over is .Some(i) { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(xs[i] - 0.5, room.y, 1.0, room.h), fill: t.border }) }
-    for i in 0..n { write(mut v, short(d.points[i].category, line.letters), xs[i], room.y + room.h + 18.0, .Center, t.muted_foreground) }
+    for i in 0..n { write(mut v, abbreviated(d.points[i].category, line.letters), xs[i], room.y + room.h + 18.0, .Center, t.muted_foreground) }
     // The floor comes first, so the curve below a stacked one is the one before it.
-    let curves: Vec<Vec<Piece>> = [trace(xs, floor, line.curve)]
+    let curves: Vec<Vec<Piece>> = [curved(xs, floor, line.curve)]
     let tops: Vec<Vec<f32>> = []
     for s in 0..d.series.len() {
         let ys: Vec<f32> = []
         for i in 0..n { ys.push(plane.at(all[s][i].1)) }
-        let curve = trace(xs, ys, line.curve)
+        let curve = curved(xs, ys, line.curve)
         let ink = d.series[s].color
         if line.fill != .None {
             let under = curves[if line.stack == .None { 0u64 } else { s }].clone()
@@ -716,9 +716,9 @@ pub fn bar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: st
     let grow = enter(mut v, k, 400.0)
     let stack = if bar.stack { ChartStack.Stacked } else { ChartStack.None }
     let all = spans(moving(mut v, d, 400.0), stack)
-    let (low, high, step) = reach(spans(goals(d), stack))
+    let (low, high, step) = span(spans(goals(d), stack))
     let names: Vec<str> = []
-    for p in d.points { names.push(short(p.category, bar.letters)) }
+    for p in d.points { names.push(abbreviated(p.category, bar.letters)) }
     let ends = bar.labels == .Value || bar.labels == .Both
     let left = if bar.flat && bar.names { left_of(mut v, names) } else if bar.numbers && !bar.flat { side_numbers(mut v, low, step) } else { 5.0 }
     let top: f32 = if ends && !bar.flat { 20.0 } else { 5.0 }
@@ -865,7 +865,7 @@ pub fn radar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: 
     let n = d.points.len()
     let grow = enter(mut v, k, 1500.0)
     let now = moving(mut v, d, 1500.0)
-    let (_, high, _) = reach(spans(goals(d), .None))
+    let (_, high, _) = span(spans(goals(d), .None))
     let (middle, far) = around(size, legend_room(mut v, d, spec))
     // Less than in Recharts where a name would not fit beside it.
     let outer = far * 0.8
