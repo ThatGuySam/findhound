@@ -109,7 +109,7 @@ extension Model {
 /// The apps from last time, so that the buttons are there when the window opens.
 enum SavedApps {
     private static let key = "chatApps"
-    private static let sample = ProcessInfo.processInfo.environment["RECALL_DEMO"] == "1"
+    private static let sample = ProcessInfo.processInfo.environment["FINDHOUND_DEMO"] == "1"
 
     static func load() -> [ChatApp] {
         guard !sample, let data = UserDefaults.standard.data(forKey: key) else { return [] }

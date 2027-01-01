@@ -1,6 +1,6 @@
 # Rebuilding the whole index at memory speed
 
-December 31, 2026. Question: can Recall rebuild from scratch in tens of milliseconds for 206 MB of text?
+December 31, 2026. Question: can Findhound rebuild from scratch in tens of milliseconds for 206 MB of text?
 
 ## Short answer
 
@@ -23,7 +23,7 @@ Real tools are far from it:
 - [Scry](https://web.stanford.edu/~kaicui/projects/scry): 0.38 GB/s on 16 AMD cores, for the harder job of indexing every trigram.
 - [A Rust 1BRC entry on an M1 Max](https://github.com/kahlstrm/brc-rs): about 3.7 GB/s including reading, or 1.5% of that chip's [243 GB/s](https://at-web1.www.anandtech.com/show/17024/apple-m1-max-performance-review/2). At that rate, 206 MB takes 56 ms.
 
-Recall's index is much simpler than Scry's, so I infer the second is the fairer guide.
+Findhound's index is much simpler than Scry's, so I infer the second is the fairer guide.
 
 ## What the code shows
 
@@ -70,4 +70,4 @@ Time steps 3 to 5 on text already in memory, on this machine, with 1 and 4 threa
 
 ## Receipt
 
-45 links and 27 code files read, 6 of them Recall's own. 28 sites. Skill: chat edition of ae2ec0c. Counted by my own script. Many pages were seen as extracts. No second-agent review, as the brief ruled out agents. Not read: Hacker News item 45118111 (fetch limit). Unknown: page fault cost on Macs, word and posting counts in the real data. Saved only, not committed.
+45 links and 27 code files read, 6 of them Findhound's own. 28 sites. Skill: chat edition of ae2ec0c. Counted by my own script. Many pages were seen as extracts. No second-agent review, as the brief ruled out agents. Not read: Hacker News item 45118111 (fetch limit). Unknown: page fault cost on Macs, word and posting counts in the real data. Saved only, not committed.

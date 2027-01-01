@@ -28,6 +28,7 @@ pub struct Item {
     pub info: list::Info,
     key: String,
 }
+#[derive(Clone, Default)]
 pub struct Setting {
     pub kind: String,
     pub id: String,
@@ -158,8 +159,11 @@ impl Search {
         // The packaged app has the finder beside it. Development builds use the checkout.
         let beside = std::env::current_exe().map(|p| p.with_file_name("finder"));
         let path = beside.ok().filter(|p| p.is_file()).unwrap_or_else(|| {
-            std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
-                .join("Library/Application Support/Recall/target/release/finder")
+            let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+            let new = home.join("findhound/target/release/finder");
+            // Where the checkout was before the new name.
+            let old = home.join("Library/Application Support/Recall/target/release/finder");
+            if old.is_file() && !new.is_file() { old } else { new }
         });
         let mut process = Command::new(path)
             .args(["palette", "--retry"])
@@ -191,11 +195,11 @@ impl Search {
             pressed_y: None,
         };
         // Start in a given state, for offscreen renders. See demo/record.py.
-        s.filter(&std::env::var("RECALL_QUERY").unwrap_or_default());
-        if std::env::var("RECALL_VIEW").as_deref() == Ok("settings") {
+        s.filter(&std::env::var("FINDHOUND_QUERY").unwrap_or_default());
+        if std::env::var("FINDHOUND_VIEW").as_deref() == Ok("settings") {
             s.open_settings();
         }
-        for key in std::env::var("RECALL_KEYS")
+        for key in std::env::var("FINDHOUND_KEYS")
             .unwrap_or_default()
             .split_whitespace()
         {
@@ -333,7 +337,10 @@ impl Search {
     }
     pub fn can_complete(&self) -> bool {
         self.loading.is_none()
-            && self.hits.get(self.pos).and_then(|item| item.actions.first())
+            && self
+                .hits
+                .get(self.pos)
+                .and_then(|item| item.actions.first())
                 .is_some_and(|a| a == "Complete")
     }
 
@@ -504,7 +511,7 @@ impl Search {
         }
     }
     pub fn probe() -> bool {
-        if std::env::var_os("RECALL_PROBE").is_none() {
+        if std::env::var_os("FINDHOUND_PROBE").is_none() {
             return false;
         }
         let mut s = Self::load();
@@ -636,7 +643,11 @@ impl Search {
         };
         if let Some(loading) = loading {
             let button = row == PLACEHOLDERS && loading.others;
-            return if button { Aim::ThisDevice } else { Aim::Nothing };
+            return if button {
+                Aim::ThisDevice
+            } else {
+                Aim::Nothing
+            };
         }
         let Some(item) = hits.get(row) else {
             return Aim::Nothing;
@@ -662,7 +673,11 @@ impl Search {
             0
         };
         // Show all lists what belongs to a project, section or device.
-        if item.actions.get(action).is_some_and(|a| a == "Show all" || a == "Complete") {
+        if item
+            .actions
+            .get(action)
+            .is_some_and(|a| a == "Show all" || a == "Complete")
+        {
             return self.search_reply(&format!("show:{number}/{row}"));
         }
         let stdin = self.process.stdin.as_mut().unwrap();
@@ -692,8 +707,8 @@ fn check() {
 #[test]
 fn settings() {
     // Demo mode answers from fixed sample rows and saves nothing.
-    if std::env::var("RECALL_DEMO").as_deref() != Ok("1")
-        || std::env::var_os("RECALL_SLOW").is_some()
+    if std::env::var("FINDHOUND_DEMO").as_deref() != Ok("1")
+        || std::env::var_os("FINDHOUND_SLOW").is_some()
     {
         return;
     }
@@ -729,8 +744,8 @@ fn settings() {
 }
 #[test]
 fn late_clicks() {
-    if std::env::var("RECALL_DEMO").as_deref() != Ok("1")
-        || std::env::var_os("RECALL_SLOW").is_some()
+    if std::env::var("FINDHOUND_DEMO").as_deref() != Ok("1")
+        || std::env::var_os("FINDHOUND_SLOW").is_some()
     {
         return;
     }
@@ -788,8 +803,8 @@ fn late_clicks() {
 }
 #[test]
 fn waiting_for_other_computers() {
-    // Run with RECALL_DEMO=1 RECALL_SLOW=400, which loads the sample data in two steps.
-    if std::env::var_os("RECALL_SLOW").is_none() {
+    // Run with FINDHOUND_DEMO=1 FINDHOUND_SLOW=400, which loads the sample data in two steps.
+    if std::env::var_os("FINDHOUND_SLOW").is_none() {
         return;
     }
     let mut s = Search::load();

@@ -459,7 +459,7 @@ def main(args):
                         str(a.batch),
                     ],
                     EnvironmentVariables={
-                        "RECALL_HOME": str(store.ROOT),
+                        "FINDHOUND_HOME": str(store.ROOT),
                         # NO_CACHE is set by the packaged app, which must not change on disk.
                         **{
                             k: os.environ[k]

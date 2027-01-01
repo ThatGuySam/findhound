@@ -503,13 +503,13 @@ fn main() {
     }
     rune::run(AppSpec {
         on_key: Some(on_key),
-        ..AppSpec::new(option_env!("RECALL_NAME").unwrap_or("Findhound · Rune"), (720., 558.), create, view)
+        ..AppSpec::new(option_env!("FINDHOUND_NAME").unwrap_or("Findhound · Rune"), (720., 558.), create, view)
     })
 }
-/// Real presses in a real layout. Run with RECALL_DEMO=1 RECALL_SLOW=400.
+/// Real presses in a real layout. Run with FINDHOUND_DEMO=1 FINDHOUND_SLOW=400.
 #[test]
 fn placeholders_turn_into_results_in_place() {
-    if std::env::var_os("RECALL_SLOW").is_none() {
+    if std::env::var_os("FINDHOUND_SLOW").is_none() {
         return;
     }
     let env = rune::Env::new(true, 1.0);

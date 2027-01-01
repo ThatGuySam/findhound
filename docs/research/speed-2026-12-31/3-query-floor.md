@@ -1,12 +1,12 @@
 # Same top 80, no text scan
 
-Dec 31, 2026. Nothing built or timed. Code: Recall main at 7010e61.
+Dec 31, 2026. Nothing built or timed. Code: Findhound main at 7010e61.
 
 ## Answer
 
 **Yes, for everything except the exact-phrase bonus.** Precompute one 4-bit "how well does this word match this record" value, add those values across all 95,295 records, and open text only for finalists that could win the phrase bonus. My estimate is 20 to 150 µs for most searches, against 4.4 ms median and 10.4 ms p95 today.
 
-Phrase checks have no safe worst case yet. Result rows also still read text: [`preview::line`](https://github.com/thatguysam/sams-thread-search/blob/7010e61/src/preview.rs) can lowercase a whole excerpt for each of 80 rows.
+Phrase checks have no safe worst case yet. Result rows also still read text: [`preview::line`](https://github.com/ThatGuySam/findhound/blob/7010e61/src/preview.rs) can lowercase a whole excerpt for each of 80 rows.
 
 ## Today's score, exactly
 

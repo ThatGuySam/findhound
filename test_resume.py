@@ -26,7 +26,7 @@ class Resume(unittest.TestCase):
             env = {
                 **os.environ,
                 "HOME": tmp,
-                "RECALL_HOME": str(home / "store"),
+                "FINDHOUND_HOME": str(home / "store"),
                 "PATH": f"{tools}:/usr/bin:/bin",
             }
 

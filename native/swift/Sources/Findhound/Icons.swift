@@ -81,7 +81,7 @@ final class Icons {
     ]
 
     private static var folder: URL {
-        if let path = ProcessInfo.processInfo.environment["RECALL_ICONS"] {
+        if let path = ProcessInfo.processInfo.environment["FINDHOUND_ICONS"] {
             return URL(fileURLWithPath: path)
         }
         // Keep in step with home() in src/store.rs.

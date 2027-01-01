@@ -14,7 +14,7 @@ from tokenizers import Tokenizer
 import store
 
 BASE = store.ROOT
-INDEX = store.overrides().get("vector_index", "recall-v1")
+INDEX = store.overrides().get("vector_index", "findhound-v1")
 WRANGLER = (
     Path.home() / ".npm/_npx/32026684e21afda6/node_modules/wrangler/bin/wrangler.js"
 )

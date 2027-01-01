@@ -40,9 +40,9 @@ class Actions(unittest.TestCase):
             app = ["/usr/bin/open", "-n", "-b", "com.github.wez.wezterm", "--args"]
             self.assertEqual(cmd, [*app, "start", "--", *shell])
             cmd = self.open(home, "Claude Code", "session1", "Warp")
-            self.assertEqual(cmd, ["/usr/bin/open", "warp://tab_config/recall"])
+            self.assertEqual(cmd, ["/usr/bin/open", "warp://tab_config/findhound"])
             saved = tomllib.loads(
-                (Path(home) / ".warp/tab_configs/recall.toml").read_text()
+                (Path(home) / ".warp/tab_configs/findhound.toml").read_text()
             )
             self.assertEqual(saved["panes"][0]["commands"], [shell[-1]])
 

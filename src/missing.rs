@@ -253,7 +253,7 @@ pub fn mark(index: &mut Index, seen: &Seen) {
 
 #[test]
 fn marks_only_files_that_are_gone() {
-    let home = std::env::temp_dir().join(format!("recall-missing-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("findhound-missing-{}", std::process::id()));
     let sessions = home.join(".codex/sessions");
     let project = home.join(".claude/projects/-demo/parent/subagents");
     fs::create_dir_all(&sessions).unwrap();

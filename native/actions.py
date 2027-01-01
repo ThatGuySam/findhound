@@ -16,14 +16,15 @@ from urllib.parse import unquote, urlsplit
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP))
 import locate
+import store
 
 try:
     from native import live
 except ImportError:  # Run as a script, the folder on the path is this one.
     import live
 
-# The finder binary passes the shared data folder. See home() in store.py.
-ROOT = Path(os.environ.get("RECALL_HOME") or APP / "local")
+# The data folder that every client shares.
+ROOT = store.ROOT
 PREFS = ROOT / "preferences.json"
 # Terminals that can run a command when asked from outside, with their bundle IDs.
 # Keep in step with icons.swift.
@@ -229,7 +230,7 @@ def warp(line):
 
     Warp has no other way to run a command from outside. The file is replaced each time.
     """
-    path = Path.home() / ".warp/tab_configs/recall.toml"
+    path = Path.home() / ".warp/tab_configs/findhound.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     # Warp fills in {{names}}, and a folder can hold those characters too.
     if "{{" in line:
@@ -239,7 +240,7 @@ def warp(line):
         'name = "Findhound"\n\n[[panes]]\nid = "main"\ntype = "terminal"\n'
         f"commands = [{text}]\n"
     )
-    return "warp://tab_config/recall"
+    return "warp://tab_config/findhound"
 
 
 def installed(name):
@@ -400,7 +401,7 @@ def main():
             # The app asks for a line only when VS Code opens this kind of file.
             label, value = "Editor", f"vscode://file{urlsplit(value).path}:{line}"
         cmd = destination(source, label, value, uid, prefs())
-        if not os.getenv("RECALL_DRY_RUN"):
+        if not os.getenv("FINDHOUND_DRY_RUN"):
             subprocess.run(
                 cmd,
                 input=value.encode() if label.startswith("Copy ") else b"",
@@ -432,7 +433,7 @@ if __name__ == "__main__":
         main()
     except (ValueError, OSError, subprocess.CalledProcessError, KeyError) as err:
         print(reason(err), file=sys.stderr)
-        if not os.getenv("RECALL_DRY_RUN"):
+        if not os.getenv("FINDHOUND_DRY_RUN"):
             subprocess.run(
                 [
                     "/usr/bin/osascript",
