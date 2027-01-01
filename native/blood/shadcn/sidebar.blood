@@ -101,7 +101,7 @@ pub fn sidebar_content<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ())
     v.scroll("content", ui.Box { h: .Fill, gap: 8.0 }) { mut v => body(mut v) }
 }
 /// Text that is cut off where its place ends, instead of wrapping while the sidebar folds.
-pub fn sidebar_text<Msg>(mut v: ui.View<Msg>, key: str, text: str, font: ui.Font, ink: ui.Color) {
+pub fn clipped<Msg>(mut v: ui.View<Msg>, key: str, text: str, font: ui.Font, ink: ui.Color) {
     v.row(key, ui.Box { style: v.style(ui.Style { clip_children: true }) }) { mut v =>
         v.text_box("text", text, .Fixed(std.f32.ceil(recall.look.width(mut v, text, font)) + 1.0), .Hug, v.style(ui.Style { font, color: .Some(ink) }))
     }
@@ -112,7 +112,7 @@ pub fn sidebar_label<Msg>(mut v: ui.View<Msg>, b: Bar, text: str, body: |mut ui.
     // It fades and its place closes up when only the icons are left.
     v.col("label", ui.Box { h: .Fixed(32.0 * b.wide), justify: .End, style: v.style(ui.Style { opacity: b.wide, clip_children: b.wide < 1.0 }) }) { mut v =>
         v.row("line", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets { left: 8.0, right: 4.0 } }) { mut v =>
-            sidebar_text(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), b.theme.fade(b.theme.foreground, 0.7))
+            clipped(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), b.theme.fade(b.theme.foreground, 0.7))
             if b.open { body(mut v) }
         }
     }
@@ -129,7 +129,7 @@ pub fn sidebar_fold<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key: s
         v.describe_label(text)
         sidebar_ring(mut v, k, t, id)
         v.row("line", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-            sidebar_text(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), if lit { t.accent_foreground } else { t.fade(t.foreground, 0.7) })
+            clipped(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), if lit { t.accent_foreground } else { t.fade(t.foreground, 0.7) })
             recall.look.lucide(mut v, "turn", .ChevronRight, 16.0, t.foreground, 90.0 * turn)
         }
     }
@@ -161,7 +161,7 @@ pub fn sidebar_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key:
     let turn = recall.look.glide(mut v, "${key}.turn", spec.fold == .Some(true), 200.0, .Standard)
     sidebar_button_with(mut v, k, b, key, text, spec, move msg) { mut v, move ink =>
         if icon is .Some(i) { recall.look.lucide(mut v, "icon", i, 16.0, ink) }
-        sidebar_text(mut v, "text", text, font(if spec.size == .Small { 12.0 } else { 14.0 }, if spec.active { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }), ink)
+        clipped(mut v, "text", text, font(if spec.size == .Small { 12.0 } else { 14.0 }, if spec.active { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }), ink)
         if !badge.is_empty() && b.open { recall.look.words(mut v, "badge", badge, font(12.0, ui.FACE_TABULAR_MONO), ink) }
         if spec.fold is .Some(_) { recall.look.lucide(mut v, "turn", .ChevronRight, 16.0, ink, 90.0 * turn) }
     }
@@ -221,7 +221,7 @@ pub fn sidebar_sub_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, 
         v.describe_label(text)
         sidebar_ring(mut v, k, t, id)
         v.row("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-            sidebar_text(mut v, "text", text, font(14.0, ui.FACE_REGULAR), if lit { t.accent_foreground } else { t.foreground })
+            clipped(mut v, "text", text, font(14.0, ui.FACE_REGULAR), if lit { t.accent_foreground } else { t.foreground })
         }
     }
 }

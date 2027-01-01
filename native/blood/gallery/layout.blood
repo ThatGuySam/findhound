@@ -192,8 +192,8 @@ fn pair(mut v: ui.View<Msg>, k: recall.look.Kit, b: recall.shadcn.Bar, key: str,
     recall.shadcn.sidebar_button_with(mut v, k, b, key, first, recall.shadcn.SidebarSpot { size: .Large }, .Press) { mut v, move ink =>
         tile(mut v)
         v.col("words", ui.Box {}) { mut v =>
-            recall.shadcn.sidebar_text(mut v, "first", first, recall.shadcn.font(14.0, ui.FACE_MEDIUM), ink)
-            recall.shadcn.sidebar_text(mut v, "second", second, recall.shadcn.font(12.0, ui.FACE_REGULAR), ink)
+            recall.shadcn.clipped(mut v, "first", first, recall.shadcn.font(14.0, ui.FACE_MEDIUM), ink)
+            recall.shadcn.clipped(mut v, "second", second, recall.shadcn.font(12.0, ui.FACE_REGULAR), ink)
         }
         recall.look.lucide(mut v, "more", .ChevronsUpDown, 16.0, ink)
     }

@@ -20,14 +20,27 @@ const NEXT: [str; 4] = [
 ]
 const ROOM: ui.Size = ui.Size { w: 382.0, h: 400.0 }
 @derive(Eq, Show)
-pub enum Msg { Press, Scroll(recall.shadcn.ScrollerMsg), Say, Write(u64) }
+pub enum Msg {
+    Press
+    Scroll(recall.shadcn.ScrollerMsg)
+    Say
+    Write(u64)
+    Code(u64, recall.shadcn.CodeMsg)
+    Wrap
+    Open(u64, ui.Id)
+}
 pub struct State {
     pressed: u64 = 0
     scroll: recall.shadcn.MessageScroller = recall.shadcn.MessageScroller {}
     /// How many messages there are, and how much of the last one is written. 0 is all of it.
     said: u64 = 8
     written: u64 = 0
+    blocks: [recall.shadcn.CodeState; 5] = [recall.shadcn.CodeState {}, recall.shadcn.CodeState {}, recall.shadcn.CodeState {}, recall.shadcn.CodeState {}, recall.shadcn.CodeState {}]
+    wrap: bool = false
+    /// Which steps of the trace are open, as one bit each.
+    steps: u64 = 0b1101
 }
+fn State.opened(s: State, i: u64) -> bool { (s.steps >> i) & 1 == 1 }
 fn me() -> Option<recall.shadcn.Person> { .Some(recall.shadcn.Person { name: "Me", letters: "ME" }) }
 fn friend() -> Option<recall.shadcn.Person> { .Some(recall.shadcn.Person { name: "Willow", letters: "W" }) }
 /// The page itself.
@@ -37,6 +50,8 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     recall.gallery.section(mut v, k, "Message", "Pictures, groups, lines above and below") { mut v => messages(mut v, k, t) }
     recall.gallery.section(mut v, k, "Marker", "Plain, separator, border, with an icon, as a link and while busy") { mut v => markers(mut v, k, t) }
     recall.gallery.section(mut v, k, "Message scroller", "Stays at the end, unless you scroll up") { mut v => talk(mut v, k, t, s) }
+    recall.gallery.section(mut v, k, "Code block", "Numbers, a diff, an error, and buttons that show under the pointer") { mut v => blocks(mut v, k, t, s) }
+    recall.gallery.section(mut v, k, "Trace", "Steps that open, and every status") { mut v => traces(mut v, k, t, s) }
 }
 @inline
 fn column(mut v: ui.View<Msg>, key: str, gap: f32, body: |mut ui.View<Msg>| -> ()) {
@@ -136,12 +151,75 @@ fn talk(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: Stat
     }
     recall.shadcn.button(mut v, k, t, "say", "Send the next message", recall.shadcn.ButtonSpec { variant: .Outline, disabled: s.written > 0 }, .Say)
 }
+const SCRIPT: str = "import { readdir } from \"node:fs/promises\"\n\nexport async function count(folder: string) {\n  const names = await readdir(folder)\n  // Hidden files don't count, and neither do folders that start with an underscore.\n  return names.filter((name) => !/^[._]/.test(name)).length\n}"
+const PATCH: str = " export function Greeting({ name }) {\n-  return <p>Hello, {name}</p>\n+  return <p className=\"text-sm\">\n+    Hello, {name}!\n+  </p>\n }"
+const OUTPUT: str = "$ pnpm add zod\nProgress: resolved 412, reused 398, added 14, done\ndependencies:\n+ zod 4.1.12\nDone in 2.8s"
+const TOOLS: str = "node v24.1.0\nnpm 11.3.0\ngit version 2.49.0\npython 3.13.3\nruby 3.4.2\ngo version go1.24.2"
+/// The text of block `i`.
+fn source(i: u64) -> Vec<recall.shadcn.CodeLine> {
+    match i {
+        0 => {
+            let lines = recall.shadcn.code_lines(SCRIPT)
+            for l in 3..6 { lines[l].kind = .Lit }
+            move lines
+        }
+        1 => recall.shadcn.diff_lines(PATCH)
+        2 => recall.shadcn.code_lines(OUTPUT)
+        3 => recall.shadcn.code_lines("Cannot install with a frozen lockfile, because pnpm-lock.yaml does not match package.json")
+        _ => recall.shadcn.code_lines(TOOLS)
+    }
+}
+fn block(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State, i: u64, spec: recall.shadcn.CodeSpec) {
+    recall.shadcn.code_block(mut v, k, t, "code${i}", source(i), spec, s.blocks[i], { m => .Code(i, m) }, { mut v, t =>
+        if i == 0 { recall.shadcn.button(mut v, k, t, "wrap", "Wrap lines", recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(.WrapText), open: s.wrap }, .Wrap) }
+    }, { mut v, t => recall.look.words(mut v, "text", "6 lines", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground) })
+}
+fn blocks(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+    column(mut v, "left", 16.0) { mut v =>
+        block(mut v, k, t, s, 0, recall.shadcn.CodeSpec { title: "scripts/count.ts", icon: .Some(.FileCode), width: 384.0, first: .Some(1), wrap: s.wrap })
+        block(mut v, k, t, s, 1, recall.shadcn.CodeSpec { title: "components/greeting.tsx", width: 384.0 })
+    }
+    column(mut v, "right", 16.0) { mut v =>
+        block(mut v, k, t, s, 2, recall.shadcn.CodeSpec { width: 384.0 })
+        block(mut v, k, t, s, 3, recall.shadcn.CodeSpec { width: 384.0, small: true, destructive: true, wrap: true })
+        block(mut v, k, t, s, 4, recall.shadcn.CodeSpec { title: "Installed tools", icon: .Some(.Terminal), width: 384.0, small: true, most: 90.0, footer: true })
+    }
+}
+fn traces(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+    column(mut v, "left", 0.0) { mut v =>
+        recall.shadcn.trace_fold(mut v, k, t, "turn", "Worked for 2m 4s, 1 command failed", recall.shadcn.TraceSpec { status: .Failed }, s.opened(0), { id => .Open(0, id) }) { mut v =>
+            recall.shadcn.trace_fold(mut v, k, t, "thought", "Thought", recall.shadcn.TraceSpec { icon: .Some(.Brain), detail: "12s" }, s.opened(1), { id => .Open(1, id) }) { mut v =>
+                recall.shadcn.trace_text(mut v, t, "text", "I should check which package managers are installed before I set anything up.")
+            }
+            recall.shadcn.trace_fold(mut v, k, t, "ran", "Ran 2 commands, 1 failed", recall.shadcn.TraceSpec { icon: .Some(.Terminal), status: .Failed }, s.opened(2), { id => .Open(2, id) }) { mut v =>
+                recall.shadcn.trace_line(mut v, k, t, "node", "Ran node --version", recall.shadcn.TraceSpec { icon: .Some(.Terminal) }, .None)
+                recall.shadcn.trace_fold(mut v, k, t, "pnpm", "Failed to run pnpm --version", recall.shadcn.TraceSpec { icon: .Some(.Terminal), status: .Failed }, s.opened(3), { id => .Open(3, id) }) { mut v =>
+                    recall.shadcn.trace_text(mut v, t, "text", "command not found: pnpm")
+                }
+            }
+            recall.shadcn.trace_text(mut v, t, "then", "Node is installed and pnpm is not. Reading the settings.")
+            recall.shadcn.trace_line(mut v, k, t, "read", "Read settings/build.ts", recall.shadcn.TraceSpec { icon: .Some(.FileText), after: .Some(.ChevronRight) }, .Some(.Press))
+        }
+    }
+    column(mut v, "right", 0.0) { mut v =>
+        recall.shadcn.trace(mut v, "steps") { mut v =>
+            recall.shadcn.trace_line(mut v, k, t, "done", "Ran pnpm install", recall.shadcn.TraceSpec { icon: .Some(.CircleCheck) }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "failed", "Failed to run pnpm lint", recall.shadcn.TraceSpec { icon: .Some(.CircleAlert), status: .Failed }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "running", "Running pnpm build", recall.shadcn.TraceSpec { status: .Running }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "waiting", "Run pnpm test", recall.shadcn.TraceSpec { icon: .Some(.Circle), status: .Waiting }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "web", "Installing packages, in the handbook", recall.shadcn.TraceSpec { icon: .Some(.Globe), after: .Some(.ArrowUpRight) }, .Some(.Press))
+        }
+    }
+}
 /// Panels that lie above the page.
 pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
 pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Press => { s.pressed += 1 }
         .Scroll(m) => cmds.scope(|move m: recall.shadcn.ScrollerMsg| -> Msg { .Scroll(m) }) { mut c => s.scroll.on(mut k, ROOM, m, mut c) }
+        .Code(i, m) => cmds.scope(|move m: recall.shadcn.CodeMsg| -> Msg { .Code(i, m) }) { mut c => s.blocks[i].on(mut k, source(i), m, mut c) }
+        .Wrap => { s.wrap = !s.wrap; s.blocks[0].scroll = recall.shadcn.ScrollState {} }
+        .Open(i, id) => { k.watch(id); s.steps ^= 1u64 << i }
         .Say => {
             s.said += 2
             s.written = 1
