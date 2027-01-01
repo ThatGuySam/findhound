@@ -133,6 +133,7 @@ struct SettingsView: View {
                             .foregroundStyle(head.kind == "error" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
                     }
                 }
             }

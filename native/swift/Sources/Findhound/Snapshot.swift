@@ -4,6 +4,7 @@ import SwiftUI
 /// Draws the window into a PNG without showing it: `Findhound --snap out.png`.
 /// RECALL_QUERY, RECALL_KEYS, RECALL_VIEW=settings and RECALL_LOOK=light set the scene.
 /// RECALL_PREVIEW previews that row, and RECALL_SIZE=1000x680 sets the size.
+/// RECALL_SET=start-over presses the setting with that ID.
 @MainActor enum Snapshot {
     static func write(to path: String) {
         let env = ProcessInfo.processInfo.environment
@@ -13,9 +14,10 @@ import SwiftUI
         let model = Model(query: env["RECALL_QUERY"] ?? "")
         let page = env["RECALL_VIEW"] == "settings"
         let sides = (env["RECALL_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
-        let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : NSSize(width: 760, height: 600)
+        let usual = page ? NSSize(width: 500, height: 640) : NSSize(width: 760, height: 600)
+        let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : usual
         let window = page
-            ? window(SettingsView(model: model), size: NSSize(width: 500, height: 640), tall: false)
+            ? window(SettingsView(model: model), size: size, tall: false)
             : window(MainView(model: model), size: size, tall: true)
         let host = window.contentView!
         settle(0.4)
@@ -43,6 +45,10 @@ import SwiftUI
         {
             let frame = CGRect(x: x - 15, y: y - 14, width: 30, height: 28)
             model.labels.point(at: .init(id: UUID(), text: String(label[2]), frame: frame))
+        }
+        if page, let id = env["RECALL_SET"] {
+            for _ in 0..<200 where model.settings.isEmpty { settle(0.05) }
+            if let setting = model.settings.first(where: { $0.id == id }) { model.set(setting, to: "") }
         }
         settle(page ? 2 : 0.4)
         let view = host.superview ?? host
