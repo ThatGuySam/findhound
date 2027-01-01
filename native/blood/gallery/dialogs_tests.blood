@@ -118,3 +118,46 @@ test "a sheet from the top or bottom ends at the window's edge" {
         assert !t.s.dialogs.cover.open
     }
 }
+/// Time passes in small steps, as on a screen.
+fn pass(mut t: recall.gallery.menus.Stage, ms: u64) { for _ in 0..ms / 300 { t.rest(300) } }
+fn toast(id: u64) -> ui.Id { ui.key("root").child("page").child("toasts").index(id).child("toast") }
+
+test "a toast leaves after 4 seconds, but not while the pointer is on one" {
+    let t = recall.gallery.menus.Stage.new("dialogs")
+    t.click(part("Toast").child("toast0"))
+    pass(mut t, 3600)
+    assert t.s.dialogs.toasts.list.len() == 1
+    pass(mut t, 2100)
+    assert t.s.dialogs.toasts.list.len() == 0
+    t.click(part("Toast").child("toast0"))
+    t.click(part("Toast").child("toast1"))
+    pass(mut t, 900)
+    t.point(toast(3).child("edge"))
+    pass(mut t, 6000)
+    assert t.s.dialogs.toasts.open && t.s.dialogs.toasts.list.len() == 2
+    // The page below can still be used.
+    t.click(part("Dialog and alert dialog").child("cover0"))
+    assert t.s.dialogs.cover.open
+    pass(mut t, 6000)
+    assert !t.s.dialogs.toasts.open && t.s.dialogs.toasts.list.len() == 0
+}
+test "a toast's buttons work, and one that is loading stays until it is done" {
+    let t = recall.gallery.menus.Stage.new("dialogs")
+    t.click(part("Toast").child("toast6"))
+    pass(mut t, 900)
+    t.click(toast(1).child("edge").child("card").child("room").child("content").child("action"))
+    pass(mut t, 900)
+    assert t.s.dialogs.undone && t.s.dialogs.toasts.list.len() == 0
+    t.click(part("Toast").child("toast7"))
+    pass(mut t, 900)
+    t.click(toast(2).child("close"))
+    pass(mut t, 900)
+    assert t.s.dialogs.toasts.list.len() == 0
+    t.click(part("Toast").child("toast5"))
+    pass(mut t, 1500)
+    assert t.s.dialogs.toasts.list[0].note.kind == .Loading
+    pass(mut t, 1500)
+    assert t.s.dialogs.toasts.list[0].note.kind == .Success
+    pass(mut t, 4800)
+    assert t.s.dialogs.toasts.list.len() == 0
+}

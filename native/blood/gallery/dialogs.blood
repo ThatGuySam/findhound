@@ -12,6 +12,10 @@ pub enum Msg {
     Cover(u64, ui.Id)
     CoverClose
     Flip
+    /// A kind of toast.
+    Toast(u64)
+    Toasts(recall.shadcn.ToastMsg)
+    Loaded(u64)
 }
 pub struct State {
     pop: recall.shadcn.Panel = recall.shadcn.Panel {}
@@ -20,6 +24,9 @@ pub struct State {
     cover: recall.shadcn.Panel = recall.shadcn.Panel {}
     kind: u64 = 0
     on: bool = true
+    toasts: recall.shadcn.Toasts = recall.shadcn.Toasts {}
+    /// A toast's action was pressed.
+    undone: bool = false
 }
 const SIDES: [recall.look.Side; 4] = [.Above, .Right, .Below, .Left]
 const SIDE_NAMES: [str; 4] = ["Top", "Right", "Bottom", "Left"]
@@ -57,6 +64,23 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     recall.gallery.section(mut v, k, "Dialog and alert dialog", "") { mut v => covers(mut v, k, t, 0, 5) }
     recall.gallery.section(mut v, k, "Sheet", "") { mut v => covers(mut v, k, t, 5, 9) }
     recall.gallery.section(mut v, k, "Drawer", "") { mut v => covers(mut v, k, t, 9, 13) }
+    recall.gallery.section(mut v, k, "Toast", if s.undone { "Undone" } else { "" }) { mut v =>
+        for i in 0..TOASTS.len() { recall.shadcn.button(mut v, k, t, "toast${i}", TOASTS[i], recall.shadcn.ButtonSpec { variant: .Outline }, .Toast(i)) }
+    }
+}
+const TOASTS: [str; 8] = ["Default", "Success", "Info", "Warning", "Error", "Loading", "Action", "With x"]
+fn note(i: u64) -> recall.shadcn.Note {
+    let created = "Event has been created"
+    match i {
+        0 => recall.shadcn.Note { title: created }
+        1 => recall.shadcn.Note { kind: .Success, title: created }
+        2 => recall.shadcn.Note { kind: .Info, title: "Be at the area 10 minutes before the event time" }
+        3 => recall.shadcn.Note { kind: .Warning, title: "Event start time cannot be earlier than 8am" }
+        4 => recall.shadcn.Note { kind: .Error, title: "Event has not been created" }
+        5 => recall.shadcn.Note { kind: .Loading, title: "Loading..." }
+        6 => recall.shadcn.Note { title: created, description: "Sunday, December 03, 2023 at 9:00 AM", action: "Undo" }
+        _ => recall.shadcn.Note { kind: .Success, title: created, description: "It is on your calendar, and everyone who was invited gets a message about it.", cancel: "Cancel", action: "View", x: true }
+    }
 }
 fn close_buttons(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, wide: bool) {
     recall.shadcn.button(mut v, k, t, "save", "Save changes", recall.shadcn.ButtonSpec { wide }, .CoverClose)
@@ -135,6 +159,7 @@ pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
             }
         }
     }
+    recall.shadcn.toasts(mut v, k, t, "toasts", s.toasts) { move m => .Toasts(move m) }
 }
 pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
@@ -144,6 +169,15 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
         .CoverClose => s.cover.close(mut k, mut cmds)
         .Flip => { s.on = !s.on }
         .PopClose => s.pop.close(mut k, mut cmds)
+        .Toast(i) => {
+            let id = cmds.scope(|move m: recall.shadcn.ToastMsg| -> Msg { .Toasts(move m) }) { mut c => s.toasts.show(mut k, note(i), mut c) }
+            if i == 5 { cmds.after(std.time.millis(2000), .Loaded(id)) }
+        }
+        .Loaded(id) => s.toasts.change(id, recall.shadcn.Note { kind: .Success, title: "Event has been created" })
+        .Toasts(m) => {
+            let out = cmds.scope(|move m: recall.shadcn.ToastMsg| -> Msg { .Toasts(move m) }) { mut c => s.toasts.on(m, mut c) }
+            if out is .Some(_) { s.undone = true }
+        }
         .Hover(m) => cmds.scope(|move m: recall.shadcn.HoverMsg| -> Msg { .Hover(move m) }) { mut c => s.hover.on(mut k, m, mut c) }
     }
 }
