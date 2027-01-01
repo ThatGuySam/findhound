@@ -613,11 +613,15 @@ class Unreadable(locate.NewFormat):
     """Everything was scanned, but without the text. The records are still useful."""
 
 
-def last_said(path, size=1_000_000):
+def last_said(path):
     """When the user last wrote in a Claude Code chat, judging by the end of its file.
 
     Returns 0 when that part holds nothing from the user.
     """
+    return said_at_end(path, 1_000_000) or said_at_end(path, 24_000_000)
+
+
+def said_at_end(path, size):
     when = 0
     try:
         with path.open("rb") as stream:
@@ -699,6 +703,8 @@ def by_user(entry, text):
     origin = entry.get("origin")
     if origin:  # Newer versions of Claude Code say who wrote it.
         return (origin.get("kind") if isinstance(origin, dict) else origin) == "human"
+    if str(entry.get("entrypoint")).startswith("sdk-"):
+        return False  # A script started it, and nobody can type there.
     return not text.startswith(("<", "# AGENTS.md")) or text.startswith(TYPED)
 
 

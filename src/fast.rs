@@ -997,7 +997,7 @@ impl Fast {
                 .map(|&i| i as usize)
                 .filter(|&i| {
                     now.alive.is_none_or(|d| d[i] == 1)
-                        && mask.as_ref().map_or(kind[i] & 2 == 0, |m| m[i] == 1)
+                        && mask.as_ref().map_or(kind[i] & 3 == 1, |m| m[i] == 1)
                 })
                 .take(limit)
                 .map(|i| (0, updated[i], i))
