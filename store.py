@@ -820,12 +820,18 @@ def main():
             with change(db):
                 print("Removed", forget(db, a.name), "kept copies")
         elif a.action == "start-over":
-            set_aside(db)
+            try:
+                set_aside(db)
+            except ValueError as err:
+                raise SystemExit(str(err)) from None
             print("The index is empty. Run: findhound refresh")
             print("The old one is in", aside())
             print("To return to it, run: findhound store bring-back")
         elif a.action == "bring-back":
-            bring_back(db)
+            try:
+                bring_back(db)
+            except ValueError as err:
+                raise SystemExit(str(err)) from None
             print("The old index is back")
         elif a.action == "ingest":
             if not a.name:

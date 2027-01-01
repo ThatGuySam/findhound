@@ -162,6 +162,17 @@ class Collection(unittest.TestCase):
         self.assertEqual([r["updated"] for r in rows.values()], [300, 800, 0])
         self.assertEqual(rows["chat-3"]["tags"]["label"], "automatic")
         self.assertNotIn("tags", rows["chat-1"])
+        # The command's own list has the same chat, and no time for it.
+        other = self.home / ".gemini/antigravity-cli/conversation_summaries.db"
+        other.parent.mkdir()
+        with contextlib.closing(sqlite3.connect(other)) as db, db:
+            db.execute("""CREATE TABLE conversation_summaries (conversation_id,title,
+                last_modified_time,last_user_input_time,workspace_uris)""")
+            db.execute(
+                "INSERT INTO conversation_summaries VALUES ('chat-1','Trip',950,NULL,NULL)"
+            )
+        said = [r[5] for r in sources.antigravity_rows() if r[0] == "chat-1"]
+        self.assertEqual(said, [300, 300])
 
     def test_codex_automations_have_no_date(self):
         with (

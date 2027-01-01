@@ -920,6 +920,8 @@ def antigravity_rows():
         folder = next((u for u in uris if u.startswith("file://")), "")
         places.project(row.get("name"), "Antigravity", unquote(urlsplit(folder).path))
     trouble, worked = None, False
+    # The app and its command each list the same chats, and one can lack the user's time.
+    rows, spoke = [], {}
     for path in locate.databases("antigravity", HOME):
         try:
             with locate.reading(path) as db:
@@ -955,19 +957,15 @@ def antigravity_rows():
                         repo=map(t.repo, folders),
                         label=AUTOMATIC if script else None,
                     )
-                    yield (
-                        uid,
-                        title,
-                        when,
-                        preview,
-                        tags,
-                        0 if script else (said if past(said) > 0 else when),
-                    )
+                    rows.append((uid, title, when, preview, tags, script))
+                    spoke[uid] = max(spoke.get(uid, 0), past(said))
             worked = True
         except (OSError, sqlite3.Error, locate.NewFormat) as err:
             trouble = err
     if trouble and not worked:
         raise trouble
+    for uid, title, when, preview, tags, script in rows:
+        yield uid, title, when, preview, tags, 0 if script else spoke[uid] or when
 
 
 def antigravity_files():
