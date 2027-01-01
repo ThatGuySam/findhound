@@ -91,6 +91,7 @@ class Collection(unittest.TestCase):
             (5, self.said([{"type": "tool_result", "content": "ok"}], 9)),
             (5, self.said("Notes", 9, isMeta=True)),
             (5, self.said("Run", 9, entrypoint="sdk-cli", promptSource="sdk")),
+            (5, self.said("This session is being continued", 9, isCompactSummary=True)),
             (9, self.said("Go on", 9, entrypoint="claude-desktop")),
             (9, self.said("Go on", 9, "human")),
             (9, self.said("<command-name>/clear</command-name>", 9)),
@@ -136,6 +137,32 @@ class Collection(unittest.TestCase):
         self.assertEqual(row["title"], "Site header")
         self.assertEqual(row["links"]["Claude app"], f"claude://resume?session={uid}")
 
+    def test_antigravity_goes_by_the_users_last_message(self):
+        path = self.home / ".gemini/antigravity/conversation_summaries.db"
+        path.parent.mkdir(parents=True)
+        with contextlib.closing(sqlite3.connect(path)) as db, db:
+            db.execute("""CREATE TABLE conversation_summaries (conversation_id,title,
+                last_modified_time,last_user_input_time,workspace_uris)""")
+            db.executemany(
+                "INSERT INTO conversation_summaries VALUES (?,?,?,?,?)",
+                [
+                    ("chat-1", "Trip", 900, 300, '["file:///home/demo/trip"]'),
+                    ("chat-2", "Older", 800, None, None),
+                    (
+                        "chat-3",
+                        "Script",
+                        950,
+                        940,
+                        '["file:///private/var/folders/x/T/run"]',
+                    ),
+                ],
+            )
+        sources.antigravity()
+        rows = {r["uid"]: r for r in self.rows()}
+        self.assertEqual([r["updated"] for r in rows.values()], [300, 800, 0])
+        self.assertEqual(rows["chat-3"]["tags"]["label"], "automatic")
+        self.assertNotIn("tags", rows["chat-1"])
+
     def test_codex_automations_have_no_date(self):
         with (
             contextlib.closing(sqlite3.connect(self.home / "state_5.sqlite")) as db,
@@ -146,7 +173,8 @@ class Collection(unittest.TestCase):
                 INSERT INTO threads VALUES ('thread-1','Mine',NULL,99,'','','vscode','user'),
                     ('thread-2','Nightly',NULL,98,'','','vscode','automation'),
                     ('thread-3','Helper',NULL,97,'','','{"subagent":{}}',NULL),
-                    ('thread-4','Older',NULL,96,'','','cli',NULL);
+                    ('thread-4','Older',NULL,96,'','','cli',NULL),
+                    ('thread-5','Script',NULL,95,'','','exec','user');
             """)
         with (
             contextlib.closing(
@@ -173,6 +201,7 @@ class Collection(unittest.TestCase):
         self.assertEqual(
             found,
             {
+                "Script": (0, "automatic"),
                 "Mine": (1_700_000_060, None),
                 "Nightly": (0, "automatic"),
                 "Helper": (0, "automatic"),

@@ -1,4 +1,4 @@
-namespace recall
+namespace findhound
 
 fn sample() -> State {
     State {
@@ -18,7 +18,7 @@ fn key(mut w: ui.Scene<Msg>, mut s: State, k: ui.KeyIn, cmd: bool = false, opt: 
     s.target = ""
     let sh = ui.FakeShell {}
     // The search field needs a second frame before its window takes shortcuts.
-    for _ in 0..2 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
+    for _ in 0..2 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = findhound.look.follow(mut w, mut s.kit); w.invalidate() }
     w.input_with(mut s, ui.Input.Key { key: k, mods: ui.Mods { cmd: cmd, opt: opt } }, draw, on)
     s.target.clone()
 }
@@ -66,12 +66,12 @@ fn hit(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
     let sh = ui.FakeShell {}
     s.target = ""
     // Let whatever opens or closes finish.
-    for i in 1..4 { w.input_with(mut s, ui.Input.Tick { now_ns: w.now_ns + i * 100000000 }, draw, on); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
+    for i in 1..4 { w.input_with(mut s, ui.Input.Tick { now_ns: w.now_ns + i * 100000000 }, draw, on); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = findhound.look.follow(mut w, mut s.kit); w.invalidate() }
     let assert .Some(r) = w.rect_of(id)
     w.input_with(mut s, ui.Input.Down { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
     w.input_with(mut s, ui.Input.Up { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
 }
-fn both() -> Vec<recall.look.Look> { [.Swift, .Shadcn] }
+fn both() -> Vec<findhound.look.Look> { [.Swift, .Shadcn] }
 /// A line of the open menu.
 fn line_of(s: State, i: u64) -> ui.Id {
     let key = if shadcn(s) && s.lists is .Choice(_) { "options" } else { "menu" }
@@ -321,7 +321,7 @@ fn tap(mut w: ui.Scene<Msg>, mut s: State, x: f32, y: f32) {
 /// Where the middle of a slot is on screen, below the top of the window.
 fn middle(w: ui.Scene<Msg>, s: State, slot: u64) -> f32 {
     let top = if w.rect_of(results_list()) is .Some(r) { r.y } else { 0.0 }
-    top + s.layout.top_of(slot) + recall.item.ROW / 2.0
+    top + s.layout.top_of(slot) + findhound.item.ROW / 2.0
 }
 test "placeholders and their button use the same slots as results" {
     let s = found(0)
@@ -419,7 +419,7 @@ test "late presses match buttons from the right and rows by where they were" {
     s.number = 0
     take(mut s, .Some(old))
     // Scrolled until 10 of the heading and then the rows show.
-    s.scroll = recall.item.INSET + recall.item.HEADER - 10.0
+    s.scroll = findhound.item.INSET + findhound.item.HEADER - 10.0
     change(mut s, rows(3, "new"))
     s.scroll = 0.0
     let at = s.now + LATE / 2

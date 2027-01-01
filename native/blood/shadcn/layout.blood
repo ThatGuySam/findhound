@@ -1,5 +1,5 @@
 /// Scroll areas and panels whose sizes can be dragged.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 // Scroll area
 
@@ -56,11 +56,11 @@ fn Thumb.press(b: Thumb, down: bool, at: f32) -> ScrollMsg {
 /// Blood's own scroll view has no bar that could be styled and only goes up and down. The bars
 /// show while the pointer is in the area, or the keyboard.
 @inline
-pub fn scroll_area<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ScrollSpec, s: ScrollState, send: |ScrollMsg| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+pub fn scroll_area<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, spec: ScrollSpec, s: ScrollState, send: |ScrollMsg| -> Msg, body: |mut ui.View<Msg>| -> ()) {
     let id = v.scope_id().child(key)
     let (w, h) = (spec.size.w, spec.size.h)
     let (right, bottom) = (spec.thumb(true, s.y), spec.thumb(false, s.x))
-    let show = recall.look.glide(mut v, "${key}.bars", v.hover_within(id) || k.focused(id) || s.hold is .Some(_), 150.0, .Standard)
+    let show = findhound.look.glide(mut v, "${key}.bars", v.hover_within(id) || k.focused(id) || s.hold is .Some(_), 150.0, .Standard)
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.describe_label(label)
         if spec.ring { ring(mut v, k, t, id, MD) }
@@ -153,7 +153,7 @@ pub fn ResizeSpec.parts(spec: ResizeSpec, s: ResizeState) -> (ui.Size, ui.Size) 
 }
 /// Two panels with a line between them that can be dragged, or moved with the arrow keys. A panel can hold another pair.
 @inline
-pub fn resizable<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ResizeSpec, s: ResizeState, send: |ResizeMsg| -> Msg, first: |mut ui.View<Msg>| -> (), second: |mut ui.View<Msg>| -> ()) {
+pub fn resizable<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, spec: ResizeSpec, s: ResizeState, send: |ResizeMsg| -> Msg, first: |mut ui.View<Msg>| -> (), second: |mut ui.View<Msg>| -> ()) {
     let (a, b) = spec.parts(s)
     v.stack(key, ui.Box { w: .Fixed(spec.size.w), h: .Fixed(spec.size.h) }) { mut v =>
         pile(mut v, "panels", spec.down, ui.Box { w: .Fixed(spec.size.w), h: .Fixed(spec.size.h) }) { mut v =>
@@ -165,7 +165,7 @@ pub fn resizable<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: 
     }
 }
 /// What the pointer can grab: 4 wide, or as wide as the grip.
-fn resize_handle<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, label: str, spec: ResizeSpec, at: f32, send: |ResizeMsg| -> Msg) {
+fn resize_handle<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, label: str, spec: ResizeSpec, at: f32, send: |ResizeMsg| -> Msg) {
     let down = spec.down
     let wide: f32 = if spec.grip { 13.0 } else { 5.0 }
     let (long, all): (f32, f32) = if down { (spec.size.w, spec.size.h) } else { (spec.size.h, spec.size.w) }
@@ -187,13 +187,13 @@ fn resize_handle<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: 
                 // One point around the line, one point away from it.
                 let line = if down { ui.Size { w: long, h: 1.0 } } else { ui.Size { w: 1.0, h: long } }
                 let side = (wide - 1.0) / 2.0
-                v.col("focus", ui.Box { w: .Hug, h: .Hug, pad: if down { ui.Insets { top: side } } else { ui.Insets { left: side } } }) { mut v => recall.look.outline(mut v, "ring", line, 0.0, 1.0, 1.0, t.ring) }
+                v.col("focus", ui.Box { w: .Hug, h: .Hug, pad: if down { ui.Insets { top: side } } else { ui.Insets { left: side } } }) { mut v => findhound.look.outline(mut v, "ring", line, 0.0, 1.0, 1.0, t.ring) }
             }
             if spec.grip {
                 v.row("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
                     let (w, h): (f32, f32) = if down { (16.0, 12.0) } else { (12.0, 16.0) }
                     v.row("grip", ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(t.border), border_w: 1.0, border: .Some(t.on(t.border).border), radius: XS }) }) { mut v =>
-                        recall.look.lucide(mut v, "icon", .GripVertical, 10.0, t.foreground, if down { 90.0 } else { 0.0 })
+                        findhound.look.lucide(mut v, "icon", .GripVertical, 10.0, t.foreground, if down { 90.0 } else { 0.0 })
                     }
                 }
             }

@@ -1,14 +1,14 @@
 /// What lies above the window: menus, tooltips, popovers and alerts. And what fills an empty one.
 /// Draw the floating ones at the end of the window's root.
-namespace recall.swift
+namespace findhound.swift
 
 /// The color of menus and popovers.
-pub fn Theme.panel(t: Theme) -> Theme { t.on(recall.look.rgb(if t.dark { 0x303030u32 } else { 0xf0f0f0u32 })) }
+pub fn Theme.panel(t: Theme) -> Theme { t.on(findhound.look.rgb(if t.dark { 0x303030u32 } else { 0xf0f0f0u32 })) }
 fn panel_style(t: Theme, radius: f32) -> ui.Style {
     ui.Style {
         overlay: true, blocks_input: false, bg: .Some(t.window), radius, corners: .Squircle
-        border_w: 0.5, border: .Some(t.fade(recall.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), if t.dark { 0.2 } else { 0.18 }))
-        shadow_blur: 18.0, shadow_dy: 8.0, shadow_alpha: recall.look.black(if t.dark { 0.45 } else { 0.22 })
+        border_w: 0.5, border: .Some(t.fade(findhound.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), if t.dark { 0.2 } else { 0.18 }))
+        shadow_blur: 18.0, shadow_dy: 8.0, shadow_alpha: findhound.look.black(if t.dark { 0.45 } else { 0.22 })
     }
 }
 
@@ -68,7 +68,7 @@ fn step(items: [Item], from: Option<u64>, down: bool) -> Option<u64> {
     .None
 }
 /// Applies what happened. Returns the picked item and, if it was in a submenu, the one in there.
-pub fn Menu.on(mut m: Menu, mut k: recall.look.Kit, items: [Item], act: MenuAct) -> Option<(u64, Option<u64>)> {
+pub fn Menu.on(mut m: Menu, mut k: findhound.look.Kit, items: [Item], act: MenuAct) -> Option<(u64, Option<u64>)> {
     if items.len() == 0 { return .None }
     let inside = m.sub is .Some(_)
     let list: [Item] = if inside { items[m.at ?? 0].more } else { items }
@@ -151,13 +151,13 @@ pub fn menu_size<Msg>(mut v: ui.View<Msg>, items: [Item]) -> ui.Size {
 ///
 /// It appears at once and fades out, like those of macOS. The arrow keys, Home, End, Return and
 /// Escape work, and typing goes to the item that starts with it.
-pub fn menu<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, items: [Item], m: Menu, place: recall.look.Place, move close: Msg, send: |MenuAct| -> Msg) {
+pub fn menu<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, items: [Item], m: Menu, place: findhound.look.Place, move close: Msg, send: |MenuAct| -> Msg) {
     if items.len() == 0 { return }
     let size = menu_size(mut v, items)
     size.w = std.f32.max(size.w, place.width)
-    let shape = recall.look.Place { width: size.w, height: size.h, ms: 0.0, from: 1.0, slide: 0.0, ..place }
+    let shape = findhound.look.Place { width: size.w, height: size.h, ms: 0.0, from: 1.0, slide: 0.0, ..place }
     let lit = v.scope_id().child(key).child("place").child("panel").child("menu").child("item${m.at ?? 0}")
-    recall.look.float(mut v, k, key, from, open, shape, .Some(move close)) { mut v =>
+    findhound.look.float(mut v, k, key, from, open, shape, .Some(move close)) { mut v =>
         if open {
             v.key(.Down, ui.Mods {}, send(.Step(true)))
             v.key(.Up, ui.Mods {}, send(.Step(false)))
@@ -185,8 +185,8 @@ pub fn menu<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, k
         let inner = menu_size(mut v, items[i].more)
         let row = v.scope_id().child(key).child("place").child("panel").child("menu").child("item${i}")
         let on = open && m.at == .Some(i)
-        let beside = recall.look.Place { side: .Right, gap: 0.0 - 2.0, width: inner.w, height: inner.h, shift: 0.0 - PAD, ms: 0.0, from: 1.0, slide: 0.0 }
-        recall.look.float(mut v, k, "${key}.more${i}", row, on, beside, .None) { mut v => sheet(mut v, t, items[i].more, if sub { m.sub } else { .None }, inner.w, on, send, true) }
+        let beside = findhound.look.Place { side: .Right, gap: 0.0 - 2.0, width: inner.w, height: inner.h, shift: 0.0 - PAD, ms: 0.0, from: 1.0, slide: 0.0 }
+        findhound.look.float(mut v, k, "${key}.more${i}", row, on, beside, .None) { mut v => sheet(mut v, t, items[i].more, if sub { m.sub } else { .None }, inner.w, on, send, true) }
     }
 }
 fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wide: f32, open: bool, send: |MenuAct| -> Msg, inner: bool) {
@@ -205,14 +205,14 @@ fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wid
             }
             if item.kind is .Header {
                 v.row("item${i}", ui.Box { h: .Fixed(ITEM), align: .Center, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
-                    recall.look.words(mut v, "title", item.title, heading_font(), t.secondary)
+                    findhound.look.words(mut v, "title", item.title, heading_font(), t.secondary)
                     v.describe_heading()
                 }
                 continue
             }
             let id = v.scope_id().child("item${i}")
             let on = at == .Some(i)
-            let white = recall.look.rgb(0xffffffu32)
+            let white = findhound.look.rgb(0xffffffu32)
             let ink = if on { white } else if item.off { t.tertiary } else { t.primary }
             let soft = if on { white } else if item.off { t.tertiary } else { t.secondary }
             v.row("item${i}", ui.Box { h: .Fixed(ITEM), align: .Center, style: if on { lit } else { ui.StyleId.none() } }) { mut v =>
@@ -229,12 +229,12 @@ fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wid
                         if !item.image.is_none() { v.image("image", ui.Size { w: 18.0, h: 18.0 }, item.image) } else if !item.symbol.is_empty() { v.system_symbol("symbol", item.symbol, 18.0, 13.0, 0u8, .Color { color: ink }) }
                     }
                 }
-                recall.look.words(mut v, "title", item.title, menu_font(), ink)
+                findhound.look.words(mut v, "title", item.title, menu_font(), ink)
                 v.decorative()
                 v.space()
                 v.row("end", ui.Box { w: .Hug, align: .Center, pad: ui.Insets { right: 10.0 } }) { mut v =>
                     v.decorative()
-                    if item.more.len() > 0 { v.system_symbol("arrow", "chevron.right", 10.0, 10.0, 2u8, .Color { color: ink }) } else { recall.look.words(mut v, "keys", item.keys, menu_font(), soft) }
+                    if item.more.len() > 0 { v.system_symbol("arrow", "chevron.right", 10.0, 10.0, 2u8, .Color { color: ink }) } else { findhound.look.words(mut v, "keys", item.keys, menu_font(), soft) }
                 }
             }
             if open && !on {
@@ -251,17 +251,17 @@ fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wid
 
 /// What a button does, in a label under it. It shows while the pointer or the keyboard is on the
 /// control `of`. Draw it with the other panels.
-pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, of: ui.Id, text: str) {
+pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, of: ui.Id, text: str) {
     let t = t.panel()
     let font = ui.Font.sized(11.5, ui.FACE_MEDIUM)
     // It rises 2 to its place.
-    let place = recall.look.Place { align: .Center, gap: 4.0, width: std.f32.ceil(recall.look.width(mut v, text, font)) + 18.0, height: 24.0, ms: 160.0, out: 160.0, from: 1.0, slide: 0.0 - 2.0 }
-    recall.look.float(mut v, k, "tip${of.bits}", of, k.tip.id == of, place, .None) { mut v =>
+    let place = findhound.look.Place { align: .Center, gap: 4.0, width: std.f32.ceil(findhound.look.width(mut v, text, font)) + 18.0, height: 24.0, ms: 160.0, out: 160.0, from: 1.0, slide: 0.0 - 2.0 }
+    findhound.look.float(mut v, k, "tip${of.bits}", of, k.tip.id == of, place, .None) { mut v =>
         // `focus_for` is how the kit knows that this control has a label.
-        let look = v.style(ui.Style { border_w: 1.0, border: .Some(t.fade(t.primary, 0.12)), shadow_blur: 12.0, shadow_dy: 2.0, shadow_alpha: recall.look.black(0.18), focus_for: of, ..panel_style(t, 7.0) })
+        let look = v.style(ui.Style { border_w: 1.0, border: .Some(t.fade(t.primary, 0.12)), shadow_blur: 12.0, shadow_dy: 2.0, shadow_alpha: findhound.look.black(0.18), focus_for: of, ..panel_style(t, 7.0) })
         v.row("tip", ui.Box { h: .Fixed(24.0), align: .Center, justify: .Center, style: look }) { mut v =>
             v.decorative()
-            recall.look.words(mut v, "text", text, font, t.primary)
+            findhound.look.words(mut v, "text", text, font, t.primary)
         }
     }
 }
@@ -271,9 +271,9 @@ pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.loo
 /// A panel with an arrow to the control it opened from. `open` has to call `k.watch(from)`.
 /// Give what is in it the theme `t.panel()`, and buttons `overlay`.
 @inline
-pub fn popover<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, size: ui.Size, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
-    let place = recall.look.Place { align: .Center, gap: ARROW + 2.0, width: size.w, height: size.h, ms: 180.0, slide: 0.0, out: 200.0 }
-    recall.look.float(mut v, k, key, from, open, place, .Some(move close)) { mut v =>
+pub fn popover<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, size: ui.Size, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let place = findhound.look.Place { align: .Center, gap: ARROW + 2.0, width: size.w, height: size.h, ms: 180.0, slide: 0.0, out: 200.0 }
+    findhound.look.float(mut v, k, key, from, open, place, .Some(move close)) { mut v =>
         v.stack("popover", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style: v.style(panel_style(t.panel(), 10.0)) }) { mut v =>
             arrow(mut v, t.panel(), k.anchor(from), place)
             v.col("body", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }) { mut v => body(mut v) }
@@ -281,13 +281,13 @@ pub fn popover<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.loo
     }
 }
 const ARROW: f32 = 10.0
-fn arrow<Msg>(mut v: ui.View<Msg>, t: Theme, from: Option<ui.Rect>, place: recall.look.Place) {
+fn arrow<Msg>(mut v: ui.View<Msg>, t: Theme, from: Option<ui.Rect>, place: findhound.look.Place) {
     let .Some(at) = from else { return }
-    let (side, left, _) = recall.look.settle(mut v, at, place)
+    let (side, left, _) = findhound.look.settle(mut v, at, place)
     let x = std.f32.clamp(at.x + at.w / 2.0 - left, 22.0, place.width - 22.0)
     // It reaches 1 into the panel, to hide the edge there.
     let (base, tip): (f32, f32) = if side is .Above { (place.height - 1.0, place.height + ARROW) } else { (1.0, 0.0 - ARROW) }
-    let edge = t.fade(recall.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), if t.dark { 0.2 } else { 0.18 })
+    let edge = t.fade(findhound.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), if t.dark { 0.2 } else { 0.18 })
     v.canvas_static_styled("arrow", ui.Size { w: 0.0, h: 0.0 }, v.style(ui.Style { overlay: true, blocks_input: false })) { mut c =>
         c.tri_solid(ui.canvas.Pt.new(x - 11.0, base), ui.canvas.Pt.new(x + 11.0, base), ui.canvas.Pt.new(x, tip), t.window, 0u32)
         let st = ui.canvas.StrokeStyle { width: 0.5, ink: edge, caps: 1u32 }
@@ -310,10 +310,10 @@ pub struct Alert {
 /// A question in the middle of the window. Nothing else works until it has an answer, and Escape
 /// is a no.
 @inline
-pub fn alert<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, open: bool, a: Alert, move yes: Msg, move no: Msg) {
-    let shown = recall.look.glide(mut v, "${key}.open", open, if open { 200.0 } else { 150.0 }, .Ease)
+pub fn alert<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, open: bool, a: Alert, move yes: Msg, move no: Msg) {
+    let shown = findhound.look.glide(mut v, "${key}.open", open, if open { 200.0 } else { 150.0 }, .Ease)
     if !open && shown < 0.01 { return }
-    let back = v.style(ui.Style { overlay: true, blocks_input: open, bg: .Some(ui.Color.from_rgb(0x000000u32, recall.look.black(0.16 * shown))) })
+    let back = v.style(ui.Style { overlay: true, blocks_input: open, bg: .Some(ui.Color.from_rgb(0x000000u32, findhound.look.black(0.16 * shown))) })
     v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center, style: back }) { mut v =>
         if open {
             v.key(.Escape, ui.Mods {}, no.clone())
@@ -338,11 +338,11 @@ fn alert_text<Msg>(mut v: ui.View<Msg>, t: Theme, a: Alert) {
         v.spacer("below", .Fixed(1.0), .Fixed(16.0))
     }
     let bold = ui.Font { align: .Center, ..ui.Font.sized(13.0, ui.FACE_BOLD) }
-    recall.look.words(mut v, "title", a.title, bold, t.primary)
+    findhound.look.words(mut v, "title", a.title, bold, t.primary)
     v.describe_heading()
     if !a.text.is_empty() {
         v.spacer("between", .Fixed(1.0), .Fixed(8.0))
-        recall.look.words(mut v, "text", a.text, ui.Font { align: .Center, ..body_font() }, t.primary)
+        findhound.look.words(mut v, "text", a.text, ui.Font { align: .Center, ..body_font() }, t.primary)
     }
     v.spacer("above", .Fixed(1.0), .Fixed(16.0))
 }
@@ -355,10 +355,10 @@ pub fn empty<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, symbol: str, title: s
         v.system_symbol("symbol", symbol, 48.0, 36.0, 0u8, .Color { color: t.tertiary })
         v.decorative()
         v.spacer("above", .Fixed(1.0), .Fixed(20.0))
-        recall.look.words(mut v, "title", title, ui.Font.sized(17.0, ui.FACE_BOLD), t.secondary)
+        findhound.look.words(mut v, "title", title, ui.Font.sized(17.0, ui.FACE_BOLD), t.secondary)
         v.describe_heading()
         v.spacer("between", .Fixed(1.0), .Fixed(6.0))
-        if !text.is_empty() { recall.look.words(mut v, "text", text, ui.Font.sized(15.0, ui.FACE_REGULAR), t.secondary) }
+        if !text.is_empty() { findhound.look.words(mut v, "text", text, ui.Font.sized(15.0, ui.FACE_REGULAR), t.secondary) }
         v.row("actions", ui.Box { w: .Hug, gap: 8.0, pad: ui.Insets { top: 18.0 } }) { mut v => body(mut v) }
     }
 }

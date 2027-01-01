@@ -1,17 +1,17 @@
 /// Gallery page: the macOS controls.
-namespace recall.gallery.swift_controls
+namespace findhound.gallery.swift_controls
 
 @derive(Eq, Show)
 pub enum Msg {
     Press, Switch(u64), Check, Radio(u64, ui.Id), Segment(u64, ui.Id)
     Search(str), Name(str), Level(f32), Stop(f32)
     /// Which picker, and its control.
-    Open(u64, ui.Id), Close, Menu(recall.swift.MenuAct)
+    Open(u64, ui.Id), Close, Menu(findhound.swift.MenuAct)
 }
 pub struct State {
     presses: u64 = 0
     switches: Vec<bool> = [true, false, true, true]
-    check: recall.swift.Check = .Yes
+    check: findhound.swift.Check = .Yes
     radio: u64 = 0
     segment: u64 = 0
     search: str = ""
@@ -23,82 +23,82 @@ pub struct State {
     open: Option<u64> = .None
     last: u64 = 0
     from: ui.Id = ui.NO_KEY
-    menu: recall.swift.Menu = recall.swift.Menu {}
+    menu: findhound.swift.Menu = findhound.swift.Menu {}
 }
 const LOOKS: [str; 3] = ["System", "Light", "Dark"]
 const APPS: [str; 4] = ["System default", "Browser", "Terminal", "Other app…"]
-fn items(s: State, which: u64) -> Vec<recall.swift.Item> {
-    let out: Vec<recall.swift.Item> = []
-    for i in 0..if which == 0 { LOOKS.len() } else { APPS.len() } { out.push(recall.swift.Item { title: if which == 0 { LOOKS[i] } else { APPS[i] }, on: s.picks[which] == i }) }
+fn items(s: State, which: u64) -> Vec<findhound.swift.Item> {
+    let out: Vec<findhound.swift.Item> = []
+    for i in 0..if which == 0 { LOOKS.len() } else { APPS.len() } { out.push(findhound.swift.Item { title: if which == 0 { LOOKS[i] } else { APPS[i] }, on: s.picks[which] == i }) }
     out
 }
 fn chosen(s: State, which: u64) -> str { if which == 0 { LOOKS[s.picks[0]] } else { APPS[s.picks[which]] } }
 
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.swift.theme(k.dark)
-    recall.gallery.section(mut v, k, "Push buttons", "Pressed ${s.presses} times") { mut v =>
-        recall.swift.button(mut v, k, t, "small", "Small", recall.swift.ButtonSpec { size: .Small }, .Press)
-        recall.swift.button(mut v, k, t, "regular", "Regular", recall.swift.ButtonSpec {}, .Press)
-        recall.swift.button(mut v, k, t, "large", "Large", recall.swift.ButtonSpec { size: .Large }, .Press)
-        recall.swift.button(mut v, k, t, "main", "Default", recall.swift.ButtonSpec { main: true }, .Press)
-        recall.swift.button(mut v, k, t, "main-large", "Default", recall.swift.ButtonSpec { main: true, size: .Large }, .Press)
-        recall.swift.button(mut v, k, t, "delete", "Delete", recall.swift.ButtonSpec { danger: true }, .Press)
-        recall.swift.button(mut v, k, t, "off", "Off", recall.swift.ButtonSpec { off: true }, .Press)
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.swift.theme(k.dark)
+    findhound.gallery.section(mut v, k, "Push buttons", "Pressed ${s.presses} times") { mut v =>
+        findhound.swift.button(mut v, k, t, "small", "Small", findhound.swift.ButtonSpec { size: .Small }, .Press)
+        findhound.swift.button(mut v, k, t, "regular", "Regular", findhound.swift.ButtonSpec {}, .Press)
+        findhound.swift.button(mut v, k, t, "large", "Large", findhound.swift.ButtonSpec { size: .Large }, .Press)
+        findhound.swift.button(mut v, k, t, "main", "Default", findhound.swift.ButtonSpec { main: true }, .Press)
+        findhound.swift.button(mut v, k, t, "main-large", "Default", findhound.swift.ButtonSpec { main: true, size: .Large }, .Press)
+        findhound.swift.button(mut v, k, t, "delete", "Delete", findhound.swift.ButtonSpec { danger: true }, .Press)
+        findhound.swift.button(mut v, k, t, "off", "Off", findhound.swift.ButtonSpec { off: true }, .Press)
     }
-    recall.gallery.section(mut v, k, "Switches", "Large, regular and small, then two that are disabled") { mut v =>
-        recall.swift.switch(mut v, k, t, "s0", "Large switch", s.switches[0], .Large, false, .Switch(0))
-        recall.swift.switch(mut v, k, t, "s1", "Regular switch", s.switches[1], .Regular, false, .Switch(1))
-        recall.swift.switch(mut v, k, t, "s2", "Small switch", s.switches[2], .Small, false, .Switch(2))
-        recall.swift.switch(mut v, k, t, "s3", "Disabled and on", true, .Large, true, .Press)
-        recall.swift.switch(mut v, k, t, "s4", "Disabled and off", false, .Large, true, .Press)
+    findhound.gallery.section(mut v, k, "Switches", "Large, regular and small, then two that are disabled") { mut v =>
+        findhound.swift.switch(mut v, k, t, "s0", "Large switch", s.switches[0], .Large, false, .Switch(0))
+        findhound.swift.switch(mut v, k, t, "s1", "Regular switch", s.switches[1], .Regular, false, .Switch(1))
+        findhound.swift.switch(mut v, k, t, "s2", "Small switch", s.switches[2], .Small, false, .Switch(2))
+        findhound.swift.switch(mut v, k, t, "s3", "Disabled and on", true, .Large, true, .Press)
+        findhound.swift.switch(mut v, k, t, "s4", "Disabled and off", false, .Large, true, .Press)
     }
-    recall.gallery.section(mut v, k, "Checkboxes and radio buttons", "") { mut v =>
-        recall.swift.checkbox(mut v, k, t, "check", "Check", s.check, false, .Check)
-        recall.swift.checkbox(mut v, k, t, "empty", "Empty", .No, false, .Press)
-        recall.swift.checkbox(mut v, k, t, "mixed", "Mixed", .Mixed, false, .Press)
-        recall.swift.checkbox(mut v, k, t, "off", "Off", .Yes, true, .Press)
-        recall.swift.checkbox(mut v, k, t, "off-empty", "Off", .No, true, .Press)
-        recall.swift.radio(mut v, k, t, "radio", "Number", ["One", "Two"], s.radio, false, |i, id| .Radio(i, id))
-        recall.swift.radio(mut v, k, t, "radio-off", "Number", ["One", "Two"], 0, true, |i, id| .Radio(i, id))
+    findhound.gallery.section(mut v, k, "Checkboxes and radio buttons", "") { mut v =>
+        findhound.swift.checkbox(mut v, k, t, "check", "Check", s.check, false, .Check)
+        findhound.swift.checkbox(mut v, k, t, "empty", "Empty", .No, false, .Press)
+        findhound.swift.checkbox(mut v, k, t, "mixed", "Mixed", .Mixed, false, .Press)
+        findhound.swift.checkbox(mut v, k, t, "off", "Off", .Yes, true, .Press)
+        findhound.swift.checkbox(mut v, k, t, "off-empty", "Off", .No, true, .Press)
+        findhound.swift.radio(mut v, k, t, "radio", "Number", ["One", "Two"], s.radio, false, |i, id| .Radio(i, id))
+        findhound.swift.radio(mut v, k, t, "radio-off", "Number", ["One", "Two"], 0, true, |i, id| .Radio(i, id))
     }
-    recall.gallery.section(mut v, k, "Pickers and segments", "") { mut v =>
-        recall.swift.picker(mut v, k, t, "appearance", "Appearance", chosen(s, 0), recall.swift.PickerSpec { width: 132.0 }, s.open == .Some(0), .Open(0, v.scope_id().child("appearance")))
-        recall.swift.picker(mut v, k, t, "off", "Appearance", "System", recall.swift.PickerSpec { width: 132.0, off: true }, false, .Press)
-        recall.swift.segmented(mut v, k, t, "range", "Range", ["Day", "Week", "Month"], s.segment, false, |i, id| .Segment(i, id))
-        recall.swift.segmented(mut v, k, t, "range-off", "Range", ["Day", "Week", "Month"], 1, true, |i, id| .Segment(i, id))
+    findhound.gallery.section(mut v, k, "Pickers and segments", "") { mut v =>
+        findhound.swift.picker(mut v, k, t, "appearance", "Appearance", chosen(s, 0), findhound.swift.PickerSpec { width: 132.0 }, s.open == .Some(0), .Open(0, v.scope_id().child("appearance")))
+        findhound.swift.picker(mut v, k, t, "off", "Appearance", "System", findhound.swift.PickerSpec { width: 132.0, off: true }, false, .Press)
+        findhound.swift.segmented(mut v, k, t, "range", "Range", ["Day", "Week", "Month"], s.segment, false, |i, id| .Segment(i, id))
+        findhound.swift.segmented(mut v, k, t, "range-off", "Range", ["Day", "Week", "Month"], 1, true, |i, id| .Segment(i, id))
     }
-    recall.gallery.section(mut v, k, "Text fields", "") { mut v =>
-        recall.swift.text_field(mut v, k, t, "name", "Name", s.name, 140.0, false, |move text| .Name(move text))
-        recall.swift.text_field(mut v, k, t, "off", "Name", "Text", 140.0, true, |move text| .Name(move text))
-        recall.swift.search_field(mut v, t, "search", "Search conversations, projects and files", s.search, |move text| .Search(move text))
+    findhound.gallery.section(mut v, k, "Text fields", "") { mut v =>
+        findhound.swift.text_field(mut v, k, t, "name", "Name", s.name, 140.0, false, |move text| .Name(move text))
+        findhound.swift.text_field(mut v, k, t, "off", "Name", "Text", 140.0, true, |move text| .Name(move text))
+        findhound.swift.search_field(mut v, t, "search", "Search conversations, projects and files", s.search, |move text| .Search(move text))
     }
-    recall.gallery.section(mut v, k, "Sliders, progress and spinners", "") { mut v =>
-        recall.swift.slider(mut v, k, t, "level", "Level", s.level, recall.swift.SliderSpec {}, |x| .Level(x))
-        recall.swift.slider(mut v, k, t, "off", "Level", 40.0, recall.swift.SliderSpec { off: true, width: 100.0 }, |x| .Level(x))
-        recall.swift.slider(mut v, k, t, "stops", "Size", s.stop, recall.swift.SliderSpec { stops: 5 }, |x| .Stop(x))
-        recall.swift.progress(mut v, t, "done", "Reading conversations", s.level / 100.0, 120.0)
-        recall.swift.spinner(mut v, k, t, "small", "Loading", .Small)
-        recall.swift.spinner(mut v, k, t, "large", "Loading", .Large)
+    findhound.gallery.section(mut v, k, "Sliders, progress and spinners", "") { mut v =>
+        findhound.swift.slider(mut v, k, t, "level", "Level", s.level, findhound.swift.SliderSpec {}, |x| .Level(x))
+        findhound.swift.slider(mut v, k, t, "off", "Level", 40.0, findhound.swift.SliderSpec { off: true, width: 100.0 }, |x| .Level(x))
+        findhound.swift.slider(mut v, k, t, "stops", "Size", s.stop, findhound.swift.SliderSpec { stops: 5 }, |x| .Stop(x))
+        findhound.swift.progress(mut v, t, "done", "Reading conversations", s.level / 100.0, 120.0)
+        findhound.swift.spinner(mut v, k, t, "small", "Loading", .Small)
+        findhound.swift.spinner(mut v, k, t, "large", "Loading", .Large)
     }
     v.col("settings", ui.Box { w: .Fixed(460.0), gap: 30.0 }) { mut v =>
         let g = t.group()
-        recall.swift.group(mut v, t, "opening", "Opening", "", false) { mut v =>
-            recall.swift.setting(mut v, t, "links", "Open links in", true, false, ui.ImageId.none()) { mut v => recall.swift.picker(mut v, k, g, "pick", "Open links in", chosen(s, 1), recall.swift.PickerSpec { plain: true }, s.open == .Some(1), .Open(1, v.scope_id().child("pick"))) }
-            recall.swift.setting(mut v, t, "sessions", "Open sessions in", false, false, ui.ImageId.none()) { mut v => recall.swift.picker(mut v, k, g, "pick", "Open sessions in", chosen(s, 2), recall.swift.PickerSpec { plain: true }, s.open == .Some(2), .Open(2, v.scope_id().child("pick"))) }
+        findhound.swift.group(mut v, t, "opening", "Opening", "", false) { mut v =>
+            findhound.swift.setting(mut v, t, "links", "Open links in", true, false, ui.ImageId.none()) { mut v => findhound.swift.picker(mut v, k, g, "pick", "Open links in", chosen(s, 1), findhound.swift.PickerSpec { plain: true }, s.open == .Some(1), .Open(1, v.scope_id().child("pick"))) }
+            findhound.swift.setting(mut v, t, "sessions", "Open sessions in", false, false, ui.ImageId.none()) { mut v => findhound.swift.picker(mut v, k, g, "pick", "Open sessions in", chosen(s, 2), findhound.swift.PickerSpec { plain: true }, s.open == .Some(2), .Open(2, v.scope_id().child("pick"))) }
         }
-        recall.swift.group(mut v, t, "history", "Search history", "Findhound keeps your last searches on this Mac. Turn this off to forget them. Nothing leaves this Mac.", false) { mut v =>
-            recall.swift.setting(mut v, t, "remember", "Remember searches", true, false, ui.ImageId.none()) { mut v => recall.swift.switch(mut v, k, g, "on", "Remember searches", s.switches[3], .Small, false, .Switch(3)) }
-            recall.swift.setting(mut v, t, "saved", "12 saved searches", false, false, ui.ImageId.none()) { mut v => recall.swift.button(mut v, k, g, "clear", "Clear", recall.swift.ButtonSpec {}, .Press) }
+        findhound.swift.group(mut v, t, "history", "Search history", "Findhound keeps your last searches on this Mac. Turn this off to forget them. Nothing leaves this Mac.", false) { mut v =>
+            findhound.swift.setting(mut v, t, "remember", "Remember searches", true, false, ui.ImageId.none()) { mut v => findhound.swift.switch(mut v, k, g, "on", "Remember searches", s.switches[3], .Small, false, .Switch(3)) }
+            findhound.swift.setting(mut v, t, "saved", "12 saved searches", false, false, ui.ImageId.none()) { mut v => findhound.swift.button(mut v, k, g, "clear", "Clear", findhound.swift.ButtonSpec {}, .Press) }
         }
     }
 }
 /// Panels that lie above the page.
-pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
     let list = items(s, s.last)
-    recall.swift.menu(mut v, k, recall.swift.theme(k.dark), "menu", s.from, s.open is .Some(_), list, s.menu, recall.swift.picker_place(k, s.from, list, s.picks[s.last]), .Close, |act| .Menu(act))
+    findhound.swift.menu(mut v, k, findhound.swift.theme(k.dark), "menu", s.from, s.open is .Some(_), list, s.menu, findhound.swift.picker_place(k, s.from, list, s.picks[s.last]), .Close, |act| .Menu(act))
 }
-pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Press => { s.presses += 1 }
         .Switch(i) => { s.switches[i] = !s.switches[i] }
@@ -109,7 +109,7 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
         .Name(text) => { s.name = move text }
         .Level(x) => { s.level = x }
         .Stop(x) => { s.stop = x }
-        .Open(which, id) => { k.watch(id); s.menu = recall.swift.Menu { at: .Some(s.picks[which]) }; s.open = .Some(which); s.last = which; s.from = id }
+        .Open(which, id) => { k.watch(id); s.menu = findhound.swift.Menu { at: .Some(s.picks[which]) }; s.open = .Some(which); s.last = which; s.from = id }
         .Close => { s.open = .None; k.give_back(s.from, mut cmds) }
         .Menu(act) => {
             if s.menu.on(mut k, items(s, s.last), act) is .Some((i, _)) {

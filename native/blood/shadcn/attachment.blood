@@ -1,5 +1,5 @@
 /// Attachment: a file that is chosen, on its way, or sent.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 @derive(Copy, Eq, Show)
 pub enum Upload { Idle, Uploading, Processing, Failed, Done }
@@ -9,7 +9,7 @@ pub enum AttachmentSize { Default, Sm, Xs }
 pub struct AttachmentSpec {
     state: Upload = .Done
     size: AttachmentSize = .Default
-    icon: recall.lucide.Icon = .File
+    icon: findhound.lucide.Icon = .File
     width: f32 = 256.0
     /// The picture or icon above the name, in a narrow card.
     column: bool = false
@@ -17,7 +17,7 @@ pub struct AttachmentSpec {
     actions: f32 = 1.0
 }
 /// `actions` draws the buttons at its end. Use `attachment_action`.
-pub fn attachment<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, details: str, spec: AttachmentSpec, actions: |mut ui.View<Msg>, Theme| -> ()) {
+pub fn attachment<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, name: str, details: str, spec: AttachmentSpec, actions: |mut ui.View<Msg>, Theme| -> ()) {
     let on = t.on(t.card)
     let (side, above, gap, tile, line): (f32, f32, f32, f32, f32) = match spec.size {
         .Default => (11.0, 9.0, 8.0, 40.0, 17.5)
@@ -35,7 +35,7 @@ pub fn attachment<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t:
     let look = v.style(ui.Style { bg: .Some(t.card), radius, border_w: if idle { 0.0 } else { 1.0 }, border: .Some(edge) })
     let box = ui.Box { w: .Fill, h: .Fill, gap, pad: ui.Insets.xy(side, above), align: .Center }
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(height), style: look }) { mut v =>
-        if idle { recall.look.outline(mut v, "dashes", ui.Size { w: width, h: height }, radius, -1.0, 1.0, edge, false, .None, 6.0) }
+        if idle { findhound.look.outline(mut v, "dashes", ui.Size { w: width, h: height }, radius, -1.0, 1.0, edge, false, .None, 6.0) }
         if spec.column {
             v.col("parts", box) { mut v =>
                 picture(mut v, k, on, spec, media, 24.0)
@@ -52,31 +52,31 @@ pub fn attachment<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t:
     }
     v.describe_label("${name}, ${details}")
 }
-fn picture<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, spec: AttachmentSpec, size: f32, icon: f32) {
+fn picture<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, spec: AttachmentSpec, size: f32, icon: f32) {
     let failed = spec.state == .Failed
     let fill = if failed { t.fade(t.destructive, 0.1) } else { t.accent }
     let ink = if failed { t.destructive } else { t.foreground }
     let look = v.style(ui.Style { bg: .Some(fill), radius: if spec.size == .Xs { MD } else { LG } })
     v.row("tile", ui.Box { w: .Fixed(size), h: .Fixed(size), align: .Center, justify: .Center, style: look }) { mut v =>
-        if spec.state == .Uploading { spinner(mut v, k, "icon", icon, ink) } else { recall.look.lucide(mut v, "icon", spec.icon, icon, ink) }
+        if spec.state == .Uploading { spinner(mut v, k, "icon", icon, ink) } else { findhound.look.lucide(mut v, "icon", spec.icon, icon, ink) }
     }
 }
-fn written<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, name: str, details: str, spec: AttachmentSpec, line: f32, room: f32) {
+fn written<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, name: str, details: str, spec: AttachmentSpec, line: f32, room: f32) {
     let face = lined(if spec.size == .Default { 14.0 } else { 12.0 }, ui.FACE_MEDIUM, line)
     let small = lined(12.0, ui.FACE_REGULAR, 16.0)
-    let shown = recall.look.cut(mut v, name, face, room)
+    let shown = findhound.look.cut(mut v, name, face, room)
     v.col("words", ui.Box { w: if spec.column { .Fixed(room) } else { .Fill }, gap: 2.0 }) { mut v =>
-        if spec.state == .Uploading || spec.state == .Processing { shimmer(mut v, k, t, shown, face) } else { recall.look.words(mut v, "name", shown, face, t.foreground) }
-        recall.look.words(mut v, "details", recall.look.cut(mut v, details, small, room), small, if spec.state == .Failed { t.fade(t.destructive, 0.8) } else { t.muted_foreground })
+        if spec.state == .Uploading || spec.state == .Processing { shimmer(mut v, k, t, shown, face) } else { findhound.look.words(mut v, "name", shown, face, t.foreground) }
+        findhound.look.words(mut v, "details", findhound.look.cut(mut v, details, small, room), small, if spec.state == .Failed { t.fade(t.destructive, 0.8) } else { t.muted_foreground })
     }
 }
 /// Text with a lighter part that runs over it, once every 2 seconds. Blood has no gradient for
 /// text, so each letter has its own color.
-fn shimmer<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, text: str, face: ui.Font) {
-    if k.still { return recall.look.words(mut v, "name", text, face, t.foreground) }
+fn shimmer<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, text: str, face: ui.Font) {
+    if k.still { return findhound.look.words(mut v, "name", text, face, t.foreground) }
     let spread = 40.0 + 3.0 * v.measure_text("0", face)
     let whole = v.measure_text(text, face)
-    let peak = recall.look.loop_at(mut v, "shimmer", 2000.0) * (whole + 2.0 * spread) - spread
+    let peak = findhound.look.loop_at(mut v, "shimmer", 2000.0) * (whole + 2.0 * spread) - spread
     let data = std.bytes.of_str(text)
     v.row("name", ui.Box { w: .Hug }) { mut v =>
         let (at, x): (u64, f32) = (0, 0.0)
@@ -84,13 +84,13 @@ fn shimmer<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, text: str, fa
             let next = ui.next_utf8_cluster(data, at, text.len)
             let wide = v.measure_text(text[0..next], face) - x
             let far = std.f32.abs(x + wide / 2.0 - peak) / spread
-            v.stack_ix(at, ui.Box { w: .Fixed(wide) }) { mut v => recall.look.words(mut v, "letter", text[at..next], face, t.fade(t.foreground, if far < 1.0 { 0.2 + 0.8 * far } else { 1.0 })) }
+            v.stack_ix(at, ui.Box { w: .Fixed(wide) }) { mut v => findhound.look.words(mut v, "letter", text[at..next], face, t.fade(t.foreground, if far < 1.0 { 0.2 + 0.8 * far } else { 1.0 })) }
             x += wide
             at = next
         }
     }
 }
 /// A button in an attachment, such as to remove it.
-pub fn attachment_action<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: recall.lucide.Icon, move msg: Msg) {
+pub fn attachment_action<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, icon: findhound.lucide.Icon, move msg: Msg) {
     button(mut v, k, t, key, label, ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(icon) }, move msg)
 }

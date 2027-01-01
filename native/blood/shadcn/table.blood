@@ -1,5 +1,5 @@
 /// Tables, and a data table that filters, sorts, selects and turns pages.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 // Table
 
@@ -147,7 +147,7 @@ fn TableState.picked_of(s: TableState, rows: Vec<u64>) -> u64 {
     n
 }
 /// Gives back the action that was chosen for `row`.
-pub fn TableState.on(mut s: TableState, d: TableData, mut k: recall.look.Kit, move msg: TableMsg, mut cmds: ui.Cmds<TableMsg>) -> Option<u64> {
+pub fn TableState.on(mut s: TableState, d: TableData, mut k: findhound.look.Kit, move msg: TableMsg, mut cmds: ui.Cmds<TableMsg>) -> Option<u64> {
     match move msg {
         .Filter(text) => { s.filter = move text; s.page = 0 }
         .Sort(c) => {
@@ -168,7 +168,7 @@ pub fn TableState.on(mut s: TableState, d: TableData, mut k: recall.look.Kit, mo
             if m is .Toggle(_) { s.row = row }
             let c = ui.Cmds.new<MenuMsg>()
             let chosen = s.menu.on(mut k, s.items(d), m, mut c)
-            recall.look.relay(mut cmds, move c) { move m => .Menu(row, move m) }
+            findhound.look.relay(mut cmds, move c) { move m => .Menu(row, move m) }
             if row is .Some(_) { return chosen }
             if chosen is .Some(c) { flip(mut s.hidden, c) }
         }
@@ -177,7 +177,7 @@ pub fn TableState.on(mut s: TableState, d: TableData, mut k: recall.look.Kit, mo
 }
 
 /// The filter, the table and the pages. Put `table_menus` where the page draws its panels.
-pub fn data_table(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: TableData, s: TableState) {
+pub fn data_table(mut v: ui.View<TableMsg>, k: findhound.look.Kit, t: Theme, d: TableData, s: TableState) {
     let all = s.matches(d)
     let rows = page_of(all, s.page)
     v.row("tools", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
@@ -227,8 +227,8 @@ pub fn data_table(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: Tab
     }
 }
 /// The title of a column that sorts, with an arrow for how.
-fn sort_button(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, column: TableColumn, c: u64, s: TableState) {
-    let icon: recall.lucide.Icon = if s.sort != .Some(c) { .ArrowUpDown } else if s.descending { .ArrowDown } else { .ArrowUp }
+fn sort_button(mut v: ui.View<TableMsg>, k: findhound.look.Kit, t: Theme, column: TableColumn, c: u64, s: TableState) {
+    let icon: findhound.lucide.Icon = if s.sort != .Some(c) { .ArrowUpDown } else if s.descending { .ArrowDown } else { .ArrowUp }
     v.row("c${c}", ui.Box { w: column.w, justify: if column.number { .End } else { .Start } }) { mut v =>
         button(mut v, k, t, "sort", column.title, ButtonSpec { variant: .Ghost, after: .Some(icon) }, .Sort(c))
     }
@@ -242,7 +242,7 @@ fn TableState.items(s: TableState, d: TableData) -> Vec<MenuItem> {
     out
 }
 /// The open menu of a data table.
-pub fn table_menus(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: TableData, s: TableState) {
+pub fn table_menus(mut v: ui.View<TableMsg>, k: findhound.look.Kit, t: Theme, d: TableData, s: TableState) {
     let row = s.row
     menu(mut v, k, t, "menu", s.menu, s.items(d), MenuSpec { align: .End }) { move m => .Menu(row, move m) }
 }

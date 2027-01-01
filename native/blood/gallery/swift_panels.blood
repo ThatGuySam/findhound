@@ -1,9 +1,9 @@
 /// Gallery page: menus, tooltips, popovers, alerts and empty states.
-namespace recall.gallery.swift_panels
+namespace findhound.gallery.swift_panels
 
 @derive(Eq, Show)
 pub enum Msg {
-    Press, Open(u64, ui.Id), Close, Menu(recall.swift.MenuAct)
+    Press, Open(u64, ui.Id), Close, Menu(findhound.swift.MenuAct)
     /// Where the right button went down.
     Right(f32, f32)
     Popover(Option<ui.Id>)
@@ -16,91 +16,91 @@ pub struct State {
     open: Option<u64> = .None
     last: u64 = 0
     from: ui.Id = ui.NO_KEY
-    menu: recall.swift.Menu = recall.swift.Menu {}
+    menu: findhound.swift.Menu = findhound.swift.Menu {}
     said: str = "Nothing picked yet"
     popover: bool = false
     asks: bool = false
     question: u64 = 0
 }
-fn menu_items(which: u64) -> Vec<recall.swift.Item> {
-    let out: Vec<recall.swift.Item> = []
+fn menu_items(which: u64) -> Vec<findhound.swift.Item> {
+    let out: Vec<findhound.swift.Item> = []
     if which == 0 {
-        out.push(recall.swift.Item { title: "Open in Codex", keys: "⌘1" })
-        out.push(recall.swift.Item { title: "Open on the web", keys: "⌘2" })
-        out.push(recall.swift.Item { title: "Resume in the terminal", keys: "⌘3" })
-        out.push(recall.swift.Item { title: "Show in Finder", keys: "⌘4" })
+        out.push(findhound.swift.Item { title: "Open in Codex", keys: "⌘1" })
+        out.push(findhound.swift.Item { title: "Open on the web", keys: "⌘2" })
+        out.push(findhound.swift.Item { title: "Resume in the terminal", keys: "⌘3" })
+        out.push(findhound.swift.Item { title: "Show in Finder", keys: "⌘4" })
     } else if which == 1 {
-        out.push(recall.swift.Item { title: "Recent searches", kind: .Header })
-        out.push(recall.swift.Item { title: "conference" })
-        out.push(recall.swift.Item { title: "travel receipts" })
-        out.push(recall.swift.Item { title: "venue shortlist" })
+        out.push(findhound.swift.Item { title: "Recent searches", kind: .Header })
+        out.push(findhound.swift.Item { title: "conference" })
+        out.push(findhound.swift.Item { title: "travel receipts" })
+        out.push(findhound.swift.Item { title: "venue shortlist" })
     } else {
-        let more: Vec<recall.swift.Item> = []
-        more.push(recall.swift.Item { title: "Codex" })
-        more.push(recall.swift.Item { title: "Terminal", on: true })
-        more.push(recall.swift.Item { kind: .Line })
-        more.push(recall.swift.Item { title: "Other app…" })
-        out.push(recall.swift.Item { title: "Open", symbol: "arrow.up.forward.app", keys: "⌘O" })
-        out.push(recall.swift.Item { title: "Open with", symbol: "square.grid.2x2", more })
-        out.push(recall.swift.Item { kind: .Line })
-        out.push(recall.swift.Item { title: "Sort by", kind: .Header })
-        out.push(recall.swift.Item { title: "Date", on: true })
-        out.push(recall.swift.Item { title: "Name" })
-        out.push(recall.swift.Item { kind: .Line })
-        out.push(recall.swift.Item { title: "Delete…", symbol: "trash", keys: "⌘⌫", off: true })
+        let more: Vec<findhound.swift.Item> = []
+        more.push(findhound.swift.Item { title: "Codex" })
+        more.push(findhound.swift.Item { title: "Terminal", on: true })
+        more.push(findhound.swift.Item { kind: .Line })
+        more.push(findhound.swift.Item { title: "Other app…" })
+        out.push(findhound.swift.Item { title: "Open", symbol: "arrow.up.forward.app", keys: "⌘O" })
+        out.push(findhound.swift.Item { title: "Open with", symbol: "square.grid.2x2", more })
+        out.push(findhound.swift.Item { kind: .Line })
+        out.push(findhound.swift.Item { title: "Sort by", kind: .Header })
+        out.push(findhound.swift.Item { title: "Date", on: true })
+        out.push(findhound.swift.Item { title: "Name" })
+        out.push(findhound.swift.Item { kind: .Line })
+        out.push(findhound.swift.Item { title: "Delete…", symbol: "trash", keys: "⌘⌫", off: true })
     }
     out
 }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.swift.theme(k.dark)
-    recall.gallery.section(mut v, k, "Menus", s.said) { mut v =>
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.swift.theme(k.dark)
+    findhound.gallery.section(mut v, k, "Menus", s.said) { mut v =>
         let id = v.scope_id().child("recent")
-        recall.swift.icon_button(mut v, k, t, "recent", "Recent searches", "clock.arrow.circlepath", t.secondary, .Open(1, id), s.open == .Some(1))
-        recall.swift.icon_button(mut v, k, t, "settings", "Settings", "gearshape", t.secondary, .Press)
-        recall.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Open(0, v.scope_id().child("actions")), s.open == .Some(0))
-        recall.swift.bar_button(mut v, k, t, "all", "Everything", [], .Open(2, v.scope_id().child("all")), s.open == .Some(2))
+        findhound.swift.icon_button(mut v, k, t, "recent", "Recent searches", "clock.arrow.circlepath", t.secondary, .Open(1, id), s.open == .Some(1))
+        findhound.swift.icon_button(mut v, k, t, "settings", "Settings", "gearshape", t.secondary, .Press)
+        findhound.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Open(0, v.scope_id().child("actions")), s.open == .Some(0))
+        findhound.swift.bar_button(mut v, k, t, "all", "Everything", [], .Open(2, v.scope_id().child("all")), s.open == .Some(2))
     }
-    let area = v.style(ui.Style { bg: .Some(t.control), radius: recall.swift.CORNER, corners: .Squircle })
-    recall.gallery.section(mut v, k, "Context menu, popover and alerts", "") { mut v =>
+    let area = v.style(ui.Style { bg: .Some(t.control), radius: findhound.swift.CORNER, corners: .Squircle })
+    findhound.gallery.section(mut v, k, "Context menu, popover and alerts", "") { mut v =>
         v.row("area", ui.Box { w: .Fixed(200.0), h: .Fixed(60.0), align: .Center, justify: .Center, style: area }) { mut v =>
-            recall.look.words(mut v, "text", "Right-click here", recall.swift.detail(), t.secondary)
+            findhound.look.words(mut v, "text", "Right-click here", findhound.swift.detail(), t.secondary)
         }
         v.on_input_masked(ui.InputMask.of(.Down)) { move e => if e.kind is .Down { button, .. } && button == .Right { .Send(.Right(e.rect.x + e.x, e.rect.y + e.y)) } else { .Pass } }
-        recall.swift.button(mut v, k, t, "popover", "Show Popover", recall.swift.ButtonSpec {}, .Popover(.Some(v.scope_id().child("popover"))))
-        recall.swift.button(mut v, k, t, "ask", "Ask…", recall.swift.ButtonSpec {}, .Ask(0, v.scope_id().child("ask")))
-        recall.swift.button(mut v, k, t, "delete", "Clear Searches…", recall.swift.ButtonSpec {}, .Ask(1, v.scope_id().child("delete")))
+        findhound.swift.button(mut v, k, t, "popover", "Show Popover", findhound.swift.ButtonSpec {}, .Popover(.Some(v.scope_id().child("popover"))))
+        findhound.swift.button(mut v, k, t, "ask", "Ask…", findhound.swift.ButtonSpec {}, .Ask(0, v.scope_id().child("ask")))
+        findhound.swift.button(mut v, k, t, "delete", "Clear Searches…", findhound.swift.ButtonSpec {}, .Ask(1, v.scope_id().child("delete")))
     }
     v.row("nothing", ui.Box { h: .Fixed(240.0) }) { mut v =>
-        recall.swift.empty(mut v, t, "none", "magnifyingglass", "No results", "Nothing matches “conference”. Try fewer words.", { mut _v => })
-        recall.swift.empty(mut v, t, "failed", "exclamationmark.magnifyingglass", "Search isn’t available", "Findhound couldn’t reach its search engine.", { mut v => recall.swift.button(mut v, k, t, "again", "Try Again", recall.swift.ButtonSpec {}, .Press) })
+        findhound.swift.empty(mut v, t, "none", "magnifyingglass", "No results", "Nothing matches “conference”. Try fewer words.", { mut _v => })
+        findhound.swift.empty(mut v, t, "failed", "exclamationmark.magnifyingglass", "Search isn’t available", "Findhound couldn’t reach its search engine.", { mut v => findhound.swift.button(mut v, k, t, "again", "Try Again", findhound.swift.ButtonSpec {}, .Press) })
     }
 }
 /// Panels that lie above the page.
-pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.swift.theme(k.dark)
-    recall.swift.menu(mut v, k, t, "menu", s.from, s.open is .Some(_), menu_items(s.last), s.menu, recall.look.Place { width: 0.0, height: 0.0, gap: if s.last == 3 { 0.0 } else { 6.0 }, align: if s.last >= 2 { .Start } else { .End } }, .Close, |act| .Menu(act))
-    recall.swift.popover(mut v, k, t, "popover", s.from, s.popover, ui.Size { w: 240.0, h: 110.0 }, .Popover(.None)) { mut v =>
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.swift.theme(k.dark)
+    findhound.swift.menu(mut v, k, t, "menu", s.from, s.open is .Some(_), menu_items(s.last), s.menu, findhound.look.Place { width: 0.0, height: 0.0, gap: if s.last == 3 { 0.0 } else { 6.0 }, align: if s.last >= 2 { .Start } else { .End } }, .Close, |act| .Menu(act))
+    findhound.swift.popover(mut v, k, t, "popover", s.from, s.popover, ui.Size { w: 240.0, h: 110.0 }, .Popover(.None)) { mut v =>
         let p = t.panel()
-        recall.look.words(mut v, "title", "Search tips", ui.Font.sized(13.0, ui.FACE_BOLD), p.primary)
-        recall.look.words(mut v, "text", "Type part of a title, a project or a tag.", ui.Font.sized(11.0, ui.FACE_REGULAR), p.secondary)
+        findhound.look.words(mut v, "title", "Search tips", ui.Font.sized(13.0, ui.FACE_BOLD), p.primary)
+        findhound.look.words(mut v, "text", "Type part of a title, a project or a tag.", ui.Font.sized(11.0, ui.FACE_REGULAR), p.secondary)
         v.space()
-        recall.swift.button(mut v, k, p, "done", "Done", recall.swift.ButtonSpec { overlay: true }, .Popover(.None))
+        findhound.swift.button(mut v, k, p, "done", "Done", findhound.swift.ButtonSpec { overlay: true }, .Popover(.None))
     }
     let clear = s.question == 1
-    recall.swift.alert(mut v, k, t, "alert", s.asks, recall.swift.Alert { title: if clear { "Clear 12 saved searches?" } else { "Open 3 conversations?" }, text: if clear { "You can’t undo this." } else { "Each one opens in its own window of the app it came from." }, action: if clear { "Clear" } else { "Open" }, danger: clear }, .Answer(true), .Answer(false))
+    findhound.swift.alert(mut v, k, t, "alert", s.asks, findhound.swift.Alert { title: if clear { "Clear 12 saved searches?" } else { "Open 3 conversations?" }, text: if clear { "You can’t undo this." } else { "Each one opens in its own window of the app it came from." }, action: if clear { "Clear" } else { "Open" }, danger: clear }, .Answer(true), .Answer(false))
     let bar = ui.key("root").child("window").child("scroll").child("page").child("Menus").child("body")
-    recall.swift.tooltip(mut v, k, t, bar.child("recent"), "Recent searches  ⌘Y")
-    recall.swift.tooltip(mut v, k, t, bar.child("settings"), "Settings  ⌘,")
+    findhound.swift.tooltip(mut v, k, t, bar.child("recent"), "Recent searches  ⌘Y")
+    findhound.swift.tooltip(mut v, k, t, bar.child("settings"), "Settings  ⌘,")
 }
-pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Press => {}
-        .Open(which, id) => { k.watch(id); s.menu = recall.swift.Menu {}; s.open = .Some(which); s.last = which; s.from = id }
+        .Open(which, id) => { k.watch(id); s.menu = findhound.swift.Menu {}; s.open = .Some(which); s.last = which; s.from = id }
         .Right(x, y) => {
             s.from = ui.key("spot")
             k.pin(s.from, ui.Rect { x, y, w: 0.0, h: 0.0 })
-            s.menu = recall.swift.Menu {}
+            s.menu = findhound.swift.Menu {}
             s.open = .Some(3)
             s.last = 3
         }

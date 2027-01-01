@@ -1,5 +1,5 @@
 /// Parts that open and close: accordion and collapsible.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 /// What happened in an accordion. Both carry what `Folds.on` needs.
 @derive(Copy, Eq, Show)
@@ -13,7 +13,7 @@ pub struct Folds {
 }
 pub fn Folds.has(s: Folds, i: u64) -> bool { (s.open >> i) & 1 == 1 }
 /// Call this with what the accordion sends.
-pub fn Folds.on<Msg>(mut s: Folds, mut k: recall.look.Kit, mut cmds: ui.Cmds<Msg>, what: Fold) {
+pub fn Folds.on<Msg>(mut s: Folds, mut k: findhound.look.Kit, mut cmds: ui.Cmds<Msg>, what: Fold) {
     match what {
         .Go(_, id) => { cmds.focus(id) }
         .Flip(i, group) => {
@@ -27,12 +27,12 @@ pub fn Folds.on<Msg>(mut s: Folds, mut k: recall.look.Kit, mut cmds: ui.Cmds<Msg
 /// Shows `body` at its full height, or none of it, and moves between the two. Its height has to
 /// be known for that, so whoever opens or closes it calls `k.watch` with `key`'s child "body".
 @inline
-pub fn collapsible<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, key: str, open: bool, body: |mut ui.View<Msg>| -> ()) {
+pub fn collapsible<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, key: str, open: bool, body: |mut ui.View<Msg>| -> ()) {
     let id = v.scope_id().child(key).child("body")
     let size = k.anchor(id)
     // Just opened: it is drawn without height once, to find out how high it gets.
     let blind = size is .None && k.watches(id)
-    let at = recall.look.glide(mut v, "${key}.open", open && !blind, 200.0, .Out)
+    let at = findhound.look.glide(mut v, "${key}.open", open && !blind, 200.0, .Out)
     if open || at > 0.0 {
         let h: ui.Sizing = if blind && open { .Fixed(0.0) } else if at < 1.0 && size is .Some(r) { .Fixed(r.h * at) } else { .Hug }
         v.col(key, ui.Box { h, style: v.style(ui.Style { clip_children: true }) }) { mut v => v.col("body", ui.Box {}) { mut v => body(mut v) } }
@@ -42,7 +42,7 @@ pub struct Section { title: str, disabled: bool = false }
 /// Titles that open what is below them. `body` draws the inside of one of them. Arrow keys,
 /// Home and End move between the titles.
 @inline
-pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, items: [Section], folds: Folds, send: |Fold| -> Msg, body: |mut ui.View<Msg>, u64| -> ()) {
+pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, items: [Section], folds: Folds, send: |Fold| -> Msg, body: |mut ui.View<Msg>, u64| -> ()) {
     let group = v.scope_id().child(key)
     let n = items.len()
     let off: u64 = 0
@@ -62,9 +62,9 @@ pub fn accordion<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: 
 fn trigger_keys<Msg>(mut v: ui.View<Msg>, group: ui.Id, at: u64, n: u64, off: u64, send: |Fold| -> Msg) {
     for (key, to) in stops(at, n, off, .Down) { v.on_key(key, ui.Mods {}, send(.Go(to, group.child("i${to}").child("title")))) }
 }
-fn trigger<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, item: Section, open: bool) {
+fn trigger<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, item: Section, open: bool) {
     let id = v.scope_id().child("title")
-    let turn = recall.look.glide(mut v, "turn", open, 200.0, .Standard)
+    let turn = findhound.look.glide(mut v, "turn", open, 200.0, .Standard)
     let dim: f32 = if item.disabled { 0.5 } else { 1.0 }
     let ink = t.fade(t.foreground, dim)
     v.stack("title", ui.Box { h: .Hug }) { mut v =>
@@ -74,10 +74,10 @@ fn trigger<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, item: Section
         v.row("face", ui.Box { gap: 16.0, align: .Center, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
             v.decorative()
             v.row("text", ui.Box { h: .Fixed(20.0), align: .Center }) { mut v =>
-                recall.look.words(mut v, "title", item.title, font(14.0, ui.FACE_MEDIUM), ink)
+                findhound.look.words(mut v, "title", item.title, font(14.0, ui.FACE_MEDIUM), ink)
                 if !item.disabled && v.hover_within(id) { underline(mut v, v.measure_text(item.title, font(14.0, ui.FACE_MEDIUM)), 0.0, 7.0, ink) }
             }
-            recall.look.lucide(mut v, "chevron", .ChevronDown, 16.0, t.fade(t.muted_foreground, dim), 180.0 * turn)
+            findhound.look.lucide(mut v, "chevron", .ChevronDown, 16.0, t.fade(t.muted_foreground, dim), 180.0 * turn)
         }
     }
 }

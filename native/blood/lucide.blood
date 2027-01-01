@@ -1,6 +1,6 @@
 /// Lucide icons as strokes. Written by lucide.py, not by hand.
 /// Lucide is ISC licensed, copyright Lucide Icons and Contributors. https://lucide.dev/license
-namespace recall.lucide
+namespace findhound.lucide
 
 @derive(Copy, Eq, Show)
 pub enum Icon {

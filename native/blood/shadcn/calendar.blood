@@ -1,5 +1,5 @@
 /// Dates, calendars and date pickers.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 // Dates
 
@@ -113,7 +113,7 @@ pub fn CalendarState.new(at: Date, move picked: Vec<Date>) -> CalendarState { Ca
 fn CalendarState.shows(s: CalendarState, c: CalendarSpec, d: Date) -> bool {
     !d.before(s.shown) && d.before(s.shown.plus_months(c.months))
 }
-pub fn CalendarState.on(mut s: CalendarState, c: CalendarSpec, mut k: recall.look.Kit, move msg: CalendarMsg, mut cmds: ui.Cmds<CalendarMsg>) {
+pub fn CalendarState.on(mut s: CalendarState, c: CalendarSpec, mut k: findhound.look.Kit, move msg: CalendarMsg, mut cmds: ui.Cmds<CalendarMsg>) {
     match move msg {
         .Turn(n) => s.turn(n)
         .Pick(d) => {
@@ -178,7 +178,7 @@ fn moves(d: Date) -> [(ui.KeyIn, bool, Date); 10] {
         (.PageUp, true, d.plus_months(0 - 12)), (.PageDown, true, d.plus_months(12))
     ]
 }
-pub fn calendar(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, c: CalendarSpec, s: CalendarState) {
+pub fn calendar(mut v: ui.View<CalendarMsg>, k: findhound.look.Kit, t: Theme, key: str, c: CalendarSpec, s: CalendarState) {
     let base = v.scope_id().child(key)
     v.col(key, ui.Box { w: .Hug, pad: ui.Insets.all(12.0) }) { mut v =>
         // In a panel the arrow keys work before anything in it has focus.
@@ -190,7 +190,7 @@ pub fn calendar(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: 
         }
     }
 }
-fn month(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id, c: CalendarSpec, s: CalendarState, i: i64) {
+fn month(mut v: ui.View<CalendarMsg>, k: findhound.look.Kit, t: Theme, base: ui.Id, c: CalendarSpec, s: CalendarState, i: i64) {
     let at = s.shown.plus_months(i)
     let wide: f32 = if c.weeks { 256.0 } else { 224.0 }
     v.row("caption", ui.Box { w: .Fixed(wide), h: .Fixed(32.0), align: .Center, justify: .SpaceBetween }) { mut v =>
@@ -227,7 +227,7 @@ fn month(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id,
         }
     }
 }
-fn day(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id, c: CalendarSpec, s: CalendarState, d: Date, inside: bool) {
+fn day(mut v: ui.View<CalendarMsg>, k: findhound.look.Kit, t: Theme, base: ui.Id, c: CalendarSpec, s: CalendarState, d: Date, inside: bool) {
     let key = "d${d.number()}"
     let id = v.scope_id().child(key)
     let off = c.off(d)
@@ -239,7 +239,7 @@ fn day(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id, c
     let hot = hover(mut v, id, key, false, off)
     let back = if chosen { t.primary } else if middle { t.accent } else {
         let (_, lit, _, _) = paints(t, .Ghost)
-        recall.look.mix(if d == c.today { t.accent } else { t.background }, lit, hot)
+        findhound.look.mix(if d == c.today { t.accent } else { t.background }, lit, hot)
     }
     let ink = if chosen { t.primary_foreground } else if middle { t.accent_foreground } else if off || !inside { t.muted_foreground } else { t.foreground }
     let focused = k.focused(id)
@@ -269,7 +269,7 @@ fn day(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id, c
     }
 }
 /// The month or the year, which opens a list.
-fn caption_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, text: str, over: bool, years: bool) {
+fn caption_button(mut v: ui.View<CalendarMsg>, k: findhound.look.Kit, t: Theme, key: str, text: str, over: bool, years: bool) {
     let id = v.scope_id().child(key)
     let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD, overlay: over, blocks_input: false }))
     v.stack(key, ui.Box { w: .Hug, h: .Fixed(32.0), style: look }) { mut v =>
@@ -278,12 +278,12 @@ fn caption_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key
         ring(mut v, k, t, id, MD, false, over)
         v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets { left: 8.0, right: 4.0 } }) { mut v =>
             para(mut v, "text", text, 14.0, ui.FACE_MEDIUM, 20.0, t.foreground, .Hug, .Left, over)
-            recall.look.lucide(mut v, "down", .ChevronDown, 14.0, t.muted_foreground, 0.0, over)
+            findhound.look.lucide(mut v, "down", .ChevronDown, 14.0, t.muted_foreground, 0.0, over)
         }
     }
 }
 /// The open list of months or years. Draw it where the page draws its panels.
-pub fn calendar_lists(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, s: CalendarState) {
+pub fn calendar_lists(mut v: ui.View<CalendarMsg>, k: findhound.look.Kit, t: Theme, key: str, s: CalendarState) {
     let years = s.years
     menu(mut v, k, t, key, s.list, s.choices(), MenuSpec {}) { move m => .List(years, move m) }
 }
@@ -293,7 +293,7 @@ pub fn calendar_lists(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme,
 @derive(Eq, Show)
 pub enum DateMsg { Toggle(ui.Id), Close, Calendar(CalendarMsg), Preset(i64) }
 pub struct DateState { calendar: CalendarState, open: ui.Id = ui.NO_KEY, last: ui.Id = ui.NO_KEY }
-pub fn DateState.on(mut s: DateState, c: CalendarSpec, mut k: recall.look.Kit, move msg: DateMsg, mut cmds: ui.Cmds<DateMsg>) {
+pub fn DateState.on(mut s: DateState, c: CalendarSpec, mut k: findhound.look.Kit, move msg: DateMsg, mut cmds: ui.Cmds<DateMsg>) {
     match move msg {
         .Toggle(id) => { k.watch(id); s.last = id; s.open = if s.open == id { ui.NO_KEY } else { id } }
         .Close => { k.give_back(s.open, mut cmds); s.open = ui.NO_KEY }
@@ -305,12 +305,12 @@ fn chosen_text(c: CalendarSpec, s: CalendarState) -> str {
     if s.picked.is_empty() { "Pick a date" } else if c.mode == .Range { "${s.picked[0].brief()} - ${s.picked[1].brief()}" } else { s.picked[0].long() }
 }
 /// An outline button with the chosen date.
-pub fn date_picker(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: str, w: f32, c: CalendarSpec, s: DateState) {
+pub fn date_picker(mut v: ui.View<DateMsg>, k: findhound.look.Kit, t: Theme, key: str, w: f32, c: CalendarSpec, s: DateState) {
     let id = v.scope_id().child(key)
     let text = chosen_text(c, s.calendar)
     let hot = hover(mut v, id, key, s.open == id)
     let (rest, lit, _, _) = paints(t, .Outline)
-    let look = v.style(shadow(.Xs, ui.Style { bg: .Some(recall.look.mix(rest, lit, hot)), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD }))
+    let look = v.style(shadow(.Xs, ui.Style { bg: .Some(findhound.look.mix(rest, lit, hot)), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD }))
     let ink = if s.calendar.picked.is_empty() { t.muted_foreground } else { t.foreground }
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(36.0), style: look }) { mut v =>
         v.on_click(.Toggle(id))
@@ -318,18 +318,18 @@ pub fn date_picker(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: s
         v.describe_label(text)
         ring(mut v, k, t, id, MD)
         v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
-            recall.look.lucide(mut v, "icon", .Calendar, 16.0, ink)
+            findhound.look.lucide(mut v, "icon", .Calendar, 16.0, ink)
             para(mut v, "text", text, 14.0, ui.FACE_REGULAR, 20.0, ink)
         }
     }
 }
 /// The calendar of a date picker. Draw it where the page draws its panels. `presets` are labels
 /// and how many days from today each of them is.
-pub fn date_panel(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: str, c: CalendarSpec, s: DateState, presets: [(str, i64)]) {
+pub fn date_panel(mut v: ui.View<DateMsg>, k: findhound.look.Kit, t: Theme, key: str, c: CalendarSpec, s: DateState, presets: [(str, i64)]) {
     let on = t.on(t.card)
     let some = presets.len() > 0
     let wide = 24.0 + 240.0 * c.months.to_f32() - 16.0 + 2.0 + if some { 18.0 } else { 0.0 }
-    recall.look.float(mut v, k, key, s.last, s.open != ui.NO_KEY, recall.look.Place { width: wide, height: if some { 388.0 } else { 293.0 } }, .Some(.Close)) { mut v =>
+    findhound.look.float(mut v, k, key, s.last, s.open != ui.NO_KEY, findhound.look.Place { width: wide, height: if some { 388.0 } else { 293.0 } }, .Some(.Close)) { mut v =>
         let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: false, bg: .Some(on.background), border_w: 1.0, border: .Some(on.border), radius: MD }))
         v.col("panel", ui.Box { style: look, pad: ui.Insets.all(if some { 9.0 } else { 1.0 }), gap: 8.0 }) { mut v =>
             if some {
@@ -346,11 +346,11 @@ pub fn date_panel(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: st
         }
     }
 }
-fn preset(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, text: str, days: i64) {
+fn preset(mut v: ui.View<DateMsg>, k: findhound.look.Kit, t: Theme, text: str, days: i64) {
     let id = v.scope_id().child(text)
     let hot = hover(mut v, id, text)
     let (rest, lit, _, _) = paints(t, .Outline)
-    let look = v.style(ui.Style { bg: .Some(recall.look.mix(rest, lit, hot)), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD, overlay: true, blocks_input: false })
+    let look = v.style(ui.Style { bg: .Some(findhound.look.mix(rest, lit, hot)), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD, overlay: true, blocks_input: false })
     v.stack(text, ui.Box { h: .Fixed(32.0), style: look }) { mut v =>
         v.on_click(.Preset(days))
         ring(mut v, k, t, id, MD, false, true)

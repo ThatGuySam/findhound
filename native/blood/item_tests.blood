@@ -1,4 +1,4 @@
-namespace recall.item
+namespace findhound.item
 
 fn row(details: str, actions: str = "App\tWeb\t", icons: str = ",,,,") -> Item {
     parse("Title\t${details}\t${actions}\tkey\t\t${icons}\t") ?? Item { title: "unread" }

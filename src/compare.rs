@@ -13,7 +13,7 @@ use std::{
 
 /// Searches made from random records, often cut as if someone is still typing.
 fn queries(index: &Index, count: usize) -> Vec<String> {
-    let seed = env::var("RECALL_SEED").ok().and_then(|v| v.parse().ok());
+    let seed = env::var("FINDHOUND_SEED").ok().and_then(|v| v.parse().ok());
     let mut x = 88172645463325252u64 ^ seed.unwrap_or(0u64).wrapping_mul(0x9e3779b97f4a7c15);
     let mut pick = move |n: usize| {
         x ^= x << 13;
@@ -121,7 +121,7 @@ pub fn run(index: &Arc<Index>, count: Option<usize>) -> io::Result<()> {
         let (b, ranked, whole) = full(&new, q);
         if a != b {
             different += 1;
-            if env::var_os("RECALL_SHOW").is_some() {
+            if env::var_os("FINDHOUND_SHOW").is_some() {
                 let at = a.iter().zip(&b).position(|(a, b)| a != b);
                 println!(
                     "{q:?} {} {} {:?}",

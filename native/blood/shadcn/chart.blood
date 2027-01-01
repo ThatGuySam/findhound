@@ -1,11 +1,11 @@
 /// Charts: areas, lines, bars, pies, radars and radial bars, with their legend and tooltip.
 /// Sizes and places follow Recharts, which draws shadcn's charts.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 // Data
 
 /// One set of numbers that share a color. `key` tells it apart from the others.
-pub struct ChartSeries { key: str, label: str, color: ui.Color, icon: Option<recall.lucide.Icon> = .None }
+pub struct ChartSeries { key: str, label: str, color: ui.Color, icon: Option<findhound.lucide.Icon> = .None }
 /// The numbers of one category, such as a month, with one for each series.
 pub struct ChartPoint {
     category: str
@@ -21,7 +21,7 @@ pub struct ChartSpot { at: u64, x: f32, y: f32 }
 /// chart-1 to chart-5.
 pub fn chart_color(i: u64) -> ui.Color {
     let all: [u32; 5] = [0xd4d4d4u32, 0x737373u32, 0x525252u32, 0x404040u32, 0x262626u32]
-    recall.look.rgb(all[i % 5])
+    findhound.look.rgb(all[i % 5])
 }
 
 // Looks
@@ -189,11 +189,11 @@ fn goals(d: ChartData) -> Vec<Vec<f32>> {
 /// The numbers on their way to new ones.
 fn moving<Msg>(mut v: ui.View<Msg>, d: ChartData, ms: f32) -> Vec<Vec<f32>> {
     let out = goals(d)
-    for s in 0..out.len() { for i in 0..out[s].len() { out[s][i] = recall.look.move_to(mut v, "${d.series[s].key}.${i}", out[s][i], ms, .Ease) } }
+    for s in 0..out.len() { for i in 0..out[s].len() { out[s][i] = findhound.look.move_to(mut v, "${d.series[s].key}.${i}", out[s][i], ms, .Ease) } }
     out
 }
 /// Goes from 0 to 1 once, when the chart first shows.
-fn enter<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, ms: f32) -> f32 {
+fn enter<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, ms: f32) -> f32 {
     let id = v.scope_id().child("enter")
     let known = false
     for s in v.springs.items { if s.id == id { known = true } }
@@ -202,7 +202,7 @@ fn enter<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, ms: f32) -> f32 {
     if !known && !k.still && v.now_ns > 0 && !v.springs.probing {
         v.springs.items.push(ui.engine.NamedSpring { id, track: ui.motion.Track.rest(0.0) })
     }
-    std.f32.clamp(recall.look.glide(mut v, "enter", true, ms, .Ease), 0.0, 1.0)
+    std.f32.clamp(findhound.look.glide(mut v, "enter", true, ms, .Ease), 0.0, 1.0)
 }
 
 // Color and text
@@ -217,7 +217,7 @@ fn glass(t: Theme, ink: ui.Color, alpha: f32) -> ui.Color {
 /// The background or foreground, whichever is easier to read on `back`.
 fn readable(t: Theme, back: ui.Color) -> ui.Color {
     let light = back.r * 0.2126 + back.g * 0.7152 + back.b * 0.0722
-    recall.look.rgb(if light > 0.18 { 0x0a0a0au32 } else { 0xfafafau32 })
+    findhound.look.rgb(if light > 0.18 { 0x0a0a0au32 } else { 0xfafafau32 })
 }
 /// One line of text whose middle is at `y`. `x` is its left, middle or right.
 fn write<Msg>(mut v: ui.View<Msg>, text: str, x: f32, y: f32, align: ui.TextAlign, ink: ui.Color, size: f32 = 12.0, face: u8 = ui.FACE_REGULAR) {
@@ -231,7 +231,7 @@ fn split(text: str) -> Vec<str> {
     let out: Vec<str> = []
     let at: u64 = 0
     while at < data.len() {
-        let end = recall.look.char_end(data, at)
+        let end = findhound.look.char_end(data, at)
         out.push(std.text.from_utf8_lossy(data[at..end]))
         at = end
     }
@@ -289,7 +289,7 @@ fn ChartSpec.size(s: ChartSpec, ratio: f32) -> ui.Size { ui.Size { w: s.width, h
 fn ChartSpec.open<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size) -> ui.Group { v.open_stack(key, ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) }
 
 /// A name with its color in a legend or tooltip.
-pub struct ChartKey { label: str, color: ui.Color, icon: Option<recall.lucide.Icon> = .None, value: str = "" }
+pub struct ChartKey { label: str, color: ui.Color, icon: Option<findhound.lucide.Icon> = .None, value: str = "" }
 fn series_keys(d: ChartData, at: u64) -> Vec<ChartKey> {
     let out: Vec<ChartKey> = []
     for s in 0..d.series.len() {
@@ -324,7 +324,7 @@ fn told(label: str, d: ChartData) -> str {
     out
 }
 /// Ends a chart: its legend, tooltip, label, and what the pointer and keys do.
-fn finish<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, move g: ui.Group, label: str, d: ChartData, spec: ChartSpec, p: Plot, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+fn finish<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, move g: ui.Group, label: str, d: ChartData, spec: ChartSpec, p: Plot, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
     v.describe_label(told(label, d))
     let n = p.zones.len()
     if spec.legend {
@@ -342,7 +342,7 @@ fn finish<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, move g: ui.Gro
         // 10 after the point, or before it where there is no room.
         let x = if s.x + 10.0 + size.w > p.room.x + p.room.w { std.f32.max(p.room.x, s.x - 10.0 - size.w) } else { s.x + 10.0 }
         let y = if s.y + 10.0 + size.h > p.room.y + p.room.h { std.f32.max(p.room.y, s.y - 10.0 - size.h) } else { s.y + 10.0 }
-        let pad = ui.Insets { left: std.f32.max(0.0, recall.look.move_to(mut v, "tip.x", x, 400.0, .Ease)), top: std.f32.max(0.0, recall.look.move_to(mut v, "tip.y", y, 400.0, .Ease)) }
+        let pad = ui.Insets { left: std.f32.max(0.0, findhound.look.move_to(mut v, "tip.x", x, 400.0, .Ease)), top: std.f32.max(0.0, findhound.look.move_to(mut v, "tip.y", y, 400.0, .Ease)) }
         v.col("tip", ui.Box { w: .Hug, pad }) { mut v =>
             v.decorative()
             chart_tooltip(mut v, t, "panel", title, keys, spec.tip)
@@ -374,7 +374,7 @@ fn legend_lines<Msg>(mut v: ui.View<Msg>, keys: [ChartKey], width: f32) -> Vec<(
     let out: Vec<(u64, u64)> = []
     let (start, used): (u64, f32) = (0, 0.0)
     for i in 0..keys.len() {
-        let w = 14.0 + recall.look.width(mut v, keys[i].label, font(12.0, ui.FACE_REGULAR))
+        let w = 14.0 + findhound.look.width(mut v, keys[i].label, font(12.0, ui.FACE_REGULAR))
         if i > start && used + 16.0 + w > width { out.push((start, i)); start = i; used = 0.0 }
         used += w + (if i > start { 16.0 } else { 0.0 })
     }
@@ -388,10 +388,10 @@ pub fn chart_legend<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, keys: [ChartKe
             v.row_ix(start, ui.Box { h: .Fixed(16.0), gap: 16.0, align: .Center, justify: .Center }) { mut v =>
                 for i in start..end {
                     v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                        if keys[i].icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 12.0, t.muted_foreground) } else {
+                        if keys[i].icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 12.0, t.muted_foreground) } else {
                             v.rect("color", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: v.style(ui.Style { bg: .Some(keys[i].color), radius: XS }) })
                         }
-                        recall.look.words(mut v, "label", keys[i].label, font(12.0, ui.FACE_REGULAR), t.foreground)
+                        findhound.look.words(mut v, "label", keys[i].label, font(12.0, ui.FACE_REGULAR), t.foreground)
                     }
                 }
             }
@@ -411,12 +411,12 @@ fn tip_indent(key: ChartKey, tip: ChartTip) -> f32 {
 fn tip_size<Msg>(mut v: ui.View<Msg>, title: str, keys: [ChartKey], tip: ChartTip) -> ui.Size {
     let set = font(12.0, ui.FACE_MEDIUM)
     let inside = nested(title, keys, tip)
-    let head = recall.look.width(mut v, title, set)
+    let head = findhound.look.width(mut v, title, set)
     let w = if inside { 0.0 } else { head }
     for key in keys {
-        let name = recall.look.width(mut v, key.label, font(12.0, ui.FACE_REGULAR))
+        let name = findhound.look.width(mut v, key.label, font(12.0, ui.FACE_REGULAR))
         if inside { name = std.f32.max(name, head) }
-        w = std.f32.max(w, tip_indent(key, tip) + name + 8.0 + recall.look.width(mut v, key.value, font(12.0, ui.FACE_MONO)))
+        w = std.f32.max(w, tip_indent(key, tip) + name + 8.0 + findhound.look.width(mut v, key.value, font(12.0, ui.FACE_MONO)))
     }
     let n = keys.len().to_f32()
     let h = 14.0 + n * 18.0 - 6.0 + (if title.is_empty() { 0.0 } else if inside { 18.0 } else { 22.0 })
@@ -429,7 +429,7 @@ pub fn chart_tooltip<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, k
     let size = tip_size(mut v, title, keys, tip)
     let inside = nested(title, keys, tip)
     // Tailwind's shadow-xl.
-    let look = ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.fade(t.border, 0.5)), radius: LG, shadow_blur: 20.0, shadow_dy: 14.0, shadow_alpha: recall.look.black(0.10) }
+    let look = ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.fade(t.border, 0.5)), radius: LG, shadow_blur: 20.0, shadow_dy: 14.0, shadow_alpha: findhound.look.black(0.10) }
     v.stack(key, ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style: v.style(look) }) { mut v =>
         let top: f32 = if title.is_empty() { 7.0 } else if inside { 25.0 } else { 29.0 }
         for i in 0..keys.len() {
@@ -448,7 +448,7 @@ pub fn chart_tooltip<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, k
         for i in 0..keys.len() {
             let y = top + 18.0 * i.to_f32()
             if keys[i].icon is .Some(icon) {
-                v.col("icon${i}", ui.Box { w: .Hug, pad: ui.Insets { left: TIP_PAD, top: y + 1.0 } }) { mut v => recall.look.lucide(mut v, "icon", icon, 10.0, t.muted_foreground) }
+                v.col("icon${i}", ui.Box { w: .Hug, pad: ui.Insets { left: TIP_PAD, top: y + 1.0 } }) { mut v => findhound.look.lucide(mut v, "icon", icon, 10.0, t.muted_foreground) }
             } else if tip == .Dashed {
                 v.canvas_static("dash${i}", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
                     let (from, to): (f32, f32) = if inside { (9.0, 35.0) } else { (y, y + 12.0) }
@@ -630,7 +630,7 @@ fn Plane.grid<Msg>(p: Plane, mut v: ui.View<Msg>, t: Theme, lines: bool, numbers
 /// Room on the left for the widest of these, with the 14 that Recharts keeps before the plot.
 fn left_of<Msg>(mut v: ui.View<Msg>, texts: [str]) -> f32 {
     let w: f32 = 0.0
-    for text in texts { w = std.f32.max(w, recall.look.width(mut v, text, font(12.0, ui.FACE_REGULAR))) }
+    for text in texts { w = std.f32.max(w, findhound.look.width(mut v, text, font(12.0, ui.FACE_REGULAR))) }
     std.f32.ceil(w) + 16.0
 }
 fn side_numbers<Msg>(mut v: ui.View<Msg>, low: f32, step: f32) -> f32 {
@@ -639,7 +639,7 @@ fn side_numbers<Msg>(mut v: ui.View<Msg>, low: f32, step: f32) -> f32 {
     left_of(mut v, texts)
 }
 /// Lines, or areas when they have a fill.
-pub fn line_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, line: LineSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+pub fn line_chart<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, line: LineSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
     let size = spec.size(0.5625)
     let g = ChartSpec.open(mut v, key, size)
     let n = d.points.len()
@@ -709,7 +709,7 @@ pub fn line_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: s
     finish(mut v, k, t, move g, label, d, spec, Plot { size, room, zones, follow: .Y }, spot) { s => send(s) }
 }
 /// Bars beside or on top of each other. Negative ones go down.
-pub fn bar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, bar: BarSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+pub fn bar_chart<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, bar: BarSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
     let size = spec.size(0.5625)
     let g = ChartSpec.open(mut v, key, size)
     let n = d.points.len()
@@ -805,7 +805,7 @@ fn middle_words<Msg>(mut v: ui.View<Msg>, t: Theme, middle: ui.canvas.Pt, size: 
     write(mut v, caption, middle.x, middle.y + 24.0, .Center, t.muted_foreground)
 }
 /// A slice for each point, sized by the first series. `value` and `caption` go in the middle of a donut.
-pub fn pie_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, pie: PieSpec, value: str, caption: str, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+pub fn pie_chart<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, pie: PieSpec, value: str, caption: str, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
     let size = spec.size(1.0)
     let g = ChartSpec.open(mut v, key, size)
     let grow = enter(mut v, k, 1500.0)
@@ -819,7 +819,7 @@ pub fn pie_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: st
     let turn: f32 = 0.0
     for i in 0..d.points.len() {
         let to = turn + (if all > 0.0 { now[0][i] / all } else { 0.0 }) * std.f32.TAU * grow
-        let out = recall.look.glide(mut v, "out${i}", pie.active == .Some(i), 200.0, .Ease) * 10.0
+        let out = findhound.look.glide(mut v, "out${i}", pie.active == .Some(i), 200.0, .Ease) * 10.0
         let s = Slice { inner: pie.inner, outer: outer + out, from: turn, to }
         slices.push(s)
         zones.push(Zone { area: .Slice { middle, s }, hang: polar(middle, (pie.inner + outer) / 2.0, (turn + to) / 2.0) })
@@ -859,7 +859,7 @@ pub fn pie_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: st
 /// Spokes go clockwise from the top.
 fn spoke(i: u64, n: u64) -> f32 { std.f32.HALF_PI - std.f32.TAU * i.to_f32() / n.to_f32() }
 /// A spoke for each point and a shape for each series. The first is on top of the chart.
-pub fn radar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, radar: RadarSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+pub fn radar_chart<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, radar: RadarSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
     let size = spec.size(1.0)
     let g = ChartSpec.open(mut v, key, size)
     let n = d.points.len()
@@ -871,7 +871,7 @@ pub fn radar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: 
     let outer = far * 0.8
     for i in 0..n {
         let side = std.f32.cos(spoke(i, n)).abs()
-        if side > 0.01 { outer = std.f32.min(outer, (size.w / 2.0 - 8.0 - recall.look.width(mut v, d.points[i].category, font(12.0, ui.FACE_REGULAR))) / side) }
+        if side > 0.01 { outer = std.f32.min(outer, (size.w / 2.0 - 8.0 - findhound.look.width(mut v, d.points[i].category, font(12.0, ui.FACE_REGULAR))) / side) }
     }
     outer = std.f32.max(outer, 1.0)
     let zones: Vec<Zone> = []
@@ -891,7 +891,7 @@ pub fn radar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: 
             }
         }
         // shadcn fades the whole grid with its tint.
-        let st = ui.canvas.StrokeStyle { ink: if radar.tint { recall.look.over(tint, t.border, 0.2) } else { t.border } }
+        let st = ui.canvas.StrokeStyle { ink: if radar.tint { findhound.look.over(tint, t.border, 0.2) } else { t.border } }
         if radar.spokes { for i in 0..n { c.line(middle, polar(middle, outer, spoke(i, n)), st) } }
         for r in 1..5 {
             let at = outer * r.to_f32() / 4.0
@@ -922,7 +922,7 @@ fn wedge(mut c: ui.canvas.Ctx, middle: ui.canvas.Pt, a: ui.canvas.Pt, b: ui.canv
     c.tri_solid(middle, a, b, ink, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA)
 }
 /// A ring for each point, the first innermost, or one ring with all series of the first point.
-pub fn radial_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, radial: RadialSpec, value: str, caption: str, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+pub fn radial_chart<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, radial: RadialSpec, value: str, caption: str, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
     let size = spec.size(1.0)
     let g = ChartSpec.open(mut v, key, size)
     let grow = enter(mut v, k, 1500.0)

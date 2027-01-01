@@ -1,5 +1,5 @@
 /// A row or column of slides that moves one at a time.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 @derive(Copy)
 pub struct CarouselSpec {
@@ -43,7 +43,7 @@ pub fn Carousel.on(mut s: Carousel, count: u64, spec: CarouselSpec, msg: Carouse
     }
 }
 /// `slide` draws each slide, into a box of the right size.
-pub fn carousel<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, count: u64, spec: CarouselSpec, s: Carousel, send: |CarouselMsg| -> Msg, slide: |mut ui.View<Msg>, u64| -> ()) {
+pub fn carousel<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, count: u64, spec: CarouselSpec, s: Carousel, send: |CarouselMsg| -> Msg, slide: |mut ui.View<Msg>, u64| -> ()) {
     let box = ui.Box { w: .Hug, h: .Hug, gap: 16.0, align: .Center }
     let parts = if spec.vertical { v.open_col(key, box) } else { v.open_row(key, box) }
     defer v.end(move parts)
@@ -55,7 +55,7 @@ pub fn carousel<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: T
     let free = s.at.to_f32() * pitch - (s.pull ?? 0.0)
     let inside = std.f32.clamp(free, 0.0, last.to_f32() * pitch)
     // A spring this short is where the pointer is, and the slide goes on from there after.
-    let at = recall.look.move_to(mut v, "at", (free + inside) / 2.0, if s.pull is .Some(_) { 1.0 } else { 450.0 }, .Out)
+    let at = findhound.look.move_to(mut v, "at", (free + inside) / 2.0, if s.pull is .Some(_) { 1.0 } else { 450.0 }, .Out)
     let id = v.scope_id().child("window")
     v.stack("window", ui.Box { w: .Fixed(spec.width), h: .Fixed(spec.height) }) { mut v =>
         v.describe_label(label)
@@ -90,19 +90,19 @@ fn carousel_keys<Msg>(mut v: ui.View<Msg>, send: |CarouselMsg| -> Msg) {
     for (key, msg) in keys { v.on_key(key, ui.Mods {}, send(msg)) }
 }
 /// The outline button, 32 wide and round. `turn` turns its icon to point up or down.
-fn round_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: recall.lucide.Icon, turn: bool, disabled: bool, move msg: Msg) {
+fn round_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, icon: findhound.lucide.Icon, turn: bool, disabled: bool, move msg: Msg) {
     let id = v.scope_id().child(key)
     let hot = hover(mut v, id, key, false, disabled)
     let (fill, fill_hot, ink, ink_hot) = paints(t, .Outline)
     let dim: f32 = if disabled { 0.5 } else { 1.0 }
-    let back = t.fade(recall.look.mix(fill, fill_hot, hot), dim)
+    let back = t.fade(findhound.look.mix(fill, fill_hot, hot), dim)
     let look = ui.Style { bg: .Some(back), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.fade(t.input, dim) }), radius: 16.0 }
     v.stack(key, ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: v.style(shadow(if disabled { .None } else { .Xs }, look)) }) { mut v =>
         if disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
         v.describe_label(label)
         ring(mut v, k, t, id, 16.0)
         v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-            recall.look.lucide(mut v, "icon", icon, 16.0, recall.look.over(back, recall.look.mix(ink, ink_hot, hot), dim), if turn { 90.0 } else { 0.0 })
+            findhound.look.lucide(mut v, "icon", icon, 16.0, findhound.look.over(back, findhound.look.mix(ink, ink_hot, hot), dim), if turn { 90.0 } else { 0.0 })
         }
     }
 }

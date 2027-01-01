@@ -1,9 +1,9 @@
-namespace recall.gallery.menus
+namespace findhound.gallery.menus
 
 /// The page in a scene without a window.
-struct Stage { scene: ui.Scene<recall.gallery.Msg>, s: recall.gallery.State, now: u64 = 1000000000 }
+struct Stage { scene: ui.Scene<findhound.gallery.Msg>, s: findhound.gallery.State, now: u64 = 1000000000 }
 fn Stage.new(page: str, high: f32 = 900.0) -> Stage {
-    let t = Stage { scene: ui.Scene.new<recall.gallery.Msg>(900.0, high), s: recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: recall.gallery.page_named(.Shadcn, page) } }
+    let t = Stage { scene: ui.Scene.new<findhound.gallery.Msg>(900.0, high), s: findhound.gallery.State { kit: findhound.look.Kit { look: .Shadcn }, page: findhound.gallery.page_named(.Shadcn, page) } }
     t.rest(0)
     t
 }
@@ -12,15 +12,15 @@ fn Stage.rest(mut t: Stage, ms: u64) {
     let sh = ui.FakeShell {}
     for _ in 0..3 {
         t.now += ms * 1000000 / 3
-        t.scene.input_with(mut t.s, ui.Input.Tick { now_ns: t.now }, recall.gallery.draw, recall.gallery.on)
-        recall.look.follow(mut t.scene, mut t.s.kit)
+        t.scene.input_with(mut t.s, ui.Input.Tick { now_ns: t.now }, findhound.gallery.draw, findhound.gallery.on)
+        findhound.look.follow(mut t.scene, mut t.s.kit)
         t.scene.invalidate()
-        let _ = t.scene.step_with(t.s, mut sh, ui.OutlineText {}, recall.gallery.draw)
-        recall.look.hide_focus_ring(mut t.scene)
+        let _ = t.scene.step_with(t.s, mut sh, ui.OutlineText {}, findhound.gallery.draw)
+        findhound.look.hide_focus_ring(mut t.scene)
     }
 }
 fn Stage.press(mut t: Stage, key: ui.KeyIn) {
-    t.scene.input_with(mut t.s, ui.Input.Key { key }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Key { key }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
 }
 fn Stage.letter(mut t: Stage, ch: str) { t.press(.Char { ch: std.bytes.of_str(ch)[0].to_u32() }) }
@@ -30,15 +30,15 @@ fn Stage.middle(t: Stage, id: ui.Id) -> ui.Size {
 }
 fn Stage.point(mut t: Stage, id: ui.Id) {
     let at = t.middle(id)
-    t.scene.input_with(mut t.s, ui.Input.Move { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Move { x: at.w, y: at.h }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
 }
 fn Stage.click(mut t: Stage, id: ui.Id) {
     t.point(id)
     let at = t.middle(id)
-    t.scene.input_with(mut t.s, ui.Input.Down { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Down { x: at.w, y: at.h }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
-    t.scene.input_with(mut t.s, ui.Input.Up { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Up { x: at.w, y: at.h }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
 }
 fn body(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
@@ -47,7 +47,7 @@ fn panel(menu: str, key: str) -> ui.Id { ui.key("root").child("page").child(menu
 test "a dropdown menu is used with the keyboard alone" {
     let t = Stage.new("menus")
     let open = body("Dropdown and context menu").child("drop")
-    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
     t.press(.Down)
     t.rest(300)
@@ -84,7 +84,7 @@ test "typing finds items, and the same letter again goes to the next one" {
 test "a right click opens the menu at the pointer, and a click chooses" {
     let t = Stage.new("menus")
     let at = t.middle(body("Dropdown and context menu").child("area"))
-    recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
+    findhound.look.click_right(mut t.scene, mut t.s, at, findhound.gallery.draw, findhound.gallery.on)
     t.rest(300)
     let list = panel("context", "context")
     let assert .Some(r) = t.scene.rect_of(list)
@@ -96,7 +96,7 @@ test "a right click opens the menu at the pointer, and a click chooses" {
 test "a submenu opens under the pointer after a moment and stays on the way to it" {
     let t = Stage.new("menus")
     let at = t.middle(body("Dropdown and context menu").child("area"))
-    recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
+    findhound.look.click_right(mut t.scene, mut t.s, at, findhound.gallery.draw, findhound.gallery.on)
     t.rest(300)
     let list = panel("context", "context")
     t.point(list.index(3))
@@ -104,15 +104,15 @@ test "a submenu opens under the pointer after a moment and stays on the way to i
     t.rest(300)
     assert t.s.menus.context.depth == 1
     let to = t.middle(list.index(5))
-    for step in 0..3 { t.scene.input_with(mut t.s, ui.Input.Move { x: to.w + step.to_f32() * 20.0, y: to.h }, recall.gallery.draw, recall.gallery.on) }
+    for step in 0..3 { t.scene.input_with(mut t.s, ui.Input.Move { x: to.w + step.to_f32() * 20.0, y: to.h }, findhound.gallery.draw, findhound.gallery.on) }
     assert t.s.menus.context.depth == 1
-    t.scene.input_with(mut t.s, ui.Input.Move { x: to.w, y: to.h }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Move { x: to.w, y: to.h }, findhound.gallery.draw, findhound.gallery.on)
     assert t.s.menus.context.depth == 0 && t.s.menus.context.at == .Some(5)
 }
 test "a select opens at what is chosen and keeps the highlight in view" {
     let t = Stage.new("menus", 760.0)
     let open = body("Select").child("select1")
-    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
     t.press(.Enter)
     t.rest(300)
@@ -133,7 +133,7 @@ test "a select opens at what is chosen and keeps the highlight in view" {
 test "a long select scrolls while the pointer is on its arrow" {
     let t = Stage.new("menus", 760.0)
     let open = body("Select").child("select1")
-    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
     t.press(.Enter)
     t.rest(300)

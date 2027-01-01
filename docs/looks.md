@@ -19,7 +19,7 @@ One choice, shared by all apps on a Mac.
 | Saved as | `kit` in preferences.json, by [settings.py](../native/settings.py) |
 | Read at start | Send `\tkit\n` to `finder palette`. The reply is the value, a newline and NUL. Ask before drawing the first window |
 | Change it | `\tset\tkit\tshadcn\n`, like any setting. The reply holds all rows. Apply the `kit` row's value at once, without a restart |
-| For pictures and tests | `RECALL_KIT=shadcn` overrides what is saved |
+| For pictures and tests | `FINDHOUND_KIT=shadcn` overrides what is saved |
 
 An app that is already open does not follow a change made in another app until its
 settings open or it starts again. Unknown values mean `Swift`.
@@ -236,7 +236,7 @@ The list itself is a Command, whose items change color at once.
 ### Components
 
 Build the ones above first. Then the rest, so the kit is complete enough to build the
-next screen with. Draw them on one page that opens with `RECALL_VIEW=kit`,
+next screen with. Draw them on one page that opens with `FINDHOUND_VIEW=kit`,
 so each can be compared with the shadcn site.
 
 | Component | Values |

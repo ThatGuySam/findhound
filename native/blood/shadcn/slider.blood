@@ -1,5 +1,5 @@
 /// Sliders and progress bars.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 @derive(Copy)
 pub struct SliderSpec {
@@ -16,7 +16,7 @@ pub struct SliderSpec {
 ///
 /// Every thumb owns the part of the track that is closest to it. So a press anywhere moves the
 /// nearer one, and nothing has to remember which thumb is held.
-pub fn slider<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, values: [f32], spec: SliderSpec, send: |u64, f32| -> Msg) {
+pub fn slider<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, values: [f32], spec: SliderSpec, send: |u64, f32| -> Msg) {
     let n = values.len()
     let range = ui.kit.SliderSpec { min: spec.min, max: spec.max, step: spec.step }
     let long = spec.length
@@ -59,13 +59,13 @@ pub fn slider<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
                     }
                 }
             }
-            let lit = recall.look.glide(mut v, "lit${i}", !spec.disabled && (v.hover_within(id) || k.dragged == id || k.focused(id)), 150.0, .Standard)
+            let lit = findhound.look.glide(mut v, "lit${i}", !spec.disabled && (v.hover_within(id) || k.dragged == id || k.focused(id)), 150.0, .Standard)
             let at = way * ui.kit.slider_ratio(value, range)
             pile(mut v, "way${i}", spec.vertical, ui.Box { w: .Hug, h: .Hug, pad: if spec.vertical { ui.Insets { top: way - at } } else { ui.Insets { left: at } } }) { mut v =>
                 v.decorative()
-                let thumb = shadow(if spec.disabled { .None } else { .Sm }, ui.Style { bg: .Some(recall.look.rgb(0xffffffu32)), border_w: 1.0, border: .Some(t.fade(t.primary, dim)), radius: 8.0 })
+                let thumb = shadow(if spec.disabled { .None } else { .Sm }, ui.Style { bg: .Some(findhound.look.rgb(0xffffffu32)), border_w: 1.0, border: .Some(t.fade(t.primary, dim)), radius: 8.0 })
                 v.stack("thumb", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), style: v.style(thumb) }) { mut v =>
-                    if lit > 0.01 { recall.look.outline(mut v, "ring", ui.Size { w: 16.0, h: 16.0 }, 8.0, 0.0, 4.0 * lit, t.fade(t.ring, 0.5)) }
+                    if lit > 0.01 { findhound.look.outline(mut v, "ring", ui.Size { w: 16.0, h: 16.0 }, 8.0, 0.0, 4.0 * lit, t.fade(t.ring, 0.5)) }
                 }
             }
         }
@@ -87,7 +87,7 @@ fn bar<Msg>(mut v: ui.View<Msg>, key: str, long: f32, thick: f32, back: ui.Color
 }
 /// How much is done, from 0 to 100. The bar moves to a new value.
 pub fn progress<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, label: str, value: f32, length: f32) {
-    let at = std.f32.clamp(recall.look.move_to(mut v, "${key}.at", value, 150.0, .Standard) / 100.0, 0.0, 1.0)
+    let at = std.f32.clamp(findhound.look.move_to(mut v, "${key}.at", value, 150.0, .Standard) / 100.0, 0.0, 1.0)
     v.stack(key, ui.Box { w: .Fixed(length), h: .Fixed(8.0) }) { mut v =>
         v.describe_label(label)
         v.describe_range(value, 0.0, 100.0)

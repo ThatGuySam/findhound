@@ -56,6 +56,10 @@ final class Model {
 
     var settings: [Setting] = []
     var settingsFailed = false
+    /// The setting that is being applied, for those that take a while.
+    private(set) var applying: String?
+    /// The list changes soon without a new search, because the index was replaced.
+    @ObservationIgnored private var expecting: TimeInterval = 0
     @ObservationIgnored let icons = Icons()
     @ObservationIgnored let labels = Labels()
     /// What is shown next to the list. See Preview.swift.
@@ -90,6 +94,8 @@ final class Model {
 
     var hits: [Item] { now.hits }
     var phase: Phase { now.phase }
+    /// Nothing is there yet, because the index is being filled for the first time.
+    var firstRead: Bool { hits.count == 1 && hits[0].isFirstRead }
     var current: Item? { hits.indices.contains(picked) ? hits[picked] : nil }
     var showsHover: Bool { pointing }
 
@@ -139,6 +145,15 @@ final class Model {
                 return askAgain()
             }
         }
+        let reading = next.hits.count == 1 && next.hits[0].isFirstRead
+        if reading || Self.clock < expecting { lookAgain() }
+        // Nothing new, so leave the list and what is picked in it alone.
+        if asked == shownQuery, now.phase == .results, next.phase == .results, reply?.run == run,
+            next.hits == now.hits, firstRead || Self.clock < expecting
+        {
+            now.number = next.number
+            return
+        }
         if let reply, reply.run != run {
             past = []
             run = reply.run
@@ -179,6 +194,18 @@ final class Model {
             }
         }
     }
+
+    /// The first results show up by themselves, as does an index that was put back.
+    private func lookAgain() {
+        looking?.cancel()
+        looking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled, !self.asking, self.wanted == nil else { return }
+            self.wanted = self.query
+            self.pump()
+        }
+    }
+    @ObservationIgnored private var looking: Task<Void, Never>?
 
     // MARK: Keys
 
@@ -328,7 +355,23 @@ final class Model {
 
     /// Apply a change. The reply holds the settings as they now stand.
     func set(_ setting: Setting, to value: String) {
+        let rebuilds = ["start-now", "bring-back"].contains(setting.id.split(separator: ":").last)
+        if rebuilds {
+            guard applying == nil else { return }
+            applying = setting.id
+        }
         settle("set\t\(setting.id)\t\(value)")
+        // The palette follows the store within a second or two.
+        if rebuilds {
+            preview = nil
+            expecting = .infinity
+            engine.ask("kit") { _ in
+                DispatchQueue.main.async {
+                    self.expecting = Self.clock + 6
+                    self.search()
+                }
+            }
+        }
     }
 
     private func settle(_ line: String) {
@@ -336,6 +379,7 @@ final class Model {
             let rows = (reply ?? "").split(separator: "\n").compactMap(Setting.init(line:))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    self.applying = nil
                     self.settingsFailed = rows.isEmpty
                     if !rows.isEmpty { self.settings = rows }
                     // Opening settings, or adding a browser there, can draw new icons.

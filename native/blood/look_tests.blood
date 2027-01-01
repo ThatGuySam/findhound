@@ -1,4 +1,4 @@
-namespace recall.look
+namespace findhound.look
 
 test "a look is Swift unless it says shadcn" {
     assert Look.named("shadcn") == .Shadcn
@@ -6,7 +6,7 @@ test "a look is Swift unless it says shadcn" {
 }
 test "see-through colors mix like on the web" {
     // White at 10% on #0a0a0a is #232323, shadcn's dark border.
-    let border = recall.shadcn.theme(true).border
+    let border = findhound.shadcn.theme(true).border
     let want = rgb(0x232323u32)
     assert std.f32.abs(border.r - want.r) < 0.003
 }

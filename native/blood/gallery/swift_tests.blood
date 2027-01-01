@@ -1,15 +1,15 @@
-namespace recall.gallery.swift_tests
+namespace findhound.gallery.swift_tests
 
-fn stage(page: str) -> recall.gallery.menus.Stage {
-    let t = recall.gallery.menus.Stage.new(page)
+fn stage(page: str) -> findhound.gallery.menus.Stage {
+    let t = findhound.gallery.menus.Stage.new(page)
     t.s.kit.look = .Swift
     t.rest(0)
     t
 }
 fn part(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
 fn panel(key: str) -> ui.Id { ui.key("root").child("page").child(key).child("place").child("panel") }
-fn focus(mut t: recall.gallery.menus.Stage, id: ui.Id) {
-    t.scene.input_with(mut t.s, ui.Input.Focus { id }, recall.gallery.draw, recall.gallery.on)
+fn focus(mut t: findhound.gallery.menus.Stage, id: ui.Id) {
+    t.scene.input_with(mut t.s, ui.Input.Focus { id }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
 }
 
@@ -66,14 +66,14 @@ test "the pointer opens a submenu and picks in it, and a disabled item does noth
 test "a shortcut shown in an open menu works" {
     let t = stage("swift_panels")
     t.click(part("Menus").child("actions"))
-    t.scene.input_with(mut t.s, ui.Input.Key { key: .Char { ch: 50u32 }, mods: ui.Mods { cmd: true } }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Key { key: .Char { ch: 50u32 }, mods: ui.Mods { cmd: true } }, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
     assert t.s.swift_panels.said == "Picked Open on the web"
 }
 test "a right click opens a menu at the pointer" {
     let t = stage("swift_panels")
     let at = t.middle(part("Context menu, popover and alerts").child("area"))
-    recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
+    findhound.look.click_right(mut t.scene, mut t.s, at, findhound.gallery.draw, findhound.gallery.on)
     t.rest(0)
     let assert .Some(r) = t.scene.rect_of(panel("menu"))
     assert t.s.swift_panels.open == .Some(3) && r.x == at.w && r.y == at.h

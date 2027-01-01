@@ -1,5 +1,5 @@
 /// The bars and rows of the main window.
-namespace recall.swift
+namespace findhound.swift
 
 /// What a button of a row shows: an SF Symbol by name, or an uploaded image of 24 by 20.
 pub enum Face { Symbol(str), Image(ui.ImageId) }
@@ -21,7 +21,7 @@ const BUTTONS: f32 = 4.0 * 30.0 + 3.0 * 2.0
 
 /// A result. `send` gets the number of the button that was pressed, or none for the row itself.
 /// Right after it, `v.on_input_masked` can open a menu on a right click.
-pub fn result<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, item: recall.item.Item, spec: RowSpec, send: |Option<u64>| -> Msg) {
+pub fn result<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, item: findhound.item.Item, spec: RowSpec, send: |Option<u64>| -> Msg) {
     let lit = spec.picked || spec.pointing && v.hover_within(v.scope_id().child(key))
     let on = if spec.picked { t.on(t.picked) } else if lit { t.on(t.hover) } else { t }
     let look = v.style(ui.Style { bg: if lit { .Some(on.window) } else { .None }, radius: CORNER, corners: .Squircle })
@@ -33,10 +33,10 @@ pub fn result<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
         if spec.image.is_none() { tile(mut v, on, "icon", source_symbol(item.source), missing) } else { app_icon(mut v, "icon", spec.image, missing) }
         let room = spec.width - 20.0 - 28.0 - 24.0 - BUTTONS
         v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
-            marked(mut v, on, "title", recall.look.cut(mut v, item.title, title(), room), item.marks, title(), if missing { on.secondary } else { on.primary })
+            marked(mut v, on, "title", findhound.look.cut(mut v, item.title, title(), room), item.marks, title(), if missing { on.secondary } else { on.primary })
             if !item.excerpt.is_empty() {
                 let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
-                v.row("excerpt", ui.Box { h: .Fixed(16.0), align: .Center }) { mut v => marked(mut v, on, "words", recall.look.cut(mut v, item.excerpt, font, room), item.excerpt_marks, font, on.quiet) }
+                v.row("excerpt", ui.Box { h: .Fixed(16.0), align: .Center }) { mut v => marked(mut v, on, "words", findhound.look.cut(mut v, item.excerpt, font, room), item.excerpt_marks, font, on.quiet) }
             }
             details(mut v, on, item, room)
         }
@@ -48,12 +48,12 @@ pub fn result<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
                         .Image(image) => image_button(mut v, k, on, "action${i}", item.says(i), image, send(.Some(i)))
                     }
                 }
-            } else if spec.date && !item.age.is_empty() { recall.look.words(mut v, "when", recall.item.when(item.age), detail(), on.quiet) }
+            } else if spec.date && !item.age.is_empty() { findhound.look.words(mut v, "when", findhound.item.when(item.age), detail(), on.quiet) }
         }
     }
 }
 /// As tall as a badge, so titles sit at the same height with and without one.
-fn details<Msg>(mut v: ui.View<Msg>, t: Theme, item: recall.item.Item, room: f32) {
+fn details<Msg>(mut v: ui.View<Msg>, t: Theme, item: findhound.item.Item, room: f32) {
     v.row("details", ui.Box { h: .Fixed(BADGE), gap: 6.0, align: .Center }) { mut v =>
         let left = room
         if !item.open.is_empty() {
@@ -65,7 +65,7 @@ fn details<Msg>(mut v: ui.View<Msg>, t: Theme, item: recall.item.Item, room: f32
             left -= badge_width(mut v, "File missing") + 6.0
             badge(mut v, t, "missing", "File missing", "exclamationmark.triangle.fill", t.orange)
         }
-        recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), detail(), left), detail(), t.quiet)
+        findhound.look.words(mut v, "text", findhound.look.cut(mut v, item.details(), detail(), left), detail(), t.quiet)
     }
 }
 
@@ -92,7 +92,7 @@ pub fn footer_bar<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, count: str, body
     v.col(key, ui.Box { h: .Hug }) { mut v =>
         divider(mut v, t)
         v.row("bar", ui.Box { h: .Fixed(40.0), gap: 14.0, align: .Center, pad: ui.Insets { left: 18.0, right: 10.0 } }) { mut v =>
-            recall.look.words(mut v, "count", count, ui.Font.sized(12.0, ui.FACE_REGULAR), t.quiet)
+            findhound.look.words(mut v, "count", count, ui.Font.sized(12.0, ui.FACE_REGULAR), t.quiet)
             v.spacer("gap", .Fill, .Hug)
             body(mut v)
         }

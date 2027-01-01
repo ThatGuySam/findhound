@@ -1,20 +1,20 @@
 /// Tooltips, popovers and hover cards.
-namespace recall.shadcn
+namespace findhound.shadcn
 
 @derive(Copy)
-pub struct TooltipSpec { side: recall.look.Side = .Above, align: ui.Align = .Center }
+pub struct TooltipSpec { side: findhound.look.Side = .Above, align: ui.Align = .Center }
 /// Draw it at the end of the window's root. It shows while the pointer is on the control, or the
 /// keyboard. `keys` is a shortcut after the text, or empty.
-pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, of: ui.Id, text: str, keys: str = "", spec: TooltipSpec = TooltipSpec {}) {
+pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, of: ui.Id, text: str, keys: str = "", spec: TooltipSpec = TooltipSpec {}) {
     let ink = font(12.0, ui.FACE_REGULAR)
     let cap = font(12.0, ui.FACE_MEDIUM)
-    let cap_width = if keys.is_empty() { 0.0 } else { std.f32.max(20.0, recall.look.width(mut v, keys, cap) + 8.0) }
-    let width = std.f32.ceil(recall.look.width(mut v, text, ink)) + 25.0 + (if keys.is_empty() { 0.0 } else { cap_width + 8.0 })
+    let cap_width = if keys.is_empty() { 0.0 } else { std.f32.max(20.0, findhound.look.width(mut v, keys, cap) + 8.0) }
+    let width = std.f32.ceil(findhound.look.width(mut v, text, ink)) + 25.0 + (if keys.is_empty() { 0.0 } else { cap_width + 8.0 })
     // Radix keeps as much room as the arrow is high, though it sticks out only half of that.
-    let place = recall.look.Place { side: spec.side, align: spec.align, gap: 10.0, width, height: if keys.is_empty() { 28.0 } else { 32.0 } }
-    recall.look.float(mut v, k, "tip${of.bits}", of, k.tip.id == of, place, .None) { mut v =>
+    let place = findhound.look.Place { side: spec.side, align: spec.align, gap: 10.0, width, height: if keys.is_empty() { 28.0 } else { 32.0 } }
+    findhound.look.float(mut v, k, "tip${of.bits}", of, k.tip.id == of, place, .None) { mut v =>
         let at = k.anchor(of) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-        let (side, x, y) = recall.look.settle(mut v, at, place)
+        let (side, x, y) = findhound.look.settle(mut v, at, place)
         let (w, h) = (place.width, place.height)
         // `focus_for` is how the kit knows that this control has a tooltip.
         let look = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(t.foreground), radius: MD, focus_for: of })
@@ -29,12 +29,12 @@ pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.loo
             }
             v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
                 v.decorative()
-                recall.look.words(mut v, "text", text, font(12.0, ui.FACE_REGULAR), t.background)
+                findhound.look.words(mut v, "text", text, font(12.0, ui.FACE_REGULAR), t.background)
                 if !keys.is_empty() {
-                    let back = recall.look.over(t.foreground, t.background, if t.dark { 0.1 } else { 0.2 })
+                    let back = findhound.look.over(t.foreground, t.background, if t.dark { 0.1 } else { 0.2 })
                     let style = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(back), radius: SM })
                     v.row("keys", ui.Box { w: .Fixed(cap_width), h: .Fixed(20.0), align: .Center, justify: .Center, style }) { mut v =>
-                        recall.look.words(mut v, "keys", keys, font(12.0, ui.FACE_MEDIUM), t.background)
+                        findhound.look.words(mut v, "keys", keys, font(12.0, ui.FACE_MEDIUM), t.background)
                     }
                 }
             }
@@ -58,20 +58,20 @@ fn arrow<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, dx: f32, dy: f32, ink: ui.Col
 /// An open or closed panel, and the control it opened from.
 pub struct Popover { open: bool = false, from: ui.Id = ui.NO_KEY }
 /// Call from `on` when its control is pressed.
-pub fn Popover.toggle<Msg>(mut p: Popover, mut k: recall.look.Kit, from: ui.Id, mut cmds: ui.Cmds<Msg>) {
+pub fn Popover.toggle<Msg>(mut p: Popover, mut k: findhound.look.Kit, from: ui.Id, mut cmds: ui.Cmds<Msg>) {
     if p.open { p.close(mut k, mut cmds); return }
     k.watch(from)
     k.enter(from)
     p.open = true
     p.from = from
 }
-pub fn Popover.close<Msg>(mut p: Popover, mut k: recall.look.Kit, mut cmds: ui.Cmds<Msg>) {
+pub fn Popover.close<Msg>(mut p: Popover, mut k: findhound.look.Kit, mut cmds: ui.Cmds<Msg>) {
     p.open = false
     k.give_back(p.from, mut cmds)
 }
 @derive(Copy)
 pub struct PopoverSpec {
-    side: recall.look.Side = .Below
+    side: findhound.look.Side = .Below
     align: ui.Align = .Center
     width: f32 = 288.0
     /// About how high it is, which decides whether there is room for it.
@@ -80,10 +80,10 @@ pub struct PopoverSpec {
 }
 /// Draw it at the end of the window's root. A click elsewhere or Escape sends `close`. `body` gets
 /// the theme for things on the panel.
-pub fn popover<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, p: Popover, spec: PopoverSpec, move close: Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
-    recall.look.float(mut v, k, key, p.from, p.open, popover_place(spec), .Some(move close)) { mut v => popover_card(mut v, t, spec, p.open, body) }
+pub fn popover<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Popover, spec: PopoverSpec, move close: Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    findhound.look.float(mut v, k, key, p.from, p.open, popover_place(spec), .Some(move close)) { mut v => popover_card(mut v, t, spec, p.open, body) }
 }
-fn popover_place(s: PopoverSpec) -> recall.look.Place { recall.look.Place { side: s.side, align: s.align, width: s.width, height: s.height } }
+fn popover_place(s: PopoverSpec) -> findhound.look.Place { findhound.look.Place { side: s.side, align: s.align, width: s.width, height: s.height } }
 fn popover_card<Msg>(mut v: ui.View<Msg>, t: Theme, spec: PopoverSpec, open: bool, body: |mut ui.View<Msg>, move Theme| -> ()) {
     let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: open, bg: .Some(t.card), border_w: 1.0, border: .Some(t.on(t.card).border), radius: MD }))
     v.col("card", ui.Box { w: .Fixed(spec.width), pad: ui.Insets.all(spec.pad + 1.0), style: look }) { mut v => body(mut v, t.on(t.card)) }
@@ -91,7 +91,7 @@ fn popover_card<Msg>(mut v: ui.View<Msg>, t: Theme, spec: PopoverSpec, open: boo
 /// A title with a line or two under it.
 pub fn popover_header<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str) {
     v.col("header", ui.Box { gap: 4.0 }) { mut v =>
-        recall.look.words(mut v, "title", title, font(14.0, ui.FACE_MEDIUM), t.foreground)
+        findhound.look.words(mut v, "title", title, font(14.0, ui.FACE_MEDIUM), t.foreground)
         lines(mut v, "description", description, 14.0, 20.0, ui.FACE_REGULAR, t.muted_foreground)
     }
 }
@@ -102,7 +102,7 @@ pub fn popover_header<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, descriptio
 pub struct HoverCard { open: bool = false, from: ui.Id = ui.NO_KEY, over: ui.Id = ui.NO_KEY, turn: u64 = 0 }
 @derive(Eq, Show)
 pub enum HoverMsg { Over(ui.Id), Off, Show(u64), Hide(u64), Close }
-pub fn HoverCard.on(mut h: HoverCard, mut k: recall.look.Kit, msg: HoverMsg, mut cmds: ui.Cmds<HoverMsg>) {
+pub fn HoverCard.on(mut h: HoverCard, mut k: findhound.look.Kit, msg: HoverMsg, mut cmds: ui.Cmds<HoverMsg>) {
     match msg {
         .Over(id) => {
             h.over = id
@@ -133,8 +133,8 @@ pub fn hover_target<Msg>(mut v: ui.View<Msg>, h: HoverCard, id: ui.Id, send: |mo
     }
 }
 /// Draw it at the end of the window's root.
-pub fn hover_card<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, h: HoverCard, spec: PopoverSpec, send: |move HoverMsg| -> Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
-    recall.look.float(mut v, k, key, h.from, h.open, popover_place(spec), .None) { mut v =>
+pub fn hover_card<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, h: HoverCard, spec: PopoverSpec, send: |move HoverMsg| -> Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    findhound.look.float(mut v, k, key, h.from, h.open, popover_place(spec), .None) { mut v =>
         popover_card(mut v, t, spec, h.open, body)
         if h.open {
             v.key(.Escape, ui.Mods {}, send(.Close))

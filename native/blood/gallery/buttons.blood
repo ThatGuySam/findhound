@@ -1,49 +1,49 @@
 /// Gallery page: buttons and button groups.
-namespace recall.gallery.buttons
+namespace findhound.gallery.buttons
 
 @derive(Eq, Show)
 pub enum Msg { Press, Toggle(ui.Id), Close, Write(str) }
 pub struct State { presses: u64 = 0, open: ui.Id = ui.NO_KEY, last: ui.Id = ui.NO_KEY, text: str = "" }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark)
-    let kinds: [recall.shadcn.Variant; 6] = [.Default, .Destructive, .Outline, .Secondary, .Ghost, .Link]
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    let kinds: [findhound.shadcn.Variant; 6] = [.Default, .Destructive, .Outline, .Secondary, .Ghost, .Link]
     let names: [str; 6] = ["Default", "Destructive", "Outline", "Secondary", "Ghost", "Link"]
     let states: [str; 3] = ["At rest", "Under the pointer", "Disabled"]
     for state in 0..3 {
-        recall.gallery.section(mut v, k, states[state], "") { mut v =>
+        findhound.gallery.section(mut v, k, states[state], "") { mut v =>
             for i in 0..6 {
-                recall.shadcn.button(mut v, k, t, "b${i}", names[i], recall.shadcn.ButtonSpec { variant: kinds[i], disabled: state == 2, open: state == 1 }, .Press)
+                findhound.shadcn.button(mut v, k, t, "b${i}", names[i], findhound.shadcn.ButtonSpec { variant: kinds[i], disabled: state == 2, open: state == 1 }, .Press)
             }
         }
     }
-    recall.gallery.section(mut v, k, "Sizes", "") { mut v =>
-        let sizes: [recall.shadcn.Size; 8] = [.Xs, .Sm, .Default, .Lg, .IconXs, .IconSm, .Icon, .IconLg]
+    findhound.gallery.section(mut v, k, "Sizes", "") { mut v =>
+        let sizes: [findhound.shadcn.Size; 8] = [.Xs, .Sm, .Default, .Lg, .IconXs, .IconSm, .Icon, .IconLg]
         for i in 0..8 {
-            recall.shadcn.button(mut v, k, t, "s${i}", "Button", recall.shadcn.ButtonSpec { variant: .Outline, size: sizes[i], icon: .Some(.Settings) }, .Press)
+            findhound.shadcn.button(mut v, k, t, "s${i}", "Button", findhound.shadcn.ButtonSpec { variant: .Outline, size: sizes[i], icon: .Some(.Settings) }, .Press)
         }
     }
-    recall.gallery.section(mut v, k, "Loading, and a panel", "Pressed ${s.presses} times") { mut v =>
-        recall.shadcn.button(mut v, k, t, "spin", "Please wait", recall.shadcn.ButtonSpec { icon: .Some(.LoaderCircle), spin: true, disabled: true }, .Press)
+    findhound.gallery.section(mut v, k, "Loading, and a panel", "Pressed ${s.presses} times") { mut v =>
+        findhound.shadcn.button(mut v, k, t, "spin", "Please wait", findhound.shadcn.ButtonSpec { icon: .Some(.LoaderCircle), spin: true, disabled: true }, .Press)
         let id = v.scope_id().child("open")
-        recall.shadcn.button(mut v, k, t, "open", "Open", recall.shadcn.ButtonSpec { variant: .Outline, open: s.open == id }, .Toggle(id))
+        findhound.shadcn.button(mut v, k, t, "open", "Open", findhound.shadcn.ButtonSpec { variant: .Outline, open: s.open == id }, .Toggle(id))
     }
     groups(k, t, s, mut v)
 }
 /// Buttons with a border that touch. One without a label takes the next icon.
-fn touching(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: str, names: [str], icons: [recall.lucide.Icon], sizes: (recall.shadcn.Size, recall.shadcn.Size), column: bool = false) {
-    recall.shadcn.button_group(mut v, k, t, key, key, recall.shadcn.GroupSpec { column }) { mut v =>
+fn touching(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, key: str, names: [str], icons: [findhound.lucide.Icon], sizes: (findhound.shadcn.Size, findhound.shadcn.Size), column: bool = false) {
+    findhound.shadcn.button_group(mut v, k, t, key, key, findhound.shadcn.GroupSpec { column }) { mut v =>
         let next: u64 = 0
         for i in 0..names.len {
             let only = names[i].is_empty()
-            let spec = recall.shadcn.ButtonSpec { variant: .Outline, size: if only { sizes.1 } else { sizes.0 }, icon: if only { .Some(icons[next]) } else { .None }, place: recall.shadcn.place_of(i, names.len, column), wide: column && !only }
-            recall.shadcn.button(mut v, k, t, "b${i}", if only { "More" } else { names[i] }, spec, .Press)
+            let spec = findhound.shadcn.ButtonSpec { variant: .Outline, size: if only { sizes.1 } else { sizes.0 }, icon: if only { .Some(icons[next]) } else { .None }, place: findhound.shadcn.place_of(i, names.len, column), wide: column && !only }
+            findhound.shadcn.button(mut v, k, t, "b${i}", if only { "More" } else { names[i] }, spec, .Press)
             if only { next += 1 }
         }
     }
 }
-fn groups(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
-    recall.gallery.section(mut v, k, "Button group", "Groups in a row are 8 apart") { mut v =>
+fn groups(k: findhound.look.Kit, t: findhound.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+    findhound.gallery.section(mut v, k, "Button group", "Groups in a row are 8 apart") { mut v =>
         v.row("nested", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
             touching(mut v, k, t, "Back", [""], [.ArrowLeft], (.Default, .Icon))
             touching(mut v, k, t, "File", ["Archive", "Report"], [], (.Default, .Icon))
@@ -55,58 +55,58 @@ fn groups(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<M
         }
         touching(mut v, k, t, "Zoom", ["", ""], [.Plus, .Minus], (.Default, .Icon), true)
     }
-    recall.gallery.section(mut v, k, "Group sizes", "") { mut v =>
+    findhound.gallery.section(mut v, k, "Group sizes", "") { mut v =>
         touching(mut v, k, t, "Small", ["Small", "Group", ""], [.Plus], (.Sm, .IconSm))
         touching(mut v, k, t, "Default", ["Default", "Group", ""], [.Plus], (.Default, .Icon))
         touching(mut v, k, t, "Large", ["Large", "Group", ""], [.Plus], (.Lg, .IconLg))
         touching(mut v, k, t, "Column", ["Top", "Center", "Bottom"], [], (.Default, .Icon), true)
     }
-    recall.gallery.section(mut v, k, "Group parts", "A separator, text and an input") { mut v =>
-        recall.shadcn.button_group(mut v, k, t, "split", "Split button", recall.shadcn.GroupSpec {}) { mut v =>
-            recall.shadcn.button(mut v, k, t, "first", "Button", recall.shadcn.ButtonSpec { variant: .Secondary, place: .First }, .Press)
-            recall.shadcn.button_group_separator(mut v, t, "line")
-            recall.shadcn.button(mut v, k, t, "more", "More", recall.shadcn.ButtonSpec { variant: .Secondary, size: .Icon, icon: .Some(.ChevronDown), place: .Last }, .Press)
+    findhound.gallery.section(mut v, k, "Group parts", "A separator, text and an input") { mut v =>
+        findhound.shadcn.button_group(mut v, k, t, "split", "Split button", findhound.shadcn.GroupSpec {}) { mut v =>
+            findhound.shadcn.button(mut v, k, t, "first", "Button", findhound.shadcn.ButtonSpec { variant: .Secondary, place: .First }, .Press)
+            findhound.shadcn.button_group_separator(mut v, t, "line")
+            findhound.shadcn.button(mut v, k, t, "more", "More", findhound.shadcn.ButtonSpec { variant: .Secondary, size: .Icon, icon: .Some(.ChevronDown), place: .Last }, .Press)
         }
-        recall.shadcn.button_group(mut v, k, t, "search", "Search", recall.shadcn.GroupSpec {}) { mut v =>
-            v.col("box", ui.Box { w: .Fixed(150.0) }) { mut v => recall.shadcn.input(mut v, k, t, "text", "Search", "Search...", s.text, recall.shadcn.InputSpec { place: .First }, { move x => Msg.Write(move x) }) }
-            recall.shadcn.button(mut v, k, t, "go", "Search", recall.shadcn.ButtonSpec { variant: .Outline, size: .Icon, icon: .Some(.Search), place: .Last }, .Press)
+        findhound.shadcn.button_group(mut v, k, t, "search", "Search", findhound.shadcn.GroupSpec {}) { mut v =>
+            v.col("box", ui.Box { w: .Fixed(150.0) }) { mut v => findhound.shadcn.input(mut v, k, t, "text", "Search", "Search...", s.text, findhound.shadcn.InputSpec { place: .First }, { move x => Msg.Write(move x) }) }
+            findhound.shadcn.button(mut v, k, t, "go", "Search", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Icon, icon: .Some(.Search), place: .Last }, .Press)
         }
-        recall.shadcn.button_group(mut v, k, t, "site", "Site", recall.shadcn.GroupSpec {}) { mut v =>
-            recall.shadcn.button_group_text(mut v, t, "before", "https://", .First)
-            v.col("box", ui.Box { w: .Fixed(150.0) }) { mut v => recall.shadcn.input(mut v, k, t, "text", "Site", "example.com", s.text, recall.shadcn.InputSpec { place: .Last }, { move x => Msg.Write(move x) }) }
+        findhound.shadcn.button_group(mut v, k, t, "site", "Site", findhound.shadcn.GroupSpec {}) { mut v =>
+            findhound.shadcn.button_group_text(mut v, t, "before", "https://", .First)
+            v.col("box", ui.Box { w: .Fixed(150.0) }) { mut v => findhound.shadcn.input(mut v, k, t, "text", "Site", "example.com", s.text, findhound.shadcn.InputSpec { place: .Last }, { move x => Msg.Write(move x) }) }
         }
     }
-    recall.gallery.section(mut v, k, "More group parts", "A select and an input group") { mut v =>
+    findhound.gallery.section(mut v, k, "More group parts", "A select and an input group") { mut v =>
         v.row("money", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
-            recall.shadcn.button_group(mut v, k, t, "price", "Price", recall.shadcn.GroupSpec {}) { mut v =>
-                recall.shadcn.native_select(mut v, k, t, "currency", "Currency", "$$", recall.shadcn.InputSpec { place: .First }, false, .Press)
-                v.col("box", ui.Box { w: .Fixed(120.0) }) { mut v => recall.shadcn.input(mut v, k, t, "text", "Price", "10.00", s.text, recall.shadcn.InputSpec { place: .Last }, { move x => Msg.Write(move x) }) }
+            findhound.shadcn.button_group(mut v, k, t, "price", "Price", findhound.shadcn.GroupSpec {}) { mut v =>
+                findhound.shadcn.native_select(mut v, k, t, "currency", "Currency", "$$", findhound.shadcn.InputSpec { place: .First }, false, .Press)
+                v.col("box", ui.Box { w: .Fixed(120.0) }) { mut v => findhound.shadcn.input(mut v, k, t, "text", "Price", "10.00", s.text, findhound.shadcn.InputSpec { place: .Last }, { move x => Msg.Write(move x) }) }
             }
             touching(mut v, k, t, "Send", [""], [.ArrowRight], (.Default, .Icon))
         }
         v.row("message", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
-            recall.shadcn.button(mut v, k, t, "add", "Add", recall.shadcn.ButtonSpec { variant: .Outline, size: .Icon, icon: .Some(.Plus), round: true }, .Press)
-            v.col("box", ui.Box { w: .Fixed(220.0) }) { mut v => recall.shadcn.input_group(mut v, k, t, "group", "Message", false, recall.shadcn.InputSpec { radius: 18.0 }) { mut v =>
-                recall.shadcn.input(mut v, k, t.inside(), "text", "Message", "Send a message...", s.text, recall.shadcn.InputSpec { bare: true, height: 34.0 }, { move x => Msg.Write(move x) })
-                recall.shadcn.addon(mut v, k, t.inside(), "voice", recall.shadcn.AddonSpec { side: .End, nudge: recall.shadcn.NUDGE_BUTTON }, .Press) { mut v =>
-                    recall.shadcn.button(mut v, k, t.inside(), "voice", "Voice", recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(.AudioLines), inner: true, round: true }, .Press)
+            findhound.shadcn.button(mut v, k, t, "add", "Add", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Icon, icon: .Some(.Plus), round: true }, .Press)
+            v.col("box", ui.Box { w: .Fixed(220.0) }) { mut v => findhound.shadcn.input_group(mut v, k, t, "group", "Message", false, findhound.shadcn.InputSpec { radius: 18.0 }) { mut v =>
+                findhound.shadcn.input(mut v, k, t.inside(), "text", "Message", "Send a message...", s.text, findhound.shadcn.InputSpec { bare: true, height: 34.0 }, { move x => Msg.Write(move x) })
+                findhound.shadcn.addon(mut v, k, t.inside(), "voice", findhound.shadcn.AddonSpec { side: .End, nudge: findhound.shadcn.NUDGE_BUTTON }, .Press) { mut v =>
+                    findhound.shadcn.button(mut v, k, t.inside(), "voice", "Voice", findhound.shadcn.ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(.AudioLines), inner: true, round: true }, .Press)
                 }
             } }
         }
     }
 }
 /// Panels that lie above the page.
-pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
-    let t = recall.shadcn.theme(k.dark).on(recall.shadcn.theme(k.dark).card)
-    recall.look.float(mut v, k, "panel", s.last, s.open != ui.NO_KEY, recall.look.Place { width: 288.0, height: 80.0 }, .Some(.Close)) { mut v =>
-        let look = v.style(recall.shadcn.shadow(.Md, ui.Style { overlay: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.MD }))
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark).on(findhound.shadcn.theme(k.dark).card)
+    findhound.look.float(mut v, k, "panel", s.last, s.open != ui.NO_KEY, findhound.look.Place { width: 288.0, height: 80.0 }, .Some(.Close)) { mut v =>
+        let look = v.style(findhound.shadcn.shadow(.Md, ui.Style { overlay: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: findhound.shadcn.MD }))
         v.col("card", ui.Box { style: look, pad: ui.Insets.all(16.0), gap: 4.0 }) { mut v =>
-            recall.look.words(mut v, "title", "A panel", recall.shadcn.font(14.0, ui.FACE_MEDIUM), t.foreground)
-            recall.look.words(mut v, "text", "It opens from its button.", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+            findhound.look.words(mut v, "title", "A panel", findhound.shadcn.font(14.0, ui.FACE_MEDIUM), t.foreground)
+            findhound.look.words(mut v, "text", "It opens from its button.", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
         }
     }
 }
-pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Press => { s.presses += 1 }
         .Toggle(id) => { k.watch(id); s.last = id; s.open = if s.open == id { ui.NO_KEY } else { id } }

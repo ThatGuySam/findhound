@@ -1,6 +1,6 @@
 /// One result and the list it is in: what the palette wrote, the words on screen, the headings
 /// and where each row is. Item.swift and native/list.rs hold the same rules.
-namespace recall.item
+namespace findhound.item
 
 pub struct Action {
     label: str

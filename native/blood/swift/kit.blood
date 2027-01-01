@@ -1,6 +1,6 @@
 /// The components of the Swift app, from native/swift/Sources/Findhound/Kit.swift, and
 /// stand-ins for the macOS controls it uses. Values and names are those of docs/looks.md.
-namespace recall.swift
+namespace findhound.swift
 
 /// Every color is solid, as it looks on `window`. Use `on` for parts on another color.
 @derive(Copy)
@@ -24,21 +24,21 @@ pub struct Theme {
     accent: ui.Color
     red: ui.Color
 }
-pub fn theme(dark: bool) -> Theme { on(dark, recall.look.rgb(if dark { 0x282828u32 } else { 0xf6f6f6u32 })) }
+pub fn theme(dark: bool) -> Theme { on(dark, findhound.look.rgb(if dark { 0x282828u32 } else { 0xf6f6f6u32 })) }
 /// The theme for things that lie on `back`, such as the picked row.
 pub fn Theme.on(t: Theme, back: ui.Color) -> Theme { on(t.dark, back) }
 /// A see-through color on the current background. Things that are off have their colors at 0.5.
-pub fn Theme.fade(t: Theme, c: ui.Color, alpha: f32) -> ui.Color { recall.look.over(t.window, c, alpha) }
+pub fn Theme.fade(t: Theme, c: ui.Color, alpha: f32) -> ui.Color { findhound.look.over(t.window, c, alpha) }
 fn on(dark: bool, back: ui.Color) -> Theme {
-    let ink = recall.look.rgb(if dark { 0xffffffu32 } else { 0x000000u32 })
+    let ink = findhound.look.rgb(if dark { 0xffffffu32 } else { 0x000000u32 })
     // Primary is see-through itself, and its shades multiply with that.
-    let yellow = recall.look.rgb(if dark { 0xffd60au32 } else { 0xffcc00u32 })
+    let yellow = findhound.look.rgb(if dark { 0xffd60au32 } else { 0xffcc00u32 })
     Theme {
-        dark, window: back, primary: recall.look.over(back, ink, 0.85), secondary: recall.look.over(back, ink, if dark { 0.55 } else { 0.5 }), tertiary: recall.look.over(back, ink, 0.25), quiet: recall.look.over(back, ink, 0.85 * 0.68), line: recall.look.over(back, ink, 0.10)
-        hover: recall.look.over(back, ink, 0.85 * 0.05), picked: recall.look.over(back, ink, 0.85 * 0.10), control: recall.look.over(back, ink, 0.85 * 0.09), pressed: recall.look.over(back, ink, 0.85 * 0.16)
-        mark: recall.look.over(back, yellow, 0.30)
-        green: recall.look.rgb(if dark { 0x30d158u32 } else { 0x34c759u32 }), orange: recall.look.rgb(if dark { 0xff9f0au32 } else { 0xff9500u32 })
-        accent: recall.look.rgb(if dark { 0x0a84ffu32 } else { 0x007affu32 }), red: recall.look.rgb(if dark { 0xff453au32 } else { 0xff3b30u32 })
+        dark, window: back, primary: findhound.look.over(back, ink, 0.85), secondary: findhound.look.over(back, ink, if dark { 0.55 } else { 0.5 }), tertiary: findhound.look.over(back, ink, 0.25), quiet: findhound.look.over(back, ink, 0.85 * 0.68), line: findhound.look.over(back, ink, 0.10)
+        hover: findhound.look.over(back, ink, 0.85 * 0.05), picked: findhound.look.over(back, ink, 0.85 * 0.10), control: findhound.look.over(back, ink, 0.85 * 0.09), pressed: findhound.look.over(back, ink, 0.85 * 0.16)
+        mark: findhound.look.over(back, yellow, 0.30)
+        green: findhound.look.rgb(if dark { 0x30d158u32 } else { 0x34c759u32 }), orange: findhound.look.rgb(if dark { 0xff9f0au32 } else { 0xff9500u32 })
+        accent: findhound.look.rgb(if dark { 0x0a84ffu32 } else { 0x007affu32 }), red: findhound.look.rgb(if dark { 0xff453au32 } else { 0xff3b30u32 })
     }
 }
 
@@ -49,15 +49,15 @@ pub fn detail() -> ui.Font { ui.Font.sized(11.5, ui.FACE_REGULAR) }
 pub fn label() -> ui.Font { ui.Font.sized(11.0, ui.FACE_SEMIBOLD) }
 
 /// macOS draws its focus ring in the accent color, right around the control.
-pub fn ring<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, radius: f32, overlay: bool = false) {
-    if k.focused(id) { recall.look.outline(mut v, "ring", k.focus_size, radius, 0.0, 3.0, recall.look.over(t.window, t.accent, 0.5), overlay) }
+pub fn ring<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, radius: f32, overlay: bool = false) {
+    if k.focused(id) { findhound.look.outline(mut v, "ring", k.focus_size, radius, 0.0, 3.0, findhound.look.over(t.window, t.accent, 0.5), overlay) }
 }
 /// The background of a button without a shape of its own. It fades in under the pointer and
 /// darkens at once while pressed. Put this in a stack, behind the content.
 fn quiet_back<Msg>(mut v: ui.View<Msg>, t: Theme, id: ui.Id, on: bool, overlay: bool) {
-    let lit = recall.look.glide(mut v, "lit", on || v.hover_within(id), 160.0, .Quick)
+    let lit = findhound.look.glide(mut v, "lit", on || v.hover_within(id), 160.0, .Quick)
     let back = v.style(ui.Style {
-        bg: .Some(if lit > 0.0 { recall.look.mix(t.window, t.control, lit) } else { ui.Color.clear() })
+        bg: .Some(if lit > 0.0 { findhound.look.mix(t.window, t.control, lit) } else { ui.Color.clear() })
         pressed_bg: .Some(t.pressed), inherit_hover: true, radius: SMALL, corners: .Squircle, overlay, blocks_input: false
     })
     v.rect("back", ui.Box { w: .Fill, h: .Fill, style: back })
@@ -66,7 +66,7 @@ fn quiet_back<Msg>(mut v: ui.View<Msg>, t: Theme, id: ui.Id, on: bool, overlay: 
 /// A button that shows nothing but its content until the pointer is on it. `name` is for
 /// screen readers, and `open` keeps it lit while its menu is open.
 @inline
-pub fn quiet_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, box: ui.Box, move msg: Msg, open: bool, body: |mut ui.View<Msg>| -> ()) {
+pub fn quiet_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, name: str, box: ui.Box, move msg: Msg, open: bool, body: |mut ui.View<Msg>| -> ()) {
     let id = v.scope_id().child(key)
     v.stack(key, ui.Box { w: box.w, h: box.h }) { mut v =>
         v.on_click(move msg)
@@ -81,14 +81,14 @@ pub fn quiet_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key:
 }
 /// A button with only an icon.
 @inline
-pub fn icon_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, symbol: str, ink: ui.Color, move msg: Msg, open: bool = false) {
+pub fn icon_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, name: str, symbol: str, ink: ui.Color, move msg: Msg, open: bool = false) {
     quiet_button(mut v, k, t, key, name, ui.Box.fixed(30.0, 28.0), move msg, open) { mut v =>
         v.system_symbol("symbol", symbol, 20.0, 14.0, 1u8, .Color { color: ink })
     }
 }
 /// The same with an app's icon, which is 24 by 20 as icons.swift draws them.
 @inline
-pub fn image_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, image: ui.ImageId, move msg: Msg, open: bool = false) {
+pub fn image_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, name: str, image: ui.ImageId, move msg: Msg, open: bool = false) {
     let id = v.scope_id().child(key)
     v.stack(key, ui.Box.fixed(30.0, 28.0)) { mut v =>
         v.on_click(move msg)
@@ -107,18 +107,18 @@ pub fn key_cap<Msg>(mut v: ui.View<Msg>, t: Theme, name: str, key: str) {
     let wide = v.measure_text(key, font) + 6.0
     let cap = v.style(ui.Style { bg: .Some(t.control), radius: 5.0, corners: .Squircle })
     v.row(name, ui.Box { w: .Fixed(if wide < 20.0 { 20.0 } else { wide }), h: .Fixed(20.0), align: .Center, justify: .Center, style: cap }) { mut v =>
-        recall.look.words(mut v, "key", key, font, t.secondary)
+        findhound.look.words(mut v, "key", key, font, t.secondary)
         v.decorative()
     }
 }
 /// Something the keys do, with its keys. It can also be clicked.
 @inline
-pub fn bar_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, keys: [str], move msg: Msg, open: bool = false) {
-    let lit = recall.look.glide(mut v, "${key}.lit", open || v.hover_within(v.scope_id().child(key)), 160.0, .Quick)
-    let on = t.on(recall.look.mix(t.window, t.control, lit))
+pub fn bar_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, keys: [str], move msg: Msg, open: bool = false) {
+    let lit = findhound.look.glide(mut v, "${key}.lit", open || v.hover_within(v.scope_id().child(key)), 160.0, .Quick)
+    let on = t.on(findhound.look.mix(t.window, t.control, lit))
     quiet_button(mut v, k, t, key, label, ui.Box { w: .Hug, h: .Fixed(28.0), gap: 4.0, pad: ui.Insets.xy(6.0, 0.0) }, move msg, open) { mut v =>
         v.row("label", ui.Box { w: .Hug, pad: ui.Insets { right: 3.0 } }) { mut v =>
-            recall.look.words(mut v, "label", label, ui.Font.sized(12.0, ui.FACE_MEDIUM), t.quiet)
+            findhound.look.words(mut v, "label", label, ui.Font.sized(12.0, ui.FACE_MEDIUM), t.quiet)
         }
         for i in 0..keys.len() { key_cap(mut v, on, "key${i}", keys[i]) }
     }
@@ -131,13 +131,13 @@ pub fn badge_width<Msg>(mut v: ui.View<Msg>, text: str) -> f32 { v.measure_text(
 /// A short state in front of the details, such as Open in Codex. `ink` is green or orange.
 pub fn badge<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, symbol: str, ink: ui.Color) {
     // Towards black or white, so it stays readable in light and dark.
-    let front = recall.look.mix(ink, recall.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), 0.35)
+    let front = findhound.look.mix(ink, findhound.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), 0.35)
     let back = v.style(ui.Style { bg: .Some(t.fade(ink, 0.15)), radius: 5.0, corners: .Squircle })
     let wide = badge_width(mut v, text)
     v.row(key, ui.Box { w: .Fixed(wide), h: .Fixed(BADGE), gap: 3.0, align: .Center, pad: ui.Insets.xy(5.0, 0.0), style: back }) { mut v =>
         v.system_symbol("symbol", symbol, 10.0, 9.0, 3u8, .Color { color: front })
         v.decorative()
-        recall.look.words(mut v, "text", text, badge_font(), front)
+        findhound.look.words(mut v, "text", text, badge_font(), front)
     }
 }
 
@@ -171,7 +171,7 @@ pub fn app_icon<Msg>(mut v: ui.View<Msg>, key: str, image: ui.ImageId, missing: 
 
 /// One line of text with a soft highlight behind the words that matched. `text` is already cut
 /// to fit, and marks past its end are left out.
-pub fn marked<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, marks: [recall.item.Mark], font: ui.Font, ink: ui.Color) {
+pub fn marked<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, marks: [findhound.item.Mark], font: ui.Font, ink: ui.Color) {
     let end = if text.ends_with("…") { text.len() - "…".len() } else { text.len() }
     let high = std.f32.round(font.effective_pt() * 1.2)
     let wide = v.measure_text(text, font)
@@ -186,7 +186,7 @@ pub fn marked<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, marks: [r
             v.canvas_static("mark${i}", ui.Size { w: 0.0, h: 0.0 }) { mut c => patch(mut c, ui.Rect { x: left - 1.5, y: 0.0 - 0.5, w: right - left + 3.0, h: high + 1.0 }, 3.5, t.mark) }
             v.decorative()
         }
-        recall.look.words(mut v, "text", text, font, ink)
+        findhound.look.words(mut v, "text", text, font, ink)
     }
 }
 /// A filled box with round corners.
@@ -205,18 +205,18 @@ fn patch(mut c: ui.canvas.Ctx, at: ui.Rect, r: f32, ink: ui.Color) {
 
 /// The name of a group of results.
 pub fn heading<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) {
-    v.col(key, ui.Box { h: .Fixed(recall.item.HEADER), justify: .End, pad: ui.Insets { left: 10.0, right: 10.0, bottom: 5.0 } }) { mut v =>
-        recall.look.words(mut v, "text", text, label(), t.quiet)
+    v.col(key, ui.Box { h: .Fixed(findhound.item.HEADER), justify: .End, pad: ui.Insets { left: 10.0, right: 10.0, bottom: 5.0 } }) { mut v =>
+        findhound.look.words(mut v, "text", text, label(), t.quiet)
         v.describe_heading()
     }
 }
 /// A row that stands in for a result while a search waits.
-pub fn placeholder<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, i: u64) {
-    let level: f32 = if k.still { 1.0 } else { 1.0 - 0.55 * recall.look.wave(recall.look.loop_at(mut v, "pulse", 1400.0)) }
-    let ink = recall.look.mix(t.window, t.control, level)
+pub fn placeholder<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, i: u64) {
+    let level: f32 = if k.still { 1.0 } else { 1.0 - 0.55 * findhound.look.wave(findhound.look.loop_at(mut v, "pulse", 1400.0)) }
+    let ink = findhound.look.mix(t.window, t.control, level)
     let square = v.style(ui.Style { bg: .Some(ink), radius: 6.5, corners: .Squircle })
     let bar = v.style(ui.Style { bg: .Some(ink), corners: .Capsule })
-    v.row(key, ui.Box { h: .Fixed(recall.item.ROW), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed(findhound.item.ROW), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
         v.decorative()
         v.rect("icon", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), style: square })
         v.col("bars", ui.Box { gap: 7.0 }) { mut v =>
