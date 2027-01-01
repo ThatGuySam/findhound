@@ -80,7 +80,8 @@ pub fn Menu.on(mut m: Menu, mut k: recall.look.Kit, items: [Item], act: MenuAct)
             m.sub = .None
         }
         .PointSub(i) => { m.sub = if list[i].live() { .Some(i) } else { .None } }
-        .Away => { if !inside { m.at = .None } }
+        // An open submenu stays while the pointer is on its way there.
+        .Away => { if !inside && (m.at is .None || items[m.at ?? 0].more.len() == 0) { m.at = .None } }
         .Pick(i) => { if items[i].live() && items[i].more.len() == 0 { return .Some((i, .None)) } }
         .PickSub(i) => { if m.at is .Some(at) && items[at].more[i].live() { return .Some((at, .Some(i))) } }
         .Step(down) => light(mut m, inside, step(list, lit, down))
@@ -264,18 +265,99 @@ pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.loo
     }
 }
 
+// Popover and alert
+
+/// A panel with an arrow to the control it opened from. `open` has to call `k.watch(from)`.
+/// Give what is in it the theme `t.panel()`, and buttons `overlay`.
+@inline
+pub fn popover<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, size: ui.Size, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let place = recall.look.Place { align: .Center, gap: ARROW + 2.0, width: size.w, height: size.h, ms: 180.0, slide: 0.0, out: 200.0 }
+    recall.look.float(mut v, k, key, from, open, place, .Some(move close)) { mut v =>
+        v.stack("popover", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style: v.style(panel_style(t.panel(), 10.0)) }) { mut v =>
+            arrow(mut v, t.panel(), k.anchor(from), place)
+            v.col("body", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }) { mut v => body(mut v) }
+        }
+    }
+}
+const ARROW: f32 = 10.0
+fn arrow<Msg>(mut v: ui.View<Msg>, t: Theme, from: Option<ui.Rect>, place: recall.look.Place) {
+    let .Some(at) = from else { return }
+    let (side, left, _) = recall.look.settle(mut v, at, place)
+    let x = std.f32.clamp(at.x + at.w / 2.0 - left, 22.0, place.width - 22.0)
+    // It reaches 1 into the panel, to hide the edge there.
+    let (base, tip): (f32, f32) = if side is .Above { (place.height - 1.0, place.height + ARROW) } else { (1.0, 0.0 - ARROW) }
+    let edge = t.fade(recall.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), if t.dark { 0.2 } else { 0.18 })
+    v.canvas_static_styled("arrow", ui.Size { w: 0.0, h: 0.0 }, v.style(ui.Style { overlay: true, blocks_input: false })) { mut c =>
+        c.tri_solid(ui.canvas.Pt.new(x - 11.0, base), ui.canvas.Pt.new(x + 11.0, base), ui.canvas.Pt.new(x, tip), t.window, 0u32)
+        let st = ui.canvas.StrokeStyle { width: 0.5, ink: edge, caps: 1u32 }
+        c.line(ui.canvas.Pt.new(x - 10.0, base + (tip - base) / 11.0), ui.canvas.Pt.new(x, tip), st)
+        c.line(ui.canvas.Pt.new(x + 10.0, base + (tip - base) / 11.0), ui.canvas.Pt.new(x, tip), st)
+    }
+    v.decorative()
+}
+
+pub struct Alert {
+    title: str
+    text: str = ""
+    /// The button at the right. Return presses it, unless it deletes something.
+    action: str
+    danger: bool = false
+    cancel: str = "Cancel"
+    /// The app's icon, or none.
+    image: ui.ImageId = ui.ImageId.none()
+}
+/// A question in the middle of the window. Nothing else works until it has an answer, and Escape
+/// is a no.
+@inline
+pub fn alert<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, open: bool, a: Alert, move yes: Msg, move no: Msg) {
+    let shown = recall.look.glide(mut v, "${key}.open", open, if open { 200.0 } else { 150.0 }, .Ease)
+    if !open && shown < 0.01 { return }
+    let back = v.style(ui.Style { overlay: true, blocks_input: open, bg: .Some(ui.Color.from_rgb(0x000000u32, recall.look.black(0.16 * shown))) })
+    v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center, style: back }) { mut v =>
+        if open {
+            v.key(.Escape, ui.Mods {}, no.clone())
+            if !a.danger { v.key(.Enter, ui.Mods {}, yes.clone()) }
+        }
+        let p = t.panel()
+        let grow = v.style(ui.Style { opacity: shown, group_opacity: shown < 1.0, scale: 0.94 + 0.06 * shown, ..panel_style(p, 12.0) })
+        v.col("alert", ui.Box { w: .Fixed(260.0), h: .Hug, align: .Center, pad: ui.Insets.all(16.0), style: grow }) { mut v =>
+            v.describe_label(a.title)
+            alert_text(mut v, p, a)
+            v.row("buttons", ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+                button(mut v, k, p, "no", a.cancel, ButtonSpec { size: .Large, width: 110.0, overlay: true }, move no)
+                button(mut v, k, p, "yes", a.action, ButtonSpec { size: .Large, width: 110.0, overlay: true, main: !a.danger, danger: a.danger }, move yes)
+            }
+        }
+    }
+}
+fn alert_text<Msg>(mut v: ui.View<Msg>, t: Theme, a: Alert) {
+    if !a.image.is_none() {
+        v.image("icon", ui.Size { w: 64.0, h: 64.0 }, a.image)
+        v.decorative()
+        v.spacer("below", .Fixed(1.0), .Fixed(16.0))
+    }
+    let bold = ui.Font { align: .Center, ..ui.Font.sized(13.0, ui.FACE_BOLD) }
+    recall.look.words(mut v, "title", a.title, bold, t.primary)
+    v.describe_heading()
+    if !a.text.is_empty() {
+        v.spacer("between", .Fixed(1.0), .Fixed(8.0))
+        recall.look.words(mut v, "text", a.text, ui.Font { align: .Center, ..body_font() }, t.primary)
+    }
+    v.spacer("above", .Fixed(1.0), .Fixed(16.0))
+}
+
 // Nothing to show
 
 /// Fills a place that is empty or failed to load. `body` draws buttons below the text.
 pub fn empty<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, symbol: str, title: str, text: str, body: |mut ui.View<Msg>| -> ()) {
     v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-        v.system_symbol("symbol", symbol, 48.0, 36.0, 1u8, .Color { color: t.tertiary })
+        v.system_symbol("symbol", symbol, 48.0, 36.0, 0u8, .Color { color: t.tertiary })
         v.decorative()
         v.spacer("above", .Fixed(1.0), .Fixed(20.0))
         recall.look.words(mut v, "title", title, ui.Font.sized(17.0, ui.FACE_BOLD), t.secondary)
         v.describe_heading()
-        v.spacer("between", .Fixed(1.0), .Fixed(5.0))
+        v.spacer("between", .Fixed(1.0), .Fixed(6.0))
         if !text.is_empty() { recall.look.words(mut v, "text", text, ui.Font.sized(15.0, ui.FACE_REGULAR), t.secondary) }
-        v.row("actions", ui.Box { w: .Hug, gap: 8.0, pad: ui.Insets { top: 16.0 } }) { mut v => body(mut v) }
+        v.row("actions", ui.Box { w: .Hug, gap: 8.0, pad: ui.Insets { top: 18.0 } }) { mut v => body(mut v) }
     }
 }

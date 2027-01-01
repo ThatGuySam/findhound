@@ -22,9 +22,9 @@ fn colored(t: Theme, radius: f32) -> ui.Style {
     ui.Style { gradient: .Some(ui.Gradient { from: top, to: end, vertical: true }), bg: .Some(end), radius, corners: .Squircle }
 }
 /// Darkens a control while it is pressed, or lightens it in the dark. Goes on top of its surface.
-fn shade<Msg>(mut v: ui.View<Msg>, t: Theme, radius: f32) {
+fn shade<Msg>(mut v: ui.View<Msg>, t: Theme, radius: f32, overlay: bool = false) {
     let ink = if t.dark { ui.Color.from_rgb(0xffffffu32, 0.02) } else { ui.Color.from_rgb(0x000000u32, recall.look.black(0.08)) }
-    v.rect("shade", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pressed_bg: .Some(ink), inherit_hover: true, radius, corners: .Squircle }) })
+    v.rect("shade", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pressed_bg: .Some(ink), inherit_hover: true, radius, corners: .Squircle, overlay, blocks_input: false }) })
     v.decorative()
 }
 /// The focus ring of a part that stands for its whole control, such as the box of a checkbox.
@@ -75,7 +75,7 @@ fn button_face<Msg>(mut v: ui.View<Msg>, t: Theme, label: str, spec: ButtonSpec)
         v.decorative()
         recall.look.words(mut v, "label", label, button_font(spec.size), t.fade(ink, dim(spec.off)))
     }
-    if !spec.off && !spec.overlay { shade(mut v, t, radius) }
+    if !spec.off { shade(mut v, t, radius, spec.overlay) }
 }
 
 // Switch, checkbox and radio

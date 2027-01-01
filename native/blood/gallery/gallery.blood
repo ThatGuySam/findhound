@@ -127,6 +127,7 @@ pub fn window(mut s: State, w: f32, h: f32, move play: recall.look.Play) -> u8 n
     let sh = ui.Window.open(w, h, "Findhound · Components", if s.kit.dark { .Dark } else { .Light }, .Standard {})
     if !sh.is_open() { return 2u8 }
     defer sh.close()
+    recall.gallery.swift_kit.load(mut s.swift_kit, mut sh)
     let scene = ui.Scene.new<Msg>(w, h)
     if s.kit.still { scene.prefer(.Reduced) }
     let ev = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
