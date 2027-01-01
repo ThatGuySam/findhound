@@ -54,7 +54,8 @@ fn rail<Msg>(mut v: ui.View<Msg>, t: Theme, move toggle: Msg) {
         let lit = v.hover_within(v.scope_id().child("grab"))
         v.row("grab", ui.Box { w: .Fixed(8.0), h: .Fill, justify: .End }) { mut v =>
             v.on_click(move toggle)
-            v.describe_label("Toggle sidebar")
+            // Only for the pointer. The keyboard has the trigger and the shortcut.
+            v.decorative()
             v.rect("line", ui.Box { w: .Fixed(2.0), h: .Fill, style: v.style(ui.Style { bg: .Some(if lit { t.border } else { ui.Color.clear() }), blocks_input: false }) })
         }
     }
