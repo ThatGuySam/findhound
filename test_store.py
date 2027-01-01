@@ -189,7 +189,9 @@ class Store(unittest.TestCase):
     def test_a_new_way_to_date_chats_replaces_later_dates(self):
         with store.opened() as db:
             with patch.object(store, "DATES", store.DATES - 1):
-                store.ingest(db, "local", scan("Codex", row("u", updated=50, text="long")))
+                store.ingest(
+                    db, "local", scan("Codex", row("u", updated=50, text="long"))
+                )
             when = lambda: [(r["updated"], r["text"]) for r in store.catalog(db)]
             # The first scan with the new rule is believed, but it loses no text.
             store.ingest(db, "local", scan("Codex", row("u", updated=20, bare=True)))

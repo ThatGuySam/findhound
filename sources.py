@@ -554,7 +554,9 @@ def codex_prompts(history, uid, path, limit, file=None):
             return read["prompts"][::-1][:limit], read["said"]
         except FAILURES:
             pass
-    return [text for text, _ in found], max((past(when) for _, when in found), default=0)
+    return [text for text, _ in found], max(
+        (past(when) for _, when in found), default=0
+    )
 
 
 def codex_when(tags, said, updated):
@@ -609,6 +611,30 @@ def unreadable(blank, total, complete=True):
 
 class Unreadable(locate.NewFormat):
     """Everything was scanned, but without the text. The records are still useful."""
+
+
+def last_said(path, size=1_000_000):
+    """When the user last wrote in a Claude Code chat, judging by the end of its file.
+
+    Returns 0 when that part holds nothing from the user.
+    """
+    when = 0
+    try:
+        with path.open("rb") as stream:
+            stream.seek(max(0, path.stat().st_size - size))
+            for line in stream:
+                if b'"user"' not in line and b'"queued_command"' not in line[:400]:
+                    continue
+                try:
+                    entry = json.loads(line)
+                    text = message(entry, "Claude Code", dict(linked=[], cwd=""))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+                if text and by_user(entry, text):
+                    when = max(when, past(entry.get("timestamp")))
+    except OSError:
+        pass
+    return when
 
 
 def read_transcript(p, source):

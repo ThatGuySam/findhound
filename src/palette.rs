@@ -270,7 +270,10 @@ pub(super) fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     }
     let here = |s: &&str| s.starts_with(CLAUDE) || (s.starts_with(ADOPT) && doc["away"] != true);
     if let Some(v) = get("Claude app").filter(here) {
-        if doc["open"].as_str().is_none_or(|open| !open.starts_with(CLAUDE)) {
+        if doc["open"]
+            .as_str()
+            .is_none_or(|open| !open.starts_with(CLAUDE))
+        {
             links.push(("App", v))
         }
     }

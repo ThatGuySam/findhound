@@ -45,6 +45,27 @@ final class Icons {
             .map { Image(decorative: $0, scale: 3) }
     }
 
+    /// The one-color mark that an app brings for the menu bar, or nil if it has none.
+    func mark(of place: String) -> Image? {
+        if let known = marks[place] { return known }
+        let found = Self.marks[place].flatMap { link, name -> Image? in
+            let apps = NSWorkspace.shared
+            let app = link.contains(":")
+                ? URL(string: link).flatMap(apps.urlForApplication(toOpen:))
+                : apps.urlForApplication(withBundleIdentifier: link)
+            return app.flatMap(Bundle.init(url:))?.image(forResource: name).map { Image(nsImage: $0) }
+        }
+        marks[place] = .some(found)
+        return found
+    }
+    private var marks: [String: Image?] = [:]
+    /// What opens each app, and what the app calls its mark.
+    private static let marks = [
+        "Rex": ("com.superlogical.rex", "RexieGlyph"),
+        "Claude": ("claude://", "TrayIconTemplate"),
+        "Codex": ("codex://", "chatgptTemplate"),
+    ]
+
     private static var folder: URL {
         if let path = ProcessInfo.processInfo.environment["RECALL_ICONS"] {
             return URL(fileURLWithPath: path)

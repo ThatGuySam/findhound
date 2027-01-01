@@ -11,6 +11,9 @@ struct Item: Equatable {
     var title = ""
     /// Byte ranges of the title that matched the search.
     var marks: [Range<Int>] = []
+    /// The words around the match, when the title alone does not explain it.
+    var excerpt = ""
+    var excerptMarks: [Range<Int>] = []
     var source = ""
     /// Where it is open now, such as Rex.
     var open: String?
@@ -22,20 +25,21 @@ struct Item: Equatable {
     /// Why nothing can open this conversation. Empty when it can be opened.
     var missing = ""
 
-    /// Nil when the line does not have the nine columns this version knows.
+    /// Nil when the line does not have the columns this version knows. A finder from
+    /// before December 31 leaves out the last two.
     init?(line: Substring) {
         let v = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-        guard v.count == 9 else { return nil }
+        guard v.count == 9 || v.count == 11 else { return nil }
         title = v[0]
         key = v[5]
         missing = v[8]
         // Four icon names, then the matched ranges, such as 3-7 12-15, then four hints.
         let extra = v[7].split(separator: ",", omittingEmptySubsequences: false).map(String.init)
         let at = { (i: Int) in extra.indices.contains(i) ? extra[i] : "" }
-        marks = at(4).split(separator: " ").compactMap { mark in
-            let ends = mark.split(separator: "-").compactMap { Int($0) }
-            guard ends.count == 2, ends[0] < ends[1], ends[1] <= v[0].utf8.count else { return nil }
-            return ends[0]..<ends[1]
+        marks = Self.ranges(at(4), in: title)
+        if v.count == 11 {
+            excerpt = v[9]
+            excerptMarks = Self.ranges(v[10], in: excerpt)
         }
         for (i, label) in [v[2], v[3], v[4], v[6]].enumerated() where !label.isEmpty {
             actions.append(Action(label: label, icon: at(i), hint: at(5 + i)))
@@ -50,6 +54,14 @@ struct Item: Equatable {
         if parts.first == "File missing" { parts.removeFirst() }
         if let first = parts.first, Self.isAge(first) { age = parts.removeFirst() }
         tags = parts
+    }
+
+    private static func ranges(_ list: String, in text: String) -> [Range<Int>] {
+        list.split(separator: " ").compactMap { mark in
+            let ends = mark.split(separator: "-").compactMap { Int($0) }
+            guard ends.count == 2, ends[0] < ends[1], ends[1] <= text.utf8.count else { return nil }
+            return ends[0]..<ends[1]
+        }
     }
 
     private static func isAge(_ s: String) -> Bool {
@@ -71,9 +83,12 @@ struct Item: Equatable {
         }
     }
 
-    /// The title in pieces, each with whether it matched.
-    var pieces: [(text: String, matched: Bool)] {
-        let bytes = Array(title.utf8)
+    var pieces: [(text: String, matched: Bool)] { Self.pieces(title, marks) }
+    var excerptPieces: [(text: String, matched: Bool)] { Self.pieces(excerpt, excerptMarks) }
+
+    /// A text in pieces, each with whether it matched.
+    static func pieces(_ text: String, _ marks: [Range<Int>]) -> [(text: String, matched: Bool)] {
+        let bytes = Array(text.utf8)
         var out: [(String, Bool)] = []
         var at = 0
         let add = { (range: Range<Int>, matched: Bool) in
@@ -96,7 +111,7 @@ extension Item.Action {
         if !hint.isEmpty && hint != label { return hint }
         switch label {
         case "App": return "Open in \(app(item))"
-        case "Web": return "Open on the web"
+        case "Web": return "Open on \(site)"
         case "Terminal": return item.source == "Device" ? "Connect in the terminal" : "Resume in the terminal"
         case "File": return "Open the file"
         case "Folder": return "Show in Finder"
@@ -116,6 +131,14 @@ extension Item.Action {
         case "Folder": return "Show in Finder"
         case "Go to": return "Go to \(item.open ?? "Tab")"
         default: return label
+        }
+    }
+
+    private var site: String {
+        switch icon {
+        case "web-claude": "claude.ai"
+        case "web-chatgpt", "web-codex": "chatgpt.com"
+        default: "the web"
         }
     }
 
@@ -150,6 +173,8 @@ struct Setting: Equatable {
 /// matched to a list that is no longer on screen.
 struct Layout: Equatable {
     static let row: CGFloat = 50
+    /// A row that also shows an excerpt.
+    static let tall: CGFloat = 68
     static let header: CGFloat = 30
     static let inset: CGFloat = 8
     /// Rows drawn while a search waits. The button takes the slot after them.
@@ -158,7 +183,21 @@ struct Layout: Equatable {
     enum Entry: Equatable {
         case header(String)
         case row(Int)
-        var height: CGFloat { if case .header = self { Layout.header } else { Layout.row } }
+        case tall(Int)
+        var height: CGFloat {
+            switch self {
+            case .header: Layout.header
+            case .row: Layout.row
+            case .tall: Layout.tall
+            }
+        }
+        /// Which result this is, unless it is a heading.
+        var row: Int? {
+            switch self {
+            case .header: nil
+            case .row(let i), .tall(let i): i
+            }
+        }
     }
     var entries: [Entry] = []
     private static let first = ["Needs you", "Open now"]
@@ -168,7 +207,7 @@ struct Layout: Equatable {
 
     /// Headings only help while the groups are in order. A ranked search has none.
     init(_ hits: [Item], grouped: Bool) {
-        self.init(rows: hits.count)
+        entries = hits.enumerated().map { i, item in item.excerpt.isEmpty ? .row(i) : .tall(i) }
         guard grouped else { return }
         var seen: [String] = []
         var out: [Entry] = []
@@ -179,7 +218,7 @@ struct Layout: Equatable {
                 seen.append(group)
                 out.append(.header(group))
             }
-            out.append(.row(i))
+            out.append(entries[i])
         }
         entries = out
     }
@@ -189,8 +228,7 @@ struct Layout: Equatable {
         var top = Self.inset
         for entry in entries {
             if y >= top && y < top + entry.height {
-                if case .row(let i) = entry { return i }
-                return nil
+                return entry.row
             }
             top += entry.height
         }

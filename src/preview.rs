@@ -294,10 +294,7 @@ pub(super) fn both(doc: &Value, query: &str) -> (Pieces, Pieces) {
     } else {
         String::new()
     };
-    (
-        pieces(&cut(&title, LONG), &terms),
-        pieces(&excerpt, &terms),
-    )
+    (pieces(&cut(&title, LONG), &terms), pieces(&excerpt, &terms))
 }
 
 /// One line for a result.
@@ -458,7 +455,10 @@ fn names_start_with_the_first_words() {
         "Look at Site plan.pdf first"
     );
     assert_eq!(plain("'/tmp/two words.png' Why?"), "Why?");
-    assert_eq!(plain("[Image #1] How do I turn this on?"), "How do I turn this on?");
+    assert_eq!(
+        plain("[Image #1] How do I turn this on?"),
+        "How do I turn this on?"
+    );
     assert_eq!(plain("[Image #1] [Image #2] Compare"), "Compare");
     assert_eq!(plain("See [Image #12] here"), "See here");
     assert_eq!(plain("[Image #1]"), "Picture");
