@@ -1,5 +1,5 @@
 //! How components react: pointer, press, keyboard focus and the timing of each change.
-use super::theme::{Kit, Theme};
+use super::theme::{Kit, Theme, mix};
 use gpui::{
     App, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, MouseButton, Pixels,
     StatefulInteractiveElement, Window, px,
@@ -114,8 +114,49 @@ pub trait Feeling: StatefulInteractiveElement + Sized {
 }
 impl<E: StatefulInteractiveElement> Feeling for E {}
 
+/// What [`toward`] can move: numbers, lengths and colors.
+pub trait Moving: Clone {
+    type Step: Interpolate + PartialEq + 'static;
+    fn step(self) -> Self::Step;
+    fn done(step: Self::Step) -> Self;
+}
+macro_rules! moving {
+    ($($kind:ty),*) => {$(
+        impl Moving for $kind {
+            type Step = Self;
+            fn step(self) -> Self {
+                self
+            }
+            fn done(step: Self) -> Self {
+                step
+            }
+        }
+    )*};
+}
+moving!(f32, Pixels);
+
+/// GPUI mixes colors by hue, so gray would turn blue by way of green. This one mixes red,
+/// green and blue, as CSS does.
+#[derive(Clone, PartialEq)]
+pub struct Paint(Hsla);
+impl Interpolate for Paint {
+    fn interpolate(&self, to: &Self, progress: f32) -> Self {
+        // Easings that overshoot would leave the range of a color.
+        Paint(mix(to.0, self.0, progress.clamp(0., 1.)))
+    }
+}
+impl Moving for Hsla {
+    type Step = Paint;
+    fn step(self) -> Paint {
+        Paint(self)
+    }
+    fn done(step: Paint) -> Self {
+        step.0
+    }
+}
+
 /// A value that moves to its new target over time. `channel` names it within the element.
-pub fn toward<T: Interpolate + PartialEq + 'static>(
+pub fn toward<T: Moving>(
     id: impl Into<ElementId>,
     channel: &'static str,
     target: T,
@@ -123,7 +164,14 @@ pub fn toward<T: Interpolate + PartialEq + 'static>(
     window: &mut Window,
     cx: &mut App,
 ) -> T {
-    gpui_base::transition((id.into(), channel), target, timing, window, cx)
+    let key = (id.into(), channel);
+    T::done(gpui_base::transition(
+        key,
+        target.step(),
+        timing,
+        window,
+        cx,
+    ))
 }
 
 /// 0 to 1 while something appears and back while it leaves. Draw it while
