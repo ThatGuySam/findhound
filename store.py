@@ -36,6 +36,21 @@ def home():
 ROOT = home()
 
 
+def file():
+    """The store. Keep in step with file() in src/store.rs."""
+    old, new = ROOT / "recall.sqlite", ROOT / "findhound.sqlite"
+    # An app may have the old file open, so it is used as it is and never renamed.
+    return old if old.exists() and not new.exists() else new
+
+
+def schedule():
+    """The background schedule's file. One from before the new name counts until it is
+    stopped, and the next one gets the new name."""
+    agents = Path.home() / "Library/LaunchAgents"
+    old = agents / "lc.sam.recall.index.plist"
+    return old if old.exists() else agents / "lc.sam.findhound.index.plist"
+
+
 def overrides():
     """Optional overrides.json in the store folder. See docs/reference.md."""
     try:
@@ -176,7 +191,7 @@ def prefer(old, new):
 
 def known(source):
     """IDs of this computer's conversations from one app, without creating a store."""
-    path = ROOT / "recall.sqlite"
+    path = file()
     if not path.is_file():
         return set()
     try:
@@ -208,7 +223,7 @@ def identity(row):
 
 def connect():
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path = ROOT / "recall.sqlite"
+    path = file()
     if not path.exists():
         os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
@@ -641,7 +656,7 @@ def adopt_file(db, path, when):
 def status(db):
     generation = db.execute("SELECT generation FROM state").fetchone()[0]
     total = db.execute("SELECT count(*) FROM catalog").fetchone()[0]
-    print(ROOT / "recall.sqlite")
+    print(file())
     print("version", generation, "·", total, "searchable records")
     for name, synced, error, count, newest in db.execute("""SELECT name, synced, error,
             (SELECT count(*) FROM records WHERE snapshot=name),

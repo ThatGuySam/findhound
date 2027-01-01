@@ -117,7 +117,7 @@ class World:
         self.log = scan.stderr + saved.stderr + more.stderr
 
     def found(self):
-        with closing(sqlite3.connect(self.home / "recall/recall.sqlite")) as db:
+        with closing(sqlite3.connect(self.home / "recall/findhound.sqlite")) as db:
             text = {
                 word
                 for (title, body) in db.execute("SELECT title,text FROM catalog")

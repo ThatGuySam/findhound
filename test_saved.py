@@ -313,14 +313,14 @@ class Saved(Start):
         self.assertEqual(len(self.loaded(self.palette(), "zebra")), 80)
         (self.home / "overrides.json").unlink()
         # An older copy of the store takes the place of this one.
-        other = self.home / "recall.copy"
+        other = self.home / "findhound.copy"
         with store.opened() as db:
             db.execute("DELETE FROM changed WHERE n>5")
             db.execute("DELETE FROM records WHERE title LIKE '%badge%'")
             db.execute("VACUUM INTO ?", (str(other),))
         for end in ("-wal", "-shm"):
-            (self.home / ("recall.sqlite" + end)).unlink(missing_ok=True)
-        other.replace(self.home / "recall.sqlite")
+            (self.home / ("findhound.sqlite" + end)).unlink(missing_ok=True)
+        other.replace(self.home / "findhound.sqlite")
         self.path.write_bytes(file)
         self.assertEqual(
             self.loaded(self.palette(), "badge"),

@@ -43,6 +43,20 @@ pub fn home() -> PathBuf {
     }
 }
 
+/// The store. Keep in step with file() in store.py.
+pub fn file() -> PathBuf {
+    let (old, new) = (
+        home().join("recall.sqlite"),
+        home().join("findhound.sqlite"),
+    );
+    // An app may have the old file open, so it is used as it is and never renamed.
+    if old.exists() && !new.exists() {
+        old
+    } else {
+        new
+    }
+}
+
 /// Contents/Resources when this program runs inside the packaged app.
 pub fn packaged() -> Option<PathBuf> {
     let exe = env::current_exe().ok()?.canonicalize().ok()?;
@@ -88,7 +102,7 @@ pub fn aliases() -> Vec<(String, String)> {
 }
 
 pub fn open() -> rusqlite::Result<Connection> {
-    let path = home().join("recall.sqlite");
+    let path = file();
     let mut db = Connection::open_with_flags(
         &path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -96,11 +110,12 @@ pub fn open() -> rusqlite::Result<Connection> {
     db.busy_timeout(Duration::from_secs(30))?;
     // An agent's sandbox may not write here, and SQLite then can't make the two files it
     // shares with other readers. Without a log beside it the store is complete by itself.
-    let log = path.with_file_name("recall.sqlite-wal");
+    let mut log = path.clone().into_os_string();
+    log.push("-wal");
     if db
         .query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
         .is_err()
-        && !log.exists()
+        && !Path::new(&log).exists()
     {
         let mut uri = String::from("file:");
         for b in path.as_os_str().as_encoded_bytes() {
