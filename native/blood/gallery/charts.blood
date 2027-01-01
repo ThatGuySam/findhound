@@ -108,7 +108,7 @@ fn pies(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg
     let titles: [str; 9] = ["Simple", "Donut", "Donut with text", "Active slice", "Labels", "Names", "No separators", "Values", "Legend"]
     for i in row*3..row*3+3 {
         panel(mut v, t, 30 + i, titles[i], "", true) { mut v, t =>
-            let spec = recall.shadcn.ChartSpec { width: 250.0, title: false, legend: i == 8, height: if i == 8 { 278.0 } else { 0.0 } }
+            let spec = recall.shadcn.ChartSpec { width: 250.0, title: false, legend: i == 8, height: if i == 8 { 302.0 } else { 0.0 } }
             let pie = recall.shadcn.PieSpec {
                 inner: if i > 0 && i < 4 { 60.0 } else { 0.0 }, gap: if i == 6 { 0.0 } else if i == 2 || i == 3 { 5.0 } else { 1.0 }, active: if i == 3 { .Some(0) } else { .None }
                 labels: if i == 4 { .Line } else if i == 5 { .Inside } else if i == 7 { .Value } else { .None }
