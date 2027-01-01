@@ -47,6 +47,7 @@ pub struct Button {
     corners: Option<Corners<Pixels>>,
     borders: Option<Edges<Pixels>>,
     focus: Option<FocusHandle>,
+    fit: Option<(Type, Pixels, Pixels)>,
     click: Option<Click>,
 }
 
@@ -66,6 +67,7 @@ pub fn button(id: impl Into<ElementId>) -> Button {
         corners: None,
         borders: None,
         focus: None,
+        fit: None,
         click: None,
     }
 }
@@ -118,6 +120,11 @@ impl Button {
     }
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
+        self
+    }
+    /// Another text size, padding at the sides and icon size than its size has.
+    pub fn fit(mut self, text: Type, side: Pixels, icon: Pixels) -> Self {
+        self.fit = Some((text, side, icon));
         self
     }
     pub fn on_click(mut self, run: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -269,13 +276,17 @@ impl RenderOnce for Button {
         let t = cx.theme().clone();
         let link = self.variant == ButtonVariant::Link;
         let skin = skin(&t, self.variant, now.over || self.open, now.down);
-        let (height, wide, tight, gap, glyph) = metrics(&t, self.size);
+        let (height, mut wide, mut tight, gap, mut glyph) = metrics(&t, self.size);
         let square = wide == 0.;
-        let text = match self.size {
+        let mut text = match self.size {
             ButtonSize::Xs => t.text.xs,
             ButtonSize::Sm if t.swift() => t.text.xs,
             _ => t.text.sm,
         };
+        if let Some((other, side, icon)) = self.fit {
+            (text, glyph) = (other, f32::from(icon));
+            (wide, tight) = (f32::from(side), f32::from(side));
+        }
         let quick = t.quick();
         // Pressed macOS buttons change at once.
         let background = if now.down {
