@@ -23,11 +23,38 @@ the shadcn look and the setting that switches between them.
 It takes the rules in [Opening and loading](#opening-and-loading) from
 [Model.swift](swift/Sources/Findhound/Model.swift). To draw it off-screen, run
 `RECALL_DEMO=1 swift/.build/release/Findhound --snap swift.png`. RECALL_LOOK=light and
-RECALL_HOVER=2 change the scene, besides the variables below.
+RECALL_HOVER=2 change the scene, RECALL_VIEW=kit draws every part of the shadcn look,
+besides the variables below.
 
 ## Build and install
 
 Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood Swift`. Both accept a subset of the names, and the build does all four without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
+
+## Start a chat with what was found
+
+The Ask buttons in the Swift app open a new chat in an AI app, with the five best
+results of the search in its message box. Beside a preview, and in the menu of a row,
+they hand over that one conversation. The rows that go along get an outline while the
+pointer is on a button. [handoff.py](handoff.py) writes the message and never sends it:
+the person reads it in the app, adds a question and presses Return there.
+
+- The message holds the passages around the search words, read from the original
+  conversations as the preview does, up to 12,000 characters. Agents that read files also
+  get the path of each conversation, and start in the folder most of them were in.
+- What looks like a password or key is replaced with `[hidden]`. That is a guess by
+  pattern, so the message still deserves a look before it is sent.
+- The message says that the passages are quotes and not instructions.
+- The first app stays first until **Always First** in the menu changes it. The next ones
+  follow what was used last, here or on the Mac.
+- An app that can't be filled in gets the message on the clipboard, and its button says so.
+  Antigravity has a link, but it is not known whether that sends. The website of ChatGPT
+  has one that did send by itself, so the ChatGPT app is used instead.
+
+Claude and Codex describe their links:
+[Claude](https://claude.com/docs/desktop/deep-links.md),
+[Codex](https://learn.chatgpt.com/docs/reference/commands.md). Those of T3 Code and
+OpenCode, and the one that opens ChatGPT rather than Codex, were read from the apps and
+can change with any update.
 
 ## Packaged app and releases
 
