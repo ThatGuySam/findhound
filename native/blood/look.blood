@@ -37,6 +37,10 @@ pub fn Kit.watch(mut k: Kit, id: ui.Id) {
     for a in mut k.anchors { if a.id == id { a.tip = false; return } }
     k.anchors.push(Anchor { id, rect: .None })
 }
+pub fn Kit.watches(k: Kit, id: ui.Id) -> bool {
+    for a in k.anchors { if a.id == id { return true } }
+    false
+}
 /// Let a panel open from a spot instead of a control, such as where the pointer is. `id` can be any
 /// that no control has.
 pub fn Kit.pin(mut k: Kit, id: ui.Id, at: ui.Rect) {
