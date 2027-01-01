@@ -1,7 +1,7 @@
 //! Draws a window into a PNG without showing it. FINDHOUND_SNAP names the file.
 //!
 //! FINDHOUND_DO holds steps to run first, split by `;`: `move 100 40`, `down`, `up`,
-//! `click 100 40`, `right 100 40`, `scroll 100 40 -200`, `key cmd-k`, `type some words`,
+//! `click 100 40`, `double 100 40`, `right 100 40`, `scroll 100 40 -200`, `key cmd-k`, `type some words`,
 //! `wait 80` (milliseconds of animation) and `shot other.png`. FINDHOUND_SIZE is `760x600`.
 use gpui::{
     AnyWindowHandle, App, Entity, HeadlessAppContext, KeyUpEvent, Keystroke, Modifiers,
@@ -37,7 +37,7 @@ pub fn run<V: Render>(
         let (verb, rest) = step.split_once(' ').unwrap_or((step, ""));
         let n: Vec<f32> = rest.split(' ').filter_map(|n| n.parse().ok()).collect();
         if let (true, [x, y, ..]) = (
-            matches!(verb, "move" | "click" | "right" | "scroll"),
+            matches!(verb, "move" | "click" | "double" | "right" | "scroll"),
             &n[..],
         ) {
             at = point(px(*x), px(*y));
@@ -45,20 +45,22 @@ pub fn run<V: Render>(
         }
         match verb {
             "" | "move" => {}
-            "down" => send(&mut cx, win, press(at, MouseButton::Left)),
-            "up" => send(&mut cx, win, release(at, MouseButton::Left)),
+            "down" => send(&mut cx, win, press(at, MouseButton::Left, 1)),
+            "up" => send(&mut cx, win, release(at, MouseButton::Left, 1)),
             "drag" => {
                 at = point(px(n[0]), px(n[1]));
                 send(&mut cx, win, moved(at, Some(MouseButton::Left)));
             }
-            "click" | "right" => {
+            "click" | "double" | "right" => {
                 let button = if verb == "right" {
                     MouseButton::Right
                 } else {
                     MouseButton::Left
                 };
-                send(&mut cx, win, press(at, button));
-                send(&mut cx, win, release(at, button));
+                for count in 1..=1 + (verb == "double") as usize {
+                    send(&mut cx, win, press(at, button, count));
+                    send(&mut cx, win, release(at, button, count));
+                }
             }
             "scroll" => {
                 let event = ScrollEvent {
@@ -125,19 +127,19 @@ fn moved(position: Point<Pixels>, pressed_button: Option<MouseButton>) -> Platfo
         modifiers: Modifiers::default(),
     })
 }
-fn press(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
+fn press(position: Point<Pixels>, button: MouseButton, click_count: usize) -> PlatformInput {
     PlatformInput::MouseDown(MouseDownEvent {
         position,
         button,
-        click_count: 1,
+        click_count,
         ..Default::default()
     })
 }
-fn release(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
+fn release(position: Point<Pixels>, button: MouseButton, click_count: usize) -> PlatformInput {
     PlatformInput::MouseUp(MouseUpEvent {
         position,
         button,
-        click_count: 1,
+        click_count,
         ..Default::default()
     })
 }

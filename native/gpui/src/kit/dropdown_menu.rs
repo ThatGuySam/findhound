@@ -709,7 +709,10 @@ fn list(
         .map(|(ix, entry)| match entry {
             Entry::Item(item) => {
                 number += 1;
-                let number = (style.numbered && depth == 0 && number < 10).then_some(number);
+                // One with keys of its own, or more behind it, shows that instead.
+                let plain = item.shortcut.is_none() && item.sub.is_none();
+                let number =
+                    (style.numbered && plain && depth == 0 && number < 10).then_some(number);
                 row(state, item, depth, ix, number, marks, &style, &t, cx).into_any_element()
             }
             Entry::Label(text, inset) => label(text.clone(), *inset || marks, &style, &t),

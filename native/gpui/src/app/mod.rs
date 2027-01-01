@@ -1,18 +1,30 @@
 //! The Findhound window: the search row, the bar at the bottom and the keys. Everything
 //! is drawn with the kit, so that both looks share this code. docs/looks.md has the sizes.
+mod ask;
+mod preview;
 mod results;
 mod settings;
+mod words;
 
 use crate::{kit::*, search};
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, Styled, Subscription, Task,
-    Window, div, img, point, prelude::*, px,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, Pixels, Point, Render, ScrollHandle, SharedString, Styled,
+    Subscription, Task, Window, div, img, point, prelude::*, px,
 };
-use search::{Item, Search, list};
+use search::{
+    Item, Search, list,
+    preview::{Background, ChatApp},
+};
 
 pub const HEADER: f32 = 52.;
 pub const FOOTER: f32 = 40.;
+/// What the Command key is called in a shadcn tooltip.
+const COMMAND: &str = if cfg!(target_os = "macos") {
+    "⌘"
+} else {
+    "Ctrl"
+};
 
 /// A right-clicked result, as it was then.
 struct Target {
@@ -40,6 +52,19 @@ pub struct Findhound {
     context: Entity<MenuState>,
     target: Option<Target>,
     waiting: Option<Task<()>>,
+    /// What is shown next to the list, and the wait before it follows the picked row.
+    pane: Option<preview::Pane>,
+    following: Option<Task<()>>,
+    /// The click that opened the preview. A second one there opens the result, although the
+    /// row may have become too narrow to be under it.
+    clicked: Option<(At, usize, usize)>,
+    /// Where a new chat can start, in the order to show them, and the app being opened.
+    apps: Vec<ChatApp>,
+    starting: Option<String>,
+    /// What the button under the pointer would hand over.
+    reaching: Option<Background>,
+    asks: Entity<MenuState>,
+    asks_preview: Entity<MenuState>,
     /// Escape hid the app, so the list is from before.
     hidden: bool,
     _active: Subscription,
@@ -66,7 +91,7 @@ impl Findhound {
                 cx.notify()
             }
         });
-        Self {
+        let mut this = Self {
             shown: data.number(),
             data,
             icons: search::icon_dir(),
@@ -82,9 +107,19 @@ impl Findhound {
             context: cx.new(|cx| MenuState::new(window, cx)),
             target: None,
             waiting: None,
+            pane: None,
+            following: None,
+            clicked: None,
+            apps: ChatApp::saved(),
+            starting: None,
+            reaching: None,
+            asks: cx.new(|cx| MenuState::new(window, cx)),
+            asks_preview: cx.new(|cx| MenuState::new(window, cx)),
             hidden: false,
             _active,
-        }
+        };
+        this.load_apps(cx);
+        this
     }
 
     /// Something other than typing may have changed the search, such as Show all.
@@ -110,11 +145,12 @@ impl Findhound {
         self.sync(window, cx)
     }
     /// The keys moved the picked row, so bring it into view.
-    fn moved(&mut self, cx: &mut Context<Self>) {
+    fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pointing = false;
         let view = f32::from(self.list.bounds().size.height);
         let to = (self.data.layout).reveal(self.data.pos, self.data.offset, view);
         self.scroll_to(to);
+        self.follow(window, cx);
         cx.notify()
     }
     fn scroll_to(&mut self, y: f32) {
@@ -138,6 +174,10 @@ impl Findhound {
                 self.act(window, cx, |data| data.enter(0));
                 return true;
             }
+            InputKey::Escape if self.pane.is_some() => {
+                self.close_preview(cx);
+                return true;
+            }
             InputKey::Escape if self.data.query.is_empty() => {
                 if cfg!(target_os = "macos") {
                     self.hidden = true;
@@ -153,15 +193,26 @@ impl Findhound {
             }
             _ => return false,
         }
-        self.moved(cx);
+        self.moved(window, cx);
         true
     }
     fn shortcut(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let (key, m) = (e.keystroke.key.as_str(), e.keystroke.modifiers);
-        if !m.secondary(cx) || m.shift || m.alt {
+        let results = self.data.settings.is_none();
+        // At the end of the words there is nothing to move over.
+        if key == "right" && !m.modified() && results && self.pane.is_none() {
+            let field = self.field.read(cx);
+            let end = field.text().len();
+            let focused = field.focus_handle(cx).is_focused(window);
+            if focused && field.selected_range() == (end..end) {
+                self.show_picked(window, cx);
+                cx.stop_propagation()
+            }
             return;
         }
-        let results = self.data.settings.is_none();
+        if !m.secondary(cx) || m.alt || m.shift && key != "g" {
+            return;
+        }
         match key {
             "q" => cx.quit(),
             "w" => window.remove_window(),
@@ -175,6 +226,19 @@ impl Findhound {
             }),
             "k" if results && self.current().is_some() => {
                 self.actions.update(cx, |menu, cx| menu.toggle(window, cx))
+            }
+            "n" if results => {
+                let app = self.apps.first().cloned();
+                if let (Some(app), Some(with)) = (app, self.data.background()) {
+                    self.start(&app, &with, cx)
+                }
+            }
+            "p" if results && self.pane.is_some() => self.close_preview(cx),
+            "p" if results => self.show_picked(window, cx),
+            "g" if results => self.step(if m.shift { -1 } else { 1 }, window, cx),
+            "c" if results && gpui_base::TextSelection::has_selection(window, cx) => {
+                let text = gpui_base::TextSelection::selected_text(window, cx);
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text))
             }
             "y" if results => {
                 self.earlier = self.data.recents();
@@ -203,6 +267,13 @@ impl Findhound {
         (!name.is_empty() && path.is_file()).then_some(path)
     }
 
+    /// The result to open when this is the second click of two at the same place.
+    fn second_click(&self, at: At, count: usize) -> Option<(usize, usize)> {
+        let (first, number, row) = self.clicked.filter(|_| count == 2)?;
+        let near = |a: Pixels, b: Pixels| (a - b).abs() < px(5.);
+        (near(first.x, at.x) && near(first.y, at.y)).then_some((number, row))
+    }
+
     /// Ask again while a search waits for other computers.
     fn wait(&mut self, cx: &mut Context<Self>) {
         if self.data.loading.is_none() || self.waiting.is_some() {
@@ -218,8 +289,15 @@ impl Findhound {
         }));
     }
 
-    /// The actions of a result in words, for a menu.
-    fn menu(&self, number: usize, row: usize, item: &Item, cx: &Context<Self>) -> Vec<MenuItem> {
+    /// What can be done with a result, for ⌘K and a right click.
+    fn menu(
+        &self,
+        number: usize,
+        row: usize,
+        item: &Item,
+        context: bool,
+        cx: &Context<Self>,
+    ) -> impl FnOnce(Menu, &App) -> Menu + use<> {
         let actions = item.actions.iter().enumerate().map(|(i, label)| {
             let this = cx.entity();
             let entry = menu_item(item.info.title(label, &item.icons[i], &item.names[i]));
@@ -234,7 +312,45 @@ impl Findhound {
                 })
             })
         });
-        actions.collect()
+        let actions: Vec<_> = actions.collect();
+        let with = Background::one(number, row);
+        let apps: Vec<_> = match item.readable() {
+            true => self.app_items(&with, false, cx).collect(),
+            false => vec![],
+        };
+        let this = cx.entity();
+        let preview = (item.readable() && self.pane.is_none()).then(|| {
+            menu_item("Preview")
+                .shortcut("⌘P")
+                .on_select(move |window, cx| {
+                    this.update(cx, |this, cx| this.show(number, row, window, cx))
+                })
+        });
+        move |menu, cx| {
+            let swift = cx.theme().swift();
+            let (first, last) = if swift && context {
+                (preview, None)
+            } else {
+                (None, preview)
+            };
+            let menu = match first {
+                Some(preview) => menu.item(preview).separator(),
+                None if swift || context => menu,
+                None => menu.label("Actions"),
+            };
+            let menu = menu.items(actions);
+            let ask = ["New chat about this in", "New Chat About This In"][swift as usize];
+            let menu = match apps.is_empty() {
+                true => menu,
+                false => menu
+                    .separator()
+                    .sub(menu_item(ask), |menu| menu.items(apps)),
+            };
+            match last {
+                Some(preview) => menu.separator().item(preview),
+                None => menu,
+            }
+        }
     }
 
     fn header(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -305,17 +421,7 @@ impl Findhound {
         let settings = icon_button("settings", "Settings", Icon::Settings, &t)
             .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
         let keys = |key: &'static str| {
-            let keys = [
-                t.pick(
-                    "⌘",
-                    if cfg!(target_os = "macos") {
-                        "⌘"
-                    } else {
-                        "Ctrl"
-                    },
-                ),
-                key,
-            ];
+            let keys = [COMMAND, key];
             (!swift).then(|| kbd_group().children(keys.map(|k| kbd(k).in_tooltip(true))))
         };
         let named = |id: &'static str, name: &str, key: &'static str| {
@@ -366,6 +472,7 @@ impl Findhound {
             button.child(words).child(kbd_keys(keys.iter().copied()))
         };
         let mut hints: Vec<AnyElement> = vec![];
+        let mut actions = None;
         if let Some(item) = self.current() {
             for (i, label) in item.actions.iter().take(2).enumerate() {
                 let (id, keys): (_, &[_]) = match i {
@@ -378,7 +485,7 @@ impl Findhound {
                 });
                 hints.push(hint(id, text, keys).on_click(run).into_any_element());
             }
-            let items = self.menu(self.data.number(), self.data.pos, item, cx);
+            let items = self.menu(self.data.number(), self.data.pos, item, false, cx);
             let menu = dropdown_menu("actions")
                 .state(&self.actions)
                 .trigger(hint("actions-button", "Actions".into(), &["⌘", "K"]))
@@ -387,30 +494,66 @@ impl Findhound {
                 .gap(px(6.))
                 .numbered()
                 .name("Actions")
-                .content(move |menu, _, cx| {
-                    let menu = match cx.theme().swift() {
-                        true => menu,
-                        false => menu.label("Actions"),
-                    };
-                    menu.items(items)
-                });
-            hints.push(menu.into_any_element());
+                .content(move |menu, _, cx| items(menu, cx));
+            actions = Some(menu);
         }
-        let (small, line) = t.pick((12., 16.), (12., 16.));
+        let ask =
+            (self.data.background()).and_then(|with| self.ask(ask::Place::Bar, "Ask", with, cx));
+        let (small, line, gap) = (12., 16., t.pick(14., 8.));
         div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(t.pick(14., 8.)))
+            .gap(px(gap))
             .h(px(FOOTER))
             .pl(px(18.))
             .pr(px(10.))
             .text_size(px(small))
             .line_height(px(line))
             .text_color(quiet)
-            .child(div().flex_1().min_w_0().truncate().child(self.data.count()))
-            .children(hints)
+            .child(div().flex_none().child(self.data.count()))
+            .children(ask)
+            // What doesn't fit goes on a second line, which is out of sight. So a narrow
+            // window leaves out the second hint, and then the first.
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_wrap()
+                    .content_start()
+                    .justify_end()
+                    .h_full()
+                    .overflow_hidden()
+                    .child(div().h_full())
+                    .children(hints.into_iter().map(|hint| {
+                        let place = div().flex().flex_none().h_full().items_center();
+                        place.pl(px(gap)).child(hint)
+                    })),
+            )
+            .children(actions)
     }
+}
+
+/// Something for another thread to call, and a wait for that. It also ends when the other
+/// side is gone.
+fn signal() -> (Box<dyn FnOnce() + Send>, impl Future<Output = ()>) {
+    let (wake, woken) = futures_channel::oneshot::channel::<()>();
+    // Tests allow no other threads. Their sample data is there without a wait.
+    let (wake, woken): (Box<dyn FnOnce() + Send>, _) = if cfg!(test) {
+        (Box::new(|| ()), None)
+    } else {
+        let wake = move || {
+            let _ = wake.send(());
+        };
+        (Box::new(wake), Some(woken))
+    };
+    let wait = async move {
+        if let Some(woken) = woken {
+            let _ = woken.await;
+        }
+    };
+    (wake, wait)
 }
 
 /// The top row, which also moves the window. The window's own buttons are at its left.
@@ -478,6 +621,7 @@ impl Render for Findhound {
         if self.shown != self.data.number() {
             self.shown = self.data.number();
             self.scroll_to(0.);
+            self.follow(window, cx)
         }
         let page = div()
             .size_full()
@@ -494,19 +638,42 @@ impl Render for Findhound {
             return page.child(self.settings_page(window, cx));
         }
         let menu = self.target.as_ref().map(|target| {
-            let items = self.menu(target.number, target.row, &target.item, cx);
+            let items = self.menu(target.number, target.row, &target.item, true, cx);
             dropdown_menu("context")
                 .state(&self.context)
                 .name("Actions")
-                .content(move |menu, _, _| menu.items(items))
+                .content(move |menu, _, cx| items(menu, cx))
         });
-        page.capture_any_mouse_down(cx.listener(|this, e: &gpui::MouseDownEvent, _, _| {
+        let pane = self.preview_pane(window, cx);
+        let content = div().flex().flex_1().min_h_0();
+        let content = match pane {
+            Some(pane) => {
+                let width = preview::list_width(f32::from(window.viewport_size().width));
+                let list = div().flex().flex_col().flex_none().w(px(width));
+                content
+                    .child(list.child(self.results(window, cx)))
+                    .child(separator_vertical())
+                    .child(pane)
+            }
+            None => content.flex_col().child(self.results(window, cx)),
+        };
+        page.capture_any_mouse_down(cx.listener(|this, e: &gpui::MouseDownEvent, _, cx| {
+            if this.second_click(e.position, e.click_count).is_some() {
+                // Not for what the preview has there now.
+                return cx.stop_propagation();
+            }
             if e.button == MouseButton::Left {
+                this.clicked = None;
                 let y = e.position.y - this.list.bounds().top();
                 this.data.press_at(f32::from(y))
             }
         }))
-        .capture_any_mouse_up(cx.listener(|this, e: &gpui::MouseUpEvent, _, _| {
+        .capture_any_mouse_up(cx.listener(|this, e: &gpui::MouseUpEvent, window, cx| {
+            if let Some((number, row)) = this.second_click(e.position, e.click_count) {
+                this.clicked = None;
+                this.act(window, cx, |data| data.open(number, row, 0));
+                return cx.stop_propagation();
+            }
             if e.button == MouseButton::Left {
                 this.data.press_changed(false)
             }
@@ -519,7 +686,7 @@ impl Render for Findhound {
         }))
         .child(self.header(cx))
         .child(line())
-        .child(self.results(window, cx))
+        .child(content)
         .child(line())
         .child(self.footer(cx))
         .child(div().absolute().top_0().left_0().children(menu))
@@ -528,3 +695,113 @@ impl Render for Findhound {
 
 /// Where a right click was.
 type At = Point<Pixels>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Modifiers, MouseDownEvent, MouseUpEvent, TestAppContext, VisualTestContext, size};
+
+    fn open(cx: &mut TestAppContext) -> Option<(Entity<Findhound>, &mut VisualTestContext)> {
+        // Only the sample results are always the same.
+        if std::env::var("FINDHOUND_DEMO").as_deref() != Ok("1")
+            || std::env::var_os("FINDHOUND_SLOW").is_some()
+        {
+            return None;
+        }
+        cx.update(|cx| {
+            gpui_base::init(cx);
+            set(Kit::Swift, true, cx)
+        });
+        let mut view = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let mut data = Search::load();
+            data.filter("conference");
+            let app = cx.new(|cx| Findhound::new(data, window, cx));
+            view = Some(app.clone());
+            gpui_base::Root::new(app, window, cx)
+        });
+        cx.simulate_resize(size(px(760.), px(600.)));
+        // A press just after the list appeared counts for what was there before.
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        Some((view.unwrap(), cx))
+    }
+    fn click(cx: &mut VisualTestContext, at: At, click_count: usize) {
+        let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+        cx.simulate_event(MouseDownEvent {
+            position: at,
+            button,
+            modifiers,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            position: at,
+            button,
+            modifiers,
+            click_count,
+        });
+    }
+    fn shown(app: &Entity<Findhound>, cx: &mut VisualTestContext) -> Option<(usize, usize)> {
+        app.read_with(cx, |app, _| {
+            app.pane.as_ref().map(|p| (p.data.row, p.data.at))
+        })
+    }
+
+    #[gpui::test]
+    fn clicks_and_keys(cx: &mut TestAppContext) {
+        let Some((app, cx)) = open(cx) else { return };
+        // To the right of where the list ends once the preview is there.
+        let at = point(px(560.), px(180.));
+        click(cx, at, 1);
+        let first = shown(&app, cx).unwrap();
+        assert_eq!(first.0, 2);
+        assert!(app.read_with(cx, |app, _| app.clicked.is_some()));
+        // A second click would open the row, although the preview is under the pointer. It
+        // is not made here, as that really opens an app.
+        let second = app.read_with(cx, |app, _| app.second_click(at, 2));
+        assert_eq!(second.map(|(_, row)| row), Some(2));
+        click(cx, point(px(560.), px(60.)), 1);
+        assert!(app.read_with(cx, |app, _| app.clicked.is_none()));
+
+        cx.simulate_keystrokes("secondary-g");
+        let next = shown(&app, cx).unwrap();
+        assert_ne!(next, first);
+        cx.simulate_keystrokes("secondary-shift-g");
+        assert_eq!(shown(&app, cx), Some(first));
+
+        // The preview follows once the keys rest.
+        cx.simulate_keystrokes("down down");
+        assert_eq!(shown(&app, cx), Some(first));
+        cx.executor().advance_clock(search::preview::FOLLOW);
+        cx.run_until_parked();
+        assert_eq!(shown(&app, cx).unwrap().0, 4);
+
+        // The next frame scrolls to the match.
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+        // Words that were selected are copied, and typing still searches.
+        let text = app.read_with(cx, |app, _| app.pane.as_ref().unwrap().last_line());
+        click(cx, text, 1);
+        click(cx, text, 2);
+        cx.simulate_keystrokes("secondary-c");
+        let copied = cx.read_from_clipboard().and_then(|item| item.text());
+        let word = copied.expect("something to copy");
+        assert!(!word.is_empty() && !word.contains(' '), "{word}");
+        cx.simulate_input("s");
+        assert_eq!(
+            app.read_with(cx, |app, _| app.data.query.clone()),
+            "conferences"
+        );
+
+        // Escape closes the preview first, and then clears the search.
+        cx.simulate_keystrokes("escape");
+        assert_eq!(shown(&app, cx), None);
+        assert!(app.read_with(cx, |app, _| !app.data.query.is_empty()));
+        cx.simulate_keystrokes("escape");
+        assert!(app.read_with(cx, |app, _| app.data.query.is_empty()));
+        cx.simulate_keystrokes("right");
+        assert!(shown(&app, cx).is_some());
+        cx.simulate_keystrokes("secondary-p");
+        assert_eq!(shown(&app, cx), None);
+    }
+}

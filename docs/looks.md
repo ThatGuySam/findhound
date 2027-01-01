@@ -224,7 +224,7 @@ The list itself is a Command, whose items change color at once.
 | Key caps | Kbd: 20 high, at least 20 wide, 4 at the sides, radius sm, muted, 12 medium, muted-foreground. Kbd group: 4 apart |
 | ⌘K, ⌘Y, right click | Dropdown menu, with the number keys as shortcuts and a label on top |
 | Tooltips | Tooltip with its arrow, after 250 ms, at once when moving on to the next button |
-| Preview (Swift app only) | Behind a border line. Title 14 semibold, details 12 muted-foreground. Places to open it: Button outline, sm, with the app's icon. Close and next match: ghost, icon-sm. The best match has accent/50% behind it and a 3 wide bar in primary |
+| Preview | Behind a border line. Title 14 semibold, details 12 muted-foreground. Places to open it: Button outline, sm, with the app's icon. Close and next match: ghost, icon-sm. The best match has accent/50% behind it and a 3 wide bar in primary |
 | Placeholders | Skeleton: accent. The square has radius md, bars are 12 and 10 high with radius md |
 | Search this device only | Button outline, sm |
 | Empty and failed | Empty: icon on a 40 × 40 muted tile with radius lg, title 18 medium, text 14 muted-foreground, 8 apart, button 24 below |

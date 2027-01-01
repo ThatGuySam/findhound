@@ -40,6 +40,45 @@ fn bundled(program: &Path) -> bool {
     program.ends_with("Findhound.app/Contents/MacOS/finder")
 }
 
+/// The command that makes Homebrew link its version. Homebrew refuses when a file it
+/// didn't make has the same name as one of its own. `moved` is out of the way by then.
+fn link(app: &Path, moved: Option<&Path>) -> String {
+    let Some(cellar) = app.ancestors().find(|p| p.ends_with("Cellar")) else {
+        return String::new();
+    };
+    let Some(version) = app
+        .ancestors()
+        .find(|p| p.parent().and_then(Path::parent) == Some(cellar))
+    else {
+        return String::new();
+    };
+    let home = cellar.parent().unwrap_or(cellar);
+    let blocked: Vec<_> = [
+        "bin/findhound",
+        "etc/bash_completion.d/findhound",
+        "share/zsh/site-functions/_findhound",
+    ]
+    .iter()
+    .filter(|name| version.join(name).exists())
+    .map(|name| home.join(name))
+    .filter(|p| Some(p.as_path()) != moved)
+    .filter(|p| {
+        p.canonicalize()
+            .is_ok_and(|real| !real.starts_with(cellar.join(NAME)))
+    })
+    .map(|p| format!("\n  {}", p.display()))
+    .collect();
+    if blocked.is_empty() {
+        "\n  brew link findhound".into()
+    } else {
+        format!(
+            "\n  brew link --overwrite findhound\n\
+             That replaces what is in Homebrew's way:{}",
+            blocked.concat()
+        )
+    }
+}
+
 /// How to reach the version the person probably means, if it isn't the one they get.
 fn explain(me: &Path, path: &[PathBuf], brew: &[PathBuf]) -> Option<String> {
     let real = |p: &Path| p.canonicalize().unwrap_or(p.into());
@@ -48,9 +87,9 @@ fn explain(me: &Path, path: &[PathBuf], brew: &[PathBuf]) -> Option<String> {
     let linked = || path.iter().any(|dir| bundled(&real(&dir.join(NAME))));
     if bundled(&me) {
         let link = if me.components().any(|part| part.as_os_str() == "Cellar") && !linked() {
-            "\n  brew link findhound"
+            link(&me, first.as_deref())
         } else {
-            ""
+            String::new()
         };
         return match first {
             // The copy in Applications and the one Homebrew keeps are the same version.
@@ -77,9 +116,9 @@ fn explain(me: &Path, path: &[PathBuf], brew: &[PathBuf]) -> Option<String> {
         )
         .find(|p| runs(p) && bundled(&real(p)))?;
     let link = if linked() {
-        ""
+        String::new()
     } else {
-        "\n  brew link findhound"
+        link(&real(&other), Some(&first))
     };
     Some(format!(
         "This is a build from a checkout: {0}\n\
@@ -133,6 +172,14 @@ mod tests {
         // Installed, but Homebrew could not link it.
         assert!(say(&cellar).unwrap().contains("brew link findhound"));
         assert_eq!(say(&copied), None);
+        // A file that Homebrew didn't make stops a plain link.
+        add("brew/Cellar/findhound/1/share/zsh/site-functions/_findhound");
+        assert!(say(&cellar).unwrap().contains("brew link findhound"));
+        let hand = add("brew/share/zsh/site-functions/_findhound");
+        let text = say(&cellar).unwrap();
+        assert!(text.contains("brew link --overwrite findhound"), "{text}");
+        assert!(text.contains(&hand.display().to_string()), "{text}");
+        fs::remove_file(hand).unwrap();
         // A build from a checkout comes first.
         symlink(&built, own.join("findhound")).unwrap();
         for me in [&cellar, &copied, &built] {
@@ -141,6 +188,14 @@ mod tests {
             assert!(text.contains(&fix), "{text}");
         }
         assert!(say(&built).unwrap().contains("brew link findhound"));
+        // The copy to rename can be where Homebrew links its own.
+        let taken = bin.join("findhound");
+        add("brew/Cellar/findhound/1/bin/findhound");
+        symlink(&built, &taken).unwrap();
+        assert!(say(&cellar).unwrap().contains("--overwrite findhound"));
+        let alone = explain(&cellar, &[bin.clone()], &brew).unwrap();
+        assert!(alone.contains("\n  brew link findhound"), "{alone}");
+        fs::remove_file(taken).unwrap();
         // Linked, and still second.
         symlink(&cellar, bin.join("findhound")).unwrap();
         assert!(!say(&cellar).unwrap().contains("brew link"));
