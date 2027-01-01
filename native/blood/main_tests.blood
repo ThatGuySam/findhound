@@ -93,6 +93,18 @@ test "clicking a choice opens its options, and a switch flips" {
         assert s.target == "set\tremember\toff" && !s.keys
     }
 }
+test "the look stays a toggle, and applies, while settings asks about starting over" {
+    for id in ["kit", "r:kit", "ab:kit"] {
+        let w = ui.Scene.new<Msg>(760.0, 600.0)
+        let s = sample()
+        s.rows.push(Setting { kind: "choice", id: id.clone(), label: "Look", detail: "", value: "shadcn", options: ["Swift", "shadcn"], icons: [] })
+        wear(mut s)
+        assert s.kit.look == .Shadcn
+        let _ = key(mut w, mut s, .Up)
+        hit(mut w, mut s, control_of(s, 5).child("items").child("i0"))
+        assert !s.menu.open && s.target == "set\t${id}\tSwift"
+    }
+}
 test "settings scroll to keep the current row in view" {
     let w = ui.Scene.new<Msg>(750.0, 568.0)
     let s = sample()

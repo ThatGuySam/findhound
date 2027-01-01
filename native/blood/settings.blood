@@ -164,7 +164,7 @@ fn setting(s: State, i: u64, t: findhound.shadcn.Theme, mut v: ui.View<Msg>) {
         findhound.shadcn.switch(mut v, s.kit, t, "control", r.label, r.value == "on", findhound.shadcn.SwitchSpec {}, .Press(i))
     } else if r.kind == "button" {
         if r.options.len() > 0 { findhound.shadcn.button(mut v, s.kit, t, "control", r.options[0], findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press(i)) }
-    } else if r.id == "kit" {
+    } else if is_look(r) {
         let items: Vec<findhound.shadcn.Toggle> = []
         for option in r.options { items.push(findhound.shadcn.Toggle { label: option.clone(), on: option == r.value }) }
         findhound.shadcn.toggle_group(mut v, s.kit, t, "control", items, findhound.shadcn.ToggleSpec { outline: true, size: .Sm, single: true }, |c| .Toggled(i, c))

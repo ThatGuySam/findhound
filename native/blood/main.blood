@@ -262,8 +262,14 @@ fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
         })
     }
     if line == "settings" && s.forced { return }
-    for row in s.rows { if row.id == "kit" { s.kit.look = findhound.look.Look.named(row.value) } }
+    wear(mut s)
 }
+/// Draw the app in the look the settings name.
+fn wear(mut s: State) {
+    for row in s.rows { if is_look(row) { s.kit.look = findhound.look.Look.named(row.value) } }
+}
+/// settings.py puts what is opened up before an id, as in r:kit while it asks about starting over.
+fn is_look(row: Setting) -> bool { row.id == "kit" || row.id.ends_with(":kit") }
 fn page() -> ui.Id { ui.key("root").child("page") }
 fn search_field() -> ui.Id { page().child("header").child("search") }
 fn results_list() -> ui.Id { page().child("results") }
