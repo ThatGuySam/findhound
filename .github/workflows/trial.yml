@@ -1,65 +1,25 @@
-# Temporary: was the row that outlives its result the reason the app quit?
+# Temporary: install from the public address, exactly as the README says.
 name: Trial
 on:
   push:
     branches: [claude/project-thread-2blntz]
     paths: [.github/workflows/trial.yml]
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  app:
+  public:
     strategy:
       fail-fast: false
       matrix:
-        row:
-          - "crashed a064126 keep"
-          - "crashed-fixed a064126 fix"
-          - "candidate-unfixed bb5180e undo"
-    runs-on: macos-26
-    timeout-minutes: 20
+        os: [xcode-27, macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - run: |
-          set -- ${{ matrix.row }}
-          git checkout -q "$2"
-          f=native/swift/Sources/Findhound
-          case $3 in
-            fix) sed -i '' 's/private var item: Item { .*/private var item: Item { model.hits.indices.contains(i) ? model.hits[i] : Item() }/' $f/MainView.swift
-                 perl -0pi -e 's/(    \/\/\/ Nil when the line)/    init() {}\n\n$1/' $f/Item.swift;;
-            undo) sed -i '' 's/private var item: Item { .*/private var item: Item { model.hits[i] }/' $f/MainView.swift;;
-          esac
-          git diff | cat
-          rustup toolchain install 1.100.1 --profile minimal
-          rustup default 1.100.1
-          command -v uv || brew install uv
-          sed -i '' 's/^strip .*//' native/package.sh
-          native/package.sh > /tmp/build 2>&1 || { tail -30 /tmp/build; exit 1; }
-          mkdir -p /tmp/a && tar -xzf dist/*.tar.gz -C /tmp/a
-          APP=$(echo /tmp/a/*/Findhound.app)
-          mkdir -p ~/.claude/projects/y ~/Code/demo
-          echo '{"type":"user","cwd":"/tmp","message":{"content":"Compare calendar imports"}}' > ~/.claude/projects/y/22222222-2222-4222-8222-222222222222.jsonl
-          echo "# Venue notes" > ~/Code/demo/venue.md
-          set +e
-          for round in 1 2 3 4; do
-            rm -rf "$HOME/Library/Application Support/Findhound"
-            open --stderr /tmp/err$round "$APP"; sleep 12; open -a "$APP"; sleep 2
-            osascript -e 'tell application "System Events" to keystroke "v"'; sleep 5
-            if pgrep -x Findhound >/dev/null; then echo "RESULT $1 round $round: running"; else echo "RESULT $1 round $round: QUIT"; fi
-            sed "s/^/ERR /" /tmp/err$round | head -20
-            pkill -x Findhound; sleep 2
-          done
-          sleep 15
-          for r in ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports; do sudo ls "$r" | sed "s/^/REPORT /"; done
-          file=$(ls -t ~/Library/Logs/DiagnosticReports/Findhound*.ips 2>/dev/null | head -1)
-          [[ -z $file ]] || python3 - "$file" <<'P'
-          import json,sys
-          head,body=open(sys.argv[1]).read().split("\n",1); d=json.loads(body)
-          print("CRASH",d.get("exception"),d.get("termination"),d.get("asi"))
-          im=d["usedImages"]
-          for t in d["threads"]:
-              if t.get("triggered"):
-                  for x in t["frames"][:40]: print("CRASH  ",im[x["imageIndex"]].get("name"),x.get("symbol"),x.get("sourceFile"),x.get("sourceLine"))
-          P
-          exit 0
+          brew install thatguysam/tap/findhound
+          findhound app
+          sleep 8
+          pgrep -fl "^/Applications/Findhound.app/Contents/MacOS/Findhound"
+          osascript -e 'tell application "System Events" to keystroke "v"'; sleep 4
+          pgrep -fl "^/Applications/Findhound.app/Contents/MacOS/Findhound"
+          findhound --version; findhound refresh; sw_vers -productVersion
+          echo "PUBLIC INSTALL WORKS"
