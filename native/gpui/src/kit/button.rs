@@ -43,7 +43,7 @@ pub struct Button {
     name: Option<SharedString>,
     disabled: bool,
     invalid: bool,
-    open: bool,
+    open: Option<bool>,
     corners: Option<Corners<Pixels>>,
     borders: Option<Edges<Pixels>>,
     focus: Option<FocusHandle>,
@@ -62,7 +62,7 @@ pub fn button(id: impl Into<ElementId>) -> Button {
         name: None,
         disabled: false,
         invalid: false,
-        open: false,
+        open: None,
         corners: None,
         borders: None,
         focus: None,
@@ -107,8 +107,11 @@ impl Button {
     }
     /// It keeps its hover look while the menu it opened is there.
     pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
         self
+    }
+    pub fn is_disabled(&self) -> bool {
+        self.disabled
     }
     /// For joined buttons: the corners that stay round, and the sides with a border.
     pub fn joined(mut self, corners: Corners<Pixels>, borders: Edges<Pixels>) -> Self {
@@ -268,7 +271,7 @@ impl RenderOnce for Button {
         }
         let t = cx.theme().clone();
         let link = self.variant == ButtonVariant::Link;
-        let skin = skin(&t, self.variant, now.over || self.open, now.down);
+        let skin = skin(&t, self.variant, now.over || self.open == Some(true), now.down);
         let (height, wide, tight, gap, glyph) = metrics(&t, self.size);
         let square = wide == 0.;
         let text = match self.size {
@@ -352,6 +355,7 @@ impl RenderOnce for Button {
             .whitespace_nowrap()
             .role(gpui::Role::Button)
             .when_some(name, |el, name| el.aria_label(name))
+            .when_some(self.open, |el, open| el.aria_expanded(open))
             .when(self.disabled, |el| el.opacity(0.5))
             .when(!self.disabled, |el| el.track_focus(&focus).feel(&state));
         base.child(shape)

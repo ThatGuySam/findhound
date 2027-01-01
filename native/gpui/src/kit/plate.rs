@@ -19,6 +19,7 @@ pub struct Plate {
     shadow: Shadow,
     ring: Option<(Hsla, Pixels)>,
     scale: f32,
+    from: Point<f32>,
 }
 
 pub fn plate(radius: impl Into<Corners<Pixels>>) -> Plate {
@@ -31,6 +32,7 @@ pub fn plate(radius: impl Into<Corners<Pixels>>) -> Plate {
         shadow: Shadow::None,
         ring: None,
         scale: 1.,
+        from: point(0.5, 0.5),
     }
 }
 
@@ -68,6 +70,12 @@ impl Plate {
         self.scale = scale;
         self
     }
+    /// The point that stays put while it scales: 0, 0 is the top left and 1, 1 the bottom
+    /// right.
+    pub fn scale_from(mut self, from: Point<f32>) -> Self {
+        self.from = from;
+        self
+    }
 }
 
 impl RenderOnce for Plate {
@@ -97,7 +105,11 @@ impl Plate {
         } else {
             let (w, h) = (bounds.size.width, bounds.size.height);
             Bounds::new(
-                bounds.origin + point(w * (1. - self.scale) / 2., h * (1. - self.scale) / 2.),
+                bounds.origin
+                    + point(
+                        w * (1. - self.scale) * self.from.x,
+                        h * (1. - self.scale) * self.from.y,
+                    ),
                 size(w * self.scale, h * self.scale),
             )
         };
