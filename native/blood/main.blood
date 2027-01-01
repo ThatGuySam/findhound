@@ -275,7 +275,8 @@ fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     let now = scene.scroll_of(results_list())
     let top = s.layout.top_of(s.picked)
     // The first row brings its heading along.
-    let to = if s.picked == 0 { 0.0 } else if top < now { top } else if top + recall.item.ROW > now + view.height { top + recall.item.ROW - view.height } else { now }
+    let high = if s.picked < s.hits.len() { s.hits[s.picked].height() } else { recall.item.ROW }
+    let to = if s.picked == 0 { 0.0 } else if top < now { top } else if top + high > now + view.height { top + high - view.height } else { now }
     if to != now && scene.eph.scroll_by(results_list(), to - now, view.most, scene.now_ns) { scene.invalidate() }
 }
 /// Queue an action of a row in one of the lists. The palette keeps the last few of them too.
@@ -643,6 +644,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     let process = std.sys.command("${home}/Library/Application Support/Recall/target/release/finder")
     std.sys.arg(mut process, "palette")
     std.sys.arg(mut process, "--retry")
+    std.sys.arg(mut process, "--excerpts")
     let child = try { std.sys.spawn_io(process, std.sys.SpawnOptions.piped())? } catch {
         std.sys.IoError { .. } => return 3u8
     }

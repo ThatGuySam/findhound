@@ -114,7 +114,7 @@ fn draw_search(s: State, mut v: ui.View<Msg>) {
                         .Header(name) => {
                             if shadcn(s) { group_heading(s, name, mut v) } else { recall.swift.heading(mut v, recall.swift.theme(s.kit.dark), "heading ${name}", name) }
                         }
-                        .Row(i) => { if i < s.hits.len() { result(s, i, mut v) } }
+                        .Row(i) | .Tall(i) => { if i < s.hits.len() { result(s, i, mut v) } }
                     }
                 }
             }
@@ -186,7 +186,7 @@ fn result(s: State, i: u64, mut v: ui.View<Msg>) {
     let back = if picked { p.picked } else if lit { p.hover } else { p.back }
     let (radius, corners) = if shadcn(s) { (recall.shadcn.SM, ui.CornerShape.Rounded) } else { (recall.swift.CORNER, ui.CornerShape.Squircle) }
     let look = v.style(ui.Style { bg: if lit { .Some(back) } else { .None }, radius, corners })
-    v.row("row${i}", ui.Box { h: .Fixed(recall.item.ROW), style: look }) { mut v =>
+    v.row("row${i}", ui.Box { h: .Fixed(item.height()), style: look }) { mut v =>
         v.row("item", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets { left: 10.0, right: 10.0 } }) { mut v =>
             v.on_click(.Go(i, .None))
             v.on_input_masked(ui.InputMask.of(.Down)) { move e =>
@@ -199,6 +199,7 @@ fn result(s: State, i: u64, mut v: ui.View<Msg>) {
             let room = v.width() - 88.0 - buttons_width(s)
             v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
                 title(s, item, back, room, mut v)
+                if !item.excerpt.is_empty() { excerpt(s, item, back, room, mut v) }
                 details(s, item, back, room, mut v)
             }
             // The heading already says today and yesterday.
@@ -248,10 +249,21 @@ fn title(s: State, item: recall.item.Item, back: ui.Color, room: f32, mut v: ui.
     let font = if shadcn(s) { ui.Font.sized(14.0, ui.FACE_MEDIUM) } else { recall.swift.title() }
     let ink = if item.missing.is_empty() { p.ink } else { p.soft }
     let text = recall.look.cut(mut v, item.title, font, room)
+    recall.swift.marked(mut v, marker(s, back), "title", text, item.marks, font, ink)
+}
+/// The words around the match, on a line of their own.
+fn excerpt(s: State, item: recall.item.Item, back: ui.Color, room: f32, mut v: ui.View<Msg>) {
+    let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+    v.row("excerpt", ui.Box { h: .Fixed(16.0), align: .Center }) { mut v =>
+        recall.swift.marked(mut v, marker(s, back), "words", recall.look.cut(mut v, item.excerpt, font, room), item.excerpt_marks, font, paint(s.kit).quiet)
+    }
+}
+/// The theme with the color behind matched words.
+fn marker(s: State, back: ui.Color) -> recall.swift.Theme {
     let t = recall.swift.theme(s.kit.dark).on(back)
     // shadcn has no mark, so this keeps to its neutral colors.
-    if shadcn(s) { t.mark = recall.look.over(back, p.ink, if s.kit.dark { 0.25 } else { 0.15 }) }
-    recall.swift.marked(mut v, t, "title", text, item.marks, font, ink)
+    if shadcn(s) { t.mark = recall.look.over(back, paint(s.kit).ink, if s.kit.dark { 0.25 } else { 0.15 }) }
+    t
 }
 fn details(s: State, item: recall.item.Item, back: ui.Color, width: f32, mut v: ui.View<Msg>) {
     let room = width
@@ -262,7 +274,7 @@ fn details(s: State, item: recall.item.Item, back: ui.Color, width: f32, mut v: 
             let t = recall.shadcn.theme(s.kit.dark).on(back)
             let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
             if !item.open.is_empty() {
-                let text = "Open in ${item.open}"
+                let text = "Live in ${item.open}"
                 room -= v.measure_text(text, font) + 36.0
                 recall.shadcn.badge(mut v, s.kit, t, "open", text, recall.shadcn.BadgeSpec { variant: .Secondary, dot: .Some(recall.look.rgb(0x22c55eu32)), height: 18.0 })
             }
@@ -274,7 +286,7 @@ fn details(s: State, item: recall.item.Item, back: ui.Color, width: f32, mut v: 
         } else {
             let t = recall.swift.theme(s.kit.dark).on(back)
             let font = recall.swift.detail()
-            if !item.open.is_empty() { let text = "Open in ${item.open}"; room -= recall.swift.badge_width(mut v, text) + 6.0; recall.swift.badge(mut v, t, "open", text, "circle.fill", t.green) }
+            if !item.open.is_empty() { let text = "Live in ${item.open}"; room -= recall.swift.badge_width(mut v, text) + 6.0; recall.swift.badge(mut v, t, "open", text, "circle.fill", t.green) }
             if gone { room -= recall.swift.badge_width(mut v, "File missing") + 6.0; recall.swift.badge(mut v, t, "gone", "File missing", "exclamationmark.triangle.fill", t.orange) }
             recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), font, room), font, t.quiet)
         }

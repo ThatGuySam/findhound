@@ -248,16 +248,17 @@ fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wid
 
 // Tooltips
 
-/// What a control does. It shows while the pointer or the keyboard is on the control `of`.
-/// Draw it with the other panels.
+/// What a button does, in a label under it. It shows while the pointer or the keyboard is on the
+/// control `of`. Draw it with the other panels.
 pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, of: ui.Id, text: str) {
     let t = t.panel()
-    let font = ui.Font.sized(11.0, ui.FACE_REGULAR)
-    let place = recall.look.Place { align: .Center, gap: 6.0, width: std.f32.ceil(v.measure_text(text, font)) + 14.0, height: 20.0, ms: 0.0, from: 1.0, slide: 0.0 }
+    let font = ui.Font.sized(11.5, ui.FACE_MEDIUM)
+    // It rises 2 to its place.
+    let place = recall.look.Place { align: .Center, gap: 4.0, width: std.f32.ceil(recall.look.width(mut v, text, font)) + 18.0, height: 24.0, ms: 160.0, out: 160.0, from: 1.0, slide: 0.0 - 2.0 }
     recall.look.float(mut v, k, "tip${of.bits}", of, k.tip.id == of, place, .None) { mut v =>
-        // `focus_for` is how the kit knows that this control has a tooltip.
-        let look = v.style(ui.Style { shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: recall.look.black(0.16), focus_for: of, ..panel_style(t, 5.0) })
-        v.row("tip", ui.Box { h: .Fixed(20.0), align: .Center, justify: .Center, style: look }) { mut v =>
+        // `focus_for` is how the kit knows that this control has a label.
+        let look = v.style(ui.Style { border_w: 1.0, border: .Some(t.fade(t.primary, 0.12)), shadow_blur: 12.0, shadow_dy: 2.0, shadow_alpha: recall.look.black(0.18), focus_for: of, ..panel_style(t, 7.0) })
+        v.row("tip", ui.Box { h: .Fixed(24.0), align: .Center, justify: .Center, style: look }) { mut v =>
             v.decorative()
             recall.look.words(mut v, "text", text, font, t.primary)
         }

@@ -121,7 +121,7 @@ pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
     for i in 0..k.rolls.len() { if turn(mut scene, mut k.rolls[i]) { changed = true } }
     if changed { scene.invalidate() }
 }
-/// A tooltip shows after 250 ms, or at once when the last one is not gone for longer than 300 ms, or
+/// A tooltip shows after 250 ms, or 300 in the Swift look, or at once when the last one is not gone for longer than 300 ms, or
 /// when the keyboard reaches its control. A press hides it until the pointer comes back.
 fn tooltips<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit, focus: ui.Id) -> bool {
     let (was, over, now) = (k.tip.id, scene.hovered(), scene.now_ns)
@@ -138,7 +138,7 @@ fn tooltips<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit, focus: ui.Id) -> bool {
     k.tip.focus = scene.focused()
     if scene.pressed() != ui.NO_KEY || clicked { k.tip.id = ui.NO_KEY; k.tip.since = 0xffffffffffffffffu64 }
     let waits = over != ui.NO_KEY && k.tip.id != over && k.tip.since <= now
-    if waits && (now >= k.tip.since + 250000000 || now < k.tip.warm) { k.tip.id = over }
+    if waits && (now >= k.tip.since + (if k.look is .Shadcn { 250000000u64 } else { 300000000u64 }) || now < k.tip.warm) { k.tip.id = over }
     if k.tip.id != ui.NO_KEY && k.anchor(k.tip.id) is .None {
         // Only the last few are kept, for tooltips that still fade out.
         let tips: u64 = 0
