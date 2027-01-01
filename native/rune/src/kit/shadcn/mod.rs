@@ -5,7 +5,7 @@
 //! something also take `layer`, the elements that the window draws on top.
 #![allow(dead_code, unused_imports)]
 use super::*;
-use rune::{Side, Transition, Vec2};
+use rune::{Align, Cx, Side, Transition, Vec2};
 
 pub mod accordion;
 pub mod alert;
@@ -243,13 +243,27 @@ pub fn invalid_ring(e: El, t: &Theme) -> El {
 /// Opens as a popover does: fades from 0, grows from 95%, slides 8 from its trigger. `side` is
 /// where the surface sits. It closes without the slide.
 pub fn popped(e: El, side: Side, secs: f32) -> El {
+    popped_at(e, side, Align::Center, secs)
+}
+/// [`popped`] for a surface lined up with one end of its trigger, which grows from that end.
+pub fn popped_at(e: El, side: Side, align: Align, secs: f32) -> El {
+    let along = match align {
+        Align::Start => 0.,
+        Align::End => 1.,
+        _ => 0.5,
+    };
     let (anchor, offset) = match side {
-        Side::Top => (Vec2::new(0.5, 1.), Vec2::new(0., 8.)),
-        Side::Bottom => (Vec2::new(0.5, 0.), Vec2::new(0., -8.)),
-        Side::Left => (Vec2::new(1., 0.5), Vec2::new(8., 0.)),
-        Side::Right => (Vec2::new(0., 0.5), Vec2::new(-8., 0.)),
+        Side::Top => (Vec2::new(along, 1.), Vec2::new(0., 8.)),
+        Side::Bottom => (Vec2::new(along, 0.), Vec2::new(0., -8.)),
+        Side::Left => (Vec2::new(1., along), Vec2::new(8., 0.)),
+        Side::Right => (Vec2::new(0., along), Vec2::new(-8., 0.)),
     };
     let mut open = Transition::scale_anchor(0.95, anchor);
     open.insertion.offset = offset;
     e.transition(open).transition_motion(pop_curve(secs), pop_curve(secs))
+}
+/// Where the surface keyed `key` really sits: the other side when there was no room on the one
+/// asked for. Give the answer to [`popped_at`].
+pub fn placed<S>(cx: &Cx<S>, key: &str, side: Side, align: Align) -> (Side, Align) {
+    cx.anchor_placement(key).unwrap_or((side, align))
 }

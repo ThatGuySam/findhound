@@ -88,6 +88,11 @@ impl Button {
         self.acts.press_tx(f);
         self
     }
+    /// [`Self::on_press`] with a handler that is already made. The last one set runs.
+    pub fn on_press_handler(mut self, f: rune::TxHandler) -> Self {
+        self.acts.press_handler(f);
+        self
+    }
     pub fn build(self, t: &Theme) -> El {
         // Height, side padding, side padding with an icon, gap, icon, text.
         let (h, px, px_icon, gap, glyph_size, style) = match self.size {
