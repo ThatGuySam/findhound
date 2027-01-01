@@ -14,10 +14,10 @@ pub enum Size {
     Default,
 }
 pub struct Choice {
-    id: String,
-    label: String,
-    lead: Option<El>,
-    disabled: bool,
+    pub(super) id: String,
+    pub(super) label: String,
+    pub(super) lead: Option<El>,
+    pub(super) disabled: bool,
 }
 /// One choice of a select.
 pub fn choice(id: impl Into<String>, label: impl Into<String>) -> Choice {
@@ -25,7 +25,7 @@ pub fn choice(id: impl Into<String>, label: impl Into<String>) -> Choice {
 }
 impl Choice {
     /// Before the label, here and in the closed select. For an app icon or a [`glyph`].
-    pub fn lead(mut self, e: El) -> Self {
+    pub fn picture(mut self, e: El) -> Self {
         self.lead = Some(e);
         self
     }
@@ -272,7 +272,9 @@ impl Select {
                 col().items_stretch().children(line).children(label)
             })
             .render_option(move |o| {
-                choice_row(leads.get(o.id).cloned(), o.label, o.selected, o.disabled, true, &t)
+                choice_row(leads.get(o.id).cloned(), o.label, o.selected, &t)
+                    .focus_highlight(t.accent)
+                    .opacity(if o.disabled { 0.5 } else { 1. })
             })
             .wrap_anchored(move |e| {
                 if popper {
@@ -297,11 +299,9 @@ impl Select {
     }
 }
 /// `gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm`, with the check at the end.
-pub(super) fn choice_row(
-    lead: Option<El>, label: &str, on: bool, disabled: bool, focuses: bool, t: &Theme,
-) -> El {
+pub(super) fn choice_row(lead: Option<El>, label: &str, on: bool, t: &Theme) -> El {
     let words = text(label.to_owned()).font(text_sm(weight::REGULAR)).color(t.popover_foreground);
-    let mut e = row()
+    let e = row()
         .center_y()
         .gap(8.)
         .radius(radius::SM)
@@ -311,14 +311,11 @@ pub(super) fn choice_row(
         .hover_group()
         .children(lead.map(|l| l.a11y_hidden()))
         .child(words.group_color(t.accent_foreground).truncate().shrink().a11y_hidden());
-    if focuses {
-        e = e.focus_highlight(t.accent);
+    if !on {
+        return e;
     }
-    if on {
-        let check = glyph(&lucide::CHECK, 16., t.muted_foreground);
-        e = e.child(row().size(14., 14.).center().child(check).pin(None, Some(9.), Some(8.), None));
-    }
-    if disabled { e.opacity(0.5) } else { e }
+    let check = glyph(&lucide::CHECK, 16., t.muted_foreground);
+    e.child(row().size(14., 14.).center().child(check).pin(None, Some(9.), Some(8.), None))
 }
 
 /// How many points of each long list are hidden above and below.

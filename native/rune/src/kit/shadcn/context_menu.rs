@@ -80,6 +80,7 @@ impl ContextMenu {
             state: self.state,
             close: TxHandler::from_erased(move |s, tx| set.call(s, false, tx)),
             return_to: self.return_to,
+            passive: false,
             sideways: None,
         };
         mount(m, t, layer);

@@ -12,23 +12,23 @@ pub(super) const PAD: f32 = 5.;
 const SUB_DELAY: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub(super) enum Kind {
     Plain,
     Checkbox(bool),
     Radio(bool),
 }
 /// One row. Make it with [`item`], [`checkbox`], [`radio`] or [`sub`].
 pub struct Item {
-    id: String,
-    label: String,
+    pub(super) id: String,
+    pub(super) label: String,
     lead: Option<Lead>,
-    shortcut: Option<String>,
-    kind: Kind,
+    pub(super) shortcut: Option<String>,
+    pub(super) kind: Kind,
     destructive: bool,
     inset: bool,
-    disabled: bool,
-    keep_open: bool,
-    act: Option<TxHandler>,
+    pub(super) disabled: bool,
+    pub(super) keep_open: bool,
+    pub(super) act: Option<TxHandler>,
     sub: Option<Rows>,
 }
 enum Lead {
@@ -69,7 +69,7 @@ impl Item {
         self
     }
     /// Any element in the icon's place, such as an app icon.
-    pub fn lead(mut self, e: El) -> Self {
+    pub fn picture(mut self, e: El) -> Self {
         self.lead = Some(Lead::El(e));
         self
     }
@@ -96,19 +96,26 @@ impl Item {
         self.keep_open = true;
         self
     }
+    /// The icon, drawn in `ink` unless it is the app's own element.
+    pub(super) fn lead(&self, ink: Color, size: f32) -> Option<El> {
+        Some(match self.lead.as_ref()? {
+            Lead::Icon(icon) => glyph(icon, size, ink),
+            Lead::El(e) => e.clone().a11y_hidden(),
+        })
+    }
     pub fn on_select<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.act = Some(TxHandler::new(f));
         self
     }
 }
-enum Entry {
+pub(super) enum Entry {
     Item(Box<Item>),
     Label(String, bool),
     Separator,
 }
 /// What a menu shows, from top to bottom.
 #[derive(Default)]
-pub struct Rows(Vec<Entry>);
+pub struct Rows(pub(super) Vec<Entry>);
 pub fn rows() -> Rows {
     Rows::default()
 }
@@ -165,13 +172,16 @@ pub(super) enum At {
     Point(f32, f32),
 }
 pub(super) type StateLens = head::Lens<MenuState>;
-pub(super) fn state_lens<S: 'static>(
-    f: impl for<'a> Fn(&'a mut S) -> &'a mut MenuState + 'static,
-) -> StateLens {
-    fn pin<F: for<'a> Fn(StateAccess<'a>) -> &'a mut MenuState>(f: F) -> F {
-        f
-    }
-    Rc::new(pin(move |s| f(s.downcast::<S>())))
+/// Reaches into the app's state for the part that a component keeps there.
+pub(super) fn state_lens<S: 'static, T: 'static>(
+    f: impl for<'a> Fn(&'a mut S) -> &'a mut T + 'static,
+) -> head::Lens<T> {
+    pinned(move |s| f(s.downcast::<S>()))
+}
+pub(super) fn pinned<T: 'static>(
+    f: impl for<'a> Fn(StateAccess<'a>) -> &'a mut T + 'static,
+) -> head::Lens<T> {
+    Rc::new(f)
 }
 /// An open menu, ready to go on the window's top layer.
 pub(super) struct Mount {
@@ -190,6 +200,8 @@ pub(super) struct Mount {
     pub state: Option<(Vec<String>, StateLens)>,
     pub close: TxHandler,
     pub return_to: Option<String>,
+    /// What is around the menu still reacts to the pointer.
+    pub passive: bool,
     /// Runs when an arrow leaves the menu sideways. A menubar moves on to its neighbour.
     pub sideways: Option<BoolHandler>,
 }
@@ -231,7 +243,14 @@ pub(super) fn mount(m: Mount, t: &Theme, layer: &mut Vec<El>) {
     if let Some(k) = &back {
         e = e.focus_return(k.as_str());
     }
-    e = head::Dismiss::modal_handler(head::scrim_key(&m.key), m.close).mount_anchored(e, &scope, layer);
+    let scrim = head::scrim_key(&m.key);
+    e = if m.passive {
+        let shield = head::scrim_handler(scrim, m.close.clone()).hover_passes_below();
+        layer.push(shield.anchored_backdrop(scope.as_str()));
+        solid(e).chain_on_escape_handler(m.close)
+    } else {
+        head::Dismiss::modal_handler(scrim, m.close).mount_anchored(e, &scope, layer)
+    };
     let place = head::FloatingPlacement::new(head::Placement::from_parts(m.side, m.align)).gap(m.gap);
     e = match &m.at {
         At::Key(k) => match (m.shift != 0.).then(|| rune::memo::window_layout(k)).flatten() {
@@ -246,11 +265,16 @@ pub(super) fn mount(m: Mount, t: &Theme, layer: &mut Vec<El>) {
     };
     layer.push(grown(e, landing(m.side, from, tall, m.gap), m.align, 0.15));
     for s in subs {
+        let s = if m.passive { solid(s) } else { s };
         layer.push(match &back {
             Some(k) => s.focus_return(k.as_str()),
             None => s,
         });
     }
+}
+/// Takes the presses that land between its rows, and keeps the focus where it is.
+pub(super) fn solid(e: El) -> El {
+    e.hit().on_press(TxHandler::any(|tx| tx.live_only())).preserve_focus_on_press(true)
 }
 /// The side that a surface `tall` points high ends up on: the other one when it doesn't fit.
 pub(super) fn landing(side: Side, from: Option<[f32; 4]>, tall: f32, gap: f32) -> Side {
@@ -400,7 +424,7 @@ fn surface(
                     let (key, from) = (sub_key(&i.id), row_key(&i.id));
                     let mut deeper = vec![];
                     let at = joined(&path, &i.id);
-                    let e = surface(cx, &key, Some(&at), inner, false, None, &mut deeper);
+                    let e = surface(cx, &key, Some(&at), inner, false, sideways.clone(), &mut deeper);
                     let e = shadow_lg(e).min_w(128.).label(i.label.clone());
                     let place = head::FloatingPlacement::new(head::Placement::RightStart);
                     let from_left = rune::memo::anchor_placement(&surface_key(&key))
@@ -449,6 +473,7 @@ fn surface(
         }
         match &ev.key {
             Key::Escape if is_sub => close.call(s, tx),
+            Key::Tab => {}
             Key::Text(n) if numbers => {
                 let at = n.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
                 let Some(id) = at.and_then(|n| digits.get(n)) else { return false };
@@ -507,12 +532,7 @@ fn face(cx: &Ctx, i: &Item, is_sub: bool, is_open: bool) -> El {
     let quiet = if i.destructive || marked { ink } else { t.muted_foreground };
     let round = if marked && cx.style == Style::Menubar { radius::XS } else { radius::SM };
     let gap = if is_sub && cx.style != Style::Dropdown { 0. } else { 8. };
-    let mut lead = row().center_y().gap(gap);
-    lead = match &i.lead {
-        Some(Lead::Icon(icon)) => lead.child(glyph(icon, 16., quiet)),
-        Some(Lead::El(e)) => lead.child(e.clone().a11y_hidden()),
-        None => lead,
-    };
+    let mut lead = row().center_y().gap(gap).children(i.lead(quiet, 16.));
     let ink = if is_open { lit } else { ink };
     lead = lead.child(text(i.label.clone()).font(text_sm(weight::REGULAR)).color(ink).group_color(lit).a11y_hidden());
     let mut e = row()
