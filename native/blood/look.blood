@@ -23,8 +23,11 @@ pub struct Kit {
 pub fn Kit.focused(k: Kit, id: ui.Id) -> bool { k.focus == id && k.focus != ui.NO_KEY }
 /// Remember where a control is, because a panel is about to open from it.
 pub fn Kit.watch(mut k: Kit, id: ui.Id) {
-    for a in k.anchors { if a.id == id { return } }
-    k.anchors.push(Anchor { id, rect: .None })
+    if !k.watches(id) { k.anchors.push(Anchor { id, rect: .None }) }
+}
+pub fn Kit.watches(k: Kit, id: ui.Id) -> bool {
+    for a in k.anchors { if a.id == id { return true } }
+    false
 }
 pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
     for a in k.anchors { if a.id == id { return a.rect } }
