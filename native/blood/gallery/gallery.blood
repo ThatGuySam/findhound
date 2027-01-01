@@ -128,6 +128,7 @@ pub fn window(mut s: State, w: f32, h: f32, move play: recall.look.Play) -> u8 n
     if !sh.is_open() { return 2u8 }
     defer sh.close()
     let scene = ui.Scene.new<Msg>(w, h)
+    for i in 0..3 { s.display.faces.push(sh.upload_image(recall.gallery.display.portrait(i), 80, 80)) }
     if s.kit.still { scene.prefer(.Reduced) }
     let ev = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     let open = true
