@@ -1,16 +1,119 @@
-/// Gallery page: Layout.
+/// Gallery page: scroll areas, resizable panels, direction and sidebars.
 namespace recall.gallery.layout
 
 @derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+pub enum Msg {
+    Press
+    Tags(recall.shadcn.ScrollMsg)
+    Shots(recall.shadcn.ScrollMsg)
+    Grid(recall.shadcn.ScrollMsg)
+    /// One of the lines between panels.
+    Line(u64, recall.shadcn.ResizeMsg)
+}
+pub struct State {
+    tags: recall.shadcn.ScrollState = recall.shadcn.ScrollState {}
+    shots: recall.shadcn.ScrollState = recall.shadcn.ScrollState {}
+    grid: recall.shadcn.ScrollState = recall.shadcn.ScrollState { x: 60.0, y: 90.0 }
+    lines: [recall.shadcn.ResizeState; 4] = [recall.shadcn.ResizeState {}, recall.shadcn.ResizeState { at: 0.25 }, recall.shadcn.ResizeState { at: 0.25 }, recall.shadcn.ResizeState { at: 0.4 }]
+}
+const TAGS: recall.shadcn.ScrollSpec = recall.shadcn.ScrollSpec { size: ui.Size { w: 190.0, h: 286.0 }, content: ui.Size { w: 190.0, h: 1897.0 } }
+const SHOTS: recall.shadcn.ScrollSpec = recall.shadcn.ScrollSpec { size: ui.Size { w: 300.0, h: 220.0 }, content: ui.Size { w: 648.0, h: 220.0 } }
+const GRID: recall.shadcn.ScrollSpec = recall.shadcn.ScrollSpec { size: ui.Size { w: 200.0, h: 220.0 }, content: ui.Size { w: 480.0, h: 480.0 } }
+/// The pair side by side, the one in its second panel, the one below each other, and the one with a grip.
+fn panels(i: u64, s: State) -> recall.shadcn.ResizeSpec {
+    match i {
+        0 => recall.shadcn.ResizeSpec { size: ui.Size { w: 300.0, h: 200.0 } }
+        1 => { let (_, b) = panels(0, s).parts(s.lines[0]); recall.shadcn.ResizeSpec { size: b, down: true } }
+        2 => recall.shadcn.ResizeSpec { size: ui.Size { w: 160.0, h: 200.0 }, down: true, grip: true }
+        _ => recall.shadcn.ResizeSpec { size: ui.Size { w: 240.0, h: 200.0 }, grip: true }
+    }
+}
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+    recall.gallery.section(mut v, k, "Scroll area", "Down, across and both") { mut v => areas(mut v, k, t, s) }
+    recall.gallery.section(mut v, k, "Resizable", "Nested, and with a grip in both directions") { mut v =>
+        frame(mut v, t, "nested") { mut v =>
+            recall.shadcn.resizable(mut v, k, t, "one", "Width of the first panel", panels(0, s), s.lines[0], |m| .Line(0, m), { mut v => named(mut v, t, "One") }, { mut v =>
+                recall.shadcn.resizable(mut v, k, t, "two", "Height of the second panel", panels(1, s), s.lines[1], |m| .Line(1, m), { mut v => named(mut v, t, "Two") }, { mut v => named(mut v, t, "Three") })
+            })
+        }
+        frame(mut v, t, "down") { mut v =>
+            recall.shadcn.resizable(mut v, k, t, "one", "Height of the header", panels(2, s), s.lines[2], |m| .Line(2, m), { mut v => named(mut v, t, "Header") }, { mut v => named(mut v, t, "Content") })
+        }
+        frame(mut v, t, "grip") { mut v =>
+            recall.shadcn.resizable(mut v, k, t, "one", "Width of the sidebar", panels(3, s), s.lines[3], |m| .Line(3, m), { mut v => named(mut v, t, "Sidebar") }, { mut v => named(mut v, t, "Content") })
+        }
+    }
+    recall.gallery.section(mut v, k, "Direction", "Left to right, and right to left") { mut v =>
+        way(mut v, k, t, "ltr", .LeftToRight, ["Basic item", "A simple item with a title and a description.", "Action", "Your profile has been verified."])
+        way(mut v, k, t, "rtl", .RightToLeft, ["פריט בסיסי", "פריט פשוט עם כותרת ותיאור.", "פעולה", "הפרופיל שלך אומת."])
+    }
+}
+@inline
+fn frame(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { w: .Hug, pad: ui.Insets.all(1.0), style: v.style(ui.Style { border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.LG }) }) { mut v => body(mut v) }
+}
+fn named(mut v: ui.View<Msg>, t: recall.shadcn.Theme, text: str) {
+    v.col("name", ui.Box { h: .Fill, justify: .Center }) { mut v => recall.shadcn.para(mut v, "text", text, 16.0, ui.FACE_SEMIBOLD, 24.0, t.foreground, .Fill, .Center) }
+}
+fn areas(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+    frame(mut v, t, "tags") { mut v =>
+        recall.shadcn.scroll_area(mut v, k, t, "area", "Tags", TAGS, s.tags, |m| .Tags(m)) { mut v =>
+            v.col("list", ui.Box { pad: ui.Insets.all(16.0) }) { mut v =>
+                recall.shadcn.para(mut v, "title", "Tags", 14.0, ui.FACE_MEDIUM, 14.0, t.foreground)
+                v.spacer("below", .Fill, .Fixed(16.0))
+                for i in 0..50 {
+                    recall.shadcn.para(mut v, "tag${i}", "v1.2.0-beta.${50 - i}", 14.0, ui.FACE_REGULAR, 20.0, t.foreground)
+                    v.col("under${i}", ui.Box { pad: ui.Insets.xy(0.0, 8.0) }) { mut v => if i < 49 { recall.shadcn.separator(mut v, t, "line") } }
+                }
+            }
+        }
+    }
+    frame(mut v, t, "shots") { mut v =>
+        recall.shadcn.scroll_area(mut v, k, t, "area", "Pictures", SHOTS, s.shots, |m| .Shots(m)) { mut v =>
+            v.row("list", ui.Box { pad: ui.Insets.all(16.0), gap: 16.0 }) { mut v =>
+                for (name, tint) in [("Dunes", 0xfde68au32), ("Harbor", 0xa5d8ffu32), ("Meadow", 0xbbf7d0u32), ("Dusk", 0xe9d5ffu32)] {
+                    v.col(name, ui.Box { w: .Fixed(142.0), gap: 8.0 }) { mut v =>
+                        v.rect("picture", ui.Box { h: .Fixed(150.0), style: v.style(ui.Style { bg: .Some(recall.look.rgb(tint)), radius: recall.shadcn.MD }) })
+                        recall.shadcn.para(mut v, "name", name, 12.0, ui.FACE_REGULAR, 16.0, t.muted_foreground)
+                    }
+                }
+            }
+        }
+    }
+    frame(mut v, t, "grid") { mut v =>
+        recall.shadcn.scroll_area(mut v, k, t, "area", "Numbers", GRID, s.grid, |m| .Grid(m)) { mut v =>
+            for y in 1..11 {
+                v.row("row${y}", ui.Box {}) { mut v =>
+                    for x in 1..11 { v.col("x${x}", ui.Box { w: .Fixed(48.0), h: .Fixed(48.0), justify: .Center }) { mut v => recall.shadcn.para(mut v, "n", "${x * y}", 14.0, ui.FACE_REGULAR, 20.0, t.muted_foreground, .Fill, .Center) } }
+                }
+            }
+        }
+    }
+}
+/// The same two items in either direction.
+fn way(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: str, direction: ui.Direction, words: [str; 4]) {
+    v.col(key, ui.Box { w: .Fixed(360.0), gap: 12.0, style: v.style(ui.Style { direction }) }) { mut v =>
+        recall.shadcn.item(mut v, k, t, "basic", words[0], recall.shadcn.ItemSpec { variant: .Outline }, .None) { mut v, move t =>
+            recall.shadcn.item_content(mut v, t, words[0], words[1])
+            recall.shadcn.button(mut v, k, t, "action", words[2], recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press)
+        }
+        recall.shadcn.item(mut v, k, t, "verified", words[3], recall.shadcn.ItemSpec { variant: .Outline, small: true }, .Some(.Press)) { mut v, move t =>
+            recall.shadcn.item_media(mut v) { mut v => recall.look.lucide(mut v, "icon", .BadgeCheck, 20.0, t.foreground) }
+            recall.shadcn.item_content(mut v, t, words[3], "")
+            recall.look.lucide(mut v, "go", if direction == .RightToLeft { .ChevronLeft } else { .ChevronRight }, 16.0, t.foreground)
+        }
+    }
 }
 /// Panels that lie above the page.
 pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn on(mut _k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Press => {}
+        .Tags(m) => s.tags.on(TAGS, m)
+        .Shots(m) => s.shots.on(SHOTS, m)
+        .Grid(m) => s.grid.on(GRID, m)
+        .Line(i, m) => { let spec = panels(i, s); s.lines[i].on(spec, m) }
+    }
 }
