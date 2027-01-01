@@ -874,7 +874,7 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui
     }
     0u8
 }
-fn found(path: str) -> bool needs { std.sys.Fs } {
+fn exists(path: str) -> bool needs { std.sys.Fs } {
     let _ = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => return false }
     true
 }
@@ -882,7 +882,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     let home = std.sys.Env.var("HOME") ?? ""
     // The second place of each pair is where things were before the new name.
     let support = "${home}/Library/Application Support"
-    let process = std.sys.command(if found("${home}/findhound/target/release/finder.d") { "${home}/findhound/target/release/finder" } else { "${support}/Recall/target/release/finder" })
+    let process = std.sys.command(if exists("${home}/findhound/target/release/finder.d") { "${home}/findhound/target/release/finder" } else { "${support}/Recall/target/release/finder" })
     std.sys.arg(mut process, "palette")
     std.sys.arg(mut process, "--retry")
     let child = try { std.sys.spawn_io(process, std.sys.SpawnOptions.piped())? } catch {
@@ -916,7 +916,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     } else if (std.sys.Env.var("FINDHOUND_LOADS") ?? "") == "1" {
         if !test_loading(mut s, mut child) { code = 8u8 }
     } else {
-        code = provide { ui.WindowHost } { window(mut s, mut child, if found("${support}/Recall/local/icons/index.txt") { "${support}/Recall/local/icons" } else { "${support}/Findhound/icons" }) }
+        code = provide { ui.WindowHost } { window(mut s, mut child, if exists("${support}/Recall/local/icons/index.txt") { "${support}/Recall/local/icons" } else { "${support}/Findhound/icons" }) }
     }
     child.close_stdin()
     let _ = try child.wait()
