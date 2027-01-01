@@ -18,6 +18,8 @@ pub enum Msg {
     Finder(ui.Id)
     FinderMsg(recall.shadcn.CommandMsg)
     FinderClose
+    Nav(recall.shadcn.NavMsg)
+    NavGo
 }
 pub struct State {
     drop: recall.shadcn.Menu = recall.shadcn.Menu {}
@@ -39,6 +41,7 @@ pub struct State {
     finder: recall.shadcn.Panel = recall.shadcn.Panel {}
     sought: recall.shadcn.Command = recall.shadcn.Command {}
     framework: Option<u64> = .None
+    nav: recall.shadcn.NavMenu = recall.shadcn.NavMenu {}
 }
 fn item(move label: str, move shortcut: str) -> recall.shadcn.MenuItem { recall.shadcn.MenuItem { label: move label, shortcut: move shortcut } }
 fn account() -> Vec<recall.shadcn.MenuItem> {
@@ -158,6 +161,44 @@ fn commands() -> Vec<recall.shadcn.MenuItem> {
         recall.shadcn.MenuItem { label: "Settings", icon: .Some(.Settings), shortcut: "⌘S", id: 6 }
     ]
 }
+const NAV: [recall.shadcn.NavItem; 6] = [
+    recall.shadcn.NavItem { label: "Home", width: 500.0 }, recall.shadcn.NavItem { label: "Components", width: 600.0 }, recall.shadcn.NavItem { label: "Docs" }
+    recall.shadcn.NavItem { label: "List", width: 300.0 }, recall.shadcn.NavItem { label: "Simple", width: 200.0 }, recall.shadcn.NavItem { label: "With Icon", width: 200.0 }
+]
+fn place(move title: str, move description: str) -> recall.shadcn.NavLink { recall.shadcn.NavLink { title: move title, description: move description } }
+fn places(item: u64) -> Vec<recall.shadcn.NavLink> {
+    match item {
+        0 => [place("Introduction", "Components you can use again, built with Blood."), place("Installation", "How to install it and structure your app."), place("Typography", "Styles for headings, paragraphs, lists and more.")]
+        1 => [
+            place("Alert Dialog", "A question over the window that has to be answered."), place("Hover Card", "Shows what is behind a link.")
+            place("Progress", "Shows how much of a task is done, mostly as a bar."), place("Scroll area", "Shows a part of something long.")
+            place("Tabs", "Pages in one place, of which one shows at a time."), place("Tooltip", "Tells what a control does when it is pointed at.")
+        ]
+        3 => [place("Components", "Browse all components in the library."), place("Documentation", "Learn how to use the library."), place("Blog", "Read our latest blog posts.")]
+        4 => [recall.shadcn.NavLink { title: "Components", active: true }, place("Documentation", ""), place("Blocks", "")]
+        _ => [recall.shadcn.NavLink { title: "Backlog", icon: .Some(.CircleAlert) }, recall.shadcn.NavLink { title: "To Do", icon: .Some(.Circle) }, recall.shadcn.NavLink { title: "Done", icon: .Some(.CircleCheck) }]
+    }
+}
+fn nav_page(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, item: u64) {
+    let links = places(item)
+    if item == 1 {
+        for line in 0..3 {
+            v.row_ix(line, ui.Box { gap: 8.0, pad: ui.Insets { top: if line > 0 { 8.0 } else { 0.0 } } }) { mut v =>
+                for i in line * 2..line * 2 + 2 { v.col("half${i}", ui.Box { w: .Fixed(296.0) }) { mut v => recall.shadcn.nav_link(mut v, k, t, "link", links[i], .NavGo) } }
+            }
+        }
+        return
+    }
+    v.row("parts", ui.Box { gap: 8.0 }) { mut v =>
+        if item == 0 {
+            v.col("card", ui.Box { w: .Fixed(211.0), h: .Fill, justify: .End, gap: 8.0, pad: ui.Insets.all(24.0), style: v.style(ui.Style { overlay: true, bg: .Some(t.accent), radius: recall.shadcn.MD }) }) { mut v =>
+                recall.look.words(mut v, "title", "Findhound", recall.shadcn.font(18.0, ui.FACE_MEDIUM), t.foreground)
+                recall.shadcn.lines(mut v, "about", "Finds what you said, wherever you said it.", 14.0, 17.5, ui.FACE_REGULAR, t.muted_foreground)
+            }
+        }
+        v.col("links", ui.Box { gap: if item == 0 { 8.0 } else { 0.0 } }) { mut v => for i in 0..links.len() { recall.shadcn.nav_link(mut v, k, t, "link${i}", links[i], .NavGo) } }
+    }
+}
 const FRAMEWORKS: [str; 5] = ["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]
 /// `chosen` gets a check, for a list that doesn't do that itself.
 fn frameworks(chosen: Option<u64>) -> Vec<recall.shadcn.MenuItem> {
@@ -231,6 +272,7 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
         recall.shadcn.button(mut v, k, t, "palette", "Open dialog", recall.shadcn.ButtonSpec { variant: .Outline }, .Palette(id))
         v.key(.Char { ch: 106 }, ui.Mods { cmd: true }, .Palette(id))
     }
+    recall.gallery.section(mut v, k, "Navigation menu", "") { mut v => recall.shadcn.navigation_menu(mut v, k, t, "nav", s.nav, NAV, { move m => .Nav(move m) }, { _i => .NavGo }) }
     recall.gallery.section(mut v, k, "Every kind of item", "") { mut v =>
         still(mut v, t, "icons", icons(), 0)
         still(mut v, t, "danger", icons(), 4)
@@ -255,6 +297,7 @@ pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     recall.shadcn.menu(mut v, k, t, "context", s.context, page_menu(s), recall.shadcn.MenuSpec { width: 208.0, ..recall.shadcn.CONTEXT }) { move m => .Context(move m) }
     recall.shadcn.menubar_menus(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) }
     recall.shadcn.select(mut v, k, t, "select", s.select, options(s.which), s.chosen[s.which], s.which == 2 || s.which == 4) { move m => .Pick(s.which, move m) }
+    recall.shadcn.navigation_panel(mut v, k, t, "nav", s.nav, NAV, { move m => .Nav(move m) }) { mut v, move t, i => nav_page(mut v, k, t, i) }
     for i in 0..s.combos.len() { recall.shadcn.combobox_list(mut v, k, t, "list${i}", s.combos[i], combo_items(i), "No items found.") { move m => .Combo(i, move m) } }
     recall.shadcn.popover(mut v, k, t, "finder", s.finder, recall.shadcn.PopoverSpec { align: .Start, width: 200.0, pad: 0.0 }, .FinderClose) { mut v, move t =>
         recall.shadcn.command(mut v, k, t, "command", s.sought, frameworks(s.framework), recall.shadcn.CommandSpec { hint: "Search framework...", empty: "No framework found.", framed: false }) { move m => .FinderMsg(move m) }
@@ -306,6 +349,12 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
             let out = s.sought.on(mut k, frameworks(.None), move m, mut cmds)
             if out is .Some(_) { s.framework = if out == s.framework { .None } else { out }; s.finder.close(mut k, mut cmds) }
         }
+        .Nav(m) => {
+            let child: ui.Cmds<recall.shadcn.NavMsg> = ui.Cmds.new()
+            s.nav.on(mut k, m, mut child)
+            recall.look.relay(mut cmds, move child, |move m| { .Nav(move m) })
+        }
+        .NavGo => s.nav.close(mut k, mut cmds)
         .FinderClose => s.finder.close(mut k, mut cmds)
     }
 }

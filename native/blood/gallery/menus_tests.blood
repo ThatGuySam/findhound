@@ -266,3 +266,42 @@ test "a command over the window takes the keys, and Tab skips its items" {
     t.click(items.index(2))
     assert t.s.menus.ran == "Search Emoji" && !t.s.menus.palette.open && t.scene.focused() == open
 }
+test "the navigation menu opens under the pointer, and goes along to the next item" {
+    let t = Stage.new("menus", 1300.0)
+    let list = body("Navigation menu").child("nav")
+    t.point(list.child("item0"))
+    t.rest(90)
+    assert !t.s.menus.nav.open
+    t.rest(300)
+    assert t.s.menus.nav.open && t.s.menus.nav.at == 0
+    t.point(list.child("item1"))
+    assert t.s.menus.nav.open && t.s.menus.nav.at == 1
+    t.rest(300)
+    // Into the panel, where it stays open.
+    t.point(ui.key("root").child("page").child("nav").child("place").child("panel").child("view"))
+    t.rest(600)
+    assert t.s.menus.nav.open
+    t.point(body("Select").child("select0"))
+    t.rest(300)
+    assert !t.s.menus.nav.open
+    // A click closes what the pointer opened, and it stays closed.
+    t.point(list.child("item0"))
+    t.rest(300)
+    t.click(list.child("item0"))
+    t.rest(600)
+    assert !t.s.menus.nav.open
+}
+test "the navigation menu opened with the keyboard takes the focus and gives it back" {
+    let t = Stage.new("menus", 1300.0)
+    let item = body("Navigation menu").child("nav").child("item4")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: item }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    let first = t.scene.focused()
+    assert t.s.menus.nav.open && first != item
+    for _ in 0..3 { t.press(.Tab) }
+    assert t.scene.focused() == first
+    t.press(.Escape)
+    assert !t.s.menus.nav.open && t.scene.focused() == item
+}

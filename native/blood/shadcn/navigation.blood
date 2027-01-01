@@ -1,0 +1,179 @@
+/// Navigation menu: a row of links and triggers. All triggers share one panel, which changes its size.
+namespace recall.shadcn
+
+/// A trigger, or with a `width` of 0 a plain link.
+pub struct NavItem {
+    label: str
+    /// The width of what is in its panel.
+    width: f32 = 0.0
+}
+/// The caller keeps one.
+pub struct NavMenu {
+    open: bool = false
+    /// The item that is open or was last, and the one before it.
+    at: u64 = 0
+    was: u64 = 0
+    /// Goes up when the panel goes from one item to another.
+    moves: u64 = 0
+    /// It opened with the keyboard, so it has the focus.
+    keys: bool = false
+    list: ui.Id = ui.NO_KEY
+    over: Option<u64> = .None
+    /// Closed with a click, so it stays closed until the pointer comes back.
+    shut: Option<u64> = .None
+    turn: u64 = 0
+}
+/// `list` is the menu's own id.
+@derive(Copy, Eq, Show)
+pub enum NavMsg {
+    Over { item: u64, list: ui.Id }
+    Off
+    Inside
+    Press { item: u64, list: ui.Id }
+    Open { item: u64, list: ui.Id, turn: u64 }
+    Shut(u64)
+    Close
+}
+fn nav_trigger(list: ui.Id, item: u64) -> ui.Id { list.child("item${item}") }
+/// Call from `on`.
+pub fn NavMenu.on(mut m: NavMenu, mut k: recall.look.Kit, msg: NavMsg, mut cmds: ui.Cmds<NavMsg>) {
+    match msg {
+        .Over { item, list } => {
+            m.turn += 1
+            m.over = .Some(item)
+            if m.shut == .Some(item) { return }
+            if m.open { m.show(mut k, item, list) } else { cmds.after(std.time.millis(200), .Open { item, list, turn: m.turn }) }
+        }
+        .Off => {
+            m.turn += 1
+            m.over = .None
+            m.shut = .None
+            if !m.keys { cmds.after(std.time.millis(150), .Shut(m.turn)) }
+        }
+        .Inside => { m.turn += 1; m.over = .Some(m.at) }
+        .Press { item, list } => {
+            m.turn += 1
+            if m.open && m.at == item { m.shut = .Some(item); m.close(mut k, mut cmds); return }
+            m.show(mut k, item, list)
+            m.keys = k.focused(nav_trigger(list, item))
+            if m.keys { k.enter(nav_trigger(list, item)) }
+        }
+        .Open { item, list, turn } => { if turn == m.turn { m.show(mut k, item, list) } }
+        .Shut(turn) => { if turn == m.turn { m.close(mut k, mut cmds) } }
+        .Close => m.close(mut k, mut cmds)
+    }
+}
+fn NavMenu.show(mut m: NavMenu, mut k: recall.look.Kit, item: u64, list: ui.Id) {
+    k.watch(list)
+    k.measure(nav_trigger(list, item).child("panel"))
+    if m.open && m.at != item { m.was = m.at; m.moves += 1 } else if !m.open { m.was = item }
+    m.open = true
+    m.keys = false
+    m.at = item
+    m.list = list
+}
+/// Call it too when a link in the panel was pressed.
+pub fn NavMenu.close<Msg>(mut m: NavMenu, mut k: recall.look.Kit, mut cmds: ui.Cmds<Msg>) {
+    if m.open && m.keys { k.give_back(nav_trigger(m.list, m.at), mut cmds) }
+    m.open = false
+    m.keys = false
+}
+/// `go` is for the plain links.
+pub fn navigation_menu<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, m: NavMenu, items: [NavItem], send: |move NavMsg| -> Msg, go: |u64| -> Msg) {
+    let list = v.scope_id().child(key)
+    v.row(key, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+        for i in 0..items.len() {
+            let name = "item${i}"
+            let id = v.scope_id().child(name)
+            let panel = items[i].width > 0.0
+            let open = m.open && m.at == i && panel
+            let hot = hover(mut v, id, name, k.focused(id))
+            let rest: f32 = if open { 0.5 } else { 0.0 }
+            v.stack(name, ui.Box { w: .Hug, h: .Fixed(36.0), style: v.style(ui.Style { bg: .Some(t.fade(t.accent, rest + (1.0 - rest) * hot)), radius: MD }) }) { mut v =>
+                v.on_click(if panel { send(.Press { item: i, list }) } else { go(i) })
+                v.describe_label(items[i].label)
+                if panel {
+                    v.describe(if open { ui.EXPANDED } else { 0u8 }, "")
+                    if !open { v.on_key(.Down, ui.Mods {}, send(.Press { item: i, list })) }
+                }
+                ring(mut v, k, t, id, MD)
+                v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+                    recall.look.words(mut v, "label", items[i].label, font(14.0, ui.FACE_MEDIUM), t.foreground)
+                    if panel {
+                        let turned = recall.look.glide(mut v, "${name}.turn", open, 300.0, .Standard)
+                        v.col("more", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { top: 2.0 } }) { mut v => recall.look.lucide(mut v, "icon", .ChevronDown, 12.0, t.foreground, 180.0 * turned) }
+                    }
+                }
+            }
+            if panel { nav_feel(mut v, m.over == .Some(i), send(.Over { item: i, list }), send(.Off)) }
+        }
+    }
+}
+fn nav_feel<Msg>(mut v: ui.View<Msg>, here: bool, move over: Msg, move off: Msg) {
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e =>
+        match e.kind { .Move => if here { .Pass } else { .Send(move over) }, .Leave => .Send(move off), _ => .Pass }
+    }
+}
+/// The panel. Draw it at the end of the window's root. `body` draws what is in item `i`.
+pub fn navigation_panel<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, m: NavMenu, items: [NavItem], send: |move NavMsg| -> Msg, body: |mut ui.View<Msg>, move Theme, u64| -> ()) {
+    let t = t.on(t.card)
+    let link = nav_trigger(m.list, m.at).child("panel")
+    // Without motion when it opens, and 200 ms from one item to the next.
+    let ms: f32 = if m.was == m.at { 1.0 } else { 200.0 }
+    let known = k.anchor(link)
+    let high = recall.look.move_to(mut v, "${key}.high", if known is .Some(r) { r.h + 2.0 } else { 100.0 }, ms, .Ease)
+    let wide = recall.look.move_to(mut v, "${key}.wide", if m.at < items.len() { items[m.at].width + 20.0 } else { 100.0 }, ms, .Ease)
+    // 0 when the panel starts for another item, 1 when it is there.
+    let moved = 1.0 - std.f32.clamp(m.moves.to_f32() - recall.look.move_to(mut v, "${key}.moves", m.moves.to_f32(), 200.0, .Ease), 0.0, 1.0)
+    let place = recall.look.Place { width: wide, height: high, gap: 6.0, slide: 0.0, from: if m.open { 0.9 } else { 0.95 } }
+    recall.look.float(mut v, k, key, m.list, m.open, place, if m.keys { .Some(send(.Close)) } else { .None }) { mut v =>
+        let look = v.style(shadow(.Sm, ui.Style { overlay: true, clip_children: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: MD }))
+        v.stack("view", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: look }) { mut v =>
+            let side: f32 = if m.at > m.was { 1.0 } else { 0.0 - 1.0 }
+            if m.was != m.at && moved < 0.99 { nav_content(mut v, t, m, items, m.was, 0.0 - 208.0 * side * moved, 1.0 - moved, body) }
+            nav_content(mut v, t, m, items, m.at, if m.was == m.at { 0.0 } else { 208.0 * side * (1.0 - moved) }, if m.was == m.at { 1.0 } else { moved }, body)
+        }
+        if m.open {
+            v.key(.Escape, ui.Mods {}, send(.Close))
+            nav_feel(mut v, m.over == .Some(m.at), send(.Inside), send(.Off))
+            v.decorative()
+        }
+    }
+}
+fn nav_content<Msg: std.Storable>(mut v: ui.View<Msg>, t: Theme, m: NavMenu, items: [NavItem], i: u64, x: f32, shown: f32, body: |mut ui.View<Msg>, move Theme, u64| -> ()) {
+    if i >= items.len() { return }
+    let width = items[i].width + 18.0
+    let look = v.style(ui.Style { overlay: true, blocks_input: false, opacity: shown, group_opacity: shown < 1.0 })
+    // Lined up with the end of a box that is too small, it sticks out at the left.
+    let pad = ui.Insets { left: 1.0 + std.f32.max(0.0, x), top: 1.0 }
+    v.col_ix(i, ui.Box { w: .Fixed(width + 1.0 + x), h: .Fixed(2000.0), align: if x < 0.0 { .End } else { .Start }, pad, style: look }) { mut v =>
+        let link = v.style(ui.Style { overlay: true, blocks_input: false, focus_for: nav_trigger(m.list, i).child("panel") })
+        v.col("content", ui.Box { w: .Fixed(width), pad: ui.Insets { left: 8.0, top: 8.0, bottom: 8.0, right: 10.0 }, style: link }) { mut v => body(mut v, t.on(t.background), i) }
+    }
+}
+/// A link in the panel: a title, and under it a description, or before it an icon.
+pub struct NavLink {
+    title: str
+    description: str = ""
+    icon: Option<recall.lucide.Icon> = .None
+    /// The page that is open now.
+    active: bool = false
+}
+pub fn nav_link<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, l: NavLink, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key, k.focused(id))
+    let rest: f32 = if l.active { 0.5 } else { 0.0 }
+    v.stack(key, ui.Box { style: v.style(ui.Style { bg: .Some(t.fade(t.accent, rest + (1.0 - rest) * hot)), radius: SM }) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(l.title)
+        ring(mut v, k, t, id, SM, false, true)
+        v.row("face", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.all(8.0) }) { mut v =>
+            if l.icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, t.muted_foreground, 0.0, true) }
+            v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+                let plain = l.description.is_empty()
+                lines(mut v, "title", l.title, 14.0, if plain { 20.0 } else { 14.0 }, if plain { ui.FACE_REGULAR } else { ui.FACE_MEDIUM }, t.foreground)
+                if !plain { lines(mut v, "description", l.description, 14.0, 20.0, ui.FACE_REGULAR, t.muted_foreground) }
+            }
+        }
+    }
+}
