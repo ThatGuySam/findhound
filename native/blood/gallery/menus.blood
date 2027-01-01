@@ -7,10 +7,12 @@ pub enum Msg {
     Context(recall.shadcn.MenuMsg)
     /// A select and which one.
     Pick(u64, recall.shadcn.MenuMsg)
+    Bar(recall.shadcn.BarMsg)
 }
 pub struct State {
     drop: recall.shadcn.Menu = recall.shadcn.Menu {}
     context: recall.shadcn.Menu = recall.shadcn.Menu {}
+    bar: recall.shadcn.Menubar = recall.shadcn.Menubar {}
     bookmarks: bool = true
     urls: bool = false
     person: u64 = 20
@@ -58,6 +60,37 @@ fn page_menu(s: State) -> Vec<recall.shadcn.MenuItem> {
         recall.shadcn.MenuItem { kind: .Label, label: "People", inset: true }
         recall.shadcn.MenuItem { kind: .Radio, label: "Robin Vale", on: s.person == 20, id: 20 }
         recall.shadcn.MenuItem { kind: .Radio, label: "Kim Sorel", on: s.person == 21, id: 21 }
+    ]
+}
+fn bar(s: State) -> Vec<recall.shadcn.BarMenu> {
+    [
+        recall.shadcn.BarMenu { label: "File", items: [
+            item("New Tab", "⌘T"), item("New Window", "⌘N"), recall.shadcn.MenuItem { label: "New Incognito Window", disabled: true }
+            recall.shadcn.menu_line()
+            recall.shadcn.MenuItem { kind: .Sub, label: "Share", items: [item("Email link", ""), item("Messages", ""), item("Notes", "")] }
+            recall.shadcn.menu_line()
+            item("Print...", "⌘P")
+        ] }
+        recall.shadcn.BarMenu { label: "Edit", items: [
+            item("Undo", "⌘Z"), item("Redo", "⇧⌘Z")
+            recall.shadcn.menu_line()
+            recall.shadcn.MenuItem { kind: .Sub, label: "Find", items: [item("Search the web", ""), recall.shadcn.menu_line(), item("Find...", ""), item("Find Next", ""), item("Find Previous", "")] }
+            recall.shadcn.menu_line()
+            item("Cut", ""), item("Copy", ""), item("Paste", "")
+        ] }
+        recall.shadcn.BarMenu { label: "View", items: [
+            recall.shadcn.MenuItem { kind: .Check, label: "Always Show Bookmarks Bar", on: s.bookmarks, id: 10 }
+            recall.shadcn.MenuItem { kind: .Check, label: "Always Show Full URLs", on: s.urls, id: 11 }
+            recall.shadcn.menu_line()
+            recall.shadcn.MenuItem { label: "Reload", shortcut: "⌘R", inset: true }
+            recall.shadcn.MenuItem { label: "Force Reload", shortcut: "⇧⌘R", inset: true, disabled: true }
+        ] }
+        recall.shadcn.BarMenu { label: "Profiles", items: [
+            recall.shadcn.MenuItem { kind: .Radio, label: "Robin", on: s.person == 20, id: 20 }
+            recall.shadcn.MenuItem { kind: .Radio, label: "Kim", on: s.person == 21, id: 21 }
+            recall.shadcn.menu_line()
+            recall.shadcn.MenuItem { label: "Add Profile...", inset: true }
+        ] }
     ]
 }
 fn icons() -> Vec<recall.shadcn.MenuItem> {
@@ -123,11 +156,7 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
             if e.kind is .Down { button, .. } && button == .Right { .Send(.Context(.Spot { from: area, x: e.rect.x + e.x, y: e.rect.y + e.y })) } else { .Pass }
         }
     }
-    recall.gallery.section(mut v, k, "Every kind of item", "") { mut v =>
-        still(mut v, t, "icons", icons(), 0)
-        still(mut v, t, "danger", icons(), 4)
-        still(mut v, t, "page", page_menu(s), 5)
-    }
+    recall.gallery.section(mut v, k, "Menubar", "") { mut v => recall.shadcn.menubar(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) } }
     recall.gallery.section(mut v, k, "Select", "Below its control, with a long list, over its control, small with icons") { mut v =>
         pick(mut v, k, t, s, 0, "Fruit", "Select a fruit", recall.shadcn.SelectSpec { width: 180.0 })
         pick(mut v, k, t, s, 1, "Timezone", "Select a timezone", recall.shadcn.SelectSpec { width: 240.0 })
@@ -141,6 +170,11 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
         recall.shadcn.select_trigger(mut v, k, t, "small", "Small", "", "Small", false, recall.shadcn.SelectSpec { native: true, small: true }, Msg.Drop(.Halt))
         recall.shadcn.select_trigger(mut v, k, t, "native off", "Disabled", "", "Disabled", false, recall.shadcn.SelectSpec { native: true, disabled: true }, Msg.Drop(.Halt))
         recall.shadcn.select_trigger(mut v, k, t, "native wrong", "Invalid", "", "Invalid", false, recall.shadcn.SelectSpec { native: true, invalid: true }, Msg.Drop(.Halt))
+    }
+    recall.gallery.section(mut v, k, "Every kind of item", "") { mut v =>
+        still(mut v, t, "icons", icons(), 0)
+        still(mut v, t, "danger", icons(), 4)
+        still(mut v, t, "page", page_menu(s), 5)
     }
 }
 fn dashes(mut v: ui.View<Msg>, size: ui.Size, ink: ui.Color) {
@@ -156,6 +190,7 @@ pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
     recall.shadcn.menu(mut v, k, t, "drop", s.drop, account(), recall.shadcn.MenuSpec { width: 224.0 }) { move m => .Drop(move m) }
     recall.shadcn.menu(mut v, k, t, "context", s.context, page_menu(s), recall.shadcn.MenuSpec { width: 208.0, ..recall.shadcn.CONTEXT }) { move m => .Context(move m) }
+    recall.shadcn.menubar_menus(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) }
     recall.shadcn.select(mut v, k, t, "select", s.select, options(s.which), s.chosen[s.which], s.which == 2 || s.which == 4) { move m => .Pick(s.which, move m) }
 }
 pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
@@ -171,12 +206,20 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
         .Context(m) => {
             let items = page_menu(s)
             let chosen = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Context(move m) }) { mut c => s.context.on(mut k, items, m, mut c) }
-            match chosen {
-                .Some(10) => { s.bookmarks = !s.bookmarks }
-                .Some(11) => { s.urls = !s.urls }
-                .Some(id) if id >= 20 => { s.person = id }
-                _ => {}
-            }
+            s.choose(chosen)
         }
+        .Bar(m) => {
+            let menus = bar(s)
+            let chosen = cmds.scope(|move m: recall.shadcn.BarMsg| -> Msg { .Bar(move m) }) { mut c => s.bar.on(mut k, menus, m, mut c) }
+            s.choose(chosen)
+        }
+    }
+}
+fn State.choose(mut s: State, chosen: Option<u64>) {
+    match chosen {
+        .Some(10) => { s.bookmarks = !s.bookmarks }
+        .Some(11) => { s.urls = !s.urls }
+        .Some(id) if id >= 20 => { s.person = id }
+        _ => {}
     }
 }
