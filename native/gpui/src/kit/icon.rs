@@ -38,6 +38,7 @@ icons! {
     Bluetooth => "bluetooth",
     Bold => "bold",
     Bookmark => "bookmark",
+    BookmarkFilled => "bookmark-filled",
     Bot => "bot",
     Brain => "brain",
     Building2 => "building-2",
