@@ -153,7 +153,11 @@ struct SettingsView: View {
                     Label {
                         Text(option)
                     } icon: {
-                        if let image = model.icons.app(row.icon(i)) { image } else { Image(systemName: "globe") }
+                        if let image = model.icons.app(row.icon(i)) {
+                            image
+                        } else if !row.icon(i).isEmpty {
+                            Image(systemName: "globe")
+                        }
                     }
                     .tag(option)
                 }

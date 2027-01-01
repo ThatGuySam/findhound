@@ -16,7 +16,15 @@ struct FindhoundApp: App {
         .defaultSize(width: 760, height: 600)
         .defaultPosition(UnitPoint(x: 0.5, y: 0.3))
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                Button("New Chat with Results") {
+                    if let app = model.chatApps.first, let background = model.background {
+                        model.start(app, with: background)
+                    }
+                }
+                .keyboardShortcut("n")
+                .disabled(model.chatApps.isEmpty || model.background == nil)
+            }
             CommandMenu("Search") {
                 Button("Find") { SearchField.focus() }.keyboardShortcut("f")
                 Button("Recent Searches") { model.showRecent(at: MainView.recent) }.keyboardShortcut("y")

@@ -39,6 +39,11 @@ final class Icons {
         images[name].map { Image(decorative: $0, scale: 3) }
     }
 
+    /// The same for a menu.
+    func picture(_ name: String) -> NSImage? {
+        images[name].map { NSImage(cgImage: $0, size: NSSize(width: 24, height: 20)) }
+    }
+
     /// Only the app itself, 20 by 20 points.
     func app(_ name: String) -> Image? {
         images[name]?.cropping(to: CGRect(x: 6, y: 0, width: 60, height: 60))

@@ -70,6 +70,14 @@ extension Model {
                 self?.open(number: number, row: row, action: i)
             })
         }
+        if item.readable && !chatApps.isEmpty {
+            let apps = chatApps.map { app in
+                ShadMenu.Entry.item(app.name, image: icons.image(app.icon)) { [weak self] in
+                    self?.start(app, with: Background(number: number, rows: [row]))
+                }
+            }
+            entries += [.separator, .item("New chat about this in", children: apps)]
+        }
         if item.readable && preview == nil {
             entries += [
                 .separator,

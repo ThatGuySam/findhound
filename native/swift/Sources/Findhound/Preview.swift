@@ -172,6 +172,7 @@ struct PreviewPane: View {
     let model: Model
     let preview: Preview
     @Environment(\.look) private var look
+    private static let ask = Anchor()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -215,6 +216,9 @@ struct PreviewPane: View {
                     ) { model.open(preview, action: n) }
                 }
             }
+            AskButtons(
+                model: model, background: Background(number: preview.number, rows: [preview.row]),
+                label: "Ask about it in", anchor: Self.ask)
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)

@@ -13,10 +13,13 @@ import SwiftUI
         app.appearance = NSAppearance(named: env["RECALL_LOOK"] == "light" ? .aqua : .darkAqua)
         let model = Model(query: env["RECALL_QUERY"] ?? "")
         let page = env["RECALL_VIEW"] == "settings"
+        let kit = env["RECALL_VIEW"] == "kit"
         let sides = (env["RECALL_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
         let usual = page ? NSSize(width: 500, height: 640) : NSSize(width: 760, height: 600)
         let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : usual
-        let window = page
+        let window = kit
+            ? window(ShadGallery(), size: size, tall: false)
+            : page
             ? window(SettingsView(model: model), size: size, tall: false)
             : window(MainView(model: model), size: size, tall: true)
         let host = window.contentView!
@@ -38,6 +41,17 @@ import SwiftUI
         if let row = env["RECALL_HOVER"].flatMap(Int.init) {
             model.hovered = row
             model.pointing = true
+        }
+        if env["RECALL_FILLING"] != nil { model.filling = true }
+        // A menu of the shadcn look. The standard ones are windows of their own.
+        if env["RECALL_MENU"] == "actions" { Footer.openActions(model) }
+        if env["RECALL_MENU"] == "ask", let background = model.background {
+            for _ in 0..<200 where model.chatApps.isEmpty { settle(0.05) }
+            model.askMenu(background, at: Footer.ask)
+        }
+        if env["RECALL_REACH"] != nil {
+            for _ in 0..<200 where model.chatApps.isEmpty { settle(0.05) }
+            model.reaching = model.background
         }
         // The label of a button, with its middle in points from the window's top left.
         if let label = env["RECALL_LABEL"]?.split(separator: ",", maxSplits: 2), label.count == 3,

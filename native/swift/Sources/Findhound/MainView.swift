@@ -225,6 +225,8 @@ struct Row: View {
     private var item: Item { model.hits.indices.contains(i) ? model.hits[i] : Item() }
     private var picked: Bool { model.picked == i }
     private var over: Bool { model.showsHover && model.hovered == i }
+    /// Goes along when the button under the pointer is pressed.
+    private var reached: Bool { model.reaching?.number == model.now.number && model.reaching?.rows.contains(i) == true }
 
     /// Room for four buttons. It is always kept free, so a title never changes length.
     private var buttons: CGFloat { 4 * look.button + 3 * 2 }
@@ -253,6 +255,11 @@ struct Row: View {
         .padding(.horizontal, 10)
         .frame(height: item.excerpt.isEmpty ? Layout.row : Layout.tall)
         .background(picked ? look.picked : over ? look.hover : .clear, in: .soft(look.corner))
+        .overlay {
+            RoundedRectangle.soft(look.corner)
+                .strokeBorder(look.bar.opacity(reached ? 0.7 : 0), lineWidth: 1.5)
+                .animation(look.fade, value: reached)
+        }
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { model.hovered = i } else if model.hovered == i { model.hovered = nil }
@@ -267,6 +274,14 @@ struct Row: View {
             }
             ForEach(Array(item.actions.enumerated()), id: \.offset) { n, action in
                 Button(action.title(for: item)) { model.open(number: number, row: i, action: n) }
+            }
+            if item.readable && !model.chatApps.isEmpty {
+                Divider()
+                Menu("New Chat About This In") {
+                    ForEach(model.chatApps) { app in
+                        Button(app.name) { model.start(app, with: Background(number: number, rows: [i])) }
+                    }
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -358,11 +373,24 @@ struct Footer: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(count).fontWeight(.regular).foregroundStyle(look.quiet).monospacedDigit()
-            Spacer()
+            Text(count).fontWeight(.regular).foregroundStyle(look.quiet).monospacedDigit().fixedSize()
+            if model.filling {
+                HStack(spacing: 6) {
+                    if look.shad { ShadSpinner(size: 12) } else { ProgressView().controlSize(.mini) }
+                    Text("Still reading").fontWeight(.regular).foregroundStyle(look.quiet).fixedSize()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let background = model.background {
+                AskButtons(model: model, background: background, anchor: Self.ask, main: true)
+            }
+            Spacer(minLength: 0)
             if model.phase == .results, !model.firstRead, let item = model.current {
-                ForEach(Array(item.actions.prefix(2).enumerated()), id: \.offset) { i, action in
-                    hint(action.short(for: item), keys: i == 0 ? ["↩"] : ["⌥", "↩"]) { model.enter(i) }
+                // A narrow window leaves out the second one, and then the first.
+                ViewThatFits(in: .horizontal) {
+                    hints(item, 2)
+                    hints(item, 1)
+                    Color.clear.frame(width: 0, height: 0)
                 }
                 hint("Actions", keys: ["⌘", "K"]) { Self.openActions(model) }
                     .background(AnchorView(anchor: Self.actions))
@@ -374,6 +402,15 @@ struct Footer: View {
         .frame(height: 40)
     }
 
+    private func hints(_ item: Item, _ count: Int) -> some View {
+        HStack(spacing: 14) {
+            ForEach(Array(item.actions.prefix(count).enumerated()), id: \.offset) { i, action in
+                hint(action.short(for: item), keys: i == 0 ? ["↩"] : ["⌥", "↩"]) { model.enter(i) }.fixedSize()
+            }
+        }
+    }
+
+    static let ask = Anchor()
     static let actions = Anchor()
     static func openActions(_ model: Model) {
         if model.look.shad {

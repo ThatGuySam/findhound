@@ -71,6 +71,16 @@ final class Model {
     @ObservationIgnored var reading: Process?
     @ObservationIgnored var following: Task<Void, Never>?
     private(set) var iconsLoaded = 0
+    /// Where a new chat can start, in the order to show them. See Handoff.swift.
+    var chatApps = SavedApps.load() {
+        didSet { if chatApps != oldValue { SavedApps.save(chatApps) } }
+    }
+    /// The app that is being opened with a new chat.
+    var starting: String?
+    /// More conversations are still being added to a new index.
+    var filling = false
+    /// What the pointed at button would hand over.
+    var reaching: Background?
 
     @ObservationIgnored var offset: CGFloat = 0
     @ObservationIgnored var listFrame = CGRect.zero
@@ -95,6 +105,7 @@ final class Model {
         engine.search(query, within: 0.25) { reply in
             MainActor.assumeIsolated { self.receive(reply, for: query) }
         }
+        loadChatApps()
     }
 
     private static func look(_ kit: String) -> Look {
@@ -179,6 +190,7 @@ final class Model {
         } else {
             next.layout = Layout(next.hits, grouped: blank)
         }
+        if firstRead && !reading && !next.hits.isEmpty { fill() }
         shownQuery = asked
         now = next
         picked = 0
@@ -215,6 +227,22 @@ final class Model {
         }
     }
     @ObservationIgnored private var looking: Task<Void, Never>?
+
+    /// The first results are there, and the rest follow for a minute or two.
+    private func fill() {
+        filling = true
+        engine.ask("reading") { reply in
+            let going = reply?.hasPrefix("1") == true
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if going { return DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { self.fill() } } }
+                    self.filling = false
+                    // Show the rest, unless someone is already using the list.
+                    if self.picked == 0, self.offset < 1, self.preview == nil { self.search() }
+                }
+            }
+        }
+    }
 
     // MARK: Keys
 
