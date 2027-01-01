@@ -7,9 +7,13 @@ pub enum Look { Swift, Shadcn }
 pub fn Look.named(name: str) -> Look { if name == "shadcn" { .Shadcn } else { .Swift } }
 
 /// A control that opened something, and where it was last.
-pub struct Anchor { id: ui.Id, rect: Option<ui.Rect> }
+pub struct Anchor { id: ui.Id, rect: Option<ui.Rect>, tip: bool = false }
 /// A list whose place is watched: how far it is scrolled, how far it can be, and what to do next.
 pub struct Roll { id: ui.Id, at: f32 = 0.0, most: f32 = 0.0, by: f32 = 0.0, row: ui.Id = ui.NO_KEY }
+
+/// Which control shows its tooltip, and the one under the pointer since when.
+@derive(Copy)
+pub struct Tip { id: ui.Id = ui.NO_KEY, over: ui.Id = ui.NO_KEY, since: u64 = 0, warm: u64 = 0, focus: ui.Id = ui.NO_KEY }
 
 /// Passed to every component.
 pub struct Kit {
@@ -22,13 +26,15 @@ pub struct Kit {
     focus_size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
     anchors: Vec<Anchor> = []
     rolls: Vec<Roll> = []
-    /// Gets focus back after a click, so it shows no ring.
-    quiet: ui.Id = ui.NO_KEY
+    tip: Tip = Tip {}
+    /// Gets focus back from a panel, so it shows no tooltip. After a click it shows no ring either.
+    back: ui.Id = ui.NO_KEY
+    quiet: bool = false
 }
 pub fn Kit.focused(k: Kit, id: ui.Id) -> bool { k.focus == id && k.focus != ui.NO_KEY }
 /// Remember where a control is, because a panel is about to open from it.
 pub fn Kit.watch(mut k: Kit, id: ui.Id) {
-    for a in k.anchors { if a.id == id { return } }
+    for a in mut k.anchors { if a.id == id { a.tip = false; return } }
     k.anchors.push(Anchor { id, rect: .None })
 }
 /// Let a panel open from a spot instead of a control, such as where the pointer is. `id` can be any
@@ -39,7 +45,8 @@ pub fn Kit.pin(mut k: Kit, id: ui.Id, at: ui.Rect) {
 }
 /// Give focus back to the control that a panel opened from. The ring only shows if it did before.
 pub fn Kit.give_back<Msg>(mut k: Kit, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
-    k.quiet = if k.focused(id) { ui.NO_KEY } else { id }
+    k.back = id
+    k.quiet = !k.focused(id)
     cmds.focus(id)
 }
 fn roll_of(mut k: Kit, list: ui.Id) -> u64 {
@@ -61,14 +68,13 @@ pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
 }
 /// Call before each draw. Notes what has focus and where the watched controls are.
 pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
-    if k.quiet != ui.NO_KEY {
-        if scene.focused() == k.quiet { scene.eph.pointer_focus = true }
-        k.quiet = ui.NO_KEY
-    }
+    if k.quiet && scene.focused() == k.back { scene.eph.pointer_focus = true }
+    k.quiet = false
     let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
     let size = ui.Size { w: 0.0, h: 0.0 }
     if focus != ui.NO_KEY && scene.rect_of(focus) is .Some(r) { size = ui.Size { w: r.w, h: r.h } }
     let changed = focus != k.focus || size != k.focus_size
+    if tooltips(mut scene, mut k, focus) { changed = true }
     k.focus = focus
     k.focus_size = size
     for i in 0..k.anchors.len() {
@@ -78,6 +84,34 @@ pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
     }
     for i in 0..k.rolls.len() { if turn(mut scene, mut k.rolls[i]) { changed = true } }
     if changed { scene.invalidate() }
+}
+/// A tooltip shows after 250 ms, or at once when the last one is not gone for longer than 300 ms, or
+/// when the keyboard reaches its control. A press hides it until the pointer comes back.
+fn tooltips<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit, focus: ui.Id) -> bool {
+    let (was, over, now) = (k.tip.id, scene.hovered(), scene.now_ns)
+    if over != k.tip.over {
+        // Most controls have no tooltip. Those that do link its panel to themselves.
+        if was != ui.NO_KEY { for st in scene.slab.v.decl.styles { if st.focus_for == was { k.tip.warm = now + 300000000 } } }
+        k.tip.over = over
+        k.tip.since = now
+        k.tip.id = ui.NO_KEY
+    }
+    if focus != k.focus { k.tip.id = if focus == k.back { ui.NO_KEY } else { focus }; k.back = ui.NO_KEY }
+    // A quick click is over before this sees it, but it moved the focus.
+    let clicked = scene.focused() != k.tip.focus && focus == ui.NO_KEY
+    k.tip.focus = scene.focused()
+    if scene.pressed() != ui.NO_KEY || clicked { k.tip.id = ui.NO_KEY; k.tip.since = 0xffffffffffffffffu64 }
+    let waits = over != ui.NO_KEY && k.tip.id != over && k.tip.since <= now
+    if waits && (now >= k.tip.since + 250000000 || now < k.tip.warm) { k.tip.id = over }
+    if k.tip.id != ui.NO_KEY && k.anchor(k.tip.id) is .None {
+        // Only the last few are kept, for tooltips that still fade out.
+        let tips: u64 = 0
+        let first = k.anchors.len()
+        for i in 0..k.anchors.len() { if k.anchors[i].tip { tips += 1; if i < first { first = i } } }
+        if tips > 3 { let _ = try { k.anchors.remove(first)? } catch { std.NotFound { .. } => Anchor { id: ui.NO_KEY, rect: .None } } }
+        k.anchors.push(Anchor { id: k.tip.id, rect: .None, tip: true })
+    }
+    waits || was != k.tip.id
 }
 fn turn<Msg>(mut scene: ui.Scene<Msg>, mut r: Roll) -> bool {
     let .Some(range) = scene.scroll_range_of(r.id) else { return false }
@@ -300,15 +334,8 @@ pub struct Place {
     slide: f32 = 8.0
     out: f32 = 150.0
 }
-/// A panel next to the control it opened from. Draw it at the end of the window's root, since
-/// a scroll view cuts off everything in it. `on` has to watch the control when it opens.
-/// With `dismiss`, a click elsewhere or Escape sends that, and nothing below gets clicks.
-@inline
-pub fn float<Msg: std.Clone>(mut v: ui.View<Msg>, k: Kit, key: str, from: ui.Id, open: bool, place: Place, move dismiss: Option<Msg>, body: |mut ui.View<Msg>| -> ()) {
-    let shown = glide(mut v, "${key}.open", open, if open { std.f32.max(place.ms, 20.0) } else { place.out }, .Ease)
-    if open && place.ms <= 0.0 { shown = 1.0 }
-    if !open && shown < 0.01 { return }
-    let .Some(at) = k.anchor(from) else { return }
+/// The side a panel ends up on, and its top left corner.
+pub fn settle<Msg>(mut v: ui.View<Msg>, at: ui.Rect, place: Place) -> (Side, f32, f32) {
     let (vw, vh) = (v.width(), v.height())
     let side = match place.side {
         .Below => if at.y + at.h + place.gap + place.height > vh - 8.0 && at.y > vh - at.y - at.h { Side.Above } else { Side.Below }
@@ -329,7 +356,21 @@ pub fn float<Msg: std.Clone>(mut v: ui.View<Msg>, k: Kit, key: str, from: ui.Id,
     let y = if side == .Below { at.y + at.h + place.gap } else if beside {
         let start = if place.align == .Center { at.y + (at.h - place.height) / 2.0 } else if place.align == .End { at.y + at.h - place.height } else { at.y }
         std.f32.max(8.0, std.f32.min(start + place.shift, vh - 8.0 - place.height))
-    } else { 0.0 }
+    } else { at.y - place.gap - place.height }
+    (side, x, y)
+}
+/// A panel next to the control it opened from. Draw it at the end of the window's root, since
+/// a scroll view cuts off everything in it. `on` has to watch the control when it opens.
+/// With `dismiss`, a click elsewhere or Escape sends that, and nothing below gets clicks.
+@inline
+pub fn float<Msg: std.Clone>(mut v: ui.View<Msg>, k: Kit, key: str, from: ui.Id, open: bool, place: Place, move dismiss: Option<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    let shown = glide(mut v, "${key}.open", open, if open { std.f32.max(place.ms, 20.0) } else { place.out }, .Ease)
+    if open && place.ms <= 0.0 { shown = 1.0 }
+    if !open && shown < 0.01 { return }
+    let .Some(at) = k.anchor(from) else { return }
+    let vh = v.height()
+    let (side, x, y) = settle(mut v, at, place)
+    let beside = side == .Right || side == .Left
     // It slides in from the control, and only shrinks and fades on its way out.
     let away = if open { place.slide * (1.0 - shown) } else { 0.0 }
     let (dx, dy): (f32, f32) = match side { .Below => (0.0, 0.0 - away), .Above => (0.0, away), .Right => (0.0 - away, 0.0), .Left => (away, 0.0) }
