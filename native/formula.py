@@ -37,6 +37,8 @@ class {name} < Formula
     <<~EOS
       Open the app and put it in Applications. Do this after an upgrade too:
         {command} app
+      If that isn't found, or an older copy answers, this always runs the new one:
+        #{{opt_bin}}/{command} app
       Or search from the terminal:
         {command} refresh
         {command} search calendar import
