@@ -2,8 +2,8 @@
 namespace recall.gallery.data
 
 @derive(Eq, Show)
-pub enum Msg { Press }
-pub struct State { presses: u64 = 0 }
+pub enum Msg { Press, Table(recall.shadcn.TableMsg) }
+pub struct State { presses: u64 = 0, table: recall.shadcn.TableState = recall.shadcn.TableState {} }
 /// The page itself.
 pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
@@ -11,6 +11,64 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     recall.gallery.section(mut v, k, "Item", "Default, outline, muted, links and sizes") { mut v => items(mut v, k, t) }
     recall.gallery.section(mut v, k, "Item group, and items with a header and footer", "") { mut v => groups(mut v, k, t) }
     recall.gallery.section(mut v, k, "Empty", "Plain, outline and background") { mut v => empties(mut v, k, t) }
+    recall.gallery.section(mut v, k, "Table", "The first row is selected") { mut v => table(mut v, t) }
+    recall.gallery.section(mut v, k, "Data table", "Sort, filter, select, hide columns and turn pages") { mut v =>
+        v.col("table", ui.Box { w: .Fixed(700.0) }) { mut v =>
+            v.scope("data", |move m: recall.shadcn.TableMsg| -> Msg { .Table(move m) }) { mut v => recall.shadcn.data_table(mut v, k, t, payments(), s.table) }
+        }
+    }
+}
+fn table(mut v: ui.View<Msg>, t: recall.shadcn.Theme) {
+    let rows: [[str; 4]; 5] = [
+        ["INV001", "Paid", "Credit card", "$250.00"]
+        ["INV002", "Pending", "PayPal", "$150.00"]
+        ["INV003", "Unpaid", "Bank transfer", "$350.00"]
+        ["INV004", "Paid", "Credit card", "$450.00"]
+        ["INV005", "Paid", "PayPal", "$550.00"]
+    ]
+    let first = recall.shadcn.CellSpec { w: .Fixed(100.0), strong: true }
+    let right = recall.shadcn.CellSpec { right: true }
+    v.col("table", ui.Box { w: .Fixed(560.0) }) { mut v =>
+        recall.shadcn.table_head(mut v, t, "head") { mut v =>
+            recall.shadcn.table_cell(mut v, t, "a", "Invoice", first)
+            recall.shadcn.table_cell(mut v, t, "b", "Status", recall.shadcn.CellSpec { strong: true })
+            recall.shadcn.table_cell(mut v, t, "c", "Method", recall.shadcn.CellSpec { strong: true })
+            recall.shadcn.table_cell(mut v, t, "d", "Amount", recall.shadcn.CellSpec { right: true, strong: true })
+        }
+        for i in 0..5 {
+            recall.shadcn.table_row(mut v, t, rows[i][0], recall.shadcn.RowSpec { selected: i == 0, last: i == 4 }) { mut v, move t =>
+                recall.shadcn.table_cell(mut v, t, "a", rows[i][0], first)
+                recall.shadcn.table_cell(mut v, t, "b", rows[i][1], recall.shadcn.CellSpec {})
+                recall.shadcn.table_cell(mut v, t, "c", rows[i][2], recall.shadcn.CellSpec {})
+                recall.shadcn.table_cell(mut v, t, "d", rows[i][3], right)
+            }
+        }
+        recall.shadcn.table_footer(mut v, t, "footer") { mut v, move t =>
+            recall.shadcn.table_cell(mut v, t, "total", "Total", recall.shadcn.CellSpec { strong: true })
+            recall.shadcn.table_cell(mut v, t, "sum", "$1,750.00", recall.shadcn.CellSpec { right: true, strong: true })
+        }
+        recall.shadcn.table_caption(mut v, t, "A list of recent invoices.")
+    }
+}
+/// Made-up payments.
+fn payments() -> recall.shadcn.TableData {
+    let rows: [[str; 3]; 12] = [
+        ["Success", "ken99@example.com", "$316.00"], ["Success", "abe45@example.com", "$242.00"], ["Processing", "monserrat44@example.com", "$837.00"]
+        ["Success", "silas22@example.com", "$874.00"], ["Failed", "carmella@example.com", "$721.00"], ["Pending", "priya7@example.com", "$59.00"]
+        ["Success", "tomas@example.com", "$1,204.00"], ["Processing", "lena81@example.com", "$98.00"], ["Failed", "oduya@example.com", "$460.00"]
+        ["Success", "wren12@example.com", "$33.00"], ["Pending", "bashir@example.com", "$505.00"], ["Success", "yuki30@example.com", "$612.00"]
+    ]
+    let out: Vec<Vec<str>> = []
+    for row in rows { out.push([row[0].clone(), row[1].clone(), row[2].clone()]) }
+    recall.shadcn.TableData {
+        columns: [
+            recall.shadcn.TableColumn { title: "Status", w: .Fixed(140.0) }
+            recall.shadcn.TableColumn { title: "Email", sorts: true }
+            recall.shadcn.TableColumn { title: "Amount", w: .Fixed(140.0), sorts: true, number: true }
+        ]
+        rows: move out, filter: 1, hint: "Filter emails..."
+        actions: ["Copy payment ID", "View customer", "View payment details"]
+    }
 }
 fn cards(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
     recall.shadcn.card(mut v, t, "plain", .Fixed(300.0)) { mut v, move t =>
@@ -108,7 +166,12 @@ fn empties(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
     }
 }
 /// Panels that lie above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Press => { s.presses += 1 } }
+pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+    v.scope("data", |move m: recall.shadcn.TableMsg| -> Msg { .Table(move m) }) { mut v => recall.shadcn.table_menus(mut v, k, recall.shadcn.theme(k.dark), payments(), s.table) }
+}
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Press => { s.presses += 1 }
+        .Table(m) => s.table.on(payments(), mut k, move m, mut cmds)
+    }
 }

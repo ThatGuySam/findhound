@@ -1,0 +1,281 @@
+/// Tables, and a data table that filters, sorts, selects and turns pages.
+namespace recall.shadcn
+
+// Table
+
+@derive(Copy)
+pub struct CellSpec {
+    w: ui.Sizing = .Fill
+    right: bool = false
+    strong: bool = false
+}
+/// The column titles.
+pub fn table_head<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box {}) { mut v =>
+        v.row("cells", ui.Box { h: .Fixed(40.0), align: .Center }) { mut v => body(mut v) }
+        rule(mut v, t, "line")
+    }
+}
+@derive(Copy)
+pub struct RowSpec {
+    selected: bool = false
+    /// The last row has no line below it.
+    last: bool = false
+    /// Drawn as pointed at, such as while its menu is open.
+    hot: bool = false
+}
+/// `body` draws the cells with the theme it gets.
+@inline
+pub fn table_row<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, spec: RowSpec, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    let hot = hover(mut v, v.scope_id().child(key), key, spec.hot)
+    let on = t.on(if spec.selected { t.accent } else { t.fade(t.accent, 0.5 * hot) })
+    v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(on.background) }) }) { mut v =>
+        if spec.selected { v.describe(ui.SELECTED, "") }
+        v.row("cells", ui.Box { min_h: 36.0, align: .Center }) { mut v => body(mut v, on) }
+        if !spec.last { rule(mut v, on, "line") }
+    }
+    // Only things that take input can be pointed at.
+    v.on_input_masked(ui.InputMask.of(.Move)) { move _e => ui.Reply<Msg>.Pass }
+}
+/// A row of totals below the others.
+@inline
+pub fn table_footer<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    let on = t.on(t.fade(t.accent, 0.5))
+    v.col(key, ui.Box { style: v.style(ui.Style { bg: .Some(on.background) }) }) { mut v =>
+        rule(mut v, on, "line")
+        v.row("cells", ui.Box { min_h: 36.0, align: .Center }) { mut v => body(mut v, on) }
+    }
+}
+/// A cell with a word in it.
+pub fn table_cell<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, spec: CellSpec) {
+    v.row(key, ui.Box { w: spec.w, pad: ui.Insets.all(8.0) }) { mut v =>
+        para(mut v, "text", text, 14.0, if spec.strong { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }, 20.0, t.foreground, .Fill, if spec.right { .Right } else { .Left })
+    }
+}
+pub fn table_caption<Msg>(mut v: ui.View<Msg>, t: Theme, text: str) {
+    v.spacer("above", .Fill, .Fixed(16.0))
+    para(mut v, "caption", text, 14.0, ui.FACE_REGULAR, 20.0, t.muted_foreground, .Fill, .Center)
+}
+
+// Data table
+
+/// What a data table shows. Every row has one text per column.
+pub struct TableData {
+    columns: Vec<TableColumn>
+    rows: Vec<Vec<str>>
+    /// The column that the filter field looks in, and the field's hint.
+    filter: u64
+    hint: str
+    /// What a row's menu offers, by its first column.
+    actions: Vec<str>
+}
+pub struct TableColumn {
+    title: str
+    w: ui.Sizing = .Fill
+    /// A click on the title sorts.
+    sorts: bool = false
+    /// Sorts by the digits and lines up on the right.
+    number: bool = false
+}
+@derive(Eq, Show)
+pub enum TableMsg {
+    Filter(str)
+    Sort(u64)
+    Column(u64)
+    Row(u64)
+    AllRows
+    Previous
+    Next
+    /// Open the menu of columns, or of this row.
+    Columns(ui.Id)
+    Menu(u64, ui.Id)
+    Close
+    /// An action of the open row's menu. The caller acts on it.
+    Act(u64)
+}
+const TABLE_PAGE: u64 = 5
+/// Rows and columns are numbers in TableData.
+pub struct TableState {
+    filter: str = ""
+    sort: Option<u64> = .None
+    descending: bool = false
+    hidden: Vec<u64> = []
+    picked: Vec<u64> = []
+    page: u64 = 0
+    /// The row whose menu is open. None is the menu of columns.
+    row: Option<u64> = .None
+    open: ui.Id = ui.NO_KEY
+    last: ui.Id = ui.NO_KEY
+}
+fn has(list: Vec<u64>, x: u64) -> bool {
+    for y in list { if y == x { return true } }
+    false
+}
+fn flip(mut list: Vec<u64>, x: u64) {
+    let rest: Vec<u64> = []
+    for y in list { if y != x { rest.push(y) } }
+    if rest.len() == list.len() { rest.push(x) }
+    list = move rest
+}
+fn lower(text: str) -> str {
+    let out = std.bytes.of_str(text)
+    for i in 0..out.len() { if out[i] >= 65u8 && out[i] <= 90u8 { out[i] += 32u8 } }
+    std.text.from_utf8_lossy(out)
+}
+fn digits(text: str) -> u64 {
+    let n: u64 = 0
+    for b in std.bytes.of_str(text) { if b >= 48u8 && b <= 57u8 { n = n * 10 + (b - 48u8).to_u64() } }
+    n
+}
+/// The rows that match the filter, sorted, over all pages.
+pub fn TableState.matches(s: TableState, d: TableData) -> Vec<u64> {
+    let want = lower(s.filter)
+    let out: Vec<u64> = []
+    for i in 0..d.rows.len() { if lower(d.rows[i][d.filter]).contains(want) { out.push(i) } }
+    if s.sort is .Some(c) {
+        let number = d.columns[c].number
+        out.sort_by { (a: u64, b: u64) -> Ordering =>
+            let (x, y) = if s.descending { (b, a) } else { (a, b) }
+            if number { digits(d.rows[x][c]).cmp(digits(d.rows[y][c])) } else { std.text.cmp(lower(d.rows[x][c]), lower(d.rows[y][c])) }
+        }
+    }
+    move out
+}
+fn page_of(rows: Vec<u64>, page: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in page * TABLE_PAGE..(page + 1) * TABLE_PAGE { if i < rows.len() { out.push(rows[i]) } }
+    move out
+}
+fn TableState.picked_of(s: TableState, rows: Vec<u64>) -> u64 {
+    let n: u64 = 0
+    for i in rows { if has(s.picked, i) { n += 1 } }
+    n
+}
+pub fn TableState.on<Msg>(mut s: TableState, d: TableData, mut k: recall.look.Kit, move msg: TableMsg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Filter(text) => { s.filter = move text; s.page = 0 }
+        .Sort(c) => {
+            s.descending = s.sort == .Some(c) && !s.descending
+            s.sort = .Some(c)
+            s.page = 0
+        }
+        .Column(c) => flip(mut s.hidden, c)
+        .Row(i) => flip(mut s.picked, i)
+        .AllRows => {
+            let rows = page_of(s.matches(d), s.page)
+            let all = s.picked_of(rows) == rows.len()
+            for i in rows { if all || !has(s.picked, i) { flip(mut s.picked, i) } }
+        }
+        .Previous => { if s.page > 0 { s.page -= 1 } }
+        .Next => { if (s.page + 1) * TABLE_PAGE < s.matches(d).len() { s.page += 1 } }
+        .Columns(id) => s.show(mut k, .None, id)
+        .Menu(i, id) => s.show(mut k, .Some(i), id)
+        .Close => { cmds.focus(s.open); s.open = ui.NO_KEY }
+        .Act(_) => { cmds.focus(s.open); s.open = ui.NO_KEY }
+    }
+}
+fn TableState.show(mut s: TableState, mut k: recall.look.Kit, row: Option<u64>, id: ui.Id) { k.watch(id); s.row = row; s.open = id; s.last = id }
+
+/// A plain square to tick. The kit's Checkbox belongs here.
+fn tick<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, on: bool, some: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let lit = on || some
+    let edge = if k.focused(id) { t.ring } else if lit { t.primary } else { t.input }
+    let look = v.style(shadow(.Xs, ui.Style { bg: .Some(if lit { t.primary } else { t.field() }), border_w: 1.0, border: .Some(edge), radius: 4.0 }))
+    v.stack(key, ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), style: look }) { mut v =>
+        v.on_click(move msg)
+        v.describe(if on { ui.CHECKED } else { 0u8 }, "")
+        v.describe_label(label)
+        ring(mut v, k, t, id, 4.0)
+        v.col("mark", ui.Box { pad: ui.Insets.all(1.0) }) { mut v =>
+            if lit { recall.look.lucide(mut v, "icon", if on { .Check } else { .Minus }, 14.0, t.primary_foreground) }
+        }
+    }
+}
+/// The filter, the table and the pages. Put `table_menus` where the page draws its panels.
+pub fn data_table(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: TableData, s: TableState) {
+    let all = s.matches(d)
+    let rows = page_of(all, s.page)
+    v.row("tools", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
+        let id = v.scope_id().child("box").child("filter")
+        let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.field()), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD }))
+        v.stack("box", ui.Box { w: .Fixed(320.0), h: .Fixed(36.0), style: look }) { mut v =>
+            ring(mut v, k, t, id, MD)
+            let text = v.style(ui.Style { bg: .Some(ui.Color.clear()), font: font(14.0, ui.FACE_REGULAR), color: .Some(if s.filter.is_empty() { t.muted_foreground } else { t.foreground }), caret_ink: .Some(t.foreground), pad: ui.Insets.xy(12.0, 0.0) })
+            v.field("filter", d.hint, s.filter, ui.FieldSpec { h: .Fixed(36.0), style: text }, |move text| .Filter(move text))
+        }
+        let columns = v.scope_id().child("columns")
+        button(mut v, k, t, "columns", "Columns", ButtonSpec { variant: .Outline, after: .Some(.ChevronDown), open: s.open == columns }, .Columns(columns))
+    }
+    v.stack("frame", ui.Box { style: v.style(ui.Style { border_w: 1.0, border: .Some(t.border), radius: MD, clip_children: true }) }) { mut v =>
+        v.col("table", ui.Box {}) { mut v =>
+            table_head(mut v, t, "head") { mut v =>
+                let picked = s.picked_of(rows)
+                let every = picked > 0 && picked == rows.len()
+                v.row("all", ui.Box { w: .Fixed(32.0), pad: ui.Insets { left: 8.0 } }) { mut v => tick(mut v, k, t, "tick", "Select all", every, picked > 0, .AllRows) }
+                for c in 0..d.columns.len() {
+                    if has(s.hidden, c) { continue }
+                    let column = d.columns[c]
+                    if column.sorts { sort_button(mut v, k, t, column, c, s) } else { table_cell(mut v, t, "c${c}", column.title, CellSpec { w: column.w, right: column.number, strong: true }) }
+                }
+                v.spacer("menu", .Fixed(48.0), .Fixed(1.0))
+            }
+            for at in 0..rows.len() {
+                let i = rows[at]
+                table_row(mut v, t, "row${i}", RowSpec { selected: has(s.picked, i), last: at + 1 == rows.len(), hot: s.open != ui.NO_KEY && s.row == .Some(i) }) { mut v, move t =>
+                    v.row("pick", ui.Box { w: .Fixed(32.0), pad: ui.Insets { left: 8.0 } }) { mut v => tick(mut v, k, t, "tick", "Select row", has(s.picked, i), false, .Row(i)) }
+                    for c in 0..d.columns.len() {
+                        if has(s.hidden, c) { continue }
+                        let column = d.columns[c]
+                        table_cell(mut v, t, "c${c}", d.rows[i][c], CellSpec { w: column.w, right: column.number, strong: column.number })
+                    }
+                    v.row("menu", ui.Box { w: .Fixed(48.0), pad: ui.Insets.all(8.0) }) { mut v =>
+                        let id = v.scope_id().child("open")
+                        button(mut v, k, t, "open", "Open menu", ButtonSpec { variant: .Ghost, size: .IconSm, icon: .Some(.Ellipsis), open: s.open == id }, .Menu(i, id))
+                    }
+                }
+            }
+            if rows.is_empty() {
+                v.row("none", ui.Box { h: .Fixed(96.0), align: .Center }) { mut v => para(mut v, "text", "No results.", 14.0, ui.FACE_REGULAR, 20.0, t.foreground, .Fill, .Center) }
+            }
+        }
+    }
+    v.row("pages", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
+        para(mut v, "count", "${s.picked_of(all)} of ${all.len()} row(s) selected.", 14.0, ui.FACE_REGULAR, 20.0, t.muted_foreground)
+        button(mut v, k, t, "previous", "Previous", ButtonSpec { variant: .Outline, size: .Sm, disabled: s.page == 0 }, .Previous)
+        button(mut v, k, t, "next", "Next", ButtonSpec { variant: .Outline, size: .Sm, disabled: (s.page + 1) * TABLE_PAGE >= all.len() }, .Next)
+    }
+}
+/// The title of a column that sorts, with an arrow for how.
+fn sort_button(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, column: TableColumn, c: u64, s: TableState) {
+    let icon: recall.lucide.Icon = if s.sort != .Some(c) { .ArrowUpDown } else if s.descending { .ArrowDown } else { .ArrowUp }
+    v.row("c${c}", ui.Box { w: column.w, justify: if column.number { .End } else { .Start } }) { mut v =>
+        button(mut v, k, t, "sort", column.title, ButtonSpec { variant: .Ghost, after: .Some(icon) }, .Sort(c))
+    }
+}
+/// The menus of a data table. Simple lists, where the kit's Dropdown menu belongs.
+pub fn table_menus(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: TableData, s: TableState) {
+    let on = t.on(t.card)
+    let n = if s.row is .Some(_) { d.actions.len() } else { d.columns.len() }
+    recall.look.float(mut v, k, "menu", s.last, s.open != ui.NO_KEY, recall.look.Place { align: .End, width: 180.0, height: n.to_f32() * 32.0 + 10.0 }, .Some(.Close)) { mut v =>
+        let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: false, bg: .Some(on.background), border_w: 1.0, border: .Some(on.border), radius: MD }))
+        v.col("list", ui.Box { style: look, pad: ui.Insets.all(5.0) }) { mut v =>
+            if s.row is .Some(_) {
+                for i in 0..n { menu_line(mut v, k, on, "act${i}", d.actions[i], false, .Act(i)) }
+            } else {
+                for c in 0..n { menu_line(mut v, k, on, "column${c}", d.columns[c].title, !has(s.hidden, c), .Column(c)) }
+            }
+        }
+    }
+}
+fn menu_line(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, key: str, text: str, checked: bool, move msg: TableMsg) {
+    let id = v.scope_id().child(key)
+    let lit = v.hover_within(id) || k.focused(id)
+    let look = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if lit { t.accent } else { t.background }), radius: SM })
+    v.row(key, ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: look }) { mut v =>
+        v.on_click(move msg)
+        v.describe(if checked { ui.CHECKED } else { 0u8 }, "")
+        para(mut v, "text", text, 14.0, ui.FACE_REGULAR, 20.0, t.foreground, .Fill, .Left, true)
+        if checked { recall.look.lucide(mut v, "check", .Check, 16.0, t.foreground, 0.0, true) }
+    }
+}
