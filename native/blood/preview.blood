@@ -357,7 +357,8 @@ fn message(s: State, i: u64, wide: f32, mut v: ui.View<Msg>) {
     let m = s.preview.passage.messages[i]
     if m.skipped > 0 { left_out(s, i, mut v); return }
     let size: f32 = if shadcn(s) { 14.0 } else { 13.0 }
-    let high: f32 = if shadcn(s) { 19.5 } else { 18.5 }
+    // The name of who wrote it, a line of text, and the space between two lines.
+    let (top, high, gap): (f32, f32, f32) = if shadcn(s) { (15.0, 17.0, 2.5) } else { (14.0, 16.0, 2.5) }
     let lines = findhound.prose.lines(mut v, s.preview.texts[i], size, wide - 30.0)
     let who = speaker(s.preview, i)
     let current = i == s.preview.at && m.hit
@@ -368,18 +369,18 @@ fn message(s: State, i: u64, wide: f32, mut v: ui.View<Msg>) {
         let t = findhound.swift.theme(s.kit.dark)
         (t.hover, t.accent, t.mark, t.accent)
     }
-    let height = 14.0 + lines.len().to_f32() * high + (if who.is_empty() { 0.0 } else { 18.0 })
+    let height = 14.0 + lines.len().to_f32() * (high + gap) - gap + (if who.is_empty() { 0.0 } else { top + 3.0 })
     v.row("m${i}", ui.Box { w: .Fixed(wide), h: .Fixed(height), style: v.style(ui.Style { bg: if current { .Some(hover) } else { .None } }) }) { mut v =>
         v.rect("edge", ui.Box { w: .Fixed(3.0), h: .Fixed(height), style: v.style(ui.Style { bg: if current { .Some(bar) } else { .None } }) })
         v.decorative()
         v.col("body", ui.Box { w: .Fixed(wide - 3.0), h: .Fixed(height), gap: 3.0, pad: ui.Insets { left: 13.0, top: 7.0, right: 14.0, bottom: 7.0 } }) { mut v =>
             if !who.is_empty() {
-                v.row("who", ui.Box { h: .Fixed(15.0), gap: 6.0, align: .Center }) { mut v =>
+                v.row("who", ui.Box { h: .Fixed(top), gap: 6.0, align: .Center }) { mut v =>
                     findhound.look.words(mut v, "name", who, if shadcn(s) { ui.Font.sized(12.0, ui.FACE_MEDIUM) } else { ui.Font.sized(11.0, ui.FACE_SEMIBOLD) }, p.ink)
                     if !s.preview.dates[i].is_empty() { findhound.look.words(mut v, "when", s.preview.dates[i], ui.Font.sized(11.0, ui.FACE_REGULAR), p.quiet) }
                 }
             }
-            v.col("text", ui.Box {}) { mut v =>
+            v.col("text", ui.Box { gap }) { mut v =>
                 let inks = findhound.prose.Inks { text: if m.hit { p.ink } else { p.quiet }, faint: findhound.look.mix(p.back, p.soft, 0.6), link, mark }
                 findhound.prose.draw(mut v, s.preview.texts[i], lines, size, high, inks, |to| .Link(to.clone()))
             }

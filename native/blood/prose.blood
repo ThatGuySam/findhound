@@ -360,7 +360,7 @@ pub fn wrap<Msg>(mut v: ui.View<Msg>, text: str, face: Face, size: f32, room: f3
 
 @derive(Copy)
 pub struct Inks { text: ui.Color, faint: ui.Color, link: ui.Color, mark: ui.Color }
-/// The lines, `high` apart. `open` gets the address of a link that was clicked.
+/// The lines, each `high`. `open` gets the address of a link that was clicked.
 pub fn draw<Msg>(mut v: ui.View<Msg>, r: Rich, lines: [Vec<Span>], size: f32, high: f32, inks: Inks, open: |str| -> Msg) {
     for i in 0..lines.len() {
         v.row("line${i}", ui.Box { h: .Fixed(high), align: .Center }) { mut v =>
