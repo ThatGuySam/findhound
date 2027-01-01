@@ -14,3 +14,48 @@ test "a tooltip waits, the next one comes at once, and a press hides it" {
     t.rest(600)
     assert t.s.kit.tip.id == ui.NO_KEY
 }
+fn float_card(key: str) -> ui.Id { ui.key("root").child("page").child(key).child("place").child("panel").child("card") }
+
+test "a popover takes the focus, keeps Tab inside and gives the focus back" {
+    let t = recall.gallery.menus.Stage.new("dialogs")
+    let open = part("Popover and hover card").child("pop1")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    let parts = float_card("pop").child("parts")
+    let first = t.scene.focused()
+    assert first != open && t.scene.focus_visible()
+    t.press(.Tab)
+    assert t.scene.focused() == parts.child("buttons").child("save")
+    t.press(.Tab)
+    t.press(.Tab)
+    assert t.scene.focused() == first
+    t.press(.Escape)
+    assert !t.s.dialogs.pop.open && t.scene.focused() == open
+    t.rest(300)
+    t.click(open)
+    t.rest(300)
+    assert t.s.dialogs.pop.open
+    assert t.scene.focused() == first
+    assert !t.scene.focus_visible()
+    t.scene.input_with(mut t.s, ui.Input.Down { x: 890.0, y: 890.0 }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Up { x: 890.0, y: 890.0 }, recall.gallery.draw, recall.gallery.on)
+    assert !t.s.dialogs.pop.open
+}
+test "a hover card waits, and stays while the pointer is on it" {
+    let t = recall.gallery.menus.Stage.new("dialogs")
+    t.point(part("Popover and hover card").child("card"))
+    t.rest(600)
+    assert !t.s.dialogs.hover.open
+    t.rest(500)
+    assert t.s.dialogs.hover.open
+    t.point(float_card("hover"))
+    t.rest(900)
+    assert t.s.dialogs.hover.open
+    t.scene.input_with(mut t.s, ui.Input.Move { x: 890.0, y: 890.0 }, recall.gallery.draw, recall.gallery.on)
+    t.rest(200)
+    assert t.s.dialogs.hover.open
+    t.rest(300)
+    assert !t.s.dialogs.hover.open
+}

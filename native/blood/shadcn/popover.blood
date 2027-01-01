@@ -52,3 +52,93 @@ fn arrow<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, dx: f32, dy: f32, ink: ui.Col
     }
     v.decorative()
 }
+
+// Popover
+
+/// An open or closed panel, and the control it opened from.
+pub struct Popover { open: bool = false, from: ui.Id = ui.NO_KEY }
+/// Call from `on` when its control is pressed.
+pub fn Popover.toggle<Msg>(mut p: Popover, mut k: recall.look.Kit, from: ui.Id, mut cmds: ui.Cmds<Msg>) {
+    if p.open { p.close(mut k, mut cmds); return }
+    k.watch(from)
+    k.enter(from)
+    p.open = true
+    p.from = from
+}
+pub fn Popover.close<Msg>(mut p: Popover, mut k: recall.look.Kit, mut cmds: ui.Cmds<Msg>) {
+    p.open = false
+    k.give_back(p.from, mut cmds)
+}
+@derive(Copy)
+pub struct PopoverSpec {
+    side: recall.look.Side = .Below
+    align: ui.Align = .Center
+    width: f32 = 288.0
+    /// About how high it is, which decides whether there is room for it.
+    height: f32 = 200.0
+    pad: f32 = 16.0
+}
+/// Draw it at the end of the window's root. A click elsewhere or Escape sends `close`. `body` gets
+/// the theme for things on the panel.
+pub fn popover<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, p: Popover, spec: PopoverSpec, move close: Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    recall.look.float(mut v, k, key, p.from, p.open, popover_place(spec), .Some(move close)) { mut v => popover_card(mut v, t, spec, p.open, body) }
+}
+fn popover_place(s: PopoverSpec) -> recall.look.Place { recall.look.Place { side: s.side, align: s.align, width: s.width, height: s.height } }
+fn popover_card<Msg>(mut v: ui.View<Msg>, t: Theme, spec: PopoverSpec, open: bool, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: open, bg: .Some(t.card), border_w: 1.0, border: .Some(t.on(t.card).border), radius: MD }))
+    v.col("card", ui.Box { w: .Fixed(spec.width), pad: ui.Insets.all(spec.pad + 1.0), style: look }) { mut v => body(mut v, t.on(t.card)) }
+}
+/// A title with a line or two under it.
+pub fn popover_header<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str) {
+    v.col("header", ui.Box { gap: 4.0 }) { mut v =>
+        recall.look.words(mut v, "title", title, font(14.0, ui.FACE_MEDIUM), t.foreground)
+        lines(mut v, "description", description, 14.0, 20.0, ui.FACE_REGULAR, t.muted_foreground)
+    }
+}
+
+// Hover card
+
+/// Opens when the pointer rests on its control, and stays while the pointer is on either.
+pub struct HoverCard { open: bool = false, from: ui.Id = ui.NO_KEY, over: ui.Id = ui.NO_KEY, turn: u64 = 0 }
+@derive(Eq, Show)
+pub enum HoverMsg { Over(ui.Id), Off, Show(u64), Hide(u64), Close }
+pub fn HoverCard.on(mut h: HoverCard, mut k: recall.look.Kit, msg: HoverMsg, mut cmds: ui.Cmds<HoverMsg>) {
+    match msg {
+        .Over(id) => {
+            h.over = id
+            h.turn += 1
+            if !h.open || h.from != id { cmds.after(std.time.millis(700), .Show(h.turn)) }
+        }
+        .Off => {
+            h.over = ui.NO_KEY
+            h.turn += 1
+            cmds.after(std.time.millis(300), .Hide(h.turn))
+        }
+        .Show(turn) => {
+            if turn == h.turn {
+                h.from = h.over
+                h.open = true
+                k.watch(h.from)
+            }
+        }
+        .Hide(turn) => { if turn == h.turn { h.open = false } }
+        .Close => { h.open = false }
+    }
+}
+/// Call right after the control it is about.
+pub fn hover_target<Msg>(mut v: ui.View<Msg>, h: HoverCard, id: ui.Id, send: |move HoverMsg| -> Msg) {
+    let here = h.over == id
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e =>
+        match e.kind { .Move => if here { .Pass } else { .Send(send(.Over(id))) }, .Leave => .Send(send(.Off)), _ => .Pass }
+    }
+}
+/// Draw it at the end of the window's root.
+pub fn hover_card<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, h: HoverCard, spec: PopoverSpec, send: |move HoverMsg| -> Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    recall.look.float(mut v, k, key, h.from, h.open, popover_place(spec), .None) { mut v =>
+        popover_card(mut v, t, spec, h.open, body)
+        if h.open {
+            v.key(.Escape, ui.Mods {}, send(.Close))
+            hover_target(mut v, h, h.from, send)
+        }
+    }
+}

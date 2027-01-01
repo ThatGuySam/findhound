@@ -16,6 +16,7 @@ fn Stage.rest(mut t: Stage, ms: u64) {
         recall.look.follow(mut t.scene, mut t.s.kit)
         t.scene.invalidate()
         let _ = t.scene.step_with(t.s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+        recall.look.hide_focus_ring(mut t.scene)
     }
 }
 fn Stage.press(mut t: Stage, key: ui.KeyIn) {
@@ -36,6 +37,7 @@ fn Stage.click(mut t: Stage, id: ui.Id) {
     t.point(id)
     let at = t.middle(id)
     t.scene.input_with(mut t.s, ui.Input.Down { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
     t.scene.input_with(mut t.s, ui.Input.Up { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
     t.rest(0)
 }

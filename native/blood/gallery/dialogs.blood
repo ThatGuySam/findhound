@@ -2,26 +2,75 @@
 namespace recall.gallery.dialogs
 
 @derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+pub enum Msg {
+    Nothing
+    /// A popover and which one.
+    Pop(u64, ui.Id)
+    PopClose
+    Hover(recall.shadcn.HoverMsg)
+}
+pub struct State {
+    pop: recall.shadcn.Popover = recall.shadcn.Popover {}
+    which: u64 = 0
+    hover: recall.shadcn.HoverCard = recall.shadcn.HoverCard {}
+}
 const SIDES: [recall.look.Side; 4] = [.Above, .Right, .Below, .Left]
 const SIDE_NAMES: [str; 4] = ["Top", "Right", "Bottom", "Left"]
+const POPS: [str; 4] = ["Open popover", "Aligned left", "Right", "Above"]
+const POP_SPECS: [recall.shadcn.PopoverSpec; 4] = [
+    recall.shadcn.PopoverSpec {}, recall.shadcn.PopoverSpec { align: .Start }, recall.shadcn.PopoverSpec { side: .Right }, recall.shadcn.PopoverSpec { side: .Above }
+]
 fn part(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
     recall.gallery.section(mut v, k, "Tooltip", "") { mut v =>
         for i in 0..4 { recall.shadcn.button(mut v, k, t, "tip${i}", SIDE_NAMES[i], recall.shadcn.ButtonSpec { variant: .Outline }, .Nothing) }
         recall.shadcn.button(mut v, k, t, "keys", "Save", recall.shadcn.ButtonSpec { variant: .Outline, size: .IconSm, icon: .Some(.Download) }, .Nothing)
     }
+    recall.gallery.section(mut v, k, "Popover and hover card", "") { mut v =>
+        for i in 0..4 {
+            let key = "pop${i}"
+            let id = v.scope_id().child(key)
+            recall.shadcn.button(mut v, k, t, key, POPS[i], recall.shadcn.ButtonSpec { variant: .Outline, open: s.pop.open && s.which == i }, .Pop(i, id))
+        }
+        let id = v.scope_id().child("card")
+        recall.shadcn.button(mut v, k, t, "card", "@findhound", recall.shadcn.ButtonSpec { variant: .Link }, .Nothing)
+        recall.shadcn.hover_target(mut v, s.hover, id) { move m => .Hover(move m) }
+    }
 }
 /// Panels that lie above the page.
-pub fn float(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
     let tips = part("Tooltip")
     for i in 0..4 { recall.shadcn.tooltip(mut v, k, t, tips.child("tip${i}"), "Add to library", "", recall.shadcn.TooltipSpec { side: SIDES[i] }) }
     recall.shadcn.tooltip(mut v, k, t, tips.child("keys"), "Save Changes", "S")
+    recall.shadcn.popover(mut v, k, t, "pop", s.pop, POP_SPECS[s.which], .PopClose) { mut v, move t =>
+        v.col("parts", ui.Box { gap: 16.0 }) { mut v =>
+            recall.shadcn.popover_header(mut v, t, "Dimensions", "Set the dimensions for the layer.")
+            recall.shadcn.checkbox(mut v, k, t, "ratio", "Keep the proportions", "", .On, recall.shadcn.MarkSpec {}, .Nothing)
+            v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
+                recall.shadcn.button(mut v, k, t, "save", "Save", recall.shadcn.ButtonSpec { size: .Sm, icon: .Some(.Check) }, .PopClose)
+                recall.shadcn.button(mut v, k, t, "cancel", "Cancel", recall.shadcn.ButtonSpec { size: .Sm, variant: .Outline }, .PopClose)
+            }
+        }
+    }
+    recall.shadcn.hover_card(mut v, k, t, "hover", s.hover, recall.shadcn.PopoverSpec { width: 320.0 }, |move m| -> Msg { .Hover(move m) }) { mut v, move t =>
+        v.row("person", ui.Box { gap: 16.0 }) { mut v =>
+            recall.shadcn.avatar(mut v, t, "face", "Findhound", "FH", recall.shadcn.AvatarSpec {})
+            v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+                recall.look.words(mut v, "name", "@findhound", recall.shadcn.font(14.0, ui.FACE_SEMIBOLD), t.foreground)
+                recall.shadcn.lines(mut v, "about", "The launcher that finds what you said, wherever you said it.", 14.0, 20.0, ui.FACE_REGULAR, t.foreground)
+                recall.look.words(mut v, "joined", "Joined December 2021", recall.shadcn.font(12.0, ui.FACE_REGULAR), t.muted_foreground)
+            }
+        }
+    }
 }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Nothing => {}
+        .Pop(which, id) => { s.which = which; s.pop.toggle(mut k, id, mut cmds) }
+        .PopClose => s.pop.close(mut k, mut cmds)
+        .Hover(m) => cmds.scope(|move m: recall.shadcn.HoverMsg| -> Msg { .Hover(move m) }) { mut c => s.hover.on(mut k, m, mut c) }
+    }
 }
