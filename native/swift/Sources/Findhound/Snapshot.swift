@@ -64,7 +64,8 @@ import SwiftUI
             for _ in 0..<200 where model.settings.isEmpty { settle(0.05) }
             if let setting = model.settings.first(where: { $0.id == id }) { model.set(setting, to: "") }
         }
-        settle(page ? 2 : 0.4)
+        // A label waits before it fades in.
+        settle(page ? 2 : env["FINDHOUND_LABEL"] == nil ? 0.4 : 1)
         let view = host.superview ?? host
         let scale = CGFloat(2)
         let image = NSBitmapImageRep(

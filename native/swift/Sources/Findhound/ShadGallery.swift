@@ -52,9 +52,12 @@ struct ShadGallery: View {
 
     private var buttons: some View {
         part("Button") {
-            HStack(spacing: 8) {
-                ForEach(ShadButtonStyle.Variant.allCases, id: \.self) { kind in
-                    Button(kind.rawValue.capitalized) {}.buttonStyle(.shad(kind, .sm))
+            // All six in one row are wider than the column.
+            ForEach([0, 3], id: \.self) { first in
+                HStack(spacing: 8) {
+                    ForEach(ShadButtonStyle.Variant.allCases[first..<first + 3], id: \.self) { kind in
+                        Button(kind.rawValue.capitalized) {}.buttonStyle(.shad(kind, .sm))
+                    }
                 }
             }
             HStack(spacing: 8) {

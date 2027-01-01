@@ -142,7 +142,8 @@ struct ShadBadge<Icon: View>: View {
         .padding(.horizontal, 8)
         .frame(height: height)
         .background(fill, in: .capsule)
-        .overlay { if variant == .outline { Capsule().strokeBorder(Shad.border) } }
+        // A continuous capsule draws short straight lines beside its round ends.
+        .overlay { if variant == .outline { Capsule(style: .circular).strokeBorder(Shad.border) } }
         .onHover { over = $0 }
         .fixedSize()
     }
