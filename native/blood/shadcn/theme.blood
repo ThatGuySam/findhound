@@ -72,11 +72,11 @@ pub fn shadow(s: Shadow, style: ui.Style) -> ui.Style {
     ui.Style { shadow_blur: blur, shadow_dy: dy, shadow_alpha: recall.look.black(alpha), ..style }
 }
 /// The ring around a control that the keyboard reached. The control has to be a stack that does
-/// not clip, with this as its first child.
-pub fn ring<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, radius: f32, invalid: bool = false, overlay: bool = false) {
+/// not clip, with this as its first child. `size` is for a mark that is only part of its control.
+pub fn ring<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, radius: f32, invalid: bool = false, overlay: bool = false, size: Option<ui.Size> = .None, radii: Option<ui.CornerRadii> = .None) {
     if !k.focused(id) { return }
     let ink = if invalid { t.fade(t.destructive, if t.dark { 0.4 } else { 0.2 }) } else { t.fade(t.ring, 0.5) }
-    recall.look.outline(mut v, "ring", k.focus_size, radius, 0.0, 3.0, ink, overlay)
+    recall.look.outline(mut v, "ring", size ?? k.focus_size, radius, 0.0, 3.0, ink, overlay, radii)
 }
 /// How far the hover colors have come in, as Tailwind's transition-colors does it.
 pub fn hover<Msg>(mut v: ui.View<Msg>, id: ui.Id, key: str, on: bool = false, disabled: bool = false) -> f32 {

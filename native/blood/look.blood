@@ -204,26 +204,30 @@ pub fn cut<Msg>(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str
 // Drawing
 
 /// An outline around a rounded box of this size, `gap` outside its edge. It takes no room, but
-/// has to be a child of a stack, which puts it at the box's top left corner.
-pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, gap: f32, width: f32, ink: ui.Color, overlay: bool = false) {
+/// has to be a child of a stack, which puts it at the box's top left corner. `radii` is for
+/// boxes whose corners differ.
+pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, gap: f32, width: f32, ink: ui.Color, overlay: bool = false, radii: Option<ui.CornerRadii> = .None) {
     let look = v.style(ui.Style { overlay, blocks_input: false })
     v.canvas_static_styled(key, ui.Size { w: 0.0, h: 0.0 }, look) { mut c =>
         let out = gap + width / 2.0
-        let half = if size.w < size.h { size.w / 2.0 } else { size.h / 2.0 }
-        let round = if radius < half { radius } else { half }
-        let r = round + out
+        let half = std.f32.min(size.w, size.h) / 2.0
+        let corners = radii ?? ui.CornerRadii.new(radius, radius, radius, radius)
+        let tl = std.f32.min(corners.tl, half) + out
+        let tr = std.f32.min(corners.tr, half) + out
+        let br = std.f32.min(corners.br, half) + out
+        let bl = std.f32.min(corners.bl, half) + out
         let (l, t) = (0.0 - out, 0.0 - out)
         let (right, b) = (size.w + out, size.h + out)
         let st = ui.canvas.StrokeStyle { width, ink }
-        c.line(ui.canvas.Pt.new(l + r, t), ui.canvas.Pt.new(right - r, t), st)
-        c.line(ui.canvas.Pt.new(l + r, b), ui.canvas.Pt.new(right - r, b), st)
-        c.line(ui.canvas.Pt.new(l, t + r), ui.canvas.Pt.new(l, b - r), st)
-        c.line(ui.canvas.Pt.new(right, t + r), ui.canvas.Pt.new(right, b - r), st)
+        c.line(ui.canvas.Pt.new(l + tl, t), ui.canvas.Pt.new(right - tr, t), st)
+        c.line(ui.canvas.Pt.new(l + bl, b), ui.canvas.Pt.new(right - br, b), st)
+        c.line(ui.canvas.Pt.new(l, t + tl), ui.canvas.Pt.new(l, b - bl), st)
+        c.line(ui.canvas.Pt.new(right, t + tr), ui.canvas.Pt.new(right, b - br), st)
         let q: f32 = 1.5707964
-        c.arc(ui.canvas.Pt.new(right - r, b - r), r, 0.0, q, st)
-        c.arc(ui.canvas.Pt.new(l + r, b - r), r, q, 2.0 * q, st)
-        c.arc(ui.canvas.Pt.new(l + r, t + r), r, 2.0 * q, 3.0 * q, st)
-        c.arc(ui.canvas.Pt.new(right - r, t + r), r, 3.0 * q, 4.0 * q, st)
+        c.arc(ui.canvas.Pt.new(right - br, b - br), br, 0.0, q, st)
+        c.arc(ui.canvas.Pt.new(l + bl, b - bl), bl, q, 2.0 * q, st)
+        c.arc(ui.canvas.Pt.new(l + tl, t + tl), tl, 2.0 * q, 3.0 * q, st)
+        c.arc(ui.canvas.Pt.new(right - tr, t + tr), tr, 3.0 * q, 4.0 * q, st)
     }
     v.decorative()
 }
