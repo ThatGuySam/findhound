@@ -54,24 +54,11 @@ fn State.email_errors(s: State) -> [str; 2] {
     [if text.contains("@") { "" } else { "An address has an @." }, if text.contains(".") { "" } else { "The part after the @ needs a dot." }]
 }
 fn State.notes_error(s: State) -> str { if s.areas[4].text.len > 100 { "Notes can have 100 characters." } else { "" } }
+fn State.check(s: State, i: u64) -> recall.shadcn.Check { if s.ticks[i] { .On } else { .Off } }
 
 fn sheet<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) { v.col("sheet", ui.Box { w: .Fixed(WIDE), gap: 24.0 }) { mut v => body(mut v) } }
 fn write(w: Text, move text: str) -> Msg { .Write(w, move text) }
 fn icon(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str, name: recall.lucide.Icon) { recall.look.lucide(mut v, key, name, 16.0, t.muted_foreground) }
-/// Stand-ins for the checkbox and radio button of another page.
-fn control(mut v: ui.View<Msg>, t: recall.shadcn.Theme, on: bool, radio: bool) {
-    let fill = if on && !radio { t.primary } else { t.field() }
-    let look = v.style(ui.Style { bg: .Some(fill), border_w: 1.0, border: .Some(if on && !radio { t.primary } else { t.input }), radius: if radio { 8.0 } else { 4.0 } })
-    v.row("mark", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), align: .Center, justify: .Center, style: look }) { mut v =>
-        if on && radio { v.rect("dot", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: v.style(ui.Style { bg: .Some(t.primary), radius: 4.0 }) }) }
-        if on && !radio { recall.look.lucide(mut v, "check", .Check, 14.0, t.primary_foreground) }
-    }
-    v.decorative()
-}
-fn key_cap(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str) {
-    let look = v.style(ui.Style { bg: .Some(t.accent), radius: 5.0 })
-    v.row(key, ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), align: .Center, justify: .Center, style: look }) { mut v => recall.look.words(mut v, "key", key, recall.shadcn.font(12.0, ui.FACE_MEDIUM), t.muted_foreground) }
-}
 fn ghost(size: recall.shadcn.Size, name: Option<recall.lucide.Icon>) -> recall.shadcn.ButtonSpec { recall.shadcn.ButtonSpec { variant: .Ghost, size, icon: name, inner: true } }
 
 /// The page itself.
@@ -144,7 +131,7 @@ fn groups(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<M
         }
         recall.shadcn.input_group(mut v, k, t, "user", "User", false, frame) { mut v =>
             recall.shadcn.input(mut v, k, on, "text", "User", "Type to search...", s.text(.User), recall.shadcn.InputSpec { left: 12.0, ..both }, { move x => write(.User, move x) })
-            recall.shadcn.addon(mut v, k, on, "keys", recall.shadcn.AddonSpec { side: .End, nudge: recall.shadcn.NUDGE_KEY }, .Focus(text_in(here, "user"))) { mut v => v.row("caps", ui.Box { w: .Hug, gap: 4.0 }) { mut v => key_cap(mut v, t, "⌘"); key_cap(mut v, t, "K") } }
+            recall.shadcn.addon(mut v, k, on, "keys", recall.shadcn.AddonSpec { side: .End, nudge: recall.shadcn.NUDGE_KEY }, .Focus(text_in(here, "user"))) { mut v => recall.shadcn.kbd_group(mut v, t, "caps", ["⌘", "K"], recall.shadcn.KbdSpec {}) }
             recall.shadcn.addon(mut v, k, on, "go", with_button, .Focus(text_in(here, "user"))) { mut v => recall.shadcn.button(mut v, k, on, "go", "Search", recall.shadcn.ButtonSpec { variant: .Secondary, size: .Xs, inner: true }, .Nothing) }
         }
         recall.shadcn.input_group(mut v, k, t, "card", "Card", false, recall.shadcn.InputSpec { invalid: true }) { mut v =>
@@ -228,24 +215,11 @@ fn fields(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<M
         recall.shadcn.field_set(mut v, t, "show", "Show these items on the desktop", "Select the items you want to show.", recall.shadcn.SetSpec { small: true, gap: 12.0 }) { mut v =>
             let names: [str; 2] = ["Hard disks", "External disks"]
             for i in 0..2 {
-                recall.shadcn.field(mut v, "item${i}", .Horizontal, false) { mut v =>
-                    v.on_click(.Tick(i))
-                    v.describe_label(names[i])
-                    control(mut v, t, s.ticks[i], false)
-                    recall.shadcn.field_label(mut v, t, "label", names[i], recall.shadcn.LabelSpec { regular: true })
-                }
+                recall.shadcn.checkbox(mut v, k, t, "item${i}", names[i], "", s.check(i), recall.shadcn.MarkSpec {}, .Tick(i))
             }
         }
         recall.shadcn.field_separator(mut v, t, "line", "")
-        recall.shadcn.field(mut v, "sync", .Horizontal, true) { mut v =>
-            v.on_click(.Tick(2))
-            v.describe_label("Sync folders")
-            v.col("control", ui.Box { w: .Hug, pad: ui.Insets { top: 1.0 } }) { mut v => control(mut v, t, s.ticks[2], false) }
-            recall.shadcn.field_content(mut v, "text") { mut v =>
-                recall.shadcn.field_label(mut v, t, "label", "Sync folders", plain)
-                recall.shadcn.field_description(mut v, t, "note", "Your folders are kept the same on all devices. You can open them from any of them.")
-            }
-        }
+        recall.shadcn.checkbox(mut v, k, t, "sync", "Sync folders", "Your folders are kept the same on all devices. You can open them from any of them.", s.check(2), recall.shadcn.MarkSpec {}, .Tick(2))
     }
 }
 fn choices(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
@@ -253,7 +227,7 @@ fn choices(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<
         let names: [str; 3] = ["Kubernetes", "Virtual machine", "Mainframe"]
         let notes: [str; 3] = ["Run GPU workloads on a K8s configured cluster.", "Access a VM configured cluster to run GPU workloads.", "Not available here."]
         for i in 0..3 {
-            recall.shadcn.field_choice(mut v, k, t, "plan${i}", names[i], notes[i], recall.shadcn.ChoiceSpec { picked: s.plan == i, disabled: i == 2 }, .Plan(i), { mut v, on => control(mut v, on, s.plan == i, true) })
+            recall.shadcn.field_choice(mut v, k, t, "plan${i}", names[i], notes[i], recall.shadcn.ChoiceSpec { picked: s.plan == i, disabled: i == 2 }, .Plan(i))
         }
     }
 }
