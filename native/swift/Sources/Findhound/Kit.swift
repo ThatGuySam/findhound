@@ -56,7 +56,7 @@ struct IconButton<Icon: View>: View {
     @ObservationIgnored private var next: Task<Void, Never>?
     @ObservationIgnored private var hidden = Date.distantPast
 
-    static let space = "window"
+    nonisolated static let space = "window"
     static let delay = 0.3
 
     func point(at label: Shown) {
