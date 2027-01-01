@@ -168,19 +168,6 @@ fn day_id(base: ui.Id, shown: Date, d: Date) -> ui.Id {
     let week = (d.first().weekday() + d.day - 1) / 7
     base.child("months").child("month${month}").child("week${week}").child("d${d.number()}")
 }
-/// A ghost button that can lie in a panel, for what a calendar needs.
-fn calendar_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: recall.lucide.Icon, over: bool, move msg: CalendarMsg) {
-    let id = v.scope_id().child(key)
-    let hot = hover(mut v, id, key)
-    let (rest, lit, ink, _) = paints(t, .Ghost)
-    let look = v.style(ui.Style { bg: .Some(recall.look.mix(rest, lit, hot)), radius: MD, border_w: if k.focused(id) { 1.0 } else { 0.0 }, border: .Some(t.ring), overlay: over, blocks_input: false })
-    v.stack(key, ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: look }) { mut v =>
-        v.on_click(move msg)
-        v.describe_label(label)
-        ring(mut v, k, t, id, MD, false, over)
-        v.col("face", ui.Box { pad: ui.Insets.all(8.0) }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, ink, 0.0, over) }
-    }
-}
 /// Left and right or up and down move by days and weeks, Home and End in the week, Page Up and
 /// Page Down by months, and with Shift by years.
 fn moves(d: Date) -> [(ui.KeyIn, bool, Date); 10] {
@@ -207,7 +194,7 @@ fn month(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id,
     let at = s.shown.plus_months(i)
     let wide: f32 = if c.weeks { 256.0 } else { 224.0 }
     v.row("caption", ui.Box { w: .Fixed(wide), h: .Fixed(32.0), align: .Center, justify: .SpaceBetween }) { mut v =>
-        if i == 0 { calendar_button(mut v, k, t, "previous", "Go to the previous month", .ChevronLeft, c.overlay, .Turn(0 - 1)) } else { v.spacer("previous", .Fixed(32.0), .Fixed(1.0)) }
+        if i == 0 { square_button(mut v, k, t, "previous", "Go to the previous month", .ChevronLeft, 32.0, paints(t, .Ghost).1, c.overlay, .Turn(0 - 1)) } else { v.spacer("previous", .Fixed(32.0), .Fixed(1.0)) }
         if c.dropdown {
             v.row("lists", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
                 caption_button(mut v, k, t, "month", short(month_name(at.month), 3), c.overlay, false)
@@ -217,7 +204,7 @@ fn month(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id,
             para(mut v, "title", "${month_name(at.month)} ${at.year}", 14.0, ui.FACE_MEDIUM, 20.0, t.foreground, .Hug, .Left, c.overlay)
             v.describe_live_polite()
         }
-        if i == c.months - 1 { calendar_button(mut v, k, t, "next", "Go to the next month", .ChevronRight, c.overlay, .Turn(1)) } else { v.spacer("next", .Fixed(32.0), .Fixed(1.0)) }
+        if i == c.months - 1 { square_button(mut v, k, t, "next", "Go to the next month", .ChevronRight, 32.0, paints(t, .Ghost).1, c.overlay, .Turn(1)) } else { v.spacer("next", .Fixed(32.0), .Fixed(1.0)) }
     }
     v.row("weekdays", ui.Box { w: .Hug, pad: ui.Insets { top: 16.0 } }) { mut v =>
         if c.weeks { v.spacer("corner", .Fixed(32.0), .Fixed(1.0)) }

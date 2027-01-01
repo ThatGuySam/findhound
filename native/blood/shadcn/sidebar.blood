@@ -1,0 +1,233 @@
+/// A sidebar that folds away, or down to its icons.
+namespace recall.shadcn
+
+@derive(Copy, Eq, Show)
+pub enum SidebarVariant { Plain, Floating, Inset }
+@derive(Copy)
+pub struct SidebarSpec {
+    variant: SidebarVariant = .Plain
+    /// Folds down to its icons. Otherwise it goes away.
+    icons: bool = true
+    /// ⌘B folds it. Only one sidebar in a window can have that.
+    shortcut: bool = true
+}
+/// What the parts of a sidebar need to know.
+@derive(Copy)
+pub struct Bar {
+    theme: Theme
+    open: bool
+    /// 0 when only the icons are left, 1 when it is open.
+    wide: f32
+}
+/// The theme with the sidebar's own colors.
+pub fn sidebar_theme(t: Theme) -> Theme {
+    let back = recall.look.rgb(if t.dark { 0x171717u32 } else { 0xfafafau32 })
+    Theme { primary: recall.look.rgb(if t.dark { 0x1447e6u32 } else { 0x171717u32 }), primary_foreground: recall.look.rgb(0xfafafau32), ..t.on(back) }
+}
+/// As high as what it is in. `toggle` is sent by ⌘B and by a click on its edge.
+@inline
+pub fn sidebar<Msg: std.Clone>(mut v: ui.View<Msg>, t: Theme, key: str, spec: SidebarSpec, open: bool, move toggle: Msg, body: |mut ui.View<Msg>, move Bar| -> ()) {
+    // Blood has no linear curve. This is the closest one.
+    let wide = recall.look.glide(mut v, "${key}.wide", open, 200.0, .InOut)
+    let on = sidebar_theme(t)
+    let apart = spec.variant != .Plain
+    let least: f32 = if !spec.icons { 0.0 } else if apart { 66.0 } else { 48.0 }
+    let w = least + (256.0 - least) * wide
+    let floats = spec.variant == .Floating
+    if spec.shortcut { v.key(.Char { ch: 98u32 }, ui.Mods { cmd: true }, toggle.clone()) }
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fill, style: v.style(ui.Style { clip_children: !spec.icons }) }) { mut v =>
+        // One that goes away keeps its width, and slides out to the left.
+        v.row("slide", ui.Box { h: .Fill, justify: .End }) { mut v =>
+            v.col("space", ui.Box { w: .Fixed(if spec.icons { w } else { 256.0 }), h: .Fill, pad: ui.Insets.all(if apart { 8.0 } else { 0.0 }) }) { mut v =>
+                let plain = ui.Style { bg: .Some(on.background) }
+                let look = if floats { shadow(.Sm, ui.Style { border_w: 1.0, border: .Some(on.border), radius: LG, ..plain }) } else { plain }
+                v.col("bar", ui.Box { h: .Fill, style: v.style(look) }) { mut v => body(mut v, Bar { theme: on, open, wide }) }
+            }
+        }
+        if !apart { v.row("edge", ui.Box { h: .Fill, justify: .End }) { mut v => separator(mut v, on, "line", true) } }
+        rail(mut v, on, move toggle)
+    }
+}
+/// The last 8 of a sidebar. Its line gets thicker under the pointer, and a click folds the sidebar.
+fn rail<Msg>(mut v: ui.View<Msg>, t: Theme, move toggle: Msg) {
+    v.row("rail", ui.Box { h: .Fill, justify: .End }) { mut v =>
+        let lit = v.hover_within(v.scope_id().child("grab"))
+        v.row("grab", ui.Box { w: .Fixed(8.0), h: .Fill, justify: .End }) { mut v =>
+            v.on_click(move toggle)
+            v.describe_label("Toggle sidebar")
+            v.rect("line", ui.Box { w: .Fixed(2.0), h: .Fill, style: v.style(ui.Style { bg: .Some(if lit { t.border } else { ui.Color.clear() }), blocks_input: false }) })
+        }
+    }
+}
+/// What is next to a sidebar.
+@inline
+pub fn sidebar_page<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, spec: SidebarSpec, open: bool, body: |mut ui.View<Msg>| -> ()) {
+    let inset = spec.variant == .Inset
+    let room = if inset { ui.Insets { left: if open { 0.0 } else { 8.0 }, top: 8.0, right: 8.0, bottom: 8.0 } } else { ui.Insets {} }
+    v.col(key, ui.Box { h: .Fill, pad: room }) { mut v =>
+        let plain = ui.Style { bg: .Some(t.background) }
+        v.col("page", ui.Box { h: .Fill, style: v.style(if inset { shadow(.Sm, ui.Style { radius: XL, ..plain }) } else { plain }) }) { mut v => body(mut v) }
+    }
+}
+/// A square ghost button of any size. `lit` is its fill under the pointer.
+pub fn square_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: recall.lucide.Icon, size: f32, lit: ui.Color, over: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key)
+    let back: Option<ui.Color> = if hot > 0.0 { .Some(recall.look.mix(t.background, lit, hot)) } else { .None }
+    let look = v.style(ui.Style { bg: back, radius: MD, border_w: if k.focused(id) { 1.0 } else { 0.0 }, border: .Some(t.ring), overlay: over, blocks_input: false })
+    v.stack(key, ui.Box { w: .Fixed(size), h: .Fixed(size), style: look }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        ring(mut v, k, t, id, MD, false, over)
+        v.col("face", ui.Box { pad: ui.Insets.all((size - 16.0) / 2.0) }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, t.foreground, 0.0, over) }
+    }
+}
+/// The button that folds a sidebar. It belongs on the page next to it.
+pub fn sidebar_trigger<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, move toggle: Msg) {
+    square_button(mut v, k, t, key, "Toggle sidebar", .PanelLeft, 28.0, paints(t, .Ghost).1, false, move toggle)
+}
+
+// Parts
+
+/// The header, the footer, and each group between them.
+@inline
+pub fn sidebar_part<Msg>(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { pad: ui.Insets.all(8.0) }) { mut v => body(mut v) }
+}
+/// The groups. They scroll when they don't fit.
+@inline
+pub fn sidebar_content<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.scroll("content", ui.Box { h: .Fill, gap: 8.0 }) { mut v => body(mut v) }
+}
+/// Text that is cut off where its place ends, instead of wrapping while the sidebar folds.
+pub fn sidebar_text<Msg>(mut v: ui.View<Msg>, key: str, text: str, font: ui.Font, ink: ui.Color) {
+    v.row(key, ui.Box { style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        v.text_box("text", text, .Fixed(std.f32.ceil(recall.look.width(mut v, text, font)) + 1.0), .Hug, v.style(ui.Style { font, color: .Some(ink) }))
+    }
+}
+/// The name of a group. `body` draws an action at the end, or nothing.
+@inline
+pub fn sidebar_label<Msg>(mut v: ui.View<Msg>, b: Bar, text: str, body: |mut ui.View<Msg>| -> ()) {
+    // It fades and its place closes up when only the icons are left.
+    v.col("label", ui.Box { h: .Fixed(32.0 * b.wide), justify: .End, style: v.style(ui.Style { opacity: b.wide, clip_children: b.wide < 1.0 }) }) { mut v =>
+        v.row("line", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets { left: 8.0, right: 4.0 } }) { mut v =>
+            sidebar_text(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), b.theme.fade(b.theme.foreground, 0.7))
+            if b.open { body(mut v) }
+        }
+    }
+}
+/// The name of a group that opens and closes. Draw the group's buttons in `collapsible`.
+pub fn sidebar_fold<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key: str, text: str, open: bool, move msg: Msg) {
+    let t = b.theme
+    let id = v.scope_id().child(key)
+    let lit = v.hover_within(id)
+    let turn = recall.look.glide(mut v, "${key}.turn", open, 200.0, .Standard)
+    v.stack(key, ui.Box { h: .Fixed(32.0 * b.wide), style: v.style(ui.Style { opacity: b.wide, bg: .Some(if lit { t.accent } else { t.background }), radius: MD }) }) { mut v =>
+        if b.open { v.on_click(move msg) }
+        v.describe(if open { ui.EXPANDED } else { 0u8 }, "")
+        v.describe_label(text)
+        sidebar_ring(mut v, k, t, id)
+        v.row("line", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            sidebar_text(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), if lit { t.accent_foreground } else { t.fade(t.foreground, 0.7) })
+            recall.look.lucide(mut v, "turn", .ChevronRight, 16.0, t.foreground, 90.0 * turn)
+        }
+    }
+}
+fn sidebar_ring<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id) {
+    if k.focused(id) { recall.look.outline(mut v, "ring", k.focus_size, MD, 0.0, 2.0, t.ring) }
+}
+/// Buttons below each other.
+@inline
+pub fn sidebar_menu<Msg>(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) { v.col(key, ui.Box { gap: 4.0 }) { mut v => body(mut v) } }
+
+@derive(Copy, Eq, Show)
+pub enum SidebarSize { Small, Default, Large }
+@derive(Copy)
+pub struct SidebarSpot {
+    size: SidebarSize = .Default
+    active: bool = false
+    /// Drawn as pointed at, for a button whose menu is open.
+    hot: bool = false
+    outline: bool = false
+    /// The button opens something below it, which is open or not.
+    fold: Option<bool> = .None
+    /// Keep room at the end for an action.
+    action: bool = false
+    disabled: bool = false
+}
+/// A button with an icon. `badge` is a short text at its end, or empty.
+pub fn sidebar_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key: str, icon: Option<recall.lucide.Icon>, text: str, badge: str, spec: SidebarSpot, move msg: Msg) {
+    let turn = recall.look.glide(mut v, "${key}.turn", spec.fold == .Some(true), 200.0, .Standard)
+    sidebar_button_with(mut v, k, b, key, text, spec, move msg) { mut v, move ink =>
+        if icon is .Some(i) { recall.look.lucide(mut v, "icon", i, 16.0, ink) }
+        sidebar_text(mut v, "text", text, font(if spec.size == .Small { 12.0 } else { 14.0 }, if spec.active { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }), ink)
+        if !badge.is_empty() && b.open { recall.look.words(mut v, "badge", badge, font(12.0, ui.FACE_TABULAR_MONO), ink) }
+        if spec.fold is .Some(_) { recall.look.lucide(mut v, "turn", .ChevronRight, 16.0, ink, 90.0 * turn) }
+    }
+}
+/// A button with anything in it. `body` gets the color of its text. With only the icons left, it shows the first 32.
+@inline
+pub fn sidebar_button_with<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key: str, label: str, spec: SidebarSpot, move msg: Msg, body: |mut ui.View<Msg>, move ui.Color| -> ()) {
+    let t = b.theme
+    let id = v.scope_id().child(key)
+    let lit = !spec.disabled && (spec.active || spec.hot || v.hover_within(id))
+    let full: f32 = match spec.size { .Small => 28.0, .Default => 32.0, .Large => 48.0 }
+    let ink = if lit { t.accent_foreground } else if spec.disabled { t.fade(t.foreground, 0.5) } else { t.foreground }
+    let back = if lit { t.accent } else if spec.outline { if t.dark { recall.look.rgb(0x0a0a0au32) } else { recall.look.rgb(0xffffffu32) } } else { t.background }
+    let look = ui.Style { bg: .Some(back), radius: MD, border_w: if spec.outline { 1.0 } else { 0.0 }, border: .Some(if lit { t.accent } else { t.border }) }
+    v.stack(key, ui.Box { h: .Fixed(32.0 + (full - 32.0) * b.wide), style: v.style(look) }) { mut v =>
+        if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        if spec.active { v.describe(ui.SELECTED, "") }
+        if spec.fold == .Some(true) { v.describe(ui.EXPANDED, "") }
+        v.describe_label(label)
+        sidebar_ring(mut v, k, t, id)
+        let side: f32 = if spec.size == .Large { 8.0 * b.wide } else { 8.0 }
+        v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: side, right: if spec.action && b.open { 32.0 } else { side } }, style: v.style(ui.Style { clip_children: true }) }) { mut v => body(mut v, ink) }
+    }
+}
+/// A button with an action at its end, 20 wide. `body` draws the button, whose spec needs `action`.
+/// With `hides` the action only shows while the pointer is on them or its menu is open.
+@inline
+pub fn sidebar_action<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key: str, icon: recall.lucide.Icon, label: str, hides: bool, open: bool, move msg: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let id = v.scope_id().child(key)
+    let show = b.open && (!hides || open || v.hover_within(id) || k.focused(id.child("end").child("action")))
+    v.stack(key, ui.Box {}) { mut v =>
+        body(mut v)
+        v.row("end", ui.Box { justify: .End, pad: ui.Insets { top: 6.0, right: 4.0 }, style: v.style(ui.Style { opacity: if show { 1.0 } else { 0.0 } }) }) { mut v =>
+            if b.open { square_button(mut v, k, b.theme, "action", label, icon, 20.0, b.theme.accent, false, move msg) }
+        }
+    }
+    v.on_input_masked(ui.InputMask.of(.Move)) { move _e => ui.Reply<Msg>.Pass }
+}
+/// Smaller buttons behind a line, below the button they belong to. They go away with the text.
+@inline
+pub fn sidebar_sub<Msg>(mut v: ui.View<Msg>, b: Bar, key: str, body: |mut ui.View<Msg>| -> ()) {
+    if !b.open { return }
+    v.row(key, ui.Box { pad: ui.Insets { left: 15.0, right: 13.0 } }) { mut v =>
+        v.stack("lined", ui.Box {}) { mut v =>
+            v.row("line", ui.Box { w: .Hug, h: .Fill }) { mut v => separator(mut v, b.theme, "line", true) }
+            v.col("buttons", ui.Box { gap: 4.0, pad: ui.Insets { left: 10.0, top: 2.0, right: 11.0, bottom: 2.0 } }) { mut v => body(mut v) }
+        }
+    }
+}
+pub fn sidebar_sub_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key: str, text: str, active: bool, move msg: Msg) {
+    let t = b.theme
+    let id = v.scope_id().child(key)
+    let lit = active || v.hover_within(id)
+    v.stack(key, ui.Box { h: .Fixed(28.0), style: v.style(ui.Style { bg: .Some(if lit { t.accent } else { t.background }), radius: MD }) }) { mut v =>
+        v.on_click(move msg)
+        if active { v.describe(ui.SELECTED, "") }
+        v.describe_label(text)
+        sidebar_ring(mut v, k, t, id)
+        v.row("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            sidebar_text(mut v, "text", text, font(14.0, ui.FACE_REGULAR), if lit { t.accent_foreground } else { t.foreground })
+        }
+    }
+}
+/// The place of a button that is still loading. `part` is how long its text is.
+pub fn sidebar_skeleton<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, b: Bar, key: str, part: f32) {
+    v.row(key, ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+        skeleton(mut v, k, b.theme, "icon", .Fixed(16.0), 16.0)
+        skeleton(mut v, k, b.theme, "text", .Fixed(200.0 * part * b.wide), 16.0)
+    }
+}
