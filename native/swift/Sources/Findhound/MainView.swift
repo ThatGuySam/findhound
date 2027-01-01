@@ -108,6 +108,7 @@ struct Results: View {
                     ? "Your conversations show up here once Findhound has read them."
                     : "Nothing matches “\(model.query)”. Try fewer words.")
             }
+        case .results where model.firstRead: FirstRead()
         case .results: list
         }
     }
@@ -172,6 +173,33 @@ struct Results: View {
             .padding(.bottom, 5)
             .frame(height: Layout.header, alignment: .bottom)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// What a new user sees until the first conversations are there.
+struct FirstRead: View {
+    @State private var since = Date.now
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text("Reading your conversations")
+            } icon: {
+                ProgressView().controlSize(.large)
+            }
+        } description: {
+            TimelineView(.periodic(from: since, by: 1)) { time in
+                VStack(spacing: 6) {
+                    Text("They show up here by themselves. This can take a few minutes, and nothing leaves this Mac.")
+                    Text(Duration.seconds(max(0, time.date.timeIntervalSince(since))),
+                        format: .time(pattern: .minuteSecond))
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: 340)
+        }
     }
 }
 
@@ -317,7 +345,7 @@ struct Footer: View {
         HStack(spacing: 14) {
             Text(count).fontWeight(.regular).foregroundStyle(Look.quiet).monospacedDigit()
             Spacer()
-            if model.phase == .results, let item = model.current {
+            if model.phase == .results, !model.firstRead, let item = model.current {
                 ForEach(Array(item.actions.prefix(2).enumerated()), id: \.offset) { i, action in
                     hint(action.short(for: item), keys: i == 0 ? ["↩"] : ["⌥", "↩"]) { model.enter(i) }
                 }
@@ -337,7 +365,7 @@ struct Footer: View {
     }
 
     private var count: String {
-        guard model.phase == .results, !model.hits.isEmpty else { return "" }
+        guard model.phase == .results, !model.hits.isEmpty, !model.firstRead else { return "" }
         let records = model.hits.drop(while: { $0.actions.first?.label == "Complete" }).count
         if records >= 80 { return model.query.isEmpty ? "Newest 80" : "Best 80" }
         return records == 1 ? "1 result" : "\(records) results"

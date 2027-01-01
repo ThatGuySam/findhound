@@ -43,6 +43,20 @@ pub fn home() -> PathBuf {
     }
 }
 
+/// Where store.py keeps the old index after someone starts over.
+pub fn aside() -> PathBuf {
+    home().join("before-start-over.sqlite")
+}
+
+/// Someone started over and nothing has been read since.
+pub fn starting_over() -> bool {
+    let empty = || {
+        let db = Connection::open_with_flags(file(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.query_row("SELECT NOT EXISTS(SELECT 1 FROM records)", [], |r| r.get(0))
+    };
+    aside().exists() && empty().unwrap_or(false)
+}
+
 /// The store. Keep in step with file() in store.py.
 pub fn file() -> PathBuf {
     let (old, new) = (
@@ -773,7 +787,7 @@ impl Live {
                     None => (target.read(&db)?, None, target.get().is_empty()),
                 };
                 // The packaged app scans when it opens, so it may start with nothing.
-                if empty && packaged().is_none() {
+                if empty && packaged().is_none() && !starting_over() {
                     return Err(io::Error::other(EMPTY));
                 }
                 Ok((db, version, saved))
