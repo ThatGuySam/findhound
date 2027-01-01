@@ -8,7 +8,7 @@ struct FindhoundApp: App {
     var body: some Scene {
         Window("Findhound", id: "main") {
             MainView(model: model)
-                .containerBackground(.thickMaterial, for: .window)
+                .containerBackground(model.look.shad ? AnyShapeStyle(Shad.background) : AnyShapeStyle(.thickMaterial), for: .window)
                 .tallTitleBar()
         }
         .windowStyle(.hiddenTitleBar)
@@ -16,7 +16,15 @@ struct FindhoundApp: App {
         .defaultSize(width: 760, height: 600)
         .defaultPosition(UnitPoint(x: 0.5, y: 0.3))
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                Button("New Chat with Results") {
+                    if let app = model.chatApps.first, let background = model.background {
+                        model.start(app, with: background)
+                    }
+                }
+                .keyboardShortcut("n")
+                .disabled(model.chatApps.isEmpty || model.background == nil)
+            }
             CommandMenu("Search") {
                 Button("Find") { SearchField.focus() }.keyboardShortcut("f")
                 Button("Recent Searches") { model.showRecent(at: MainView.recent) }.keyboardShortcut("y")
@@ -50,19 +58,41 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        let kinds: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .mouseMoved, .scrollWheel]
+        let kinds: NSEvent.EventTypeMask = [
+            .leftMouseDown, .leftMouseUp, .rightMouseDown, .mouseMoved, .scrollWheel, .keyDown,
+        ]
         NSEvent.addLocalMonitorForEvents(matching: kinds) { event in
-            MainActor.assumeIsolated { Self.track(event) }
-            return event
+            MainActor.assumeIsolated { Self.takes(event) } ? nil : event
         }
+    }
+
+    /// Whether this was for a menu of the shadcn look, so nothing else should get it.
+    @MainActor private static func takes(_ event: NSEvent) -> Bool {
+        if event.type == .keyDown { return Popups.of(event.window)?.handle(event) ?? false }
+        let second = event.type == .rightMouseDown
+            || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+        if second, model.look.shad, event.window === model.popups.window, model.popups.menu == nil {
+            let spot = place(event)
+            let y = spot.y - model.listFrame.minY + model.offset
+            if model.listFrame.contains(spot), let row = model.now.layout.row(at: y) {
+                model.actionsMenu(row: row, at: CGRect(origin: spot, size: .zero))
+                return true
+            }
+        }
+        if event.type != .rightMouseDown { track(event) }
+        return false
+    }
+
+    /// In the window, from its top left.
+    @MainActor private static func place(_ event: NSEvent) -> CGPoint {
+        let height = event.window?.contentView?.bounds.height ?? 0
+        return CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
     }
 
     @MainActor private static func track(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown, .leftMouseUp:
-            let height = event.window?.contentView?.bounds.height ?? 0
-            let point = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
-            model.press(down: event.type == .leftMouseDown, at: point, time: event.timestamp)
+            model.press(down: event.type == .leftMouseDown, at: place(event), time: event.timestamp)
         default:
             // A label would stay behind when its button scrolls away.
             if event.type == .scrollWheel { model.labels.leave() }

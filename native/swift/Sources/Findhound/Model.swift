@@ -62,11 +62,25 @@ final class Model {
     @ObservationIgnored private var expecting: TimeInterval = 0
     @ObservationIgnored let icons = Icons()
     @ObservationIgnored let labels = Labels()
+    /// What floats above the window in the shadcn look.
+    @ObservationIgnored let popups = Popups()
+    /// Set in Settings and shared with the other apps.
+    private(set) var look = Look()
     /// What is shown next to the list. See Preview.swift.
     var preview: Preview?
     @ObservationIgnored var reading: Process?
     @ObservationIgnored var following: Task<Void, Never>?
     private(set) var iconsLoaded = 0
+    /// Where a new chat can start, in the order to show them. See Handoff.swift.
+    var chatApps = SavedApps.load() {
+        didSet { if chatApps != oldValue { SavedApps.save(chatApps) } }
+    }
+    /// The app that is being opened with a new chat.
+    var starting: String?
+    /// More conversations are still being added to a new index.
+    var filling = false
+    /// What the pointed at button would hand over.
+    var reaching: Background?
 
     @ObservationIgnored var offset: CGFloat = 0
     @ObservationIgnored var listFrame = CGRect.zero
@@ -84,12 +98,18 @@ final class Model {
 
     init(query: String = "") {
         self.query = query
+        if let kit = engine.ask("kit", within: 0.5) { look = Self.look(kit) }
         asking = true
         // The palette reads the newest items in a few milliseconds, so the window can
         // open with them in place.
         engine.search(query, within: 0.25) { reply in
             MainActor.assumeIsolated { self.receive(reply, for: query) }
         }
+        loadChatApps()
+    }
+
+    private static func look(_ kit: String) -> Look {
+        Look(shad: kit.trimmingCharacters(in: .whitespacesAndNewlines) == "shadcn")
     }
 
     var hits: [Item] { now.hits }
@@ -170,6 +190,7 @@ final class Model {
         } else {
             next.layout = Layout(next.hits, grouped: blank)
         }
+        if firstRead && !reading && !next.hits.isEmpty { fill() }
         shownQuery = asked
         now = next
         picked = 0
@@ -206,6 +227,22 @@ final class Model {
         }
     }
     @ObservationIgnored private var looking: Task<Void, Never>?
+
+    /// The first results are there, and the rest follow for a minute or two.
+    private func fill() {
+        filling = true
+        engine.ask("reading") { reply in
+            let going = reply?.hasPrefix("1") == true
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if going { return DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { self.fill() } } }
+                    self.filling = false
+                    // Show the rest, unless someone is already using the list.
+                    if self.picked == 0, self.offset < 1, self.preview == nil { self.search() }
+                }
+            }
+        }
+    }
 
     // MARK: Keys
 
@@ -355,7 +392,7 @@ final class Model {
 
     /// Apply a change. The reply holds the settings as they now stand.
     func set(_ setting: Setting, to value: String) {
-        let rebuilds = ["start-now", "bring-back"].contains(setting.id.split(separator: ":").last)
+        let rebuilds = ["start-now", "bring-back"].contains(setting.name)
         if rebuilds {
             guard applying == nil else { return }
             applying = setting.id
@@ -382,6 +419,7 @@ final class Model {
                     self.applying = nil
                     self.settingsFailed = rows.isEmpty
                     if !rows.isEmpty { self.settings = rows }
+                    if let kit = rows.first(where: { $0.name == "kit" }) { self.look = Self.look(kit.value) }
                     // Opening settings, or adding a browser there, can draw new icons.
                     self.icons.load("apps")
                     self.iconsLoaded += 1

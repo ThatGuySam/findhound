@@ -405,8 +405,9 @@ fn kit() -> &'static str {
 /// app passes it on to `finder preview`, which reads the conversation. That can take a
 /// second, and searches must not wait for it.
 fn preview(doc: &Value, query: &str) -> Value {
-    let query = tags::parse(query).0.to_lowercase();
-    let terms: Vec<_> = super::words(&query).take(16).collect();
+    let about = tags::parse(query).0;
+    let words = about.to_lowercase();
+    let terms: Vec<_> = super::words(&words).take(16).collect();
     let source = doc["source"].as_str().unwrap_or("");
     let actions: Vec<_> = actions(doc)
         .into_iter()
@@ -414,7 +415,7 @@ fn preview(doc: &Value, query: &str) -> Value {
             serde_json::json!({"label": label, "icon": icon(source, label, value), "hint": hint(doc, label, value)})
         })
         .collect();
-    serde_json::json!({"doc": doc, "terms": terms, "actions": actions, "limits": limits(doc)})
+    serde_json::json!({"doc": doc, "about": about, "terms": terms, "actions": actions, "limits": limits(doc)})
 }
 
 /// Why a Claude Code chat can't be opened in the Claude app or on its website.
@@ -560,6 +561,14 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                     scanned = Instant::now();
                     newest = None;
                 }
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            // Whether the scan that this process started still adds conversations.
+            if control == "reading" {
+                let going = matches!(scan.as_mut().map(|s| s.try_wait()), Some(Ok(None)));
+                writeln!(out, "{}", if going { "1" } else { "" })?;
                 out.write_all(&[0])?;
                 out.flush()?;
                 continue;
