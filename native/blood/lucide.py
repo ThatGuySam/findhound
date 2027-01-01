@@ -22,7 +22,7 @@ copy corner-down-left credit-card download ellipsis external-link eye eye-off fi
 file-text files folder folder-open frame globe grip-vertical heart history house image inbox info
 italic keyboard layers link list loader-circle lock log-out mail map menu message-square mic minus
 monitor moon octagon-x palette panel-left paperclip pencil play plus puzzle refresh-cw search send
-settings settings-2 share smartphone smile square square-terminal star sun tag terminal trash-2
+settings settings-2 share slash smartphone smile square square-terminal star sun tag terminal trash-2
 trending-down trending-up triangle-alert underline upload user users x zap
 """.split()
 
