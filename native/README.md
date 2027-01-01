@@ -93,7 +93,8 @@ builds the download, then installs and opens it on clean Macs. Its `homebrew`
 artifact holds the download and `findhound.rb`.
 
 To publish a version, raise it in `Cargo.toml`, run the workflow by hand and try the
-result. Then run it again with the ID of the run that passed. It makes a release
+result. Then run it again with the ID of the run that passed. Don't change a workflow
+in between, because GitHub then refuses the release. It makes a release
 here from that same download, such as `findhound-0.1.0`, with `findhound.rb` beside
 it. Copy that file to `Formula/findhound.rb` in the tap. People run
 `brew install thatguysam/tap/findhound`.
