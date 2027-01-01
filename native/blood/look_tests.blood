@@ -1,0 +1,28 @@
+namespace recall.look
+
+test "a look is Swift unless it says shadcn" {
+    assert Look.named("shadcn") == .Shadcn
+    assert Look.named("Swift") == .Swift && Look.named("") == .Swift && Look.named("other") == .Swift
+}
+test "see-through colors mix like on the web" {
+    // White at 10% on #0a0a0a is #232323, shadcn's dark border.
+    let border = recall.shadcn.theme(true).border
+    let want = rgb(0x232323u32)
+    assert std.f32.abs(border.r - want.r) < 0.003
+}
+test "the springs follow the curves they stand for" {
+    // Points on the CSS curves at half time, and the stated error.
+    let cases: [(Curve, f32, f32); 5] = [(.Ease, 0.8024, 0.02), (.Standard, 0.7756, 0.09), (.Quick, 0.9708, 0.03), (.Out, 0.8757, 0.04), (.InOut, 0.5, 0.08)]
+    for (curve, want, error) in cases {
+        let p = motion.sample(spring(200.0, curve), 0.0, 0.0, 1.0, 0.1)
+        assert std.f32.abs(p.x - want) <= error
+    }
+}
+test "steps for a picture become input" {
+    let play = Play.new("tab wait:75 click:10,20")
+    for _ in 0..3 { assert play.next().len() == 1 }
+    assert play.next()[0] is ui.Input.Key { key: .Tab, mods: _ }
+    let before = play.now
+    assert play.next().len() == 1 && play.now == before + 75000000
+    assert play.next().len() == 4
+}

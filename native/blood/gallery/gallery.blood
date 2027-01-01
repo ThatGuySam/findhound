@@ -1,0 +1,145 @@
+/// Every component of both kits in every state, with made-up data.
+///
+/// RECALL_VIEW=kit opens it. RECALL_KIT picks the kit, RECALL_LOOK light or dark, RECALL_PAGE
+/// the page by the name of its file, and RECALL_SIZE the window's size, such as 900x1200.
+namespace recall.gallery
+
+@derive(Eq, Show)
+pub enum Msg {
+    Page(u64)
+    Dark
+    Buttons(recall.gallery.buttons.Msg)
+    Inputs(recall.gallery.inputs.Msg)
+    Controls(recall.gallery.controls.Msg)
+    Display(recall.gallery.display.Msg)
+    Menus(recall.gallery.menus.Msg)
+    Dialogs(recall.gallery.dialogs.Msg)
+    Data(recall.gallery.data.Msg)
+    Layout(recall.gallery.layout.Msg)
+    Dates(recall.gallery.dates.Msg)
+    Charts(recall.gallery.charts.Msg)
+    Chat(recall.gallery.chat.Msg)
+    SwiftKit(recall.gallery.swift_kit.Msg)
+    SwiftControls(recall.gallery.swift_controls.Msg)
+    SwiftPanels(recall.gallery.swift_panels.Msg)
+}
+pub struct State {
+    kit: recall.look.Kit
+    page: u64 = 0
+    buttons: recall.gallery.buttons.State = recall.gallery.buttons.State {}
+    inputs: recall.gallery.inputs.State = recall.gallery.inputs.State {}
+    controls: recall.gallery.controls.State = recall.gallery.controls.State {}
+    display: recall.gallery.display.State = recall.gallery.display.State {}
+    menus: recall.gallery.menus.State = recall.gallery.menus.State {}
+    dialogs: recall.gallery.dialogs.State = recall.gallery.dialogs.State {}
+    data: recall.gallery.data.State = recall.gallery.data.State {}
+    layout: recall.gallery.layout.State = recall.gallery.layout.State {}
+    dates: recall.gallery.dates.State = recall.gallery.dates.State {}
+    charts: recall.gallery.charts.State = recall.gallery.charts.State {}
+    chat: recall.gallery.chat.State = recall.gallery.chat.State {}
+    swift_kit: recall.gallery.swift_kit.State = recall.gallery.swift_kit.State {}
+    swift_controls: recall.gallery.swift_controls.State = recall.gallery.swift_controls.State {}
+    swift_panels: recall.gallery.swift_panels.State = recall.gallery.swift_panels.State {}
+}
+/// The pages of a kit: file name and title.
+const SHADCN: u64 = 11
+const NAMES: [str; 14] = ["buttons", "inputs", "controls", "display", "menus", "dialogs", "data", "layout", "dates", "charts", "chat", "swift_kit", "swift_controls", "swift_panels"]
+const TITLES: [str; 14] = ["Buttons", "Inputs", "Controls", "Display", "Menus", "Dialogs", "Data", "Layout", "Dates", "Charts", "Chat", "Kit", "Controls", "Panels"]
+pub fn page_named(look: recall.look.Look, name: str) -> u64 {
+    for i in 0..NAMES.len() { if NAMES[i] == name { return i } }
+    if look is .Shadcn { 0u64 } else { SHADCN }
+}
+/// A titled part of a page, with its examples in a row.
+pub fn section<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, title: str, note: str, body: |mut ui.View<Msg>| -> ()) {
+    let (ink, quiet) = inks(k)
+    v.col(title, ui.Box { gap: 10.0 }) { mut v =>
+        v.row("head", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            recall.look.words(mut v, "title", title, ui.Font.sized(12.0, ui.FACE_SEMIBOLD), ink)
+            if !note.is_empty() { recall.look.words(mut v, "note", note, ui.Font.sized(12.0, ui.FACE_REGULAR), quiet) }
+        }
+        v.row("body", ui.Box { gap: 12.0, align: .Center }) { mut v => body(mut v) }
+    }
+}
+fn inks(k: recall.look.Kit) -> (ui.Color, ui.Color) {
+    if k.look is .Shadcn { let t = recall.shadcn.theme(k.dark); (t.foreground, t.muted_foreground) } else { let t = recall.swift.theme(k.dark); (t.primary, t.quiet) }
+}
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let (ink, quiet) = inks(s.kit)
+    let back = if s.kit.look is .Shadcn { recall.shadcn.theme(s.kit.dark).background } else { recall.swift.theme(s.kit.dark).window }
+    let lit = recall.look.over(back, ink, 0.08)
+    let root = v.style(ui.Style { bg: .Some(back) })
+    v.stack("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        v.row("window", ui.Box { h: .Fill }) { mut v =>
+            v.col("pages", ui.Box { w: .Fixed(140.0), h: .Fill, gap: 2.0, pad: ui.Insets { left: 12.0, top: 44.0, right: 8.0 } }) { mut v =>
+                let (first, end) = if s.kit.look is .Shadcn { (0u64, SHADCN) } else { (SHADCN, NAMES.len()) }
+                for i in first..end {
+                    let on = i == s.page
+                    let look = v.style(ui.Style { bg: .Some(if on { lit } else { ui.Color.clear() }), radius: 6.0, color: .Some(if on { ink } else { quiet }), font: ui.Font.sized(13.0, ui.FACE_MEDIUM), pad: ui.Insets.xy(10.0, 5.0) })
+                    v.button_box("page${i}", TITLES[i], .Fill, .Hug, look, .Page(i))
+                }
+            }
+            v.scroll("scroll", ui.Box { h: .Fill, gap: 24.0, pad: ui.Insets { left: 24.0, top: 44.0, right: 24.0, bottom: 24.0 } }) { mut v => pages(s, mut v, false) }
+        }
+        pages(s, mut v, true)
+    }
+}
+fn pages(s: State, mut v: ui.View<Msg>, over: bool) {
+    let k = s.kit
+    match s.page {
+        0 => v.scope("page", |move m: recall.gallery.buttons.Msg| -> Msg { .Buttons(move m) }) { mut v => if over { recall.gallery.buttons.float(k, s.buttons, mut v) } else { recall.gallery.buttons.draw(k, s.buttons, mut v) } }
+        1 => v.scope("page", |move m: recall.gallery.inputs.Msg| -> Msg { .Inputs(move m) }) { mut v => if over { recall.gallery.inputs.float(k, s.inputs, mut v) } else { recall.gallery.inputs.draw(k, s.inputs, mut v) } }
+        2 => v.scope("page", |move m: recall.gallery.controls.Msg| -> Msg { .Controls(move m) }) { mut v => if over { recall.gallery.controls.float(k, s.controls, mut v) } else { recall.gallery.controls.draw(k, s.controls, mut v) } }
+        3 => v.scope("page", |move m: recall.gallery.display.Msg| -> Msg { .Display(move m) }) { mut v => if over { recall.gallery.display.float(k, s.display, mut v) } else { recall.gallery.display.draw(k, s.display, mut v) } }
+        4 => v.scope("page", |move m: recall.gallery.menus.Msg| -> Msg { .Menus(move m) }) { mut v => if over { recall.gallery.menus.float(k, s.menus, mut v) } else { recall.gallery.menus.draw(k, s.menus, mut v) } }
+        5 => v.scope("page", |move m: recall.gallery.dialogs.Msg| -> Msg { .Dialogs(move m) }) { mut v => if over { recall.gallery.dialogs.float(k, s.dialogs, mut v) } else { recall.gallery.dialogs.draw(k, s.dialogs, mut v) } }
+        6 => v.scope("page", |move m: recall.gallery.data.Msg| -> Msg { .Data(move m) }) { mut v => if over { recall.gallery.data.float(k, s.data, mut v) } else { recall.gallery.data.draw(k, s.data, mut v) } }
+        7 => v.scope("page", |move m: recall.gallery.layout.Msg| -> Msg { .Layout(move m) }) { mut v => if over { recall.gallery.layout.float(k, s.layout, mut v) } else { recall.gallery.layout.draw(k, s.layout, mut v) } }
+        8 => v.scope("page", |move m: recall.gallery.dates.Msg| -> Msg { .Dates(move m) }) { mut v => if over { recall.gallery.dates.float(k, s.dates, mut v) } else { recall.gallery.dates.draw(k, s.dates, mut v) } }
+        9 => v.scope("page", |move m: recall.gallery.charts.Msg| -> Msg { .Charts(move m) }) { mut v => if over { recall.gallery.charts.float(k, s.charts, mut v) } else { recall.gallery.charts.draw(k, s.charts, mut v) } }
+        10 => v.scope("page", |move m: recall.gallery.chat.Msg| -> Msg { .Chat(move m) }) { mut v => if over { recall.gallery.chat.float(k, s.chat, mut v) } else { recall.gallery.chat.draw(k, s.chat, mut v) } }
+        11 => v.scope("page", |move m: recall.gallery.swift_kit.Msg| -> Msg { .SwiftKit(move m) }) { mut v => if over { recall.gallery.swift_kit.float(k, s.swift_kit, mut v) } else { recall.gallery.swift_kit.draw(k, s.swift_kit, mut v) } }
+        12 => v.scope("page", |move m: recall.gallery.swift_controls.Msg| -> Msg { .SwiftControls(move m) }) { mut v => if over { recall.gallery.swift_controls.float(k, s.swift_controls, mut v) } else { recall.gallery.swift_controls.draw(k, s.swift_controls, mut v) } }
+        _ => v.scope("page", |move m: recall.gallery.swift_panels.Msg| -> Msg { .SwiftPanels(move m) }) { mut v => if over { recall.gallery.swift_panels.float(k, s.swift_panels, mut v) } else { recall.gallery.swift_panels.draw(k, s.swift_panels, mut v) } }
+    }
+}
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Page(i) => { s.page = i }
+        .Dark => { s.kit.dark = !s.kit.dark }
+        .Buttons(m) => cmds.scope(|move m: recall.gallery.buttons.Msg| -> Msg { .Buttons(move m) }) { mut c => recall.gallery.buttons.on(mut s.kit, mut s.buttons, move m, mut c) }
+        .Inputs(m) => cmds.scope(|move m: recall.gallery.inputs.Msg| -> Msg { .Inputs(move m) }) { mut c => recall.gallery.inputs.on(mut s.kit, mut s.inputs, move m, mut c) }
+        .Controls(m) => cmds.scope(|move m: recall.gallery.controls.Msg| -> Msg { .Controls(move m) }) { mut c => recall.gallery.controls.on(mut s.kit, mut s.controls, move m, mut c) }
+        .Display(m) => cmds.scope(|move m: recall.gallery.display.Msg| -> Msg { .Display(move m) }) { mut c => recall.gallery.display.on(mut s.kit, mut s.display, move m, mut c) }
+        .Menus(m) => cmds.scope(|move m: recall.gallery.menus.Msg| -> Msg { .Menus(move m) }) { mut c => recall.gallery.menus.on(mut s.kit, mut s.menus, move m, mut c) }
+        .Dialogs(m) => cmds.scope(|move m: recall.gallery.dialogs.Msg| -> Msg { .Dialogs(move m) }) { mut c => recall.gallery.dialogs.on(mut s.kit, mut s.dialogs, move m, mut c) }
+        .Data(m) => cmds.scope(|move m: recall.gallery.data.Msg| -> Msg { .Data(move m) }) { mut c => recall.gallery.data.on(mut s.kit, mut s.data, move m, mut c) }
+        .Layout(m) => cmds.scope(|move m: recall.gallery.layout.Msg| -> Msg { .Layout(move m) }) { mut c => recall.gallery.layout.on(mut s.kit, mut s.layout, move m, mut c) }
+        .Dates(m) => cmds.scope(|move m: recall.gallery.dates.Msg| -> Msg { .Dates(move m) }) { mut c => recall.gallery.dates.on(mut s.kit, mut s.dates, move m, mut c) }
+        .Charts(m) => cmds.scope(|move m: recall.gallery.charts.Msg| -> Msg { .Charts(move m) }) { mut c => recall.gallery.charts.on(mut s.kit, mut s.charts, move m, mut c) }
+        .Chat(m) => cmds.scope(|move m: recall.gallery.chat.Msg| -> Msg { .Chat(move m) }) { mut c => recall.gallery.chat.on(mut s.kit, mut s.chat, move m, mut c) }
+        .SwiftKit(m) => cmds.scope(|move m: recall.gallery.swift_kit.Msg| -> Msg { .SwiftKit(move m) }) { mut c => recall.gallery.swift_kit.on(mut s.kit, mut s.swift_kit, move m, mut c) }
+        .SwiftControls(m) => cmds.scope(|move m: recall.gallery.swift_controls.Msg| -> Msg { .SwiftControls(move m) }) { mut c => recall.gallery.swift_controls.on(mut s.kit, mut s.swift_controls, move m, mut c) }
+        .SwiftPanels(m) => cmds.scope(|move m: recall.gallery.swift_panels.Msg| -> Msg { .SwiftPanels(move m) }) { mut c => recall.gallery.swift_panels.on(mut s.kit, mut s.swift_panels, move m, mut c) }
+    }
+    move cmds
+}
+pub fn window(mut s: State, w: f32, h: f32, move play: recall.look.Play) -> u8 needs { ui.WindowHost } {
+    let sh = ui.Window.open(w, h, "Findhound · Components", if s.kit.dark { .Dark } else { .Light }, .Standard {})
+    if !sh.is_open() { return 2u8 }
+    defer sh.close()
+    let scene = ui.Scene.new<Msg>(w, h)
+    if s.kit.still { scene.prefer(.Reduced) }
+    let ev = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    let open = true
+    while open {
+        for e in play.next() { scene.input_with(mut s, e, draw, on) }
+        if play.on() { scene.invalidate() }
+        recall.look.follow(mut scene, mut s.kit)
+        let kind = scene.step_host_with(s, mut sh, draw)
+        recall.look.hide_focus_ring(mut scene)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
+        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 16u64)
+        open = sh.poll_inputs_with(16u64, mut into, mut scene, mut s, ui.OutlineText {}, draw, on)
+    }
+    0u8
+}

@@ -1,0 +1,49 @@
+/// Gallery page: buttons and button groups.
+namespace recall.gallery.buttons
+
+@derive(Eq, Show)
+pub enum Msg { Press, Toggle(ui.Id), Close }
+pub struct State { presses: u64 = 0, open: ui.Id = ui.NO_KEY, last: ui.Id = ui.NO_KEY }
+/// The page itself.
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = recall.shadcn.theme(k.dark)
+    let kinds: [recall.shadcn.Variant; 6] = [.Default, .Destructive, .Outline, .Secondary, .Ghost, .Link]
+    let names: [str; 6] = ["Default", "Destructive", "Outline", "Secondary", "Ghost", "Link"]
+    let states: [str; 3] = ["At rest", "Under the pointer", "Disabled"]
+    for state in 0..3 {
+        recall.gallery.section(mut v, k, states[state], "") { mut v =>
+            for i in 0..6 {
+                recall.shadcn.button(mut v, k, t, "b${i}", names[i], recall.shadcn.ButtonSpec { variant: kinds[i], disabled: state == 2, open: state == 1 }, .Press)
+            }
+        }
+    }
+    recall.gallery.section(mut v, k, "Sizes", "") { mut v =>
+        let sizes: [recall.shadcn.Size; 8] = [.Xs, .Sm, .Default, .Lg, .IconXs, .IconSm, .Icon, .IconLg]
+        for i in 0..8 {
+            recall.shadcn.button(mut v, k, t, "s${i}", "Button", recall.shadcn.ButtonSpec { variant: .Outline, size: sizes[i], icon: .Some(.Settings) }, .Press)
+        }
+    }
+    recall.gallery.section(mut v, k, "Loading, and a panel", "Pressed ${s.presses} times") { mut v =>
+        recall.shadcn.button(mut v, k, t, "spin", "Please wait", recall.shadcn.ButtonSpec { icon: .Some(.LoaderCircle), spin: true, disabled: true }, .Press)
+        let id = v.scope_id().child("open")
+        recall.shadcn.button(mut v, k, t, "open", "Open", recall.shadcn.ButtonSpec { variant: .Outline, open: s.open == id }, .Toggle(id))
+    }
+}
+/// Panels that lie above the page.
+pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = recall.shadcn.theme(k.dark).on(recall.shadcn.theme(k.dark).card)
+    recall.look.float(mut v, k, "panel", s.last, s.open != ui.NO_KEY, recall.look.Place { width: 288.0, height: 80.0 }, .Some(.Close)) { mut v =>
+        let look = v.style(recall.shadcn.shadow(.Md, ui.Style { overlay: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.MD }))
+        v.col("card", ui.Box { style: look, pad: ui.Insets.all(16.0), gap: 4.0 }) { mut v =>
+            recall.look.words(mut v, "title", "A panel", recall.shadcn.font(14.0, ui.FACE_MEDIUM), t.foreground)
+            recall.look.words(mut v, "text", "It opens from its button.", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+        }
+    }
+}
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Press => { s.presses += 1 }
+        .Toggle(id) => { k.watch(id); s.last = id; s.open = if s.open == id { ui.NO_KEY } else { id } }
+        .Close => { cmds.focus(s.open); s.open = ui.NO_KEY }
+    }
+}

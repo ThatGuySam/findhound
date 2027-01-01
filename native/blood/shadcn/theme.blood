@@ -1,0 +1,102 @@
+/// The colors, type and shadows of shadcn/ui, New York v4 with the neutral theme.
+/// Values and names are those of docs/looks.md.
+namespace recall.shadcn
+
+/// Every color is solid, as it looks on `background`. Use `on` for parts on another color.
+@derive(Copy)
+pub struct Theme {
+    dark: bool
+    background: ui.Color
+    foreground: ui.Color
+    /// Cards, popovers and menus.
+    card: ui.Color
+    primary: ui.Color
+    primary_foreground: ui.Color
+    /// Also muted and secondary.
+    accent: ui.Color
+    /// Also secondary-foreground.
+    accent_foreground: ui.Color
+    muted_foreground: ui.Color
+    destructive: ui.Color
+    border: ui.Color
+    input: ui.Color
+    ring: ui.Color
+}
+pub fn theme(dark: bool) -> Theme {
+    let light = Theme {
+        dark, background: recall.look.rgb(0xffffffu32), foreground: recall.look.rgb(0x0a0a0au32), card: recall.look.rgb(0xffffffu32), primary: recall.look.rgb(0x171717u32)
+        primary_foreground: recall.look.rgb(0xfafafau32), accent: recall.look.rgb(0xf5f5f5u32), accent_foreground: recall.look.rgb(0x171717u32), muted_foreground: recall.look.rgb(0x737373u32)
+        destructive: recall.look.rgb(0xe7000bu32), border: recall.look.rgb(0xe5e5e5u32), input: recall.look.rgb(0xe5e5e5u32), ring: recall.look.rgb(0xa1a1a1u32)
+    }
+    if !dark { return light }
+    Theme {
+        dark, background: recall.look.rgb(0x0a0a0au32), foreground: recall.look.rgb(0xfafafau32), card: recall.look.rgb(0x171717u32), primary: recall.look.rgb(0xe5e5e5u32)
+        primary_foreground: recall.look.rgb(0x171717u32), accent: recall.look.rgb(0x262626u32), accent_foreground: recall.look.rgb(0xfafafau32), muted_foreground: recall.look.rgb(0xa1a1a1u32)
+        destructive: recall.look.rgb(0xff6467u32), border: recall.look.rgb(0xffffffu32), input: recall.look.rgb(0xffffffu32), ring: recall.look.rgb(0x737373u32)
+    }.on(recall.look.rgb(0x0a0a0au32))
+}
+/// The theme for things that lie on `back`, such as a card or a selected row. Dark borders and
+/// inputs are see-through, so they depend on what is behind them.
+pub fn Theme.on(t: Theme, back: ui.Color) -> Theme {
+    if !t.dark { return Theme { background: back, ..t } }
+    let white = recall.look.rgb(0xffffffu32)
+    Theme { background: back, border: recall.look.over(back, white, 0.10), input: recall.look.over(back, white, 0.15), ..t }
+}
+/// Tailwind's `color/40` on the current background.
+pub fn Theme.fade(t: Theme, c: ui.Color, alpha: f32) -> ui.Color { recall.look.over(t.background, c, alpha) }
+/// The fill of inputs, outline buttons and the like: clear in light mode, input/30% in dark.
+pub fn Theme.field(t: Theme) -> ui.Color { if t.dark { t.fade(recall.look.rgb(0xffffffu32), 0.045) } else { t.background } }
+
+pub const XS: f32 = 2.0
+pub const SM: f32 = 6.0
+pub const MD: f32 = 8.0
+pub const LG: f32 = 10.0
+pub const XL: f32 = 14.0
+
+pub fn font(size: f32, face: u8) -> ui.Font {
+    let line: f32 = if size <= 12.0 { 16.0 } else if size <= 14.0 { 20.0 } else if size <= 16.0 { 24.0 } else { 28.0 }
+    ui.Font { line_height: line, ..ui.Font.sized(size, face) }
+}
+
+/// Blood has one shadow per box, without spread. These come closest to Tailwind's pairs.
+@derive(Copy, Eq, Show)
+pub enum Shadow { None, Xs, Sm, Md, Lg }
+pub fn shadow(s: Shadow, style: ui.Style) -> ui.Style {
+    let (blur, dy, alpha): (f32, f32, f32) = match s {
+        .None => (0.0, 0.0, 0.0)
+        .Xs => (2.0, 1.0, 0.05)
+        .Sm => (3.0, 1.0, 0.10)
+        .Md => (6.0, 3.0, 0.11)
+        .Lg => (14.0, 8.0, 0.12)
+    }
+    ui.Style { shadow_blur: blur, shadow_dy: dy, shadow_alpha: recall.look.black(alpha), ..style }
+}
+/// The ring around a control that the keyboard reached. The control has to be a stack that does
+/// not clip, with this as its first child.
+pub fn ring<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, radius: f32, invalid: bool = false, overlay: bool = false) {
+    if !k.focused(id) { return }
+    let ink = if invalid { t.fade(t.destructive, if t.dark { 0.4 } else { 0.2 }) } else { t.fade(t.ring, 0.5) }
+    recall.look.outline(mut v, "ring", k.focus_size, radius, 0.0, 3.0, ink, overlay)
+}
+/// How far the hover colors have come in, as Tailwind's transition-colors does it.
+pub fn hover<Msg>(mut v: ui.View<Msg>, id: ui.Id, key: str, on: bool = false, disabled: bool = false) -> f32 {
+    let over = !disabled && (on || v.hover_within(id))
+    recall.look.glide(mut v, "${key}.hover", over, 150.0, .Standard)
+}
+/// A line under the text before it in a row. Blood can't underline. `gap` is the row's gap.
+pub fn underline<Msg>(mut v: ui.View<Msg>, width: f32, gap: f32, at: f32, ink: ui.Color) {
+    v.canvas_static("underline", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        c.line(ui.canvas.Pt.new(0.0 - gap - width, at), ui.canvas.Pt.new(0.0 - gap, at), ui.canvas.StrokeStyle { width: 1.0, ink })
+    }
+    v.decorative()
+}
+/// Lucide's loader-circle, one turn a second. It stands still under Reduce Motion.
+pub fn spinner<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, key: str, size: f32, ink: ui.Color, overlay: bool = false) {
+    let look = v.style(ui.Style { overlay, blocks_input: false })
+    v.canvas_styled(key, ui.Size { w: size, h: size }, look) { mut c, _t =>
+        let s = size / 24.0
+        let drift = if k.still { ui.canvas.Drift.Still } else { ui.canvas.Drift.Spin { rad_per_s: 6.2831855 } }
+        c.arc(ui.canvas.Pt { x: size / 2.0, y: size / 2.0 }, 9.0 * s, 0.0 - 1.2566371, 3.4557519, ui.canvas.StrokeStyle { width: 2.0 * s, ink, caps: 1u32, drift })
+    }
+    v.describe_label("Loading")
+}

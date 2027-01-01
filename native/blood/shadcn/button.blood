@@ -1,0 +1,107 @@
+/// Buttons and groups of buttons.
+namespace recall.shadcn
+
+@derive(Copy, Eq, Show)
+pub enum Variant { Default, Destructive, Outline, Secondary, Ghost, Link }
+@derive(Copy, Eq, Show)
+pub enum Size { Xs, Sm, Default, Lg, IconXs, IconSm, Icon, IconLg }
+
+@derive(Copy)
+pub struct ButtonSpec {
+    variant: Variant = .Default
+    size: Size = .Default
+    /// Before and after the label. An icon-only button has just the first.
+    icon: Option<recall.lucide.Icon> = .None
+    after: Option<recall.lucide.Icon> = .None
+    /// Turns the icon, such as the arrow of an open menu.
+    spin: bool = false
+    disabled: bool = false
+    invalid: bool = false
+    /// Drawn as pointed at, for a button whose menu is open.
+    open: bool = false
+    /// Replaces the label's and icons' color.
+    ink: Option<ui.Color> = .None
+    /// Which corners are round and which sides have a border, for groups.
+    place: Place = .Alone
+    /// Fill the width instead of hugging the label.
+    wide: bool = false
+}
+/// Where a button is in a row of touching ones.
+@derive(Copy, Eq, Show)
+pub enum Place { Alone, First, Middle, Last }
+
+fn rounding(place: Place, r: f32) -> Option<ui.CornerRadii> {
+    match place {
+        .Alone => .None
+        .First => .Some(ui.CornerRadii.new(r, 0.0, 0.0, r))
+        .Middle => .Some(ui.CornerRadii.new(0.0, 0.0, 0.0, 0.0))
+        .Last => .Some(ui.CornerRadii.new(0.0, r, r, 0.0))
+    }
+}
+/// Height, side padding, side padding next to an icon, gap, icon size and text size.
+fn metrics(size: Size) -> (f32, f32, f32, f32, f32, f32) {
+    match size {
+        .Xs => (24.0, 8.0, 6.0, 4.0, 12.0, 12.0)
+        .Sm => (32.0, 12.0, 10.0, 6.0, 16.0, 14.0)
+        .Default => (36.0, 16.0, 12.0, 8.0, 16.0, 14.0)
+        .Lg => (40.0, 24.0, 16.0, 8.0, 16.0, 14.0)
+        .IconXs => (24.0, 0.0, 0.0, 0.0, 12.0, 12.0)
+        .IconSm => (32.0, 0.0, 0.0, 0.0, 16.0, 14.0)
+        .Icon => (36.0, 0.0, 0.0, 0.0, 16.0, 14.0)
+        .IconLg => (40.0, 0.0, 0.0, 0.0, 16.0, 14.0)
+    }
+}
+fn icon_only(size: Size) -> bool { size == .IconXs || size == .IconSm || size == .Icon || size == .IconLg }
+/// Fill and text, at rest and under the pointer.
+fn paints(t: Theme, variant: Variant) -> (ui.Color, ui.Color, ui.Color, ui.Color) {
+    let white = recall.look.rgb(0xffffffu32)
+    let none = t.background
+    match variant {
+        .Default => (t.primary, t.fade(t.primary, 0.9), t.primary_foreground, t.primary_foreground)
+        .Destructive => (if t.dark { t.fade(t.destructive, 0.6) } else { t.destructive }, t.fade(t.destructive, if t.dark { 0.54 } else { 0.9 }), white, white)
+        .Outline => (t.field(), if t.dark { t.fade(white, 0.075) } else { t.accent }, t.foreground, t.accent_foreground)
+        .Secondary => (t.accent, t.fade(t.accent, 0.8), t.accent_foreground, t.accent_foreground)
+        .Ghost => (none, if t.dark { t.fade(t.accent, 0.5) } else { t.accent }, t.foreground, t.accent_foreground)
+        .Link => (none, none, t.primary, t.primary)
+    }
+}
+/// `label` is what the button says, or what an icon-only button is called.
+pub fn button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ButtonSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let (height, side, near, gap, icon_size, text_size) = metrics(spec.size)
+    let hot = hover(mut v, id, key, spec.open, spec.disabled)
+    let (fill, fill_hot, ink, ink_hot) = paints(t, spec.variant)
+    let focused = k.focused(id)
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let back = t.fade(recall.look.mix(fill, fill_hot, hot), dim)
+    let front = recall.look.over(back, spec.ink ?? recall.look.mix(ink, ink_hot, hot), dim)
+    let edge = if spec.invalid { t.destructive } else if focused { t.ring } else { t.fade(t.input, dim) }
+    let bare = spec.variant == .Ghost || spec.variant == .Link
+    let radius = MD
+    let look = ui.Style {
+        bg: if bare && hot <= 0.0 { .Some(ui.Color.clear()) } else { .Some(back) }
+        radius, radii: rounding(spec.place, radius)
+        border_w: if (spec.variant == .Outline && spec.place == .Alone) || focused || spec.invalid { 1.0 } else { 0.0 }, border: .Some(edge)
+    }
+    let style = v.style(if spec.variant == .Outline && !spec.disabled { shadow(.Xs, look) } else { look })
+    let text = v.style(ui.Style { color: .Some(front), font: font(text_size, ui.FACE_MEDIUM) })
+    let alone = icon_only(spec.size)
+    let w = if alone { ui.Sizing.Fixed(height) } else if spec.wide { ui.Sizing.Fill } else { ui.Sizing.Hug }
+    v.stack(key, ui.Box { w, h: .Fixed(height), style }) { mut v =>
+        if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        v.describe_label(label)
+        ring(mut v, k, t, id, radius, spec.invalid)
+        let pad = ui.Insets { left: if spec.icon is .Some(_) { near } else { side }, right: if spec.after is .Some(_) { near } else { side } }
+        v.row("face", ui.Box { w, h: .Fill, gap, align: .Center, justify: .Center, pad }) { mut v =>
+            v.decorative()
+            if spec.icon is .Some(icon) {
+                if spec.spin { spinner(mut v, k, "icon", icon_size, front) } else { recall.look.lucide(mut v, "icon", icon, icon_size, front) }
+            }
+            if !alone {
+                v.text("label", label, text)
+                if spec.variant == .Link && hot > 0.0 { underline(mut v, v.measure_text(label, font(text_size, ui.FACE_MEDIUM)), gap, text_size / 2.0 + 3.0, recall.look.mix(back, front, hot)) }
+            }
+            if spec.after is .Some(icon) { recall.look.lucide(mut v, "after", icon, icon_size, front) }
+        }
+    }
+}

@@ -1,0 +1,87 @@
+/// The components of the Swift app, from native/swift/Sources/Findhound/Kit.swift, and
+/// stand-ins for the macOS controls it uses. Values and names are those of docs/looks.md.
+namespace recall.swift
+
+/// Every color is solid, as it looks on `window`. Use `on` for parts on another color.
+@derive(Copy)
+pub struct Theme {
+    dark: bool
+    window: ui.Color
+    primary: ui.Color
+    secondary: ui.Color
+    quiet: ui.Color
+    line: ui.Color
+    hover: ui.Color
+    picked: ui.Color
+    control: ui.Color
+    pressed: ui.Color
+    mark: ui.Color
+    green: ui.Color
+    orange: ui.Color
+    /// macOS's own blue and red. looks.md has no names for them.
+    accent: ui.Color
+    red: ui.Color
+}
+pub fn theme(dark: bool) -> Theme { on(dark, recall.look.rgb(if dark { 0x282828u32 } else { 0xf6f6f6u32 })) }
+/// The theme for things that lie on `back`, such as the picked row.
+pub fn Theme.on(t: Theme, back: ui.Color) -> Theme { on(t.dark, back) }
+fn on(dark: bool, back: ui.Color) -> Theme {
+    let ink = recall.look.rgb(if dark { 0xffffffu32 } else { 0x000000u32 })
+    // Primary is see-through itself, and its shades multiply with that.
+    let yellow = recall.look.rgb(if dark { 0xffd60au32 } else { 0xffcc00u32 })
+    Theme {
+        dark, window: back, primary: recall.look.over(back, ink, 0.85), secondary: recall.look.over(back, ink, if dark { 0.55 } else { 0.5 }), quiet: recall.look.over(back, ink, 0.85 * 0.68), line: recall.look.over(back, ink, 0.10)
+        hover: recall.look.over(back, ink, 0.85 * 0.05), picked: recall.look.over(back, ink, 0.85 * 0.10), control: recall.look.over(back, ink, 0.85 * 0.09), pressed: recall.look.over(back, ink, 0.85 * 0.16)
+        mark: recall.look.over(back, yellow, 0.30)
+        green: recall.look.rgb(if dark { 0x30d158u32 } else { 0x34c759u32 }), orange: recall.look.rgb(if dark { 0xff9f0au32 } else { 0xff9500u32 })
+        accent: recall.look.rgb(if dark { 0x0a84ffu32 } else { 0x007affu32 }), red: recall.look.rgb(if dark { 0xff453au32 } else { 0xff3b30u32 })
+    }
+}
+
+pub const CORNER: f32 = 10.0
+pub const SMALL: f32 = 7.0
+pub fn title() -> ui.Font { ui.Font.sized(13.5, ui.FACE_MEDIUM) }
+pub fn detail() -> ui.Font { ui.Font.sized(11.5, ui.FACE_REGULAR) }
+pub fn label() -> ui.Font { ui.Font.sized(11.0, ui.FACE_SEMIBOLD) }
+
+
+/// macOS draws its focus ring in the accent color, right around the control.
+pub fn ring<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, radius: f32, overlay: bool = false) {
+    if k.focused(id) { recall.look.outline(mut v, "ring", k.focus_size, radius, 0.0, 3.0, recall.look.over(t.window, t.accent, 0.5), overlay) }
+}
+/// The background of a button without a shape of its own. It fades in under the pointer and
+/// darkens at once while pressed. Put this in a stack, behind the content.
+fn quiet_back<Msg>(mut v: ui.View<Msg>, t: Theme, id: ui.Id, on: bool, overlay: bool) {
+    let lit = recall.look.glide(mut v, "lit", on || v.hover_within(id), 160.0, .Quick)
+    let back = v.style(ui.Style {
+        bg: .Some(if lit > 0.0 { recall.look.mix(t.window, t.control, lit) } else { ui.Color.clear() })
+        pressed_bg: .Some(t.pressed), inherit_hover: true, radius: SMALL, corners: .Squircle, overlay, blocks_input: false
+    })
+    v.rect("back", ui.Box { w: .Fill, h: .Fill, style: back })
+    v.decorative()
+}
+/// A button with only an icon. It lights up under the pointer.
+pub fn icon_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, symbol: str, ink: ui.Color, move msg: Msg, open: bool = false) {
+    let id = v.scope_id().child(key)
+    v.stack(key, ui.Box { w: .Fixed(30.0), h: .Fixed(28.0) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(name)
+        quiet_back(mut v, t, id, open, false)
+        ring(mut v, k, t, id, SMALL)
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.system_symbol("symbol", symbol, 20.0, 14.0, 1u8, .Color { color: ink })
+            v.decorative()
+        }
+    }
+}
+/// A key as it is printed on the keyboard.
+pub fn key_cap<Msg>(mut v: ui.View<Msg>, t: Theme, name: str, key: str) {
+    let font = ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    let wide = v.measure_text(key, font) + 6.0
+    let cap = v.style(ui.Style { bg: .Some(t.control), radius: 5.0, corners: .Squircle })
+    let ink = v.style(ui.Style { font, color: .Some(t.secondary) })
+    v.row(name, ui.Box { w: .Fixed(if wide < 20.0 { 20.0 } else { wide }), h: .Fixed(20.0), align: .Center, justify: .Center, style: cap }) { mut v =>
+        v.text("key", key, ink)
+        v.decorative()
+    }
+}

@@ -1,0 +1,23 @@
+namespace recall.gallery.buttons
+
+fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        recall.look.follow(mut w, mut s.kit)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+    }
+}
+test "a panel opens from its button, closes with Escape and gives focus back" {
+    let w = ui.Scene.new<recall.gallery.Msg>(900.0, 700.0)
+    let s = recall.gallery.State { kit: recall.look.Kit { look: .Shadcn } }
+    show(mut w, mut s)
+    let open = ui.key("root").child("window").child("scroll").child("page").child("Loading, and a panel").child("body").child("open")
+    let assert .Some(button) = w.control(open)
+    w.dispatch_pick_with(mut s, button, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+    assert s.buttons.open == open && s.kit.anchor(open) is .Some(_)
+    w.input_with(mut s, ui.Input.Key { key: .Escape }, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+    assert s.buttons.open == ui.NO_KEY && w.focused() == open
+}

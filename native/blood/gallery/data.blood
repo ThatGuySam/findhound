@@ -1,0 +1,16 @@
+/// Gallery page: Data.
+namespace recall.gallery.data
+
+@derive(Eq, Show)
+pub enum Msg { Nothing }
+pub struct State { }
+/// The page itself.
+pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+    let t = recall.shadcn.theme(k.dark)
+    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+}
+/// Panels that lie above the page.
+pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
+pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg { .Nothing => {} }
+}

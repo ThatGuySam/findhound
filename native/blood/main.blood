@@ -875,6 +875,19 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str) -> u8 needs { ui
     0u8
 }
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    if (std.sys.Env.var("RECALL_VIEW") ?? "") == "kit" {
+        let system = recall.look.ask_system()
+        let light = std.sys.Env.var("RECALL_LOOK") ?? ""
+        let dark = if light.is_empty() { system.dark } else { light != "light" }
+        let kit = recall.look.Kit { look: recall.look.Look.named(std.sys.Env.var("RECALL_KIT") ?? ""), dark, still: system.reduced }
+        let page = recall.gallery.page_named(kit.look, std.sys.Env.var("RECALL_PAGE") ?? "")
+        let s = recall.gallery.State { kit: move kit, page }
+        let size = std.sys.Env.var("RECALL_SIZE") ?? "900x700"
+        let x = try { std.text.find(size, "x")? } catch { std.NotFound { .. } => 0u64 }
+        let w = try { std.num.parse_f32(size[0..x])? } catch { std.Malformed { .. } => 900.0 }
+        let h = try { std.num.parse_f32(size[x+1..size.len()])? } catch { std.Malformed { .. } => 700.0 }
+        return provide { ui.WindowHost } { recall.gallery.window(mut s, w, h, recall.look.Play.new(std.sys.Env.var("RECALL_PLAY") ?? "")) }
+    }
     let home = std.sys.Env.var("HOME") ?? ""
     let process = std.sys.command("${home}/Library/Application Support/Recall/target/release/finder")
     std.sys.arg(mut process, "palette")

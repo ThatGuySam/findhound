@@ -1,0 +1,361 @@
+/// What both component kits share: which look is on, focus, floating panels, motion and color math.
+/// The kits are in swift/ and shadcn/. Their values come from docs/looks.md.
+namespace recall.look
+
+@derive(Copy, Eq, Show)
+pub enum Look { Swift, Shadcn }
+pub fn Look.named(name: str) -> Look { if name == "shadcn" { .Shadcn } else { .Swift } }
+
+/// A control that opened something, and where it was last.
+pub struct Anchor { id: ui.Id, rect: Option<ui.Rect> }
+
+/// Passed to every component.
+pub struct Kit {
+    look: Look = .Swift
+    dark: bool = false
+    /// Reduce Motion is on.
+    still: bool = false
+    /// The control that the keyboard reached, and its size. No control after a click.
+    focus: ui.Id = ui.NO_KEY
+    focus_size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
+    anchors: Vec<Anchor> = []
+}
+pub fn Kit.focused(k: Kit, id: ui.Id) -> bool { k.focus == id && k.focus != ui.NO_KEY }
+/// Remember where a control is, because a panel is about to open from it.
+pub fn Kit.watch(mut k: Kit, id: ui.Id) {
+    for a in k.anchors { if a.id == id { return } }
+    k.anchors.push(Anchor { id, rect: .None })
+}
+pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
+    for a in k.anchors { if a.id == id { return a.rect } }
+    .None
+}
+/// Call before each draw. Notes what has focus and where the watched controls are.
+pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
+    let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
+    let size = ui.Size { w: 0.0, h: 0.0 }
+    if focus != ui.NO_KEY && scene.rect_of(focus) is .Some(r) { size = ui.Size { w: r.w, h: r.h } }
+    let changed = focus != k.focus || size != k.focus_size
+    k.focus = focus
+    k.focus_size = size
+    for i in 0..k.anchors.len() {
+        let now = scene.rect_of(k.anchors[i].id)
+        // A control that is gone keeps its place while its panel fades out.
+        if now is .Some(_) && now != k.anchors[i].rect { k.anchors[i].rect = now; changed = true }
+    }
+    if changed { scene.invalidate() }
+}
+/// Call between a step and its present. Blood draws a focus ring that can't be restyled, so
+/// ask for its other focus style, a tint, and make that invisible. The kits draw their own ring.
+pub fn hide_focus_ring<Msg>(mut scene: ui.Scene<Msg>) {
+    scene.slab.shown.focus_state_layer = true
+    scene.slab.prev.focus_state_layer = true
+    scene.slab.shown.focus_layer_alpha = 0.0
+}
+
+// Color
+
+pub fn rgb(hex: u32) -> ui.Color { ui.Color.from_rgb(hex, 1.0) }
+/// A see-through color as the web and macOS would show it on this background. Blood blends
+/// in linear light, which makes such colors too light, so they are mixed here instead.
+pub fn over(back: ui.Color, front: ui.Color, alpha: f32) -> ui.Color { ui.Color.over_srgb(back, front, alpha) }
+pub fn mix(a: ui.Color, b: ui.Color, t: f32) -> ui.Color {
+    if t <= 0.0 { a } else if t >= 1.0 { b } else { ui.Color.mix_srgb(a, b, t) }
+}
+/// The opacity in Blood that darkens as much as black with this opacity does in CSS.
+pub fn black(alpha: f32) -> f32 { 1.0 - std.f32.pow(1.0 - alpha, 2.2) }
+
+// Motion
+
+/// Curves of the two looks. Blood moves with springs, so each is the spring closest to it.
+/// The comment says how far off it is at most, as part of the whole way.
+@derive(Copy, Eq, Show)
+pub enum Curve {
+    /// CSS ease. 1%.
+    Ease
+    /// cubic-bezier(0.4, 0, 0.2, 1), Tailwind's default. 8%.
+    Standard
+    /// cubic-bezier(0.23, 1, 0.32, 1), the hover of the Swift app. 2%.
+    Quick
+    /// cubic-bezier(0, 0, 0.2, 1), Tailwind's ease-out. 3%.
+    Out
+    /// CSS ease-in-out. 7%.
+    InOut
+}
+fn spring(ms: f32, curve: Curve) -> motion.Spring {
+    let (stretch, bounce): (f32, f32) = match curve {
+        .Ease => (1.208, 0.15)
+        .Standard => (1.571, 0.25)
+        .Quick => (0.28, 0.0 - 0.49)
+        .Out => (0.286, 0.0 - 0.66)
+        .InOut => (2.094, 0.3)
+    }
+    motion.Spring { duration: ms / 1000.0 * stretch, bounce }
+}
+/// Goes to 1 while `on` and back to 0 after. Starts where it belongs, without moving.
+/// Reduce Motion makes it jump.
+pub fn glide<Msg>(mut v: ui.View<Msg>, name: str, on: bool, ms: f32, curve: Curve) -> f32 {
+    move_to(mut v, name, if on { 1.0 } else { 0.0 }, ms, curve)
+}
+pub fn move_to<Msg>(mut v: ui.View<Msg>, name: str, to: f32, ms: f32, curve: Curve) -> f32 {
+    let s = spring(ms, curve)
+    v.spring(name, to, motion.Token { enter: s, exit: s })
+}
+/// How far a loop of this length is, from 0 to 1. Keeps drawing, except under Reduce Motion.
+pub fn loop_at<Msg>(mut v: ui.View<Msg>, name: str, ms: f32) -> f32 {
+    let half = (ms * 500000.0).to_u64()
+    let now = v.now_ns
+    // A spring that never arrives is what makes Blood draw every frame.
+    let s = motion.Spring { duration: ms / 250.0, bounce: 0.0 }
+    let _ = v.spring(name, if (now / half) % 2 == 0 { 0.0 } else { 1.0 }, motion.Token { enter: s, exit: s })
+    (now % (half * 2)).to_f32() / (half * 2).to_f32()
+}
+/// 0 to 1 and back in one loop, starting and ending slowly.
+pub fn wave(at: f32) -> f32 { 0.5 - 0.5 * std.f32.cos(at * 6.2831855) }
+
+// Text
+
+/// A line of text cut to fit, ending in …. Blood wraps text and can guess the width of a long
+/// string, so this adds up its characters.
+pub fn cut<Msg>(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str {
+    let data = std.bytes.of_str(text)
+    let short = room - v.measure_text("…", font)
+    let used: f32 = 0.0
+    let kept: u64 = 0
+    let at: u64 = 0
+    while at < data.len() {
+        let end = at + 1
+        // A UTF-8 character runs until the next byte that starts one.
+        while end < data.len() && (data[end] & 0xC0u8) == 0x80u8 { end += 1 }
+        used += v.measure_text(std.text.from_utf8_lossy(data[at..end]), font)
+        if used <= short { kept = end }
+        if used > room { return "${std.text.from_utf8_lossy(data[0..kept])}…" }
+        at = end
+    }
+    text.clone()
+}
+
+// Drawing
+
+/// An outline around a rounded box of this size, `gap` outside its edge. It takes no room, but
+/// has to be a child of a stack, which puts it at the box's top left corner.
+pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, gap: f32, width: f32, ink: ui.Color, overlay: bool = false) {
+    let look = v.style(ui.Style { overlay, blocks_input: false })
+    v.canvas_static_styled(key, ui.Size { w: 0.0, h: 0.0 }, look) { mut c =>
+        let out = gap + width / 2.0
+        let half = if size.w < size.h { size.w / 2.0 } else { size.h / 2.0 }
+        let round = if radius < half { radius } else { half }
+        let r = round + out
+        let (l, t) = (0.0 - out, 0.0 - out)
+        let (right, b) = (size.w + out, size.h + out)
+        let st = ui.canvas.StrokeStyle { width, ink }
+        c.line(ui.canvas.Pt.new(l + r, t), ui.canvas.Pt.new(right - r, t), st)
+        c.line(ui.canvas.Pt.new(l + r, b), ui.canvas.Pt.new(right - r, b), st)
+        c.line(ui.canvas.Pt.new(l, t + r), ui.canvas.Pt.new(l, b - r), st)
+        c.line(ui.canvas.Pt.new(right, t + r), ui.canvas.Pt.new(right, b - r), st)
+        let q: f32 = 1.5707964
+        c.arc(ui.canvas.Pt.new(right - r, b - r), r, 0.0, q, st)
+        c.arc(ui.canvas.Pt.new(l + r, b - r), r, q, 2.0 * q, st)
+        c.arc(ui.canvas.Pt.new(l + r, t + r), r, 2.0 * q, 3.0 * q, st)
+        c.arc(ui.canvas.Pt.new(right - r, t + r), r, 3.0 * q, 4.0 * q, st)
+    }
+    v.decorative()
+}
+/// A Lucide icon. `turn` is clockwise, in degrees.
+pub fn lucide<Msg>(mut v: ui.View<Msg>, key: str, icon: recall.lucide.Icon, size: f32, ink: ui.Color, turn: f32 = 0.0, overlay: bool = false, stroke: f32 = 2.0) {
+    let look = v.style(ui.Style { overlay, blocks_input: false })
+    v.canvas_static_styled(key, ui.Size { w: size, h: size }, look) { mut c =>
+        let (at, end) = recall.lucide.range(icon)
+        let k = size / 24.0
+        let st = ui.canvas.StrokeStyle { width: stroke * k, ink, caps: 1u32 }
+        let angle = turn * 0.017453292
+        let middle = ui.canvas.Pt { x: size / 2.0, y: size / 2.0 }
+        while at < end {
+            let kind = recall.lucide.SHAPES[at]
+            let a = point(at + 1, k, angle, middle)
+            if kind == 0.0 {
+                c.line(a, point(at + 3, k, angle, middle), st)
+                at += 5
+            } else if kind == 1.0 {
+                c.arc(a, recall.lucide.SHAPES[at+3] * k, recall.lucide.SHAPES[at+4] + angle, recall.lucide.SHAPES[at+5] + angle, st)
+                at += 6
+            } else {
+                c.cubic_bezier(a, point(at + 3, k, angle, middle), point(at + 5, k, angle, middle), point(at + 7, k, angle, middle), st)
+                at += 9
+            }
+        }
+    }
+    v.decorative()
+}
+priv fn point(at: u64, k: f32, angle: f32, middle: ui.canvas.Pt) -> ui.canvas.Pt {
+    let p = ui.canvas.Pt { x: recall.lucide.SHAPES[at] * k, y: recall.lucide.SHAPES[at+1] * k }
+    if angle == 0.0 { p } else { p.rotate(middle, angle) }
+}
+
+// Panels
+
+/// Which side of its control a panel is on. It moves to the other side where there is no room.
+@derive(Copy, Eq, Show)
+pub enum Side { Below, Above, Right, Left }
+/// Where a panel goes: the side, how it lines up with the control, the space between the two,
+/// its size, and how it appears. Its height only decides on which side there is room.
+@derive(Copy)
+pub struct Place {
+    side: Side = .Below
+    align: ui.Align = .Start
+    gap: f32 = 4.0
+    width: f32
+    height: f32
+    /// Moves it along the control, such as to line up the first item of a submenu.
+    shift: f32 = 0.0
+    /// How long it takes to appear, the size it starts at, and how far it slides.
+    ms: f32 = 150.0
+    from: f32 = 0.95
+    slide: f32 = 8.0
+}
+/// A panel next to the control it opened from. Draw it at the end of the window's root, since
+/// a scroll view cuts off everything in it. `on` has to watch the control when it opens.
+/// With `dismiss`, a click elsewhere or Escape sends that, and nothing below gets clicks.
+pub fn float<Msg: std.Clone>(mut v: ui.View<Msg>, k: Kit, key: str, from: ui.Id, open: bool, place: Place, move dismiss: Option<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    let shown = glide(mut v, "${key}.open", open, place.ms, .Ease)
+    if !open && shown < 0.01 { return }
+    let .Some(at) = k.anchor(from) else { return }
+    let (vw, vh) = (v.width(), v.height())
+    let side = match place.side {
+        .Below => if at.y + at.h + place.gap + place.height > vh - 8.0 && at.y > vh - at.y - at.h { Side.Above } else { Side.Below }
+        .Above => if at.y - place.gap - place.height < 8.0 && at.y < vh - at.y - at.h { Side.Below } else { Side.Above }
+        .Right => if at.x + at.w + place.gap + place.width > vw - 8.0 { Side.Left } else { Side.Right }
+        .Left => if at.x - place.gap - place.width < 8.0 { Side.Right } else { Side.Left }
+    }
+    let beside = side == .Right || side == .Left
+    // Left edge of the panel.
+    let x = if side == .Right { at.x + at.w + place.gap } else if side == .Left { at.x - place.gap - place.width } else {
+        match place.align {
+            .Center => at.x + (at.w - place.width) / 2.0 + place.shift
+            .End => at.x + at.w - place.width - place.shift
+            _ => at.x + place.shift
+        }
+    }
+    x = std.f32.max(8.0, std.f32.min(x, vw - 8.0 - place.width))
+    let y = if side == .Below { at.y + at.h + place.gap } else if beside {
+        let start = if place.align == .Center { at.y + (at.h - place.height) / 2.0 } else if place.align == .End { at.y + at.h - place.height } else { at.y }
+        std.f32.max(8.0, std.f32.min(start + place.shift, vh - 8.0 - place.height))
+    } else { 0.0 }
+    // It slides in from the control, and only shrinks and fades on its way out.
+    let away = if open { place.slide * (1.0 - shown) } else { 0.0 }
+    let (dx, dy): (f32, f32) = match side { .Below => (0.0, 0.0 - away), .Above => (0.0, away), .Right => (0.0 - away, 0.0), .Left => (away, 0.0) }
+    let modal = dismiss is .Some(_)
+    let layer = v.style(ui.Style { overlay: true, blocks_input: modal && open })
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: layer }) { mut v =>
+        if dismiss is .Some(msg) {
+            if open {
+                v.key(.Escape, ui.Mods {}, msg.clone())
+                v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()) }) })
+                v.on_click(msg.clone())
+                v.decorative()
+            }
+        }
+        let above = side == .Above
+        let pad = ui.Insets { left: x + dx, top: if above { 0.0 } else { std.f32.max(0.0, y + dy) }, bottom: if above { std.f32.max(0.0, vh - at.y + place.gap - dy) } else { 0.0 } }
+        v.col("place", ui.Box { w: .Fill, h: .Fill, justify: if above { .End } else { .Start }, pad }) { mut v =>
+            let grow = v.style(ui.Style {
+                opacity: shown, group_opacity: shown < 1.0, scale: place.from + (1.0 - place.from) * shown
+                anchor_x: if side == .Right { 0.0 } else if side == .Left { 1.0 } else { std.f32.clamp((at.x + at.w / 2.0 - x) / place.width, 0.0, 1.0) }
+                anchor_y: if side == .Above { 1.0 } else if beside { 0.5 } else { 0.0 }
+                overlay: true, blocks_input: false
+            })
+            v.col("panel", ui.Box { w: .Fixed(place.width), h: .Hug, style: grow }) { mut v => body(mut v) }
+        }
+    }
+}
+/// A line or paragraph of text.
+pub fn words<Msg>(mut v: ui.View<Msg>, key: str, text: str, font: ui.Font, ink: ui.Color) {
+    let look = v.style(ui.Style { font, color: .Some(ink) })
+    v.text(key, text, look)
+}
+
+// Pictures
+
+/// RECALL_PLAY lists what to do before a picture is taken, separated by spaces: click:x,y,
+/// hover:x,y, down:x,y, type:text, wait:ms, or a key such as tab, down, enter or cmd+k.
+///
+/// Blood's clock stands still while it draws without a window. So this also moves the time, by
+/// 10 ms a frame, and a picture can show any moment of an animation.
+pub struct Play { steps: Vec<str>, at: u64 = 0, now: u64 = 1000000000 }
+pub fn Play.new(text: str) -> Play { Play { steps: if text.is_empty() { [] } else { std.text.split(text, " ") } } }
+pub fn Play.on(p: Play) -> bool { p.steps.len() > 0 }
+/// What happens before the next frame.
+pub fn Play.next(mut p: Play) -> Vec<ui.Input> {
+    if !p.on() { return [] }
+    let ms: u64 = 10
+    let out: Vec<ui.Input> = []
+    // The first frames only find out where everything is.
+    if p.at >= 3 && p.at - 3 < p.steps.len() {
+        let step = p.steps[p.at-3].clone()
+        if step.starts_with("wait:") {
+            ms = try { std.text.parse_u64(step[5..step.len()])? } catch { std.Malformed { .. } => 0u64, std.Overflow { .. } => 0u64 }
+        } else { out = inputs(step) }
+    }
+    p.at += 1
+    p.now += ms * 1000000
+    out.push(ui.Input.Tick { now_ns: p.now })
+    out
+}
+fn inputs(step: str) -> Vec<ui.Input> {
+    let colon = try { std.text.find(step, ":")? } catch { std.NotFound { .. } => step.len() }
+    let what = step[0..colon]
+    let rest = if colon < step.len() { step[colon+1..step.len()] } else { "" }
+    if what == "type" { return [ui.Input.Commit { text: rest.clone() }] }
+    if what == "click" || what == "hover" || what == "down" && !rest.is_empty() {
+        let comma = try { std.text.find(rest, ",")? } catch { std.NotFound { .. } => 0u64 }
+        let x = try { std.num.parse_f32(rest[0..comma])? } catch { std.Malformed { .. } => 0.0 }
+        let y = try { std.num.parse_f32(rest[comma+1..rest.len()])? } catch { std.Malformed { .. } => 0.0 }
+        let out: Vec<ui.Input> = [ui.Input.Move { x, y }]
+        if what != "hover" { out.push(ui.Input.Down { x, y }) }
+        if what == "click" { out.push(ui.Input.Up { x, y }) }
+        return out
+    }
+    let mods = ui.Mods {}
+    let name = what
+    loop {
+        if name.starts_with("cmd+") { mods.cmd = true; name = name[4..name.len()] }
+        else if name.starts_with("opt+") { mods.opt = true; name = name[4..name.len()] }
+        else if name.starts_with("shift+") { mods.shift = true; name = name[6..name.len()] }
+        else { break }
+    }
+    let key: ui.KeyIn = match name {
+        "tab" => .Tab
+        "enter" => .Enter
+        "escape" => .Escape
+        "space" => .Space
+        "up" => .Up
+        "down" => .Down
+        "left" => .Left
+        "right" => .Right
+        "home" => .Home
+        "end" => .End
+        _ => if name.len() == 1 { ui.KeyIn.Char { ch: std.bytes.of_str(name)[0].to_u32() } } else { return [] }
+    }
+    [ui.Input.Key { key, mods }]
+}
+
+// The system
+
+/// The Mac's appearance settings. Blood's window can't report them, so ask `defaults`,
+/// which takes about 15 ms. A Mac without an answer has the default, light with motion.
+@derive(Copy, Eq, Show)
+pub struct System { dark: bool = false, reduced: bool = false }
+pub fn ask_system() -> System needs { std.sys.Process } {
+    let commands: Vec<std.sys.Command> = []
+    commands.push(defaults("-g", "AppleInterfaceStyle"))
+    commands.push(defaults("com.apple.universalaccess", "reduceMotion"))
+    let out = try { std.sys.run_batch(commands, 2)? } catch { std.sys.IoError { .. } => return System {} }
+    System { dark: out[0].stdout.contains("Dark"), reduced: out[1].stdout.contains("1") }
+}
+fn defaults(domain: str, key: str) -> std.sys.Command {
+    let command = std.sys.command("/usr/bin/defaults")
+    std.sys.arg(mut command, "read")
+    std.sys.arg(mut command, domain)
+    std.sys.arg(mut command, key)
+    command
+}
