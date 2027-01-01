@@ -38,6 +38,12 @@ import XCTest
         let tab = try XCTUnwrap(Item(line: "Server\tOpen in Rex\tGo to\t\t\tk\t\tgo-rex,,,,,,,,\t"))
         XCTAssertEqual([tab.source, tab.open], ["Rex", "Rex"])
         XCTAssertNil(Item(line: "too\tshort"))
+        let tall = try XCTUnwrap(Item(line: "Plan\tCodex  ·  2d\tApp\t\t\tk\t\tapp-codex,,,,,App,,,\t\t…ask Anna\t7-11"))
+        XCTAssertEqual(tall.excerptPieces.map(\.text), ["…ask ", "Anna"])
+        let layout = Layout([tab, tall, tab], grouped: false)
+        XCTAssertEqual(layout.entries, [.row(0), .tall(1), .row(2)])
+        XCTAssertEqual(layout.row(at: Layout.inset + Layout.row + Layout.tall - 1), 1)
+        XCTAssertEqual(layout.row(at: Layout.inset + Layout.row + Layout.tall + 1), 2)
     }
 
     func testHeadingsOnlyWhenInOrder() {
@@ -93,6 +99,55 @@ import XCTest
         model.pressedCount = 1
         let last = old.hits[1].actions.count - 1
         XCTAssertEqual(model.aim(press(0.05, 1), row: 0, button: 0), .open(number: old.number, row: 1, action: last))
+    }
+
+    func testClickPreviews() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["RECALL_SLOW"] != nil)
+        let model = model()
+        model.query = "conference rate"
+        wait(model) { $0.hits.contains { $0.title == "Venue shortlist" } }
+        sleep(Model.late)
+        let row = try XCTUnwrap(model.hits.firstIndex { $0.title == "Venue shortlist" })
+        model.click(row: row)
+        wait(model) { $0.preview?.passage != nil }
+        let preview = try XCTUnwrap(model.preview)
+        XCTAssertEqual(model.picked, row)
+        XCTAssertEqual(preview.terms, ["conference", "rate"])
+        XCTAssertEqual(preview.places.count, 2)
+        XCTAssertEqual(preview.place, 2)
+        preview.step(1)
+        XCTAssertEqual(preview.place, 1)
+        XCTAssertFalse(preview.actions.isEmpty)
+        // It follows the picked row.
+        model.move(model.hits.count > row + 1 ? 1 : -1)
+        wait(model) { $0.preview !== preview && $0.preview?.row == $0.picked }
+        model.closePreview()
+        XCTAssertNil(model.preview)
+    }
+
+    func testProse() {
+        let shown = Prose.render("## Plan\n- the **Venue** [x](file:///y)\n```\nvenue = 1\n```", terms: ["ven"])
+        XCTAssertEqual(String(shown.characters), "Plan\n•  the Venue x\nvenue = 1")
+        XCTAssertTrue(shown.runs.allSatisfy { $0.link == nil })
+        XCTAssertEqual(shown.runs.filter { $0.backgroundColor != nil }.count, 2)
+        XCTAssertEqual(Prose.matches("Anna and Savannah", ["ann"]), [0..<3])
+        XCTAssertEqual(Prose.matches("to do today", ["to", "do"]), [0..<2, 3..<5])
+    }
+
+    func testLabels() {
+        let labels = Labels()
+        let label = { (name: String) in Labels.Shown(id: UUID(), text: name, frame: .zero) }
+        let (app, web) = (label("App"), label("Web"))
+        labels.point(at: app)
+        XCTAssertNil(labels.shown)
+        sleep(Labels.delay + 0.2)
+        XCTAssertEqual(labels.shown, app)
+        // The next one shows at once, and the first has no say in it any more.
+        labels.point(at: web)
+        labels.leave(app.id)
+        XCTAssertEqual(labels.shown, web)
+        labels.leave()
+        XCTAssertNil(labels.shown)
     }
 
     /// The header sits under an empty toolbar, which must not take its clicks.
