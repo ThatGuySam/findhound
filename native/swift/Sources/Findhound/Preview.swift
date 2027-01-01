@@ -216,9 +216,12 @@ struct PreviewPane: View {
                     ) { model.open(preview, action: n) }
                 }
             }
-            AskButtons(
-                model: model, background: Background(number: preview.number, rows: [preview.row]),
-                label: "Ask about it in", anchor: Self.ask)
+            // With nothing to read there is nothing to hand over.
+            if preview.passage?.messages.isEmpty != true {
+                AskButtons(
+                    model: model, background: Background(number: preview.number, rows: [preview.row]),
+                    label: "Ask about it in", anchor: Self.ask)
+            }
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
