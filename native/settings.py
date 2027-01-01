@@ -77,7 +77,7 @@ FINDER = next(
     )
     if p.is_file() or p.parent.name == "release"
 )
-SCHEDULE = Path.home() / "Library/LaunchAgents/lc.sam.recall.index.plist"
+SCHEDULE = store.schedule()
 DEMO = os.getenv("RECALL_DEMO") == "1"
 # The packaged app holds the command too. It works in a terminal once it is linked in
 # the last of these folders. The others can hold a link made by hand or by Homebrew,
@@ -184,7 +184,7 @@ def look(p):
 
 def lost_folders():
     """Apps whose data Findhound can't find, with a short text for each."""
-    path = store.ROOT / "recall.sqlite"
+    path = store.file()
     if DEMO or not path.is_file():
         return {}
     out = {}

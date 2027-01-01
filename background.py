@@ -17,8 +17,7 @@ import locate
 import sources as s
 import store
 
-LABEL = "lc.sam.recall.index"
-PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
+PLIST = store.schedule()
 NO_CACHE = "PYTHONDONTWRITEBYTECODE"
 KINDS = ("codex", "claude-code", "opencode", "t3", "antigravity")
 # Raise this when a reader learns a new format, so files that seemed empty to the
@@ -450,7 +449,7 @@ def main(args):
         with PLIST.open("xb") as f:
             plistlib.dump(
                 dict(
-                    Label=LABEL,
+                    Label=PLIST.stem,
                     ProgramArguments=[
                         lasting(sys.executable),
                         lasting(Path(__file__).resolve()),
@@ -481,7 +480,7 @@ def main(args):
             PLIST.unlink()
             raise
     elif a.action == "stop" and PLIST.exists():
-        subprocess.run(["launchctl", "bootout", service + "/" + LABEL], check=True)
+        subprocess.run(["launchctl", "bootout", service + "/" + PLIST.stem], check=True)
         PLIST.unlink()
     elif a.action == "auto":
         store.ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
