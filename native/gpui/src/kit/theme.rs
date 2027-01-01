@@ -75,6 +75,11 @@ pub struct Colors {
     pub menu_foreground: Hsla,
     /// Between a dialog and the window behind it.
     pub overlay: Hsla,
+    /// Inside a text field, its hint, and the selected text.
+    pub field: Hsla,
+    pub placeholder: Hsla,
+    pub selection: Hsla,
+    pub selection_foreground: Hsla,
 }
 
 /// shadcn's radius steps. Full is half the height, so there is no number for it.
@@ -329,6 +334,10 @@ fn swift(dark: bool) -> Colors {
         menu: blue,
         menu_foreground: white(1.),
         overlay: black(on(black(0.2), black(0.4)).a),
+        field: on(white(1.), white(0.06)),
+        placeholder: on(black(0.25), white(0.25)),
+        selection: on(hex(0xb3d7ff, 1.), hex(0x3f638b, 1.)),
+        selection_foreground: primary,
     }
 }
 
@@ -380,6 +389,11 @@ fn shadcn(dark: bool) -> Colors {
         menu: accent,
         menu_foreground: on_accent,
         overlay: black(0.5),
+        // Clear on the web in light mode, where CSS keeps a shadow from showing through.
+        field: on(white(1.), white(0.15 * 0.3)),
+        placeholder: quiet,
+        selection: primary,
+        selection_foreground: same(0xfafafa, 0x171717),
     }
 }
 

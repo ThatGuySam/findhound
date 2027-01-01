@@ -27,6 +27,8 @@ pub fn run<V: Render>(
         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
         .unwrap_or((760., 600.));
     let win: AnyWindowHandle = cx.open_window(size(px(w), px(h)), build).unwrap().into();
+    // Text fields only show their caret and selection in the active window.
+    let _ = cx.update_window(win, |_, window, _| window.activate_window());
     cx.run_until_parked();
     let mut at = point(px(0.), px(0.));
     let steps: &'static str = std::env::var("RECALL_DO").unwrap_or_default().leak();
