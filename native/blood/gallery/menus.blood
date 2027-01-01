@@ -5,6 +5,8 @@ namespace recall.gallery.menus
 pub enum Msg {
     Drop(recall.shadcn.MenuMsg)
     Context(recall.shadcn.MenuMsg)
+    /// A select and which one.
+    Pick(u64, recall.shadcn.MenuMsg)
 }
 pub struct State {
     drop: recall.shadcn.Menu = recall.shadcn.Menu {}
@@ -12,6 +14,10 @@ pub struct State {
     bookmarks: bool = true
     urls: bool = false
     person: u64 = 20
+    /// The open select, and what each has chosen.
+    select: recall.shadcn.Menu = recall.shadcn.Menu {}
+    which: u64 = 0
+    chosen: [Option<u64>; 5] = [.None, .None, .Some(7), .Some(2), .Some(3)]
 }
 fn item(move label: str, move shortcut: str) -> recall.shadcn.MenuItem { recall.shadcn.MenuItem { label: move label, shortcut: move shortcut } }
 fn account() -> Vec<recall.shadcn.MenuItem> {
@@ -64,11 +70,39 @@ fn icons() -> Vec<recall.shadcn.MenuItem> {
         recall.shadcn.MenuItem { label: "Log out", icon: .Some(.LogOut), destructive: true, disabled: true }
     ]
 }
+fn heading(move label: str) -> recall.shadcn.MenuItem { recall.shadcn.menu_label(move label) }
+fn option(move label: str, id: u64) -> recall.shadcn.MenuItem { recall.shadcn.MenuItem { label: move label, id } }
+/// What the selects offer.
+fn options(which: u64) -> Vec<recall.shadcn.MenuItem> {
+    match which {
+        0 => [heading("Fruits"), option("Apple", 1), option("Banana", 2), option("Blueberry", 3), option("Grapes", 4), option("Pineapple", 5)]
+        1 | 2 => [
+            heading("North America"), option("Eastern Standard Time", 1), option("Central Standard Time", 2), option("Mountain Standard Time", 3), option("Pacific Standard Time", 4)
+            recall.shadcn.menu_line()
+            heading("Europe"), option("Greenwich Mean Time", 5), option("Central European Time", 6), option("Eastern European Time", 7)
+            recall.shadcn.menu_line()
+            heading("Asia"), option("India Standard Time", 8), option("China Standard Time", 9), option("Japan Standard Time", 10), option("Korea Standard Time", 11)
+            recall.shadcn.menu_line()
+            heading("Pacific"), option("Australian Western Time", 12), option("Australian Eastern Time", 13), option("New Zealand Time", 14), option("Fiji Time", 15)
+        ]
+        3 => [
+            recall.shadcn.MenuItem { label: "Line", id: 1, icon: .Some(.ChartLine) }
+            recall.shadcn.MenuItem { label: "Bar", id: 2, icon: .Some(.ChartColumn) }
+            recall.shadcn.MenuItem { label: "Rising", id: 3, icon: .Some(.TrendingUp), disabled: true }
+        ]
+        _ => [option("Todo", 1), option("In Progress", 2), option("Done", 3), recall.shadcn.MenuItem { label: "Cancelled", id: 4, disabled: true }]
+    }
+}
+fn pick(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State, which: u64, name: str, hint: str, spec: recall.shadcn.SelectSpec) {
+    let key = "select${which}"
+    let id = v.scope_id().child(key)
+    recall.shadcn.select_trigger(mut v, k, t, key, name, recall.shadcn.chosen_label(options(which), s.chosen[which]), hint, s.select.open && s.which == which, spec, .Pick(which, .Toggle(id)))
+}
 /// An open menu that lies on the page.
 fn still(mut v: ui.View<Msg>, t: recall.shadcn.Theme, key: str, items: [recall.shadcn.MenuItem], at: u64) {
     v.scope(key, |move m: recall.shadcn.MenuMsg| -> Msg { .Drop(move m) }) { mut v =>
         let size = recall.shadcn.menu_size(mut v, items, 208.0)
-        recall.shadcn.menu_list(mut v, t.on(t.card), recall.shadcn.Menu { at: .Some(at) }, items, 0, size, false, false)
+        recall.shadcn.menu_list(mut v, t.on(t.card), recall.shadcn.Menu { at: .Some(at) }, items, 0, size, ui.NO_KEY, false)
     }
 }
 /// The page itself.
@@ -94,6 +128,20 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
         still(mut v, t, "danger", icons(), 4)
         still(mut v, t, "page", page_menu(s), 5)
     }
+    recall.gallery.section(mut v, k, "Select", "Below its control, with a long list, over its control, small with icons") { mut v =>
+        pick(mut v, k, t, s, 0, "Fruit", "Select a fruit", recall.shadcn.SelectSpec { width: 180.0 })
+        pick(mut v, k, t, s, 1, "Timezone", "Select a timezone", recall.shadcn.SelectSpec { width: 240.0 })
+        pick(mut v, k, t, s, 2, "Timezone", "", recall.shadcn.SelectSpec { width: 210.0 })
+        pick(mut v, k, t, s, 3, "Chart", "", recall.shadcn.SelectSpec { small: true, icon: .Some(.ChartColumn) })
+    }
+    recall.gallery.section(mut v, k, "Disabled, invalid and native select", "") { mut v =>
+        recall.shadcn.select_trigger(mut v, k, t, "off", "Disabled", "", "Disabled", false, recall.shadcn.SelectSpec { width: 140.0, disabled: true }, Msg.Drop(.Halt))
+        recall.shadcn.select_trigger(mut v, k, t, "wrong", "Invalid", "", "Invalid", false, recall.shadcn.SelectSpec { width: 140.0, invalid: true }, Msg.Drop(.Halt))
+        pick(mut v, k, t, s, 4, "Status", "Select status", recall.shadcn.SelectSpec { native: true })
+        recall.shadcn.select_trigger(mut v, k, t, "small", "Small", "", "Small", false, recall.shadcn.SelectSpec { native: true, small: true }, Msg.Drop(.Halt))
+        recall.shadcn.select_trigger(mut v, k, t, "native off", "Disabled", "", "Disabled", false, recall.shadcn.SelectSpec { native: true, disabled: true }, Msg.Drop(.Halt))
+        recall.shadcn.select_trigger(mut v, k, t, "native wrong", "Invalid", "", "Invalid", false, recall.shadcn.SelectSpec { native: true, invalid: true }, Msg.Drop(.Halt))
+    }
 }
 fn dashes(mut v: ui.View<Msg>, size: ui.Size, ink: ui.Color) {
     v.canvas_static("dashes", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
@@ -108,11 +156,17 @@ pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
     recall.shadcn.menu(mut v, k, t, "drop", s.drop, account(), recall.shadcn.MenuSpec { width: 224.0 }) { move m => .Drop(move m) }
     recall.shadcn.menu(mut v, k, t, "context", s.context, page_menu(s), recall.shadcn.MenuSpec { width: 208.0, ..recall.shadcn.CONTEXT }) { move m => .Context(move m) }
+    recall.shadcn.select(mut v, k, t, "select", s.select, options(s.which), s.chosen[s.which], s.which == 2 || s.which == 4) { move m => .Pick(s.which, move m) }
 }
 pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Drop(m) => {
             let _ = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Drop(move m) }) { mut c => s.drop.on(mut k, account(), m, mut c) }
+        }
+        .Pick(which, m) => {
+            s.which = which
+            let out = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Pick(which, move m) }) { mut c => s.select.choose(mut k, options(which), s.chosen[which], m, mut c) }
+            if out is .Some(_) { s.chosen[which] = out }
         }
         .Context(m) => {
             let items = page_menu(s)
