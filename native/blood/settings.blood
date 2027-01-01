@@ -51,7 +51,7 @@ fn setting_row(s: State, i: u64) -> ui.Id {
     let start = i
     while start > 0 && !heading(s.rows[start-1]) { start = start - 1 }
     let group = settings_list().child("middle").child("column").child("group${start}")
-    (if shadcn(s) { group } else { group.child("box") }).child("setting${i}")
+    group.child(if shadcn(s) { "around${i}" } else { "box" }).child("setting${i}")
 }
 fn control_of(s: State, i: u64) -> ui.Id { (if shadcn(s) { setting_row(s, i) } else { setting_row(s, i).child("row") }).child("control") }
 /// Scroll just far enough to show the whole current row.
@@ -147,8 +147,10 @@ fn section(s: State, head: Option<u64>, start: u64, end: u64, mut v: ui.View<Msg
             if i > start { v.row("line${i}", ui.Box { pad: ui.Insets.xy(16.0, 0.0) }) { mut v => rule(s, mut v, "line") } }
             let current = s.keys && i == s.setting
             let back = if current { t.accent } else { t.background }
-            let look = v.style(ui.Style { bg: if current { .Some(back) } else { .None } })
-            v.row("setting${i}", ui.Box { min_h: 48.0, gap: 12.0, align: .Center, pad: ui.Insets.xy(16.0, 8.0), style: look }) { mut v => setting(s, i, t.on(back), mut v) }
+            let look = v.style(ui.Style { bg: if current { .Some(back) } else { .None }, radius: recall.shadcn.SM })
+            v.col("around${i}", ui.Box { pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                v.row("setting${i}", ui.Box { min_h: 48.0, gap: 12.0, align: .Center, pad: ui.Insets.xy(8.0, 8.0), style: look }) { mut v => setting(s, i, t.on(back), mut v) }
+            }
         }
     }
 }

@@ -74,8 +74,11 @@ fn hit(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
 fn both() -> Vec<recall.look.Look> { [.Swift, .Shadcn] }
 /// A line of the open menu.
 fn line_of(s: State, i: u64) -> ui.Id {
-    let panel = ui.key("root").child(if shadcn(s) && s.lists is .Choice(_) { "options" } else { "menu" }).child("place").child("panel")
-    if !shadcn(s) { panel.child("menu").child("item${i}") } else if s.lists is .Choice(_) { panel.child("card").child("items").index(i) } else { panel.child("items").index(i) }
+    let key = if shadcn(s) && s.lists is .Choice(_) { "options" } else { "menu" }
+    let root = ui.key("root").child(key)
+    if !shadcn(s) { return root.child("place").child("panel").child("menu").child("item${i}") }
+    let panel = root.child(key).child("place").child("panel")
+    (if s.lists is .Choice(_) { panel.child("card") } else { panel }).child("items").index(i)
 }
 test "clicking a choice opens its options, and a switch flips" {
     for look in both() {
@@ -86,6 +89,8 @@ test "clicking a choice opens its options, and a switch flips" {
         assert s.menu.open && s.target == ""
         hit(mut w, mut s, line_of(s, 2))
         assert !s.menu.open && s.target == "set\tbrowser\tArc" && !s.keys
+        // The list still fades out over the switch, and time stands still here.
+        let w = ui.Scene.new<Msg>(760.0, 600.0)
         hit(mut w, mut s, control_of(s, 3))
         assert s.target == "set\tremember\toff" && !s.keys
     }
@@ -130,8 +135,9 @@ test "clicking a result opens it, also on a highlighted word" {
     let _ = key(mut w, mut s, .Up)
     let item = results_list().child("row0").child("item")
     let assert .Some(whole) = w.rect_of(item)
-    let assert .Some(word) = w.rect_of(item.child("text").child("title").child("mark4"))
-    let spots = [(word.x + 2.0, word.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
+    let assert .Some(title) = w.rect_of(item.child("text").child("title"))
+    // Its second word is the highlighted one.
+    let spots = [(title.x + title.w / 2.0, title.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
     for i in 0..spots.len() {
         let (x, y) = spots[i]
         s.target = ""
@@ -171,7 +177,9 @@ test "the menu of actions works with keys, numbers and clicks, and typing goes o
         let _ = key(mut w, mut s, .Down)
         assert s.picked == 1 && key(mut w, mut s, .Enter) == "1/1:1" && !s.menu.open
         let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
-        assert key(mut w, mut s, .Char { ch: 49u32 }, true) == "1/1:0" && !s.menu.open
+        assert s.menu.open
+        assert key(mut w, mut s, .Char { ch: 49u32 }, true) == "1/1:0"
+        assert !s.menu.open
         let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
         hit(mut w, mut s, line_of(s, 1))
         assert s.target == "1/1:1" && !s.menu.open
