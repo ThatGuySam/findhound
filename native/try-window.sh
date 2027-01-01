@@ -1,6 +1,9 @@
 #!/bin/bash
-# Use the installed app as a person would, with pictures in the log. Temporary.
+# Use the installed app as a person would, on a clean test Mac only: it deletes the
+# index. It fails if the app quits. The log holds pictures, as IMAGE lines.
 set -uo pipefail
+[[ -n ${GITHUB_ACTIONS:-} ]] || { echo "Only for GitHub's Macs" >&2; exit 2; }
+failed=
 shot() {
   screencapture -x "/tmp/$1.png"; sips -Z 1100 -s format jpeg -s formatOptions 55 "/tmp/$1.png" --out "/tmp/$1.jpg" >/dev/null
   echo "IMAGE $1 $(base64 -i "/tmp/$1.jpg" | tr -d '\n')"
@@ -27,7 +30,7 @@ for t in d["threads"]:
 P
     rm "$f"
   done
-  pgrep -fl "MacOS/Findhound" || echo "NOT running after: $1"
+  pgrep -fl "MacOS/Findhound" || { echo "NOT running after: $1"; failed=1; }
 }
 pkill -f Findhound.app; sleep 1
 rm -rf "$HOME/Library/Application Support/Findhound"
@@ -47,3 +50,4 @@ cat /tmp/claude-ran
 pkill -f Findhound.app; sleep 1; open "$APP"; sleep 5; shot second
 type 'keystroke "," using command down'; sleep 5; shot settings
 pgrep -fl Findhound
+[[ -z $failed ]]
