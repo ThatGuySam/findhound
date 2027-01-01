@@ -1,0 +1,947 @@
+/// Charts: areas, lines, bars, pies, radars and radial bars, with their legend and tooltip.
+/// Sizes and places follow Recharts, which draws shadcn's charts.
+namespace recall.shadcn
+
+// Data
+
+/// One set of numbers that share a color. `key` tells it apart from the others.
+pub struct ChartSeries { key: str, label: str, color: ui.Color, icon: Option<recall.lucide.Icon> = .None }
+/// The numbers of one category, such as a month, with one for each series.
+pub struct ChartPoint {
+    category: str
+    values: Vec<f32>
+    /// Replaces the color of the series, for bars and slices that each have their own.
+    color: Option<ui.Color> = .None
+}
+pub struct ChartData { series: Vec<ChartSeries>, points: Vec<ChartPoint> }
+/// The point that is pointed at, and where its tooltip hangs. The caller keeps it.
+@derive(Copy, Eq, Show)
+pub struct ChartSpot { at: u64, x: f32, y: f32 }
+
+/// chart-1 to chart-5.
+pub fn chart_color(i: u64) -> ui.Color {
+    let all: [u32; 5] = [0xd4d4d4u32, 0x737373u32, 0x525252u32, 0x404040u32, 0x262626u32]
+    recall.look.rgb(all[i % 5])
+}
+
+// Looks
+
+/// The mark before each name in a tooltip.
+@derive(Copy, Eq, Show)
+pub enum ChartTip { Dot, Line, Dashed, Plain }
+/// What all charts have.
+@derive(Copy)
+pub struct ChartSpec {
+    width: f32 = 320.0
+    /// 0 is 16:9, or a square for round charts.
+    height: f32 = 0.0
+    legend: bool = false
+    tip: ChartTip = .Dot
+    /// The tooltip starts with the category.
+    title: bool = true
+    /// A line or band behind the point that is pointed at.
+    cursor: bool = false
+}
+@derive(Copy, Eq, Show)
+pub enum ChartCurve { Natural, Monotone, Linear, Step }
+@derive(Copy, Eq, Show)
+pub enum ChartFill { None, Flat, Gradient }
+@derive(Copy, Eq, Show)
+pub enum ChartStack { None, Stacked, Expand }
+@derive(Copy)
+pub struct LineSpec {
+    curve: ChartCurve = .Natural
+    /// An area chart has a fill.
+    fill: ChartFill = .None
+    stack: ChartStack = .None
+    dots: bool = false
+    /// Writes each number above its point.
+    labels: bool = false
+    /// Writes the numbers of the grid lines on the left.
+    numbers: bool = false
+    /// Cuts the categories below to this many letters. 0 keeps them whole.
+    letters: u64 = 0
+}
+@derive(Copy, Eq, Show)
+pub enum BarLabels { None, Value, Category, Both }
+@derive(Copy)
+pub struct BarSpec {
+    /// Bars that grow to the right, with the categories on the left.
+    flat: bool = false
+    stack: bool = false
+    radius: f32 = 8.0
+    grid: bool = true
+    /// At the end of each bar. `Both` has the category inside and the number at the end.
+    labels: BarLabels = .None
+    /// The names along the axis.
+    names: bool = true
+    numbers: bool = false
+    letters: u64 = 0
+    /// This bar is lighter, with a dashed edge.
+    active: Option<u64> = .None
+}
+@derive(Copy, Eq, Show)
+pub enum PieLabels { None, Line, Value, Inside }
+@derive(Copy)
+pub struct PieSpec {
+    inner: f32 = 0.0
+    /// Width of the gaps between slices.
+    gap: f32 = 1.0
+    labels: PieLabels = .None
+    /// This slice sticks out.
+    active: Option<u64> = .None
+}
+@derive(Copy)
+pub struct RadarSpec {
+    /// Circles instead of polygons.
+    circle: bool = false
+    /// Tints the grid in the color of the first series.
+    tint: bool = false
+    spokes: bool = true
+    dots: bool = false
+    /// Lines without a fill.
+    lines: bool = false
+}
+@derive(Copy, Eq, Show)
+pub enum RadialTrack { None, Sweep, Ring }
+@derive(Copy)
+pub struct RadialSpec {
+    inner: f32 = 30.0
+    outer: f32 = 110.0
+    /// Degrees, counterclockwise from the right.
+    from: f32 = 0.0
+    to: f32 = 360.0
+    /// What the bars run on: nothing, their full way, or a whole ring.
+    track: RadialTrack = .Sweep
+    grid: bool = false
+    /// Writes the category along the start of each bar.
+    labels: bool = false
+    radius: f32 = 0.0
+    /// The series follow each other in one bar.
+    stack: bool = false
+}
+
+// Numbers
+
+/// 1234.5 as 1,234.5, with at most two decimals.
+pub fn chart_number(x: f32) -> str {
+    let cents = std.f64.round(x.to_f64().abs() * 100.0).to_u64()
+    let digits = "${cents / 100}"
+    let out = if x < 0.0 && cents > 0 { "-" } else { "" }
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i+1])
+    }
+    let rest = cents % 100
+    if rest == 0 { return out }
+    if rest % 10 == 0 { "${out}.${rest / 10}" } else if rest < 10 { "${out}.0${rest}" } else { "${out}.${rest}" }
+}
+/// The first number of the axis, the last, and the step between its grid lines. There are 5 lines.
+fn nice(low: f32, high: f32) -> (f32, f32, f32) {
+    let (low, high) = (std.f32.min(low, 0.0), std.f32.max(high, 0.0))
+    if high <= low { return (0.0, 4.0, 1.0) }
+    let rough = (high - low) / 4.0
+    let digits = std.f32.floor(std.f32.log10(rough)) + 1.0
+    let unit = std.f32.pow(10.0, digits) * (if digits == 1.0 { 0.1 } else { 0.05 })
+    // The small part keeps a whole number from becoming the next one.
+    let steps = std.f32.ceil(rough / unit - 0.001)
+    loop {
+        let step = steps * unit
+        let below = std.f32.ceil(0.0 - low / step - 0.001)
+        let above = std.f32.ceil(high / step - 0.001)
+        if below + above <= 4.0 {
+            if high > 0.0 { above = 4.0 - below } else { below = 4.0 - above }
+            return (0.0 - below * step, above * step, step)
+        }
+        steps += 1.0
+    }
+}
+/// Where each number starts and ends, by series and point.
+fn spans(now: Vec<Vec<f32>>, stack: ChartStack) -> Vec<Vec<(f32, f32)>> {
+    let out: Vec<Vec<(f32, f32)>> = []
+    for s in 0..now.len() {
+        let row: Vec<(f32, f32)> = []
+        for i in 0..now[s].len() {
+            let all: f32 = 0.0
+            for o in now { all += o[i] }
+            let size = if stack is .Expand { if all > 0.0 { now[s][i] / all } else { 0.0 } } else { now[s][i] }
+            let from = if stack is .None || s == 0 { 0.0 } else { out[s-1][i].1 }
+            row.push((from, from + size))
+        }
+        out.push(move row)
+    }
+    out
+}
+fn reach(all: Vec<Vec<(f32, f32)>>) -> (f32, f32, f32) {
+    let (low, high): (f32, f32) = (0.0, 0.0)
+    for row in all { for (_, to) in row { low = std.f32.min(low, to); high = std.f32.max(high, to) } }
+    nice(low, high)
+}
+fn goals(d: ChartData) -> Vec<Vec<f32>> {
+    let out: Vec<Vec<f32>> = []
+    for s in 0..d.series.len() {
+        let row: Vec<f32> = []
+        for p in d.points { row.push(p.values[s]) }
+        out.push(move row)
+    }
+    out
+}
+/// The numbers on their way to new ones.
+fn moving<Msg>(mut v: ui.View<Msg>, d: ChartData, ms: f32) -> Vec<Vec<f32>> {
+    let out = goals(d)
+    for s in 0..out.len() { for i in 0..out[s].len() { out[s][i] = recall.look.move_to(mut v, "${d.series[s].key}.${i}", out[s][i], ms, .Ease) } }
+    out
+}
+/// Goes from 0 to 1 once, when the chart first shows.
+fn enter<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, ms: f32) -> f32 {
+    let id = v.scope_id().child("enter")
+    let known = false
+    for s in v.springs.items { if s.id == id { known = true } }
+    // A new spring starts at its goal, so leave one at 0. In a picture the clock stands still at 0
+    // and the chart would stay empty.
+    if !known && !k.still && v.now_ns > 0 && !v.springs.probing {
+        v.springs.items.push(ui.engine.NamedSpring { id, track: ui.motion.Track.rest(0.0) })
+    }
+    std.f32.clamp(recall.look.glide(mut v, "enter", true, ms, .Ease), 0.0, 1.0)
+}
+
+// Color and text
+
+/// A see-through color that looks on `t.background` as it does in CSS. What lies below it shows.
+fn glass(t: Theme, ink: ui.Color, alpha: f32) -> ui.Color {
+    let (to, back) = (t.fade(ink, alpha), t.background)
+    let way = (ink.r - back.r).abs() + (ink.g - back.g).abs() + (ink.b - back.b).abs()
+    if way < 0.001 { return ink.with_alpha(alpha) }
+    ink.with_alpha(((to.r - back.r).abs() + (to.g - back.g).abs() + (to.b - back.b).abs()) / way)
+}
+/// The background or foreground, whichever is easier to read on `back`.
+fn readable(t: Theme, back: ui.Color) -> ui.Color {
+    let light = back.r * 0.2126 + back.g * 0.7152 + back.b * 0.0722
+    recall.look.rgb(if light > 0.18 { 0x0a0a0au32 } else { 0xfafafau32 })
+}
+/// One line of text whose middle is at `y`. `x` is its left, middle or right.
+fn write<Msg>(mut v: ui.View<Msg>, text: str, x: f32, y: f32, align: ui.TextAlign, ink: ui.Color, size: f32 = 12.0, face: u8 = ui.FACE_REGULAR) {
+    let (w, h): (f32, f32) = (240.0, size * 1.5)
+    let left = match align { .Left => x, .Center => x - w / 2.0, .Right => x - w }
+    let _ = v.paint_text(text, ui.PaintText { at: ui.Rect.new(left, y - h / 2.0, w, h), color: ink, font: ui.Font.aligned(size, face, align) })
+}
+/// The characters of a text.
+fn split(text: str) -> Vec<str> {
+    let data = std.bytes.of_str(text)
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < data.len() {
+        let end = recall.look.char_end(data, at)
+        out.push(std.text.from_utf8_lossy(data[at..end]))
+        at = end
+    }
+    out
+}
+fn short(text: str, letters: u64) -> str {
+    if letters == 0 { return text.clone() }
+    let out = ""
+    let all = split(text)
+    for i in 0..std.num.min(letters, all.len()) { out.push(all[i]) }
+    out
+}
+
+// Frame
+
+/// What the pointer can reach: a box, or a slice with its radii and angles around `middle`.
+@derive(Copy)
+enum Area { Box(ui.Rect), Slice { middle: ui.canvas.Pt, s: Slice } }
+/// Angles are in radians, counterclockwise from the right.
+@derive(Copy)
+struct Slice { inner: f32, outer: f32, from: f32, to: f32 }
+@derive(Copy)
+struct Zone { area: Area, hang: ui.canvas.Pt }
+/// Along which way the tooltip follows the pointer instead of staying at its point.
+@derive(Copy, Eq)
+enum Follow { Nothing, X, Y }
+struct Plot {
+    size: ui.Size
+    /// Where the numbers are drawn. The tooltip stays inside.
+    room: ui.Rect
+    zones: Vec<Zone>
+    follow: Follow = .Nothing
+    /// The legend and the tooltip name the categories instead of the series.
+    by_point: bool = false
+}
+fn Area.has(a: Area, x: f32, y: f32) -> bool {
+    match a {
+        .Box(r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+        .Slice { middle, s } => {
+            let far = std.f32.hypot(x - middle.x, y - middle.y)
+            let turn = std.f32.rem_euclid(std.f32.atan2(middle.y - y, x - middle.x) - std.f32.min(s.from, s.to), std.f32.TAU)
+            far >= s.inner && far < s.outer && turn < (s.to - s.from).abs()
+        }
+    }
+}
+fn Plot.find(p: Plot, x: f32, y: f32) -> Option<ChartSpot> {
+    for i in 0..p.zones.len() {
+        let z = p.zones[i]
+        if z.area.has(x, y) { return .Some(ChartSpot { at: i, x: if p.follow == .X { x } else { z.hang.x }, y: if p.follow == .Y { y } else { z.hang.y } }) }
+    }
+    .None
+}
+fn Plot.spot(p: Plot, at: u64) -> ChartSpot { ChartSpot { at, x: p.zones[at].hang.x, y: p.zones[at].hang.y } }
+fn ChartSpec.size(s: ChartSpec, ratio: f32) -> ui.Size { ui.Size { w: s.width, h: if s.height > 0.0 { s.height } else { s.width * ratio } } }
+fn ChartSpec.open<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size) -> ui.Group { v.open_stack(key, ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) }
+fn ChartSpec.below(s: ChartSpec) -> f32 { if s.legend { 28.0 } else { 0.0 } }
+
+/// A name with its color in a legend or tooltip.
+pub struct ChartKey { label: str, color: ui.Color, icon: Option<recall.lucide.Icon> = .None, value: str = "" }
+fn series_keys(d: ChartData, at: u64) -> Vec<ChartKey> {
+    let out: Vec<ChartKey> = []
+    for s in 0..d.series.len() {
+        let one = d.series[s]
+        out.push(ChartKey { label: one.label.clone(), color: d.points[at].color ?? one.color, icon: one.icon, value: chart_number(d.points[at].values[s]) })
+    }
+    out
+}
+fn point_key(d: ChartData, at: u64) -> ChartKey {
+    let p = d.points[at]
+    ChartKey { label: p.category.clone(), color: p.color ?? d.series[0].color, value: chart_number(p.values[0]) }
+}
+/// All numbers in words, for a screen reader.
+fn told(label: str, d: ChartData) -> str {
+    let out = "${label}."
+    for s in 0..d.series.len() {
+        out.push(" ${d.series[s].label}:")
+        for i in 0..d.points.len() { out.push("${if i == 0 { " " } else { ", " }}${d.points[i].category} ${chart_number(d.points[i].values[s])}") }
+        out.push(".")
+    }
+    out
+}
+/// Ends a chart: its legend, tooltip, label, and what the pointer and keys do.
+fn finish<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, move g: ui.Group, label: str, d: ChartData, spec: ChartSpec, p: Plot, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+    v.describe_label(told(label, d))
+    let n = p.zones.len()
+    if spec.legend {
+        let keys: Vec<ChartKey> = []
+        if p.by_point { for i in 0..n { keys.push(point_key(d, i)) } } else { keys = series_keys(d, 0) }
+        v.col("below", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { bottom: 5.0 } }) { mut v =>
+            v.decorative()
+            chart_legend(mut v, t, "legend", keys)
+        }
+    }
+    let shown: Option<ChartSpot> = if spot is .Some(s) && s.at < n { spot } else { .None }
+    if shown is .Some(s) {
+        let keys: Vec<ChartKey> = if p.by_point { [point_key(d, s.at)] } else { series_keys(d, s.at) }
+        let title = if spec.title && !p.by_point { d.points[s.at].category.clone() } else { "" }
+        v.describe(0u8, if p.by_point { "${keys[0].label} ${keys[0].value}" } else { said(d.points[s.at].category, keys) })
+        let size = tip_size(mut v, title, keys, spec.tip)
+        // 10 after the point, or before it where there is no room.
+        let x = if s.x + 10.0 + size.w > p.room.x + p.room.w { std.f32.max(p.room.x, s.x - 10.0 - size.w) } else { s.x + 10.0 }
+        let y = if s.y + 10.0 + size.h > p.room.y + p.room.h { std.f32.max(p.room.y, s.y - 10.0 - size.h) } else { s.y + 10.0 }
+        let pad = ui.Insets { left: std.f32.max(0.0, recall.look.move_to(mut v, "tip.x", x, 400.0, .Ease)), top: std.f32.max(0.0, recall.look.move_to(mut v, "tip.y", y, 400.0, .Ease)) }
+        v.col("tip", ui.Box { w: .Hug, pad }) { mut v =>
+            v.decorative()
+            chart_tooltip(mut v, t, "panel", title, keys, spec.tip)
+        }
+    }
+    ring(mut v, k, t, v.scope_id(), MD)
+    if n > 0 {
+        let at: Option<u64> = if shown is .Some(s) { .Some(s.at) } else { .None }
+        v.on_key(.Left, ui.Mods {}, send(.Some(p.spot((at ?? n).saturating_sub(1)))))
+        v.on_key(.Right, ui.Mods {}, send(.Some(p.spot(if at is .Some(i) { std.num.min(i + 1, n - 1) } else { 0 }))))
+        v.on_key(.Home, ui.Mods {}, send(.Some(p.spot(0))))
+        v.on_key(.End, ui.Mods {}, send(.Some(p.spot(n - 1))))
+        if at is .Some(_) { v.on_key(.Escape, ui.Mods {}, send(.None)) }
+    }
+    v.end(move g)
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave).with(.Blur)) { move e =>
+        let next: Option<ChartSpot> = if e.kind is .Move { p.find(e.x, e.y) } else { .None }
+        if next == spot { .Pass } else { .Send(send(next)) }
+    }
+}
+fn said(category: str, keys: Vec<ChartKey>) -> str {
+    let out = category.clone()
+    for i in 0..keys.len() { out.push("${if i == 0 { ": " } else { ", " }}${keys[i].label} ${keys[i].value}") }
+    out
+}
+/// The names of the colors in a row.
+pub fn chart_legend<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, keys: [ChartKey]) {
+    v.row(key, ui.Box { h: .Fixed(16.0), gap: 16.0, align: .Center, justify: .Center }) { mut v =>
+        for i in 0..keys.len() {
+            v.row_ix(i, ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                if keys[i].icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 12.0, t.muted_foreground) } else {
+                    v.rect("color", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: v.style(ui.Style { bg: .Some(keys[i].color), radius: XS }) })
+                }
+                recall.look.words(mut v, "label", keys[i].label, font(12.0, ui.FACE_REGULAR), t.foreground)
+            }
+        }
+    }
+}
+
+// Tooltip
+
+const TIP_PAD: f32 = 11.0
+/// A single name with a line before it has the title on top of it, beside the line.
+fn nested(title: str, keys: [ChartKey], tip: ChartTip) -> bool { keys.len() == 1 && !title.is_empty() && (tip == .Line || tip == .Dashed) }
+fn tip_indent(key: ChartKey, tip: ChartTip) -> f32 {
+    if key.icon is .Some(_) { return 18.0 }
+    match tip { .Dot => 18.0, .Line => 12.0, .Dashed => 11.0, .Plain => 0.0 }
+}
+fn tip_size<Msg>(mut v: ui.View<Msg>, title: str, keys: [ChartKey], tip: ChartTip) -> ui.Size {
+    let set = font(12.0, ui.FACE_MEDIUM)
+    let inside = nested(title, keys, tip)
+    let head = recall.look.width(mut v, title, set)
+    let w = if inside { 0.0 } else { head }
+    for key in keys {
+        let name = recall.look.width(mut v, key.label, font(12.0, ui.FACE_REGULAR))
+        if inside { name = std.f32.max(name, head) }
+        w = std.f32.max(w, tip_indent(key, tip) + name + 8.0 + recall.look.width(mut v, key.value, font(12.0, ui.FACE_TABULAR_MONO)))
+    }
+    let n = keys.len().to_f32()
+    let h = 14.0 + n * 18.0 - 6.0 + (if title.is_empty() { 0.0 } else if inside { 18.0 } else { 22.0 })
+    ui.Size { w: std.f32.max(128.0, std.f32.ceil(w) + 2.0 * TIP_PAD), h }
+}
+/// The panel by itself. Charts show it at the point that is pointed at.
+pub fn chart_tooltip<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, keys: [ChartKey], tip: ChartTip) {
+    // It is the page's background even on a card.
+    let t = theme(t.dark)
+    let size = tip_size(mut v, title, keys, tip)
+    let inside = nested(title, keys, tip)
+    // Tailwind's shadow-xl.
+    let look = ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.fade(t.border, 0.5)), radius: LG, shadow_blur: 20.0, shadow_dy: 14.0, shadow_alpha: recall.look.black(0.12) }
+    v.stack(key, ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style: v.style(look) }) { mut v =>
+        let top: f32 = if title.is_empty() { 7.0 } else if inside { 25.0 } else { 29.0 }
+        for i in 0..keys.len() {
+            let y = top + 18.0 * i.to_f32()
+            if keys[i].icon is .None {
+                if tip == .Dot { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(TIP_PAD, y + 1.0, 10.0, 10.0), fill: keys[i].color, radius: XS }) }
+                if tip == .Line { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(TIP_PAD, if inside { 7.0 } else { y }, 4.0, if inside { 30.0 } else { 12.0 }), fill: keys[i].color, radius: XS }) }
+            }
+        }
+        if !title.is_empty() { write(mut v, title, TIP_PAD + (if inside { tip_indent(keys[0], tip) } else { 0.0 }), if inside { 13.0 } else { 15.0 }, .Left, t.foreground, 12.0, ui.FACE_MEDIUM) }
+        for i in 0..keys.len() {
+            let y = top + 18.0 * i.to_f32() + 6.0
+            write(mut v, keys[i].label, TIP_PAD + tip_indent(keys[i], tip), y, .Left, t.muted_foreground)
+            write(mut v, keys[i].value, size.w - TIP_PAD, y, .Right, t.foreground, 12.0, ui.FACE_TABULAR_MONO)
+        }
+        for i in 0..keys.len() {
+            let y = top + 18.0 * i.to_f32()
+            if keys[i].icon is .Some(icon) {
+                v.col("icon${i}", ui.Box { w: .Hug, pad: ui.Insets { left: TIP_PAD, top: y + 1.0 } }) { mut v => recall.look.lucide(mut v, "icon", icon, 10.0, t.muted_foreground) }
+            } else if tip == .Dashed {
+                v.canvas_static("dash${i}", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+                    let (from, to): (f32, f32) = if inside { (9.0, 35.0) } else { (y, y + 12.0) }
+                    c.line(pt(TIP_PAD + 1.5, from), pt(TIP_PAD + 1.5, to), ui.canvas.StrokeStyle { width: 3.0, ink: keys[i].color, dash_period: 4.5, dash_duty: 0.67, caps: ui.CAP_DASH })
+                }
+            }
+        }
+    }
+}
+
+// Shapes
+
+fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+fn polar(middle: ui.canvas.Pt, far: f32, turn: f32) -> ui.canvas.Pt { pt(middle.x + far * std.f32.cos(turn), middle.y - far * std.f32.sin(turn)) }
+fn disc(mut c: ui.canvas.Ctx, at: ui.canvas.Pt, r: f32, ink: ui.Color) { arc(mut c, at, 0.0, r, 0.0, std.f32.TAU, ink) }
+/// A stroke as wide as the slice is thick. Without a hole it reaches a little past the middle, which
+/// would be half covered otherwise.
+fn arc(mut c: ui.canvas.Ctx, middle: ui.canvas.Pt, inner: f32, outer: f32, from: f32, to: f32, ink: ui.Color) {
+    let hole = if inner <= 0.0 { 0.0 - std.f32.min(1.0, outer / 2.0) } else { inner }
+    c.arc(middle, (outer + hole) / 2.0, 0.0 - from, 0.0 - to, ui.canvas.StrokeStyle { width: outer - hole, ink })
+}
+/// A slice with round corners: a cross of two slices, and a disc in each corner.
+fn round_slice(mut c: ui.canvas.Ctx, middle: ui.canvas.Pt, s: Slice, radius: f32, ink: ui.Color) {
+    let r = std.f32.min(radius, (s.outer - s.inner) / 2.0)
+    if r <= 0.0 { arc(mut c, middle, s.inner, s.outer, s.from, s.to, ink); return }
+    let (low, high) = (s.inner + r, s.outer - r)
+    let (by_low, by_high) = (r / low, r / high)
+    if s.to - s.from <= 2.0 * by_low { return }
+    arc(mut c, middle, s.inner, s.outer, s.from + by_low, s.to - by_low, ink)
+    if high > low { arc(mut c, middle, low, high, s.from, s.to, ink) }
+    for (far, by) in [(low, by_low), (high, by_high)] {
+        disc(mut c, polar(middle, far, s.from + by), r, ink)
+        disc(mut c, polar(middle, far, s.to - by), r, ink)
+    }
+}
+/// A cubic curve from `a` to `d`. Its x moves evenly, so how far along x tells how far along it is.
+@derive(Copy)
+struct Piece { a: ui.canvas.Pt, b: ui.canvas.Pt, c: ui.canvas.Pt, d: ui.canvas.Pt }
+fn straight(a: ui.canvas.Pt, d: ui.canvas.Pt) -> Piece { Piece { a, b: pt((a.x * 2.0 + d.x) / 3.0, (a.y * 2.0 + d.y) / 3.0), c: pt((a.x + d.x * 2.0) / 3.0, (a.y + d.y * 2.0) / 3.0), d } }
+fn Piece.y(p: Piece, u: f32) -> f32 {
+    let w = 1.0 - u
+    w * w * w * p.a.y + 3.0 * w * w * u * p.b.y + 3.0 * w * u * u * p.c.y + u * u * u * p.d.y
+}
+fn Piece.length(p: Piece) -> f32 {
+    let sum: f32 = 0.0
+    for i in 0..8 {
+        let (u, w) = (i.to_f32() / 8.0, (i + 1).to_f32() / 8.0)
+        sum += std.f32.hypot((p.d.x - p.a.x) / 8.0, p.y(w) - p.y(u))
+    }
+    if p.d.x == p.a.x { (p.d.y - p.a.y).abs() } else { sum }
+}
+/// How steep a curve is at each point, for each step to the next one.
+fn slopes(ys: Vec<f32>, curve: ChartCurve) -> Vec<f32> {
+    let n = ys.len()
+    let out = Vec.filled<f32>(n, 0.0)
+    if curve == .Monotone {
+        for i in 1..n-1 {
+            let (a, b) = (ys[i] - ys[i-1], ys[i+1] - ys[i])
+            if a * b > 0.0 { out[i] = std.f32.signum(a) * std.f32.min(2.0 * std.f32.min(a.abs(), b.abs()), (a + b).abs() / 2.0) }
+        }
+        out[0] = (3.0 * (ys[1] - ys[0]) - out[1]) / 2.0
+        out[n-1] = (3.0 * (ys[n-1] - ys[n-2]) - out[n-2]) / 2.0
+        return out
+    }
+    // A natural spline bends nowhere suddenly. Its slopes solve one equation for each point, with
+    // 1, 4, 1 before the neighbors and the point, and 2, 1 at the ends.
+    let over = out.clone()
+    for i in 0..n {
+        let rise = 3.0 * (ys[std.num.min(i + 1, n - 1)] - ys[i.saturating_sub(1)])
+        let own: f32 = if i == 0 || i == n - 1 { 2.0 } else { 4.0 }
+        let left = if i == 0 { own } else { own - over[i-1] }
+        over[i] = 1.0 / left
+        out[i] = (rise - (if i == 0 { 0.0 } else { out[i-1] })) / left
+    }
+    for back in 1..n { let i = n - 1 - back; out[i] -= over[i] * out[i+1] }
+    out
+}
+fn trace(xs: Vec<f32>, ys: Vec<f32>, curve: ChartCurve) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    if xs.len() < 2 { return out }
+    let steep = if curve == .Natural || curve == .Monotone { slopes(ys, curve) } else { [] }
+    for i in 0..xs.len()-1 {
+        let (a, d) = (pt(xs[i], ys[i]), pt(xs[i+1], ys[i+1]))
+        let line = straight(a, d)
+        if curve == .Linear { out.push(line) } else if curve == .Step {
+            let middle = (a.x + d.x) / 2.0
+            out.push(straight(a, pt(middle, a.y)))
+            out.push(straight(pt(middle, a.y), pt(middle, d.y)))
+            out.push(straight(pt(middle, d.y), d))
+        } else { out.push(Piece { b: pt(line.b.x, a.y + steep[i] / 3.0), c: pt(line.c.x, d.y - steep[i+1] / 3.0), ..line }) }
+    }
+    out
+}
+/// The color of an area at each height. The fading one goes from `high` down to `deep`.
+@derive(Copy)
+struct Wash { t: Theme, ink: ui.Color, fade: bool, high: f32, deep: f32 }
+fn Wash.at(w: Wash, y: f32) -> ui.Color {
+    if !w.fade { return glass(w.t, w.ink, 0.4) }
+    // shadcn's gradient goes from 80% to 10% of the fill's 40%, between 5% and 95% of the height.
+    let down = std.f32.clamp(((y - w.high) / std.f32.max(1.0, w.deep - w.high) - 0.05) / 0.9, 0.0, 1.0)
+    glass(w.t, w.ink, 0.4 * (0.8 - 0.7 * down))
+}
+/// The fill between two curves up to `end`, in strips 4 wide.
+fn strips(top: Vec<Piece>, under: Vec<Piece>, end: f32, wash: Wash) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    for p in 0..top.len() {
+        let (one, two) = (top[p], under[p])
+        let wide = one.d.x - one.a.x
+        if wide <= 0.0 { continue }
+        let n = std.f32.ceil(wide / 4.0).to_u64()
+        for i in 0..n {
+            let (u, w) = (i.to_f32() / n.to_f32(), std.f32.min((i + 1).to_f32() / n.to_f32(), (end - one.a.x) / wide))
+            if w <= u { break }
+            let (l, r) = (one.a.x + wide * u, one.a.x + wide * w)
+            let (tl, tr, bl, br) = (one.y(u), one.y(w), two.y(u), two.y(w))
+            // Edges between triangles are sharp, or they would show as thin lines.
+            out.push(ui.engine.tri_inst(l, tl, r, tr, r, br, wash.at(tl), wash.at(tr), wash.at(br), 1.0, ui.engine.NO_CLIP, ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA))
+            out.push(ui.engine.tri_inst(l, tl, r, br, l, bl, wash.at(tl), wash.at(br), wash.at(bl), 1.0, ui.engine.NO_CLIP, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA))
+        }
+    }
+    out
+}
+/// Draws the first part of a curve, by its length. A canvas has room for about 30 pieces.
+fn stroke<Msg>(mut v: ui.View<Msg>, key: str, line: Vec<Piece>, part: f32, width: f32, ink: ui.Color) {
+    let all: f32 = 0.0
+    for p in line { all += p.length() }
+    let left = all * part
+    for start in 0..(line.len() + 29) / 30 {
+        v.canvas_static("${key}.${start}", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+            for i in start*30..std.num.min(start * 30 + 30, line.len()) {
+                let long = line[i].length()
+                if left > 0.0 && long > 0.0 { c.cubic_bezier(line[i].a, line[i].b, line[i].c, line[i].d, ui.canvas.StrokeStyle { width, ink, s1: std.f32.min(1.0, left / long), caps: 1u32 }) }
+                left -= long
+            }
+        }
+    }
+}
+/// A bar, round at its start and end or only at one of them.
+fn bar_shape<Msg>(mut v: ui.View<Msg>, r: ui.Rect, radius: f32, flat: bool, start: bool, end: bool, ink: ui.Color) {
+    if r.w <= 0.0 || r.h <= 0.0 { return }
+    let round = if start || end { std.f32.min(radius, std.f32.min(r.w, r.h) / 2.0) } else { 0.0 }
+    let _ = v.paint_rect(ui.PaintRect { at: r, fill: ink, radius: round })
+    if start == end { return }
+    // Cover the corners of the other half.
+    let low = if flat { end } else { start }
+    let half = if flat { ui.Rect.new(if low { r.x } else { r.x + r.w / 2.0 }, r.y, r.w / 2.0, r.h) } else { ui.Rect.new(r.x, if low { r.y } else { r.y + r.h / 2.0 }, r.w, r.h / 2.0) }
+    let _ = v.paint_rect(ui.PaintRect { at: half, fill: ink })
+}
+
+// Lines, areas and bars
+
+/// The plot and its value axis, which runs up, or to the right when `flat`.
+@derive(Copy)
+struct Plane { room: ui.Rect, flat: bool, low: f32, high: f32, step: f32 }
+fn Plane.at(p: Plane, value: f32) -> f32 {
+    let part = (value - p.low) / (p.high - p.low)
+    if p.flat { p.room.x + p.room.w * part } else { p.room.y + p.room.h * (1.0 - part) }
+}
+/// The grid lines, and the numbers that belong to them.
+fn Plane.grid<Msg>(p: Plane, mut v: ui.View<Msg>, t: Theme, lines: bool, numbers: bool) {
+    for i in 0..5 {
+        let value = p.low + p.step * i.to_f32()
+        let at = p.at(value)
+        let r = if p.flat { ui.Rect.new(at - 0.5, p.room.y, 1.0, p.room.h) } else { ui.Rect.new(p.room.x, at - 0.5, p.room.w, 1.0) }
+        if lines { let _ = v.paint_rect(ui.PaintRect { at: r, fill: t.fade(t.border, 0.5) }) }
+        if numbers && p.flat { write(mut v, chart_number(value), at, p.room.y + p.room.h + 20.0, .Center, t.muted_foreground) }
+        if numbers && !p.flat { write(mut v, chart_number(value), p.room.x - 14.0, at, .Right, t.muted_foreground) }
+    }
+}
+/// Room on the left for the widest of these, with the 14 that Recharts keeps before the plot.
+fn left_of<Msg>(mut v: ui.View<Msg>, texts: [str]) -> f32 {
+    let w: f32 = 0.0
+    for text in texts { w = std.f32.max(w, recall.look.width(mut v, text, font(12.0, ui.FACE_REGULAR))) }
+    std.f32.ceil(w) + 16.0
+}
+fn side_numbers<Msg>(mut v: ui.View<Msg>, low: f32, step: f32) -> f32 {
+    let texts: Vec<str> = []
+    for i in 0..5 { texts.push(chart_number(low + step * i.to_f32())) }
+    left_of(mut v, texts)
+}
+/// Lines, or areas when they have a fill.
+pub fn line_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, line: LineSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+    let size = spec.size(0.5625)
+    let g = ChartSpec.open(mut v, key, size)
+    let n = d.points.len()
+    let grow = enter(mut v, k, 1500.0)
+    let all = spans(moving(mut v, d, 1500.0), line.stack)
+    let (low, high, step) = reach(spans(goals(d), line.stack))
+    let left = if line.numbers { side_numbers(mut v, low, step) } else { 12.0 }
+    let top: f32 = if line.labels { 24.0 } else { 5.0 }
+    let room = ui.Rect.new(left, top, size.w - left - 12.0, size.h - top - 35.0 - spec.below())
+    let plane = Plane { room, flat: false, low, high, step }
+    let pitch = if n > 1 { room.w / (n - 1).to_f32() } else { 0.0 }
+    let xs: Vec<f32> = []
+    let floor: Vec<f32> = []
+    let zones: Vec<Zone> = []
+    for i in 0..n {
+        let x = if n > 1 { room.x + pitch * i.to_f32() } else { room.x + room.w / 2.0 }
+        xs.push(x)
+        floor.push(plane.at(0.0))
+        let (from, to) = (if i == 0 { room.x } else { x - pitch / 2.0 }, if i == n - 1 { room.x + room.w } else { x + pitch / 2.0 })
+        // The last point belongs to the chart too.
+        zones.push(Zone { area: .Box(ui.Rect.new(from, room.y, to - from + (if i == n - 1 { 1.0 } else { 0.0 }), room.h)), hang: pt(x, room.y + room.h / 2.0) })
+    }
+    plane.grid(mut v, t, true, line.numbers)
+    let over: Option<u64> = if spot is .Some(s) && s.at < n { .Some(s.at) } else { .None }
+    if spec.cursor && over is .Some(i) { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(xs[i] - 0.5, room.y, 1.0, room.h), fill: t.border }) }
+    for i in 0..n { write(mut v, short(d.points[i].category, line.letters), xs[i], room.y + room.h + 18.0, .Center, t.muted_foreground) }
+    // The floor comes first, so the curve below a stacked one is the one before it.
+    let curves: Vec<Vec<Piece>> = [trace(xs, floor, line.curve)]
+    let tops: Vec<Vec<f32>> = []
+    for s in 0..d.series.len() {
+        let ys: Vec<f32> = []
+        for i in 0..n { ys.push(plane.at(all[s][i].1)) }
+        let curve = trace(xs, ys, line.curve)
+        let ink = d.series[s].color
+        if line.fill != .None {
+            let under = curves[if line.stack == .None { 0u64 } else { s }].clone()
+            let (high, deep) = (room.y + room.h, room.y)
+            for p in curve { high = std.f32.min(high, std.f32.min(p.a.y, p.d.y)) }
+            for p in under { deep = std.f32.max(deep, std.f32.max(p.a.y, p.d.y)) }
+            let fill = strips(curve, under, room.x + room.w * grow, Wash { t, ink, fade: line.fill == .Gradient, high, deep })
+            v.stack("${d.series[s].key}.fill", ui.Box { h: .Fill }) { mut v => v.tris(fill) }
+        }
+        stroke(mut v, d.series[s].key, curve, grow, if line.fill == .None { 2.0 } else { 1.0 }, ink)
+        curves.push(move curve)
+        tops.push(move ys)
+    }
+    // Dots and numbers come when the line has arrived.
+    let there = grow > 0.99
+    if over is .Some(_) || line.dots && there {
+        for s in 0..d.series.len() {
+            for start in 0..(n + 199) / 200 {
+                v.canvas_static("${d.series[s].key}.dots${start}", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+                    for i in start*200..std.num.min(start * 200 + 200, n) {
+                        let own = d.points[i].color
+                        let r: f32 = if over == .Some(i) { if line.dots { 7.0 } else { 4.0 } } else if line.dots && there { if own is .Some(_) { 5.5 } else { 4.0 } } else { 0.0 }
+                        if r > 0.0 { disc(mut c, pt(xs[i], tops[s][i]), r, own ?? d.series[s].color) }
+                    }
+                }
+            }
+        }
+    }
+    if line.labels && there {
+        v.stack("numbers", ui.Box { h: .Fill }) { mut v =>
+            for s in 0..d.series.len() { for i in 0..n { write(mut v, chart_number(d.points[i].values[s]), xs[i], tops[s][i] - 17.0, .Center, t.foreground) } }
+        }
+    }
+    finish(mut v, k, t, move g, label, d, spec, Plot { size, room, zones, follow: .Y }, spot) { s => send(s) }
+}
+/// Bars beside or on top of each other. Negative ones go down.
+pub fn bar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, bar: BarSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+    let size = spec.size(0.5625)
+    let g = ChartSpec.open(mut v, key, size)
+    let n = d.points.len()
+    let grow = enter(mut v, k, 400.0)
+    let stack = if bar.stack { ChartStack.Stacked } else { ChartStack.None }
+    let all = spans(moving(mut v, d, 400.0), stack)
+    let (low, high, step) = reach(spans(goals(d), stack))
+    let names: Vec<str> = []
+    for p in d.points { names.push(short(p.category, bar.letters)) }
+    let ends = bar.labels == .Value || bar.labels == .Both
+    let left = if bar.flat && bar.names { left_of(mut v, names) } else if bar.numbers && !bar.flat { side_numbers(mut v, low, step) } else { 5.0 }
+    let top: f32 = if ends && !bar.flat { 20.0 } else { 5.0 }
+    let right: f32 = if !ends || !bar.flat { 5.0 } else if high > 0.0 { left_of(mut v, [chart_number(high)]) } else { 5.0 }
+    let below: f32 = if (if bar.flat { bar.numbers } else { bar.names }) { 35.0 } else { 5.0 }
+    let room = ui.Rect.new(left, top, size.w - left - right, size.h - top - below - spec.below())
+    let plane = Plane { room, flat: bar.flat, low, high, step }
+    // A tenth of the band is free at both ends, and bars beside each other are 4 apart.
+    let band = (if bar.flat { room.h } else { room.w }) / std.f32.max(1.0, n.to_f32())
+    let beside = if bar.stack { 1.0 } else { d.series.len().to_f32() }
+    let wide = (band * 0.8 - (beside - 1.0) * 4.0) / beside
+    if wide > 1.0 { wide = std.f32.floor(wide) }
+    let zones: Vec<Zone> = []
+    for i in 0..n {
+        let at = band * i.to_f32()
+        let r = if bar.flat { ui.Rect.new(room.x, room.y + at, room.w, band) } else { ui.Rect.new(room.x + at, room.y, band, room.h) }
+        zones.push(Zone { area: .Box(r), hang: pt(r.x + r.w / 2.0, r.y + r.h / 2.0) })
+        if spec.cursor && spot is .Some(s) && s.at == i { let _ = v.paint_rect(ui.PaintRect { at: r, fill: t.accent }) }
+    }
+    plane.grid(mut v, t, bar.grid, bar.numbers)
+    let dashed: Option<(ui.Rect, ui.Color)> = .None
+    let zero = plane.at(0.0)
+    for s in 0..d.series.len() {
+        for i in 0..n {
+            let (from, to) = all[s][i]
+            let (a, b) = (zero + (plane.at(from) - zero) * grow, zero + (plane.at(to) - zero) * grow)
+            let across = std.f32.round((if bar.flat { room.y } else { room.x }) + band * (i.to_f32() + 0.1) + (if bar.stack { 0.0 } else { (wide + 4.0) * s.to_f32() }))
+            let (start, long) = (std.f32.min(a, b), (b - a).abs())
+            let r = if bar.flat { ui.Rect.new(start, across, long, wide) } else { ui.Rect.new(across, start, wide, long) }
+            let ink = d.points[i].color ?? d.series[s].color
+            let lit = bar.active == .Some(i)
+            if lit { dashed = .Some((r, ink)) }
+            bar_shape(mut v, r, bar.radius, bar.flat, !bar.stack || s == 0, !bar.stack || s + 1 == d.series.len(), if lit { t.fade(ink, 0.8) } else { ink })
+        }
+    }
+    for i in 0..n {
+        let middle = band * (i.to_f32() + 0.5)
+        if bar.names && bar.flat { write(mut v, names[i], room.x - 14.0, room.y + middle, .Right, t.muted_foreground) }
+        if bar.names && !bar.flat { write(mut v, names[i], room.x + middle, room.y + room.h + 20.0, .Center, t.muted_foreground) }
+        if bar.labels == .None || grow <= 0.99 { continue }
+        let last = all[d.series.len()-1][i].1
+        let value = chart_number(d.points[i].values[d.series.len()-1])
+        let end = plane.at(last)
+        if bar.flat {
+            write(mut v, if bar.labels == .Category { names[i].clone() } else { value }, end + 8.0, room.y + middle, .Left, t.foreground)
+            if bar.labels == .Both { write(mut v, names[i], room.x + 8.0, room.y + middle, .Left, readable(t, d.points[i].color ?? d.series[0].color)) }
+        } else if bar.labels == .Category {
+            write(mut v, names[i], room.x + middle, if last < 0.0 { end + 10.0 } else { end - 10.0 }, .Center, t.muted_foreground)
+        } else { write(mut v, value, room.x + middle, if last < 0.0 { end + 17.0 } else { end - 17.0 }, .Center, t.foreground) }
+    }
+    if dashed is .Some((r, ink)) { dashed_edge(mut v, r, bar.radius, ink) }
+    finish(mut v, k, t, move g, label, d, spec, Plot { size, room, zones, follow: if bar.flat { .X } else { .Y } }, spot) { s => send(s) }
+}
+/// Dashes of 4 on the edge of a round box, 2 wide.
+fn dashed_edge<Msg>(mut v: ui.View<Msg>, r: ui.Rect, radius: f32, ink: ui.Color) {
+    let round = std.f32.min(radius, std.f32.min(r.w, r.h) / 2.0)
+    if round <= 0.0 { return }
+    v.canvas_static("edge", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        let st = ui.canvas.StrokeStyle { width: 2.0, ink, dash_period: 8.0, dash_duty: 0.5, caps: ui.CAP_DASH }
+        let (l, t, right, b) = (r.x, r.y, r.x + r.w, r.y + r.h)
+        let q = std.f32.HALF_PI
+        c.line(pt(l + round, t), pt(right - round, t), st)
+        c.line(pt(right, t + round), pt(right, b - round), st)
+        c.line(pt(right - round, b), pt(l + round, b), st)
+        c.line(pt(l, b - round), pt(l, t + round), st)
+        c.arc(pt(right - round, b - round), round, 0.0, q, st)
+        c.arc(pt(l + round, b - round), round, q, 2.0 * q, st)
+        c.arc(pt(l + round, t + round), round, 2.0 * q, 3.0 * q, st)
+        c.arc(pt(right - round, t + round), round, 3.0 * q, 4.0 * q, st)
+    }
+}
+
+// Round charts
+
+/// The middle of a round chart, and how far it can reach.
+fn ChartSpec.around(s: ChartSpec, size: ui.Size) -> (ui.canvas.Pt, f32) {
+    let h = size.h - s.below()
+    (pt(size.w / 2.0, h / 2.0), std.f32.min(size.w, h) / 2.0 - 5.0)
+}
+/// A number with a word below it, in the middle of a ring.
+fn middle_words<Msg>(mut v: ui.View<Msg>, t: Theme, middle: ui.canvas.Pt, size: f32, value: str, caption: str) {
+    if value.is_empty() { return }
+    write(mut v, value, middle.x, middle.y, .Center, t.foreground, size, ui.FACE_BOLD)
+    write(mut v, caption, middle.x, middle.y + 20.0, .Center, t.muted_foreground)
+}
+/// A slice for each point, sized by the first series. `value` and `caption` go in the middle of a donut.
+pub fn pie_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, pie: PieSpec, value: str, caption: str, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+    let size = spec.size(1.0)
+    let g = ChartSpec.open(mut v, key, size)
+    let grow = enter(mut v, k, 1500.0)
+    let now = moving(mut v, d, 1500.0)
+    let (middle, far) = spec.around(size)
+    let outer = far * 0.8
+    let all: f32 = 0.0
+    for x in now[0] { all += x }
+    let slices: Vec<Slice> = []
+    let zones: Vec<Zone> = []
+    let turn: f32 = 0.0
+    for i in 0..d.points.len() {
+        let to = turn + (if all > 0.0 { now[0][i] / all } else { 0.0 }) * std.f32.TAU * grow
+        let out = recall.look.glide(mut v, "out${i}", pie.active == .Some(i), 200.0, .Ease) * 10.0
+        let s = Slice { inner: pie.inner, outer: outer + out, from: turn, to }
+        slices.push(s)
+        zones.push(Zone { area: .Slice { middle, s }, hang: polar(middle, (pie.inner + outer) / 2.0, (turn + to) / 2.0) })
+        turn = to
+    }
+    let there = grow > 0.99
+    v.canvas_static("slices", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        // The gaps are lines over the slices. They take half their width from both rims as well.
+        let trim = pie.gap / 2.0
+        for i in 0..slices.len() { arc(mut c, middle, if pie.inner > 0.0 { pie.inner + trim } else { 0.0 }, slices[i].outer - trim, slices[i].from, slices[i].to, d.points[i].color ?? d.series[0].color) }
+        for s in slices {
+            if pie.gap > 0.0 && slices.len() > 1 { c.line(polar(middle, pie.inner, s.from), polar(middle, outer + 11.0, s.from), ui.canvas.StrokeStyle { width: pie.gap, ink: t.background }) }
+        }
+        if pie.labels == .Line && there {
+            for i in 0..slices.len() {
+                let half = (slices[i].from + slices[i].to) / 2.0
+                c.line(polar(middle, outer, half), polar(middle, outer + 20.0, half), ui.canvas.StrokeStyle { ink: d.points[i].color ?? d.series[0].color })
+            }
+        }
+    }
+    v.stack("words", ui.Box { h: .Fill }) { mut v =>
+        middle_words(mut v, t, middle, 30.0, value, caption)
+        for i in 0..slices.len() {
+            if pie.labels == .None || !there { break }
+            let half = (slices[i].from + slices[i].to) / 2.0
+            if pie.labels == .Inside {
+                let at = zones[i].hang
+                write(mut v, d.points[i].category, at.x, at.y, .Center, readable(t, d.points[i].color ?? d.series[0].color))
+            } else {
+                let at = polar(middle, outer + 20.0, half)
+                write(mut v, chart_number(d.points[i].values[0]), at.x, at.y, if at.x > middle.x { .Left } else { .Right }, t.foreground)
+            }
+        }
+    }
+    finish(mut v, k, t, move g, label, d, spec, Plot { size, room: ui.Rect.new(5.0, 5.0, size.w - 10.0, size.h - 10.0), zones, by_point: true }, spot) { s => send(s) }
+}
+/// Spokes go clockwise from the top.
+fn spoke(i: u64, n: u64) -> f32 { std.f32.HALF_PI - std.f32.TAU * i.to_f32() / n.to_f32() }
+/// A spoke for each point and a shape for each series. The first is on top of the chart.
+pub fn radar_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, radar: RadarSpec, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+    let size = spec.size(1.0)
+    let g = ChartSpec.open(mut v, key, size)
+    let n = d.points.len()
+    let grow = enter(mut v, k, 1500.0)
+    let now = moving(mut v, d, 1500.0)
+    let (_, high, _) = reach(spans(goals(d), .None))
+    let (middle, far) = spec.around(size)
+    let outer = far * 0.8
+    let zones: Vec<Zone> = []
+    for i in 0..n {
+        let half = std.f32.PI / n.to_f32()
+        let s = Slice { inner: 0.0, outer, from: spoke(i, n) - half, to: spoke(i, n) + half }
+        zones.push(Zone { area: .Slice { middle, s }, hang: polar(middle, outer * now[0][i] / high, spoke(i, n)) })
+        let at = polar(middle, outer + 8.0, spoke(i, n))
+        let (side, up) = (std.f32.cos(spoke(i, n)), std.f32.sin(spoke(i, n)))
+        write(mut v, d.points[i].category, at.x, if up > 0.99 { at.y - 6.0 } else if up < -0.99 { at.y + 6.0 } else { at.y }, if side > 0.01 { .Left } else if side < -0.01 { .Right } else { .Center }, t.muted_foreground)
+    }
+    v.canvas_static("grid", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        let tint = t.fade(d.series[0].color, 0.2)
+        if radar.tint {
+            if radar.circle { disc(mut c, middle, outer, tint) } else {
+                for i in 0..n { wedge(mut c, middle, polar(middle, outer, spoke(i, n)), polar(middle, outer, spoke(i + 1, n)), tint) }
+            }
+        }
+        // shadcn fades the whole grid with its tint.
+        let st = ui.canvas.StrokeStyle { ink: if radar.tint { recall.look.over(tint, t.border, 0.2) } else { t.border } }
+        if radar.spokes { for i in 0..n { c.line(middle, polar(middle, outer, spoke(i, n)), st) } }
+        for r in 1..5 {
+            let at = outer * r.to_f32() / 4.0
+            if radar.circle { c.arc(middle, at, 0.0, std.f32.TAU, st) } else {
+                for i in 0..n { c.line(polar(middle, at, spoke(i, n)), polar(middle, at, spoke(i + 1, n)), st) }
+            }
+        }
+    }
+    for s in 0..d.series.len() {
+        let ink = d.series[s].color
+        // The first shape lets the grid through. The next ones are solid, as in shadcn's examples.
+        let fill = if s > 0 { ink } else { glass(t, ink, if radar.tint { 0.5 } else { 0.6 }) }
+        v.canvas_static(d.series[s].key, ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+            for i in 0..n {
+                let (a, b) = (polar(middle, outer * now[s][i] / high * grow, spoke(i, n)), polar(middle, outer * now[s][(i + 1) % n] / high * grow, spoke(i + 1, n)))
+                if radar.lines { c.line(a, b, ui.canvas.StrokeStyle { width: 2.0, ink, caps: 1u32 }) } else { wedge(mut c, middle, a, b, fill) }
+            }
+            for i in 0..n {
+                let lit = spot is .Some(p) && p.at == i
+                if lit || radar.dots && grow > 0.99 { disc(mut c, polar(middle, outer * now[s][i] / high * grow, spoke(i, n)), 4.0, ink) }
+            }
+        }
+    }
+    finish(mut v, k, t, move g, label, d, spec, Plot { size, room: ui.Rect.new(5.0, 5.0, size.w - 10.0, size.h - 10.0), zones }, spot) { s => send(s) }
+}
+/// A triangle whose edges at the middle are sharp, since another one starts there.
+fn wedge(mut c: ui.canvas.Ctx, middle: ui.canvas.Pt, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color) {
+    c.tri_solid(middle, a, b, ink, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA)
+}
+/// A ring for each point, the first innermost, or one ring with all series of the first point.
+pub fn radial_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, d: ChartData, spec: ChartSpec, radial: RadialSpec, value: str, caption: str, spot: Option<ChartSpot>, send: |Option<ChartSpot>| -> Msg) {
+    let size = spec.size(1.0)
+    let g = ChartSpec.open(mut v, key, size)
+    let grow = enter(mut v, k, 1500.0)
+    let now = moving(mut v, d, 1500.0)
+    let (middle, _) = spec.around(size)
+    let n = d.points.len()
+    let stacked = radial.stack && n > 0
+    let most: f32 = 0.0
+    if stacked { for s in now { most += s[0] } } else { for x in now[0] { most = std.f32.max(most, x) } }
+    let band = (radial.outer - radial.inner) / std.f32.max(1.0, n.to_f32())
+    let thick = std.f32.floor(band * 0.8)
+    let (from, to) = (radial.from * std.f32.PI / 180.0, radial.to * std.f32.PI / 180.0)
+    let bars: Vec<(Slice, ui.Color)> = []
+    let zones: Vec<Zone> = []
+    let add = if stacked { d.series.len() } else { n }
+    let start = from
+    for i in 0..add {
+        let inner = radial.inner + band * (if stacked { 0.1 } else { i.to_f32() + 0.1 })
+        let x = if stacked { now[i][0] } else { now[0][i] }
+        let end = start + (to - from) * (if most > 0.0 { x / most } else { 0.0 }) * grow
+        let s = Slice { inner, outer: inner + thick, from: start, to: end }
+        bars.push((s, if stacked { d.series[i].color } else { d.points[i].color ?? d.series[0].color }))
+        if !stacked { zones.push(Zone { area: .Slice { middle, s }, hang: polar(middle, inner + thick / 2.0, (start + end) / 2.0) }) }
+        if stacked { start = end }
+    }
+    if stacked {
+        let s = Slice { inner: radial.inner, outer: radial.outer, from, to: start }
+        zones.push(Zone { area: .Slice { middle, s }, hang: polar(middle, (s.inner + s.outer) / 2.0, (from + start) / 2.0) })
+    }
+    v.canvas_static("bars", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        if radial.track == .Ring { arc(mut c, middle, radial.inner, radial.outer, 0.0, std.f32.TAU, t.accent) }
+        if radial.grid {
+            let st = ui.canvas.StrokeStyle { ink: t.border }
+            for i in 0..n { c.arc(middle, radial.inner + band * (i.to_f32() + 0.5), 0.0, std.f32.TAU, st) }
+            for i in 0..8 { let turn = std.f32.TAU * i.to_f32() / 8.0; c.line(polar(middle, radial.inner, turn), polar(middle, radial.outer, turn), st) }
+        }
+        for (s, ink) in bars {
+            // More than once around looks like once.
+            let whole = from + std.f32.min(to - from, std.f32.TAU)
+            if radial.track == .Sweep && !stacked { round_slice(mut c, middle, Slice { from, to: whole, ..s }, radial.radius, t.accent) }
+            round_slice(mut c, middle, Slice { to: std.f32.min(s.to, s.from + std.f32.TAU), ..s }, radial.radius, ink)
+        }
+    }
+    v.stack("words", ui.Box { h: .Fill }) { mut v =>
+        middle_words(mut v, t, if stacked { pt(middle.x, middle.y - 22.0) } else { middle }, if stacked { 24.0 } else { 36.0 }, value, caption)
+        if radial.labels && grow > 0.99 {
+            for i in 0..n {
+                let (s, ink) = bars[i]
+                let far = (s.inner + s.outer) / 2.0
+                let at = s.from + 5.0 / far
+                // Blood can't turn letters, so they stand upright along the bar.
+                for c in split(d.points[i].category) {
+                    let w = v.measure_text(c, font(11.0, ui.FACE_REGULAR))
+                    let p = polar(middle, far, at + w / 2.0 / far)
+                    write(mut v, c, p.x, p.y, .Center, readable(t, ink), 11.0)
+                    at += w / far
+                }
+            }
+        }
+    }
+    finish(mut v, k, t, move g, label, d, spec, Plot { size, room: ui.Rect.new(5.0, 5.0, size.w - 10.0, size.h - 10.0), zones, by_point: !stacked }, spot) { s => send(s) }
+}
