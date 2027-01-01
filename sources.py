@@ -201,8 +201,10 @@ def codex_tags(db):
         picked = ",".join(c if c in has else "NULL" for c in wanted)
         row = db.execute(f"SELECT {picked} FROM threads WHERE id=?", (uid,)).fetchone()
         cwd, remote, archived, pinned, project, section, started, source = row
+        # `codex exec` is the command that scripts use. Nobody can type there.
         machine = started in ("automation", "subagent", "guardian_review") or (
-            not started and str(source or "").startswith('{"subagent"')
+            source == "exec"
+            or (not started and str(source or "").startswith('{"subagent"'))
         )
         name = projects.get(project)
         if not name:
@@ -698,7 +700,9 @@ TYPED = ("<command-name>", "<command-message>", "<bash-input>")
 
 def by_user(entry, text):
     """Whether a person sent this message, and not a schedule, a task or an agent."""
-    if entry.get("isSidechain") or text.startswith("<scheduled-task"):
+    if entry.get("isSidechain") or entry.get("isCompactSummary"):
+        return False
+    if text.startswith("<scheduled-task"):
         return False
     origin = entry.get("origin")
     if origin:  # Newer versions of Claude Code say who wrote it.
@@ -899,8 +903,14 @@ def cloud():
         )
 
 
+def temporary(folder):
+    return folder.startswith(
+        ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
+    )
+
+
 def antigravity_rows():
-    """Yield (id, title, updated, preview, tags)."""
+    """Yield (id, title, changed, preview, tags, said). Said is when the user last wrote."""
     projects = {}
     for path in (HOME / ".gemini/config/projects").glob("*.json"):
         row = read_json(path)
@@ -910,6 +920,8 @@ def antigravity_rows():
         folder = next((u for u in uris if u.startswith("file://")), "")
         places.project(row.get("name"), "Antigravity", unquote(urlsplit(folder).path))
     trouble, worked = None, False
+    # The app and its command each list the same chats, and one can lack the user's time.
+    rows, spoke = [], {}
     for path in locate.databases("antigravity", HOME):
         try:
             with locate.reading(path) as db:
@@ -918,9 +930,14 @@ def antigravity_rows():
                     raise locate.NewFormat("no conversation_summaries table")
                 extra = ",".join(
                     c if c in has else "NULL"
-                    for c in ("preview", "project_id", "workspace_uris")
+                    for c in (
+                        "preview",
+                        "project_id",
+                        "workspace_uris",
+                        "last_user_input_time",
+                    )
                 )
-                for uid, title, when, preview, project, uris in db.execute(
+                for uid, title, when, preview, project, uris, said in db.execute(
                     f"SELECT conversation_id,title,last_modified_time,{extra} FROM conversation_summaries"
                 ):
                     try:
@@ -933,15 +950,22 @@ def antigravity_rows():
                         for u in folders
                         if isinstance(u, str) and u.startswith("file://")
                     ]
+                    # Its command works in a folder that is thrown away when a script runs it.
+                    script = bool(folders) and all(map(temporary, folders))
                     tags = t.make(
-                        project=projects.get(project), repo=map(t.repo, folders)
+                        project=projects.get(project),
+                        repo=map(t.repo, folders),
+                        label=AUTOMATIC if script else None,
                     )
-                    yield uid, title, when, preview, tags
+                    rows.append((uid, title, when, preview, tags, script))
+                    spoke[uid] = max(spoke.get(uid, 0), past(said))
             worked = True
         except (OSError, sqlite3.Error, locate.NewFormat) as err:
             trouble = err
     if trouble and not worked:
         raise trouble
+    for uid, title, when, preview, tags, script in rows:
+        yield uid, title, when, preview, tags, 0 if script else spoke[uid] or when
 
 
 def antigravity_files():
@@ -955,8 +979,8 @@ def antigravity_files():
 
 
 def antigravity():
-    for uid, title, when, preview, tags in antigravity_rows():
-        emit("Antigravity", uid, title, when, preview, tags=tags, bare=not preview)
+    for uid, title, _, preview, tags, said in antigravity_rows():
+        emit("Antigravity", uid, title, said, preview, tags=tags, bare=not preview)
     for uid in antigravity_files():
         if ("Antigravity", uid) not in seen:
             mark(failed=uid)

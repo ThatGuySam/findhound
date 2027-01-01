@@ -580,7 +580,7 @@ fn run() -> io::Result<()> {
     }
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     // Every helper started from here uses the same store.
-    env::set_var("RECALL_HOME", std::path::absolute(store::home())?);
+    env::set_var("FINDHOUND_HOME", std::path::absolute(store::home())?);
     if store::packaged().is_some() {
         // Writing into the app would break its signature.
         env::set_var("PYTHONDONTWRITEBYTECODE", "1");
@@ -596,9 +596,13 @@ fn run() -> io::Result<()> {
     if cmd == "app" {
         return app::open();
     }
-    if matches!(cmd, "config" | "store" | "resume" | "audit" | "preview") {
+    if matches!(
+        cmd,
+        "config" | "store" | "resume" | "audit" | "preview" | "handoff"
+    ) {
         let script = match cmd {
             "preview" => "native/preview.py", // For the apps. See palette::preview.
+            "handoff" => "native/handoff.py", // For the Swift app.
             "audit" => "review.py",
             "config" => "configure.py",
             "store" => "store.py",
@@ -629,7 +633,7 @@ fn run() -> io::Result<()> {
             env::set_var("PATH", format!("{}:{path}", bin.display()));
         }
         // The refresh script saves the search index with this program.
-        env::set_var("RECALL_FINDER", env::current_exe()?);
+        env::set_var("FINDHOUND_FINDER", env::current_exe()?);
         let person = cmd == "refresh" && io::stderr().is_terminal();
         if person {
             eprintln!("Reading your conversations. The first time can take a few minutes.");
@@ -647,7 +651,7 @@ fn run() -> io::Result<()> {
         }
         std::process::exit(status.code().unwrap_or(1))
     }
-    if cmd == "palette" && env::var("RECALL_DEMO").as_deref() == Ok("1") {
+    if cmd == "palette" && env::var("FINDHOUND_DEMO").as_deref() == Ok("1") {
         let mut index = Index::default();
         for (n, title) in [
             "Conference planning",
@@ -720,8 +724,8 @@ fn run() -> io::Result<()> {
             }
             index.add(doc);
         }
-        // RECALL_SLOW is how many milliseconds each part of the sample data takes to load.
-        let slow = env::var("RECALL_SLOW").ok().and_then(|v| v.parse().ok());
+        // FINDHOUND_SLOW is how many milliseconds each part of the sample data takes to load.
+        let slow = env::var("FINDHOUND_SLOW").ok().and_then(|v| v.parse().ok());
         return palette::run(match slow {
             Some(ms) => store::Live::slow(index, std::time::Duration::from_millis(ms)),
             None => store::Live::fixed(index),
@@ -864,11 +868,11 @@ fn metadata_filters() {
     for (title, tags) in [
         (
             "Calendar one",
-            json!({"repo":"Demo/recall","status":["settled"]}),
+            json!({"repo":"Demo/findhound","status":["settled"]}),
         ),
         (
             "Calendar two",
-            json!({"project":"Recall","repo":"demo/Recall","status":["active"]}),
+            json!({"project":"Findhound","repo":"demo/Findhound","status":["active"]}),
         ),
         ("Calendar three", json!({})),
     ] {
@@ -882,10 +886,10 @@ fn metadata_filters() {
     };
     assert_eq!(titles("status:settled"), ["Calendar one"]);
     assert_eq!(titles("calendar -status:settled").len(), 2);
-    assert_eq!(titles("recall").len(), 2);
+    assert_eq!(titles("findhound").len(), 2);
     assert!(titles("settled").is_empty());
     assert_eq!(titles("calendar status:").len(), 3);
-    assert_eq!(i.facets["repo"]["Demo/recall"], 2);
+    assert_eq!(i.facets["repo"]["Demo/findhound"], 2);
 }
 
 #[test]

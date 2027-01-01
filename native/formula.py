@@ -47,7 +47,7 @@ class {name} < Formula
   end
 
   test do
-    ENV["RECALL_HOME"] = testpath/"store"
+    ENV["FINDHOUND_HOME"] = testpath/"store"
     ENV["FINDER_ROOTS"] = ""
     session = "11111111-1111-4111-8111-111111111111"
     (testpath/".claude/projects/x/#{{session}}.jsonl").write <<~JSON

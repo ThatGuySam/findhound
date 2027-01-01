@@ -171,17 +171,19 @@ extension Model {
 struct PreviewPane: View {
     let model: Model
     let preview: Preview
+    @Environment(\.look) private var look
+    private static let ask = Anchor()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            Divider()
+            Line()
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if !footnote.isEmpty {
-                Divider()
+                Line()
                 Text(footnote)
-                    .font(Look.detail)
-                    .foregroundStyle(Look.quiet)
+                    .font(look.detail)
+                    .foregroundStyle(look.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -199,11 +201,11 @@ struct PreviewPane: View {
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(2)
                         .textSelection(.enabled)
-                    Text(facts).font(Look.detail).foregroundStyle(Look.quiet).lineLimit(1)
+                    Text(facts).font(look.detail).foregroundStyle(look.quiet).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 IconButton(name: "Close the preview  esc") { model.closePreview() } icon: {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    Glyph(symbol: "xmark", lucide: "x", size: 11, weight: .semibold)
                 }
             }
             Flow(spacing: 6) {
@@ -213,6 +215,12 @@ struct PreviewPane: View {
                         icon: ActionIcon(action: action, icons: model.icons)
                     ) { model.open(preview, action: n) }
                 }
+            }
+            // With nothing to read there is nothing to hand over.
+            if preview.passage?.messages.isEmpty != true {
+                AskButtons(
+                    model: model, background: Background(number: preview.number, rows: [preview.row]),
+                    label: "Ask about it in", anchor: Self.ask)
             }
         }
         .padding(.leading, 16)
@@ -238,11 +246,9 @@ struct PreviewPane: View {
     @ViewBuilder private var content: some View {
         if let passage = preview.passage {
             if passage.messages.isEmpty {
-                ContentUnavailableView {
-                    Label("Nothing to show", systemImage: "text.page.slash")
-                } description: {
-                    Text(passage.note.isEmpty ? "Open it to read it." : passage.note)
-                }
+                Notice(
+                    title: "Nothing to show", symbol: "text.page.slash", lucide: "file-text",
+                    text: passage.note.isEmpty ? "Open it to read it." : passage.note)
             } else {
                 VStack(spacing: 0) {
                     if preview.places.count > 0 || !passage.note.isEmpty { bar(passage) }
@@ -257,8 +263,8 @@ struct PreviewPane: View {
     private func bar(_ passage: Passage) -> some View {
         HStack(spacing: 2) {
             Text(passage.note.isEmpty ? counter(passage) : passage.note)
-                .font(Look.detail)
-                .foregroundStyle(Look.quiet)
+                .font(look.detail)
+                .foregroundStyle(look.quiet)
                 .monospacedDigit()
                 .frame(maxWidth: .infinity, alignment: .leading)
             if preview.places.count > 1 {
@@ -272,7 +278,7 @@ struct PreviewPane: View {
     }
 
     private func chevron(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+        Glyph(symbol: name, lucide: name.replacingOccurrences(of: ".", with: "-"), size: 11, weight: .semibold)
     }
 
     private func counter(_ passage: Passage) -> String {
@@ -301,7 +307,7 @@ struct PreviewPane: View {
             .defaultScrollAnchor(.top)
             .onAppear { scroll.scrollTo(preview.at, anchor: .center) }
             .onChange(of: preview.reveal) {
-                withAnimation(Look.fade) { scroll.scrollTo(preview.at, anchor: .center) }
+                withAnimation(look.fade) { scroll.scrollTo(preview.at, anchor: .center) }
             }
         }
         // A new passage starts over, without sliding there from the last one.
@@ -324,13 +330,14 @@ struct PreviewPane: View {
 private struct Gap: View {
     let count: Int
     let parts: Bool
+    @Environment(\.look) private var look
 
     var body: some View {
         HStack(spacing: 8) {
             line
             Text("\(count) \(parts ? "paragraph" : "message")\(count == 1 ? "" : "s")")
                 .font(.system(size: 11))
-                .foregroundStyle(Look.quiet)
+                .foregroundStyle(look.quiet)
                 .monospacedDigit()
                 .fixedSize()
             line
@@ -340,7 +347,7 @@ private struct Gap: View {
         .accessibilityLabel("\(count) left out")
     }
 
-    private var line: some View { Rectangle().fill(Look.control).frame(height: 1) }
+    private var line: some View { Rectangle().fill(look.line).frame(height: 1) }
 }
 
 private struct MessageView: View {
@@ -349,23 +356,24 @@ private struct MessageView: View {
     let terms: [String]
     let quote: String
     let current: Bool
+    @Environment(\.look) private var look
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             if !speaker.isEmpty {
                 HStack(spacing: 6) {
-                    Text(speaker).font(Look.label)
+                    Text(speaker).font(look.label)
                     if let when = message.when, when > 0 {
                         Text(Date(timeIntervalSince1970: Double(when)), format: .dateTime.month().day().hour().minute())
                             .font(.system(size: 11))
-                            .foregroundStyle(Look.quiet)
+                            .foregroundStyle(look.quiet)
                     }
                 }
             }
-            Text(Prose.render(message.text ?? "", terms: terms, quote: quote))
-                .font(.system(size: 13))
+            Text(Prose.render(message.text ?? "", terms: terms, quote: quote, color: look.mark))
+                .font(look.text)
                 .lineSpacing(2.5)
-                .foregroundStyle(message.hit == true ? .primary : Look.quiet)
+                .foregroundStyle(message.hit == true ? look.strong : look.quiet)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -376,8 +384,8 @@ private struct MessageView: View {
         .background {
             if current {
                 ZStack(alignment: .leading) {
-                    Look.hover
-                    Rectangle().fill(Color.accentColor).frame(width: 3)
+                    look.hover
+                    Rectangle().fill(look.bar).frame(width: 3)
                 }
             }
         }
@@ -387,10 +395,11 @@ private struct MessageView: View {
 /// Lines in place of text that is still being read. Short waits show nothing.
 private struct Waiting: View {
     @State private var late = false
+    @Environment(\.look) private var look
 
     var body: some View {
         VStack {
-            if late { ProgressView().controlSize(.small) }
+            if late { if look.shad { ShadSpinner() } else { ProgressView().controlSize(.small) } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
@@ -407,8 +416,25 @@ private struct OpenButton: View {
     let name: String
     let icon: ActionIcon
     let action: () -> Void
+    @Environment(\.look) private var look
 
     var body: some View {
+        Group {
+            if look.shad {
+                Button(action: action) {
+                    icon.frame(width: 24, height: 20)
+                    Text(text)
+                }
+                .buttonStyle(.shad(.outline, .sm))
+            } else {
+                filled
+            }
+        }
+        .named(name)
+        .accessibilityLabel(name)
+    }
+
+    private var filled: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 icon.frame(width: 24, height: 20)
@@ -417,11 +443,9 @@ private struct OpenButton: View {
             .padding(.leading, 5)
             .padding(.trailing, 9)
             .frame(height: 28)
-            .background(Look.control, in: .soft(Look.small))
+            .background(look.control, in: .soft(look.small))
         }
         .buttonStyle(QuietButton())
-        .named(name)
-        .accessibilityLabel(name)
     }
 }
 
@@ -455,7 +479,7 @@ private struct Flow: SwiftUI.Layout {
 
 /// Turns the Markdown that agents write into text, and marks the words searched for.
 enum Prose {
-    static func render(_ source: String, terms: [String], quote: String = "") -> AttributedString {
+    static func render(_ source: String, terms: [String], quote: String = "", color: Color = Look().mark) -> AttributedString {
         var out = AttributedString()
         var code = false
         for (n, line) in source.components(separatedBy: "\n").enumerated() {
@@ -473,11 +497,17 @@ enum Prose {
                 out += inline(line, bare)
             }
         }
-        mark(&out, terms: terms, quote: quote)
+        mark(&out, terms: terms, quote: quote, color: color)
         return out
     }
 
     private static func inline(_ line: String, _ bare: String) -> AttributedString {
+        if bare == ">" || bare.hasPrefix("> ") {
+            let said = String(bare.dropFirst(2))
+            var out = AttributedString("▎ ")
+            out.foregroundColor = Color.secondary.opacity(0.6)
+            return out + inline(said, said)
+        }
         var line = line
         let heading = bare.prefix { $0 == "#" }.count
         let titled = (1...6).contains(heading) && bare.dropFirst(heading).first == " "
@@ -499,15 +529,15 @@ enum Prose {
         return out
     }
 
-    private static func mark(_ text: inout AttributedString, terms: [String], quote: String) {
+    private static func mark(_ text: inout AttributedString, terms: [String], quote: String, color: Color) {
         if !quote.isEmpty, let range = text.range(of: quote) ?? text.range(of: String(quote.prefix(60))) {
-            text[range].backgroundColor = Look.mark
+            text[range].backgroundColor = color
         }
         let plain = String(text.characters)
         for range in matches(plain, terms) {
             let start = text.characters.index(text.startIndex, offsetBy: range.lowerBound)
             let end = text.characters.index(start, offsetBy: range.count)
-            text[start..<end].backgroundColor = Look.mark
+            text[start..<end].backgroundColor = color
         }
     }
 

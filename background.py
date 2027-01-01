@@ -224,7 +224,7 @@ def t3():
 def antigravity():
     if not locate.databases("antigravity", s.HOME):
         raise locate.Moved("No Antigravity history on this computer")
-    for uid, title, when, preview, tags in s.newest(s.antigravity_rows()):
+    for uid, title, when, preview, tags, said in s.newest(s.antigravity_rows()):
 
         def load():
             return capture(
@@ -232,7 +232,7 @@ def antigravity():
                 "Antigravity",
                 uid,
                 title,
-                when,
+                said,
                 preview,
                 tags=tags,
                 bare=not preview,
@@ -459,7 +459,7 @@ def main(args):
                         str(a.batch),
                     ],
                     EnvironmentVariables={
-                        "RECALL_HOME": str(store.ROOT),
+                        "FINDHOUND_HOME": str(store.ROOT),
                         # NO_CACHE is set by the packaged app, which must not change on disk.
                         **{
                             k: os.environ[k]

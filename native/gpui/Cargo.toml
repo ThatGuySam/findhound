@@ -1,11 +1,17 @@
 [package]
-name = "recall-gpui"
+name = "findhound-gpui"
 version = "0.1.0"
 edition = "2024"
 publish = false
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = {version="=0.3.0",default-features=false,features=["font-kit","wayland","x11"]}
+gpui-base = "=1.2.0"
+# The date type of gpui-base's calendar, and already in the lock file through it.
+jiff = "1.1"
 
 [features]
 snap = ["gpui/test-support", "gpui_platform/test-support"]
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }

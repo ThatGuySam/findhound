@@ -78,7 +78,7 @@ FINDER = next(
     if p.is_file() or p.parent.name == "release"
 )
 SCHEDULE = store.schedule()
-DEMO = os.getenv("RECALL_DEMO") == "1"
+DEMO = os.getenv("FINDHOUND_DEMO") == "1"
 # The packaged app holds the command too. It works in a terminal once it is linked in
 # the last of these folders. The others can hold a link made by hand or by Homebrew,
 # or another command that a terminal may find first.
@@ -178,7 +178,7 @@ def used(key, found):
 
 def look(p):
     """The look all native apps share. src/palette.rs reads the same choice."""
-    chosen = os.getenv("RECALL_KIT") or p.get("kit")
+    chosen = os.getenv("FINDHOUND_KIT") or p.get("kit")
     return chosen if chosen in LOOKS else LOOKS[0]
 
 
@@ -244,6 +244,67 @@ def command():
     return PATHS[-1] / name, program, "none"
 
 
+def index_rows(asked):
+    """Start over as a new user would, and go back. The index is set aside, not deleted."""
+    section = ("section", "rebuild", "Search index")
+    if old := None if DEMO else store.before():
+        day, count = old
+        detail = (
+            f"The index from {day:%B} {day.day} is set aside, with {count:,} results. "
+            "Bringing it back replaces the new one."
+        )
+        label = "Go back to the index you had"
+        return [
+            ((*section, detail, ""), []),
+            (("button", "bring-back", label, "", "", "Bring Back"), []),
+        ]
+    if not asked:
+        label = "Build it again from nothing"
+        return [
+            ((*section, "", ""), []),
+            (("button", "start-over", label, "", "", "Start Over…"), []),
+        ]
+    detail = (
+        "You will see what a new user sees while Findhound reads the apps on this Mac "
+        "again, which takes a few minutes. Your conversations and settings stay as they "
+        "are. The index you have now is set aside, so you can bring it back."
+    )
+    if count := 0 if DEMO else store.elsewhere():
+        detail += (
+            f" Until then, {count:,} results are missing that this Mac's apps don't have, "
+            "such as those from exports and other computers."
+        )
+    return [
+        ((*section, detail, ""), []),
+        # Cancel takes the place of the first button, where a double-click ends.
+        (("button", "keep", "Keep the index you have", "", "", "Cancel"), []),
+        (
+            (
+                "button",
+                "start-now",
+                "Set it aside and start over",
+                "",
+                "",
+                "Start Over",
+            ),
+            [],
+        ),
+    ]
+
+
+def rebuild(key):
+    """Returns a message if that failed."""
+    if late():
+        return None
+    try:
+        with store.opened() as db:
+            (store.set_aside if key == "start-now" else store.bring_back)(db)
+    except (OSError, ValueError) as err:
+        return str(err)
+    except sqlite3.Error:
+        return "The index is in use. Try again in a moment."
+
+
 def command_rows():
     if not (found := command()):
         return []
@@ -282,7 +343,10 @@ def change_command(key):
 
 
 def rows(p, error=None, opened=""):
-    """Return (row, icons) pairs. Opened holds b for all browsers, a for all AI apps."""
+    """Return (row, icons) pairs.
+
+    Opened holds b for all browsers, a for all AI apps, and r to confirm starting over.
+    """
     more = "a" in opened
     found = apps(p)
     count = len(p.get("recent", []))
@@ -331,15 +395,8 @@ def rows(p, error=None, opened=""):
             + (("Clear",) if count else ()),
             [],
         ),
-        # The packaged Swift app has one look so far. Remove this check when it draws both.
-        *(
-            []
-            if (CONTENTS / "Info.plist").exists()
-            else [
-                (("section", "look", "Appearance", "", ""), []),
-                (("choice", "kit", "Look", "", look(p), *LOOKS), []),
-            ]
-        ),
+        (("section", "look", "Appearance", "", ""), []),
+        (("choice", "kit", "Look", "", look(p), *LOOKS), []),
         (
             (
                 "section",
@@ -364,6 +421,7 @@ def rows(p, error=None, opened=""):
     elif left := len([k for k in rest if k not in shown]):
         label = f"{left} more app{'' if left == 1 else 's'} not found on this Mac"
         out.append((("button", "more", label, "", "", "Show"), []))
+    out += index_rows("r" in opened)
     out += command_rows()
     if error:
         # The section a change failed in says so, close to what was clicked.
@@ -455,6 +513,9 @@ def change(key, value):
     if kind != key and kind in SOURCES:
         message = pick_folder(kind)
         return ("index", message) if message else None
+    if key in ("start-now", "bring-back"):
+        message = rebuild(key)
+        return ("rebuild", message) if message else None
     if key in ("link", "unlink"):
         message = change_command(key)
         return ("command", message) if message else None
@@ -493,7 +554,7 @@ def demo(key, value, opened):
     p = {"recent": ["query"] * 12, "index": {"opencode": False}}
     if key in ("browser", "terminal", "kit"):
         p[key] = value
-        os.environ.pop("RECALL_KIT", None)  # A choice in the page wins from here.
+        os.environ.pop("FINDHOUND_KIT", None)  # A choice in the page wins from here.
     elif key == "remember":
         p[key] = value == "on"
     elif key == "clear":
@@ -517,12 +578,18 @@ def main(args):
         key, opened = "", opened + "a"
     elif key == "less":
         key, opened = "", opened.replace("a", "")
+    elif key == "start-over":
+        key, opened = "", opened + "r"
+    elif key == "keep":
+        key, opened = "", opened.replace("r", "")
     elif (key, value) == ("browser", MORE):
         key, opened = "", opened + "b"
     if DEMO:
         out = demo("" if value == OTHER else key, value, opened)
     else:
         error = change(key, value) if key else None
+        if key == "start-now":
+            opened = opened.replace("r", "")
         out = rows(actions.prefs(), error, opened)
     for row, icons in out:
         if opened:

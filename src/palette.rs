@@ -389,8 +389,8 @@ fn history() -> Vec<String> {
 
 /// The look all native apps share. native/settings.py lists and saves the choices.
 fn kit() -> &'static str {
-    let sample = std::env::var("RECALL_DEMO").as_deref() == Ok("1");
-    let chosen = std::env::var("RECALL_KIT").ok().or_else(|| {
+    let sample = std::env::var("FINDHOUND_DEMO").as_deref() == Ok("1");
+    let chosen = std::env::var("FINDHOUND_KIT").ok().or_else(|| {
         let saved = if sample { Value::Null } else { preferences() };
         saved["kit"].as_str().map(String::from)
     });
@@ -405,8 +405,9 @@ fn kit() -> &'static str {
 /// app passes it on to `finder preview`, which reads the conversation. That can take a
 /// second, and searches must not wait for it.
 fn preview(doc: &Value, query: &str) -> Value {
-    let query = tags::parse(query).0.to_lowercase();
-    let terms: Vec<_> = super::words(&query).take(16).collect();
+    let about = tags::parse(query).0;
+    let words = about.to_lowercase();
+    let terms: Vec<_> = super::words(&words).take(16).collect();
     let source = doc["source"].as_str().unwrap_or("");
     let actions: Vec<_> = actions(doc)
         .into_iter()
@@ -414,7 +415,7 @@ fn preview(doc: &Value, query: &str) -> Value {
             serde_json::json!({"label": label, "icon": icon(source, label, value), "hint": hint(doc, label, value)})
         })
         .collect();
-    serde_json::json!({"doc": doc, "terms": terms, "actions": actions, "limits": limits(doc)})
+    serde_json::json!({"doc": doc, "about": about, "terms": terms, "actions": actions, "limits": limits(doc)})
 }
 
 /// Why a Claude Code chat can't be opened in the Claude app or on its website.
@@ -452,12 +453,16 @@ const FIRST: &str = "Reading your conversations for the first time\t\
 /// conversations when it opens. Returns the scan.
 fn catch_up() -> io::Result<Option<std::process::Child>> {
     use std::process::{Command, Stdio};
-    let Some(resources) = store::packaged() else {
-        return Ok(None);
-    };
-    if std::env::var_os("RECALL_DEMO").is_some() {
+    if std::env::var_os("FINDHOUND_DEMO").is_some() {
         return Ok(None);
     }
+    let Some(resources) = store::packaged() else {
+        return if store::starting_over() {
+            read_again().map(Some)
+        } else {
+            Ok(None)
+        };
+    };
     // The reply to the app goes to standard output, so helpers must not write there.
     let quiet = |mut c: Command| {
         c.stdin(Stdio::null())
@@ -473,15 +478,23 @@ fn catch_up() -> io::Result<Option<std::process::Child>> {
     if let (Ok(mut child), false) = (quiet(draw), drawn) {
         let _ = child.wait();
     }
-    let mut scan = Command::new(std::env::current_exe()?);
-    scan.arg("refresh");
-    quiet(scan).map(Some)
+    read_again().map(Some)
+}
+
+fn read_again() -> io::Result<std::process::Child> {
+    use std::process::{Command, Stdio};
+    Command::new(std::env::current_exe()?)
+        .arg("refresh")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
 }
 
 /// Add new conversations while an app is open. The reload in store.rs picks them up.
 fn keep_current() {
     let set = |key: &str| std::env::var_os(key).is_some();
-    if set("RECALL_DEMO") || set("RECALL_PROBE") {
+    if set("FINDHOUND_DEMO") || set("FINDHOUND_PROBE") {
         return;
     }
     std::thread::spawn(|| {
@@ -516,7 +529,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let retries = asked("--retry");
     let print = if asked("--excerpts") { tall } else { row };
     // Tests and comparisons need the full results from the start.
-    let whole = ["RECALL_WAIT", "RECALL_PROBE", "RECALL_TEST"]
+    let whole = ["FINDHOUND_WAIT", "FINDHOUND_PROBE", "FINDHOUND_TEST"]
         .iter()
         .any(|key| std::env::var_os(key).is_some());
     if whole {
@@ -535,6 +548,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         if let Some(control) = query.strip_prefix('\t') {
             // Settings rows come from native/settings.py. An empty reply means it failed.
             if control == "settings" || control.starts_with("set\t") {
+                let aside = store::aside().exists();
                 let r = Command::new(store::python())
                     .arg("native/settings.py")
                     .args(control.split('\t').skip(1))
@@ -542,6 +556,19 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 if r.status.success() {
                     out.write_all(&r.stdout)?;
                 }
+                if !aside && store::aside().exists() {
+                    scan = Some(read_again()?);
+                    scanned = Instant::now();
+                    newest = None;
+                }
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            // Whether the scan that this process started still adds conversations.
+            if control == "reading" {
+                let going = matches!(scan.as_mut().map(|s| s.try_wait()), Some(Ok(None)));
+                writeln!(out, "{}", if going { "1" } else { "" })?;
                 out.write_all(&[0])?;
                 out.flush()?;
                 continue;

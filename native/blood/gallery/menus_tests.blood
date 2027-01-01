@@ -1,0 +1,307 @@
+namespace findhound.gallery.menus
+
+/// The page in a scene without a window.
+struct Stage { scene: ui.Scene<findhound.gallery.Msg>, s: findhound.gallery.State, now: u64 = 1000000000 }
+fn Stage.new(page: str, high: f32 = 900.0) -> Stage {
+    let t = Stage { scene: ui.Scene.new<findhound.gallery.Msg>(900.0, high), s: findhound.gallery.State { kit: findhound.look.Kit { look: .Shadcn }, page: findhound.gallery.page_named(.Shadcn, page) } }
+    t.rest(0)
+    t
+}
+/// Draw, then let this many ms pass.
+fn Stage.rest(mut t: Stage, ms: u64) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        t.now += ms * 1000000 / 3
+        t.scene.input_with(mut t.s, ui.Input.Tick { now_ns: t.now }, findhound.gallery.draw, findhound.gallery.on)
+        findhound.look.follow(mut t.scene, mut t.s.kit)
+        t.scene.invalidate()
+        let _ = t.scene.step_with(t.s, mut sh, ui.OutlineText {}, findhound.gallery.draw)
+        findhound.look.hide_focus_ring(mut t.scene)
+    }
+}
+fn Stage.press(mut t: Stage, key: ui.KeyIn) {
+    t.scene.input_with(mut t.s, ui.Input.Key { key }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+}
+fn Stage.letter(mut t: Stage, ch: str) { t.press(.Char { ch: std.bytes.of_str(ch)[0].to_u32() }) }
+fn Stage.middle(t: Stage, id: ui.Id) -> ui.Size {
+    let assert .Some(r) = t.scene.rect_of(id)
+    ui.Size { w: r.x + r.w / 2.0, h: r.y + r.h / 2.0 }
+}
+fn Stage.point(mut t: Stage, id: ui.Id) {
+    let at = t.middle(id)
+    t.scene.input_with(mut t.s, ui.Input.Move { x: at.w, y: at.h }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+}
+fn Stage.click(mut t: Stage, id: ui.Id) {
+    t.point(id)
+    let at = t.middle(id)
+    t.scene.input_with(mut t.s, ui.Input.Down { x: at.w, y: at.h }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+    t.scene.input_with(mut t.s, ui.Input.Up { x: at.w, y: at.h }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+}
+fn body(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
+fn panel(menu: str, key: str) -> ui.Id { ui.key("root").child("page").child(menu).child(key).child("place").child("panel").child("items") }
+
+test "a dropdown menu is used with the keyboard alone" {
+    let t = Stage.new("menus")
+    let open = body("Dropdown and context menu").child("drop")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+    t.press(.Down)
+    t.rest(300)
+    // The label can't be reached.
+    assert t.s.menus.drop.open && t.s.menus.drop.at == .Some(1)
+    t.press(.Up)
+    assert t.s.menus.drop.at == .Some(1)
+    t.press(.End)
+    assert t.s.menus.drop.at == .Some(14)
+    t.press(.Home)
+    t.letter("i")
+    assert t.s.menus.drop.at == .Some(7)
+    t.press(.Right)
+    assert t.s.menus.drop.depth == 1 && t.s.menus.drop.at == .Some(0)
+    t.press(.Left)
+    assert t.s.menus.drop.depth == 0 && t.s.menus.drop.at == .Some(7)
+    t.press(.Escape)
+    assert !t.s.menus.drop.open && t.scene.focused() == open && t.scene.focus_visible()
+}
+test "typing finds items, and the same letter again goes to the next one" {
+    let t = Stage.new("menus")
+    t.click(body("Dropdown and context menu").child("drop"))
+    t.rest(300)
+    assert t.s.menus.drop.at == .None
+    t.letter("s")
+    assert t.s.menus.drop.at == .Some(3)
+    t.letter("s")
+    assert t.s.menus.drop.at == .Some(11)
+    t.rest(1200)
+    t.letter("n")
+    t.letter("e")
+    assert t.s.menus.drop.at == .Some(8)
+}
+test "a right click opens the menu at the pointer, and a click chooses" {
+    let t = Stage.new("menus")
+    let at = t.middle(body("Dropdown and context menu").child("area"))
+    findhound.look.click_right(mut t.scene, mut t.s, at, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(300)
+    let list = panel("context", "context")
+    let assert .Some(r) = t.scene.rect_of(list)
+    assert r.x == at.w + 2.0 && r.y == at.h
+    assert t.s.menus.bookmarks
+    t.click(list.index(5))
+    assert !t.s.menus.bookmarks && !t.s.menus.context.open
+}
+test "a submenu opens under the pointer after a moment and stays on the way to it" {
+    let t = Stage.new("menus")
+    let at = t.middle(body("Dropdown and context menu").child("area"))
+    findhound.look.click_right(mut t.scene, mut t.s, at, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(300)
+    let list = panel("context", "context")
+    t.point(list.index(3))
+    assert t.s.menus.context.depth == 0 && t.s.menus.context.at == .Some(3)
+    t.rest(300)
+    assert t.s.menus.context.depth == 1
+    let to = t.middle(list.index(5))
+    for step in 0..3 { t.scene.input_with(mut t.s, ui.Input.Move { x: to.w + step.to_f32() * 20.0, y: to.h }, findhound.gallery.draw, findhound.gallery.on) }
+    assert t.s.menus.context.depth == 1
+    t.scene.input_with(mut t.s, ui.Input.Move { x: to.w, y: to.h }, findhound.gallery.draw, findhound.gallery.on)
+    assert t.s.menus.context.depth == 0 && t.s.menus.context.at == .Some(5)
+}
+test "a select opens at what is chosen and keeps the highlight in view" {
+    let t = Stage.new("menus", 760.0)
+    let open = body("Select").child("select1")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    assert t.s.menus.select.at == .Some(1)
+    t.press(.End)
+    t.rest(300)
+    let (at, most) = t.s.kit.rolled(open)
+    assert most > 0.0 && at == most
+    t.press(.Enter)
+    assert t.s.menus.chosen[1] == .Some(15) && t.scene.focused() == open
+    t.press(.Enter)
+    t.rest(300)
+    assert t.s.menus.select.at == .Some(21) && t.s.kit.rolled(open).0 == most
+    t.press(.Home)
+    t.rest(300)
+    assert t.s.kit.rolled(open).0 < 40.0
+}
+test "a long select scrolls while the pointer is on its arrow" {
+    let t = Stage.new("menus", 760.0)
+    let open = body("Select").child("select1")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    t.point(ui.key("root").child("page").child("select").child("select").child("place").child("panel").child("card").child("lower"))
+    for _ in 0..12 { t.rest(60) }
+    let (at, most) = t.s.kit.rolled(open)
+    assert most > 0.0 && at == most && !t.s.menus.select.rolling
+}
+test "a menubar goes from menu to menu with the pointer and the arrow keys" {
+    let t = Stage.new("menus")
+    let names = body("Menubar").child("bar").child("bar")
+    t.click(names.index(0))
+    t.rest(300)
+    assert t.s.menus.bar.menu.open && t.s.menus.bar.which == 0
+    let assert .Some(list) = t.scene.rect_of(ui.key("root").child("page").child("bar").child("menus").child("menu0").child("place").child("panel").child("items"))
+    let assert .Some(name) = t.scene.rect_of(names.index(0))
+    assert list.x == name.x - 4.0 && list.y == name.y + name.h + 8.0 && list.w >= 192.0
+    t.point(names.index(2))
+    assert t.s.menus.bar.menu.open && t.s.menus.bar.which == 2 && t.s.menus.bar.menu.at == .None
+    t.press(.Left)
+    assert t.s.menus.bar.which == 1 && t.s.menus.bar.menu.at == .Some(0)
+    t.press(.Down)
+    t.press(.Down)
+    // Right opens a submenu, and from in there it goes to the next menu.
+    t.press(.Right)
+    assert t.s.menus.bar.which == 1 && t.s.menus.bar.menu.depth == 1
+    t.press(.Right)
+    assert t.s.menus.bar.which == 2 && t.s.menus.bar.menu.depth == 0
+    t.press(.Enter)
+    assert !t.s.menus.bar.menu.open && !t.s.menus.bookmarks && t.scene.focused() == names.index(2)
+    t.press(.Right)
+    assert !t.s.menus.bar.menu.open && t.scene.focused() == names.index(3)
+}
+fn Stage.write(mut t: Stage, text: str) {
+    t.scene.input_with(mut t.s, ui.Input.Commit { text: text.clone() }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(60)
+}
+fn combo_row(list: u64, item: u64) -> ui.Id { ui.key("root").child("page").child("list${list}").child("place").child("panel").child("card").child("items").index(item) }
+
+test "finding puts the best first and keeps the headings" {
+    let items = commands()
+    assert findhound.shadcn.found(items, "", true).len() == items.len()
+    // "Settings" starts with it, "Search Emoji" too, and the others don't have it.
+    assert findhound.shadcn.found(items, "S", true) == [0u64, 2u64, 5u64, 8u64]
+    assert findhound.shadcn.found(items, "emo", true) == [0u64, 2u64]
+    assert findhound.shadcn.found(items, "clr", true) == [0u64, 1u64, 3u64]
+    assert findhound.shadcn.found(items, "clr", false).len() == 0
+    assert findhound.shadcn.found(items, "zzz", true).len() == 0
+}
+test "a command filters, its highlight stays on something that shows, and Enter chooses it" {
+    let t = Stage.new("menus", 1300.0)
+    let of = body("Command").child("command")
+    t.click(findhound.shadcn.command_field(of))
+    t.press(.Down)
+    assert t.s.menus.command.at == .Some(2)
+    // Calculator is disabled.
+    t.press(.Down)
+    assert t.s.menus.command.at == .Some(6)
+    t.write("bill")
+    t.press(.Enter)
+    assert t.s.menus.ran == "Billing"
+    t.click(findhound.shadcn.command_field(of))
+    t.write("zzzz")
+    t.press(.Enter)
+    assert t.s.menus.ran == "Billing"
+}
+test "a combobox opens, filters, chooses and closes, and keeps the focus in its text" {
+    let t = Stage.new("menus", 1300.0)
+    let of = body("Combobox").child("box0").child("combo")
+    let text = findhound.shadcn.combobox_field(of)
+    t.click(text)
+    t.rest(200)
+    assert t.s.menus.combos[0].open && t.scene.focused() == text
+    t.write("nu")
+    t.press(.Down)
+    t.press(.Enter)
+    t.rest(200)
+    assert !t.s.menus.combos[0].open && t.s.menus.combos[0].chosen == [3u64]
+    assert t.scene.focused() == text
+    // Its arrow opens and closes it.
+    let more = of.child("parts").child("more")
+    t.click(more)
+    t.rest(200)
+    assert t.s.menus.combos[0].open && t.scene.focused() == text
+    t.click(combo_row(0, 4))
+    t.rest(200)
+    assert !t.s.menus.combos[0].open && t.s.menus.combos[0].chosen == [5u64]
+    t.click(more)
+    t.rest(200)
+    t.click(more)
+    t.rest(200)
+    assert !t.s.menus.combos[0].open
+    t.click(more)
+    t.rest(200)
+    // A press elsewhere.
+    t.click(findhound.shadcn.command_field(body("Command").child("command")))
+    t.rest(200)
+    assert !t.s.menus.combos[0].open
+}
+test "chips are added, and taken away with Backspace or their x" {
+    let t = Stage.new("menus", 1300.0)
+    let of = body("Combobox with chips, a Command in a popover, and an invalid Combobox").child("combo3")
+    t.click(findhound.shadcn.combobox_field(of))
+    t.rest(200)
+    t.click(combo_row(3, 3))
+    t.rest(200)
+    assert t.s.menus.combos[3].open && t.s.menus.combos[3].chosen == [1u64, 3u64, 4u64]
+    t.press(.Backspace)
+    assert t.s.menus.combos[3].chosen == [1u64, 3u64]
+    t.click(of.child("chips").index(0).child("chip1").child("drop"))
+    assert t.s.menus.combos[3].chosen == [3u64]
+}
+test "a command over the window takes the keys, and Tab skips its items" {
+    let t = Stage.new("menus", 1300.0)
+    let open = body("Command").child("palette")
+    t.click(open)
+    t.rest(400)
+    let field = t.scene.focused()
+    assert field != open
+    t.write("prof")
+    t.press(.Tab)
+    t.press(.Tab)
+    assert t.scene.focused() == field
+    t.press(.Enter)
+    assert t.s.menus.ran == "Profile" && !t.s.menus.palette.open && t.scene.focused() == open
+    t.rest(300)
+    t.click(open)
+    t.rest(400)
+    let items = ui.key("root").child("page").child("palette").child("middle").child("panel").child("content").child("command").child("items")
+    t.click(items.index(2))
+    assert t.s.menus.ran == "Search Emoji" && !t.s.menus.palette.open && t.scene.focused() == open
+}
+test "the navigation menu opens under the pointer, and goes along to the next item" {
+    let t = Stage.new("menus", 1300.0)
+    let list = body("Navigation menu").child("nav")
+    t.point(list.child("item0"))
+    t.rest(90)
+    assert !t.s.menus.nav.open
+    t.rest(300)
+    assert t.s.menus.nav.open && t.s.menus.nav.at == 0
+    t.point(list.child("item1"))
+    assert t.s.menus.nav.open && t.s.menus.nav.at == 1
+    t.rest(300)
+    // Into the panel, where it stays open.
+    t.point(ui.key("root").child("page").child("nav").child("place").child("panel").child("view"))
+    t.rest(600)
+    assert t.s.menus.nav.open
+    t.point(body("Select").child("select0"))
+    t.rest(300)
+    assert !t.s.menus.nav.open
+    // A click closes what the pointer opened, and it stays closed.
+    t.point(list.child("item0"))
+    t.rest(300)
+    t.click(list.child("item0"))
+    t.rest(600)
+    assert !t.s.menus.nav.open
+}
+test "the navigation menu opened with the keyboard takes the focus and gives it back" {
+    let t = Stage.new("menus", 1300.0)
+    let item = body("Navigation menu").child("nav").child("item4")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: item }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    let first = t.scene.focused()
+    assert t.s.menus.nav.open && first != item
+    for _ in 0..3 { t.press(.Tab) }
+    assert t.scene.focused() == first
+    t.press(.Escape)
+    assert !t.s.menus.nav.open && t.scene.focused() == item
+}

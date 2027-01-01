@@ -2,6 +2,6 @@
 /toolchain/
 /*.log
 /*.png
-/recall-blood
+/findhound-blood
 /__pycache__/
 /swift/.build/

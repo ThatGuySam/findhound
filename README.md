@@ -138,12 +138,13 @@ folder that holds the index. Then delete that folder, `~/findhound` and
 
 The app isn't ready to download yet, so you build it yourself. You need Xcode,
 [Rust](https://rustup.rs) 1.100 or later and Python 3.12 or later from
-[Homebrew](https://brew.sh). The apps look for Findhound in this folder,
-which still has the app's first name, so clone it there.
+[Homebrew](https://brew.sh). The apps look for Findhound in `~/findhound`, so
+clone it there. If you built the command above, you already have that folder:
+run the last three lines.
 
 ```sh
-git clone https://github.com/ThatGuySam/findhound "$HOME/Library/Application Support/Recall"
-cd "$HOME/Library/Application Support/Recall"
+git clone https://github.com/ThatGuySam/findhound ~/findhound
+cd ~/findhound
 cargo build --locked --release
 ./refresh
 ```
@@ -172,7 +173,7 @@ If you don't have the `findhound` command yet, link the one you just built:
 
 ```sh
 mkdir -p ~/.local/bin
-ln -s "$HOME/Library/Application Support/Recall/target/release/finder" ~/.local/bin/findhound
+ln -s ~/findhound/target/release/finder ~/.local/bin/findhound
 ```
 
 Make sure `~/.local/bin` is on your PATH.
@@ -198,7 +199,7 @@ findhound config add claude personal ~/Downloads/claude/conversations.json
 
 ```sh
 findhound config background stop
-rm -r "$HOME/Library/Application Support/Recall" "$HOME/Applications/Findhound Rune.app" ~/.local/bin/findhound
+rm -r ~/findhound "$HOME/Library/Application Support/Findhound" "$HOME/Applications/Findhound Rune.app" ~/.local/bin/findhound
 ```
 
 This also deletes the index. Your conversations stay in their own apps.

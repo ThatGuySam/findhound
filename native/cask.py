@@ -30,7 +30,7 @@ end
 
 
 def token(name):
-    """The name people type, such as recall or find-that-thread."""
+    """The name people type, such as findhound or find-that-thread."""
     return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
 
 

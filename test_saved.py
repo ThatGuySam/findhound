@@ -68,7 +68,7 @@ class Saved(Start):
     def finder(self, *args, **env):
         env = {
             **os.environ,
-            "RECALL_HOME": str(self.home),
+            "FINDHOUND_HOME": str(self.home),
             "HOME": str(self.home),
             **env,
         }
@@ -79,7 +79,7 @@ class Saved(Start):
     def same(self, changed):
         """Compare every field of the results of many searches."""
         for seed in range(2):
-            said = self.finder("same", "300", RECALL_SEED=str(seed))
+            said = self.finder("same", "300", FINDHOUND_SEED=str(seed))
             self.assertIn(f"changed {changed}\n", said)
             self.assertIn("counts agree Some(true)", said)
 
@@ -153,12 +153,12 @@ class Saved(Start):
                 db, "local:Codex", self.rows(1, first=900, title="Fresh zebra")[0]
             )
         self.wait_for(lambda: self.ask(child, "zebra"))
-        self.assertEqual(self.replies(), self.replies(RECALL_SAVED="0"))
+        self.assertEqual(self.replies(), self.replies(FINDHOUND_SAVED="0"))
 
     def test_the_search_command_uses_the_file(self):
         self.catalog()
         search = lambda *a, **env: self.finder("search", *a, **env)
-        both = lambda q: (search(q), search(q, RECALL_SAVED="0"))
+        both = lambda q: (search(q), search(q, FINDHOUND_SAVED="0"))
         search("cal")
         self.assertFalse(self.path.exists())  # A single search leaves nothing behind.
         self.finder("index")
@@ -217,11 +217,11 @@ class Saved(Start):
         self.assertEqual(len(self.loaded(child, "")), 1)
         self.fill(local_More=self.rows(1500, first=100, title="Fresh zebra"))
         self.wait_for(lambda: len(self.ask(child, "zebra")) == 80)
-        self.assertEqual(self.replies(), self.replies(RECALL_SAVED="0"))
+        self.assertEqual(self.replies(), self.replies(FINDHOUND_SAVED="0"))
 
     def test_damaged_files_are_not_used(self):
         self.catalog()
-        want = self.replies(RECALL_SAVED="0")
+        want = self.replies(FINDHOUND_SAVED="0")
         self.finder("index")
         self.assertEqual(self.replies(), want)
         good = self.path.read_bytes()
@@ -249,7 +249,7 @@ class Saved(Start):
         """The first search and the check in the background can both find it."""
         self.catalog()
         self.finder("index")
-        want = self.replies(RECALL_SAVED="0")
+        want = self.replies(FINDHOUND_SAVED="0")
         good = self.path.read_bytes()
         other = self.home / "damaged"
         for turn in range(20):
@@ -269,7 +269,7 @@ class Saved(Start):
         with store.opened() as db, store.change(db):  # So that opening uses the lists.
             db.execute("UPDATE records SET version=1")
             db.execute("UPDATE records SET key=key||'x' WHERE id=3")
-        want = self.replies(RECALL_SAVED="0")
+        want = self.replies(FINDHOUND_SAVED="0")
         good = self.path.read_bytes()
         cases = {"one bit": None}
         for n in range(29):
@@ -295,13 +295,19 @@ class Saved(Start):
                 child = self.palette()
                 self.loaded(child, "")
                 # The window notices by itself, uses the right results and repairs the file.
-                self.wait_for(
-                    lambda: self.path.exists() and self.path.read_bytes() != data
-                )
+                self.wait_for(lambda: self.replaced(data))
                 self.assertEqual([self.loaded(child, q) for q in SEARCHES], want)
                 child.stdin.close()
                 child.wait()
         self.same(0)
+
+    def replaced(self, data):
+        try:
+            return self.path.read_bytes() != data
+        except (
+            FileNotFoundError
+        ):  # A wrong file is removed before the new one is written.
+            return False
 
     def test_files_that_no_longer_fit_are_not_used(self):
         self.catalog()
@@ -324,7 +330,7 @@ class Saved(Start):
         self.path.write_bytes(file)
         self.assertEqual(
             self.loaded(self.palette(), "badge"),
-            self.loaded(self.palette(RECALL_SAVED="0"), "badge"),
+            self.loaded(self.palette(FINDHOUND_SAVED="0"), "badge"),
         )
 
     def test_older_stores_start_taking_notes(self):

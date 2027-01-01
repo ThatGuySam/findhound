@@ -1,0 +1,463 @@
+/// Dropdown menus, context menus and the menubar. All three show the same panel.
+namespace findhound.shadcn
+
+@derive(Copy, Eq, Show)
+pub enum MenuKind { Item, Check, Radio, Label, Separator, Sub }
+/// One line of a menu. `Menu.on` gives back the `id` of the one that was chosen.
+pub struct MenuItem {
+    kind: MenuKind = .Item
+    label: str = ""
+    id: u64 = 0
+    icon: Option<findhound.lucide.Icon> = .None
+    /// Takes the place of the icon, such as an app's own.
+    image: ui.ImageId = ui.ImageId.none()
+    shortcut: str = ""
+    /// Start where the text of checkbox items starts.
+    inset: bool = false
+    /// Checked, or the chosen radio item.
+    on: bool = false
+    disabled: bool = false
+    destructive: bool = false
+    /// What is in a submenu.
+    items: Vec<MenuItem> = []
+}
+pub fn menu_line() -> MenuItem { MenuItem { kind: .Separator } }
+pub fn menu_label(move label: str) -> MenuItem { MenuItem { kind: .Label, label: move label } }
+fn MenuItem.usable(i: MenuItem) -> bool { !i.disabled && i.kind != .Label && i.kind != .Separator }
+
+/// An open or closed menu. The caller keeps one for each menu, or one for several that are never
+/// open together.
+pub struct Menu {
+    open: bool = false
+    /// What it opened from, and what gets focus when it closes.
+    from: ui.Id = ui.NO_KEY
+    back: ui.Id = ui.NO_KEY
+    /// The submenus, one in the other. Only the first `depth` are open, the rest still fade out.
+    path: Vec<u64> = []
+    depth: u64 = 0
+    /// The highlighted item of the innermost open menu.
+    at: Option<u64> = .None
+    /// Down on the last item goes to the first one. Radix calls it loop, and it is off there too.
+    wrap: bool = false
+    typed: str = ""
+    /// Goes up when something changes that a waiting message was about.
+    turn: u64 = 0
+    /// Where the pointer was on its way to a submenu, and when it set off.
+    x: f32 = 0.0
+    left: u64 = 0
+    /// The pointer is on the arrow of a long list.
+    rolling: bool = false
+}
+@derive(Eq, Show)
+pub enum MenuMsg {
+    /// The control was pressed.
+    Toggle(ui.Id)
+    /// Open at a point in the window.
+    Spot { from: ui.Id, x: f32, y: f32 }
+    /// The pointer moved onto an item, or off it.
+    Over { level: u64, item: u64, list: ui.Id }
+    Drift { level: u64, item: u64, list: ui.Id, x: f32, now: u64, nearer: bool }
+    Off { level: u64, item: u64 }
+    /// Keys. `of` is what the menu they go to opened from.
+    Step { down: bool, of: ui.Id }
+    Edge { last: bool, of: ui.Id }
+    Type { ch: u32, of: ui.Id }
+    Forget(u64)
+    Pick { level: u64, item: u64, list: ui.Id }
+    /// A submenu, `keys` if it was opened with the keyboard.
+    Sub { level: u64, item: u64, list: ui.Id, keys: bool }
+    Wait { turn: u64, level: u64, item: u64, list: ui.Id }
+    Back
+    /// Scroll a long list while the pointer rests on its arrow.
+    Roll { down: bool, of: ui.Id }
+    Again { turn: u64, down: bool, of: ui.Id }
+    Halt
+    Close
+}
+/// The items of a submenu.
+fn menu_part(items: [MenuItem], path: [u64], level: u64) -> [MenuItem] {
+    if level == 0 { items } else { menu_part(items[path[0]].items, path[1..path.len()], level - 1) }
+}
+fn menu_next(items: [MenuItem], at: Option<u64>, down: bool, wrap: bool) -> Option<u64> {
+    let n = items.len()
+    let i: u64 = match at { .Some(i) => i, .None => if down { n - 1 } else { 0u64 } }
+    for _ in 0..n {
+        if at is .Some(_) && !wrap && i == (if down { n - 1 } else { 0u64 }) { return at }
+        i = if down { (i + 1) % n } else { (i + n - 1) % n }
+        if items[i].usable() { return .Some(i) }
+    }
+    .None
+}
+/// The next item that starts with what was typed. The same letter again goes to the next one with it.
+fn menu_find(items: [MenuItem], at: Option<u64>, typed: str) -> Option<u64> {
+    let n = items.len()
+    let bytes = std.bytes.of_str(typed)
+    let same = true
+    for b in bytes { if b != bytes[0] { same = false } }
+    let want = if same { typed[0..1] } else { typed }
+    let first = if at is .Some(i) { if same { i + 1 } else { i } } else { 0u64 }
+    for step in 0..n {
+        let i = (first + step) % n
+        if items[i].usable() && std.text.ascii_lower_str(items[i].label).starts_with(want) { return .Some(i) }
+    }
+    .None
+}
+/// Call from `on`. Gives back the id of the chosen item.
+pub fn Menu.on(mut m: Menu, mut k: findhound.look.Kit, items: [MenuItem], msg: MenuMsg, mut cmds: ui.Cmds<MenuMsg>) -> Option<u64> {
+    match msg {
+        .Toggle(from) => {
+            if m.open { m.close(mut k, mut cmds); return .None }
+            k.watch(from)
+            m.back = from
+            m.show(from)
+            if k.focused(from) { m.at = menu_next(items, .None, true, false) }
+        }
+        .Spot { from, x, y } => {
+            let spot = from.child("spot")
+            k.pin(spot, ui.Rect { x, y, w: 0.0, h: 0.0 })
+            m.show(spot)
+        }
+        .Over { level, item, list } => m.point(items, level, item, list, mut cmds)
+        .Drift { level, item, list, x, now, nearer } => {
+            // On its way to the submenu the pointer may cross other items.
+            m.x = x
+            if m.left == 0 { m.left = now } else if !nearer || now > m.left + 300000000 { m.point(items, level, item, list, mut cmds) }
+        }
+        .Off { level, item } => {
+            if m.depth == level && m.at == .Some(item) { m.at = .None; m.turn += 1 }
+        }
+        .Step { down, of } => m.go(mut k, menu_next(menu_part(items, m.path, m.depth), m.at, down, m.wrap), of)
+        .Edge { last, of } => m.go(mut k, menu_next(menu_part(items, m.path, m.depth), .None, !last, false), of)
+        .Type { ch, of } => {
+            m.typed.push(std.text.from_scalar(ch))
+            let found = menu_find(menu_part(items, m.path, m.depth), m.at, m.typed)
+            if found is .Some(_) { m.go(mut k, found, of) }
+            m.turn += 1
+            cmds.after(std.time.millis(1000), .Forget(m.turn))
+        }
+        .Forget(turn) => { if turn == m.turn { m.typed = "" } }
+        .Pick { level, item, list } => {
+            if !m.open { return .None }
+            let part = menu_part(items, m.path, level)
+            if !part[item].usable() { return .None }
+            if part[item].kind == .Sub { m.enter(mut k, items, level, item, list, false); return .None }
+            let id = part[item].id
+            m.close(mut k, mut cmds)
+            return .Some(id)
+        }
+        .Sub { level, item, list, keys } => m.enter(mut k, items, level, item, list, keys)
+        .Wait { turn, level, item, list } => { if turn == m.turn && m.open { m.enter(mut k, items, level, item, list, false) } }
+        .Back => { if m.depth > 0 { m.depth -= 1; m.at = .Some(m.path[m.depth]); m.turn += 1 } }
+        .Roll { down, of } => { m.turn += 1; m.rolling = true; m.roll(mut k, down, of, mut cmds) }
+        .Again { turn, down, of } => { if turn == m.turn { m.roll(mut k, down, of, mut cmds) } }
+        .Halt => { m.turn += 1; m.rolling = false }
+        .Close => m.close(mut k, mut cmds)
+    }
+    .None
+}
+fn Menu.show(mut m: Menu, from: ui.Id) {
+    m.open = true
+    m.from = from
+    m.path = []
+    m.depth = 0
+    m.at = .None
+    m.left = 0
+    m.rolling = false
+    m.typed = ""
+    m.turn += 1
+}
+pub fn Menu.close(mut m: Menu, mut k: findhound.look.Kit, mut cmds: ui.Cmds<MenuMsg>) {
+    m.open = false
+    m.depth = 0
+    m.at = .None
+    m.turn += 1
+    if m.back != ui.NO_KEY { k.give_back(m.back, mut cmds) }
+}
+fn Menu.go(mut m: Menu, mut k: findhound.look.Kit, to: Option<u64>, of: ui.Id) {
+    m.at = to
+    if to is .Some(i) { k.reveal(of, i) }
+}
+fn Menu.roll(mut m: Menu, mut k: findhound.look.Kit, down: bool, of: ui.Id, mut cmds: ui.Cmds<MenuMsg>) {
+    let (at, most) = k.rolled(of)
+    // The arrow is gone at the end of the list.
+    if (if down { at >= most } else { at <= 0.0 }) { m.rolling = false; return }
+    k.roll(of, if down { 32.0 } else { -32.0 })
+    cmds.after(std.time.millis(50), .Again { turn: m.turn, down, of })
+}
+fn Menu.point(mut m: Menu, items: [MenuItem], level: u64, item: u64, list: ui.Id, mut cmds: ui.Cmds<MenuMsg>) {
+    m.left = 0
+    if level < m.depth && m.path[level] == item {
+        m.depth = level + 1
+        m.at = .None
+        return
+    }
+    m.depth = level
+    m.at = .Some(item)
+    m.turn += 1
+    if menu_part(items, m.path, level)[item].kind == .Sub { cmds.after(std.time.millis(100), .Wait { turn: m.turn, level, item, list }) }
+}
+fn Menu.enter(mut m: Menu, mut k: findhound.look.Kit, items: [MenuItem], level: u64, item: u64, list: ui.Id, keys: bool) {
+    k.watch(list.index(item))
+    m.path.truncate(level)
+    m.path.push(item)
+    m.depth = level + 1
+    m.at = if keys { menu_next(menu_part(items, m.path, m.depth), .None, true, false) } else { .None }
+    m.turn += 1
+}
+
+@derive(Copy)
+pub struct MenuSpec {
+    side: findhound.look.Side = .Below
+    align: ui.Align = .Start
+    gap: f32 = 4.0
+    shift: f32 = 0.0
+    /// Without a width it fits its items, but is never under `least`.
+    width: f32 = 0.0
+    least: f32 = 128.0
+}
+pub const CONTEXT: MenuSpec = MenuSpec { side: .Right, gap: 2.0 }
+
+fn shortcut_font() -> ui.Font { ui.Font { letter_spacing: 1.2, ..font(12.0, ui.FACE_REGULAR) } }
+fn menu_item_height(i: MenuItem) -> f32 { if i.kind == .Separator { 9.0 } else { 32.0 } }
+/// Call right after the control that opens a menu or select. Down opens it too.
+pub fn opener<Msg>(mut v: ui.View<Msg>, open: bool, move msg: Msg) {
+    v.describe(if open { ui.EXPANDED } else { 0u8 }, "")
+    if !open { v.on_key(.Down, ui.Mods {}, move msg) }
+}
+/// The icon or image before a label. An image is 20 by 20, and `dim` is how much of it shows.
+fn lead<Msg>(mut v: ui.View<Msg>, icon: Option<findhound.lucide.Icon>, image: ui.ImageId, ink: ui.Color, dim: f32, overlay: bool) {
+    if !image.is_none() {
+        v.image_styled("icon", ui.Size { w: 20.0, h: 20.0 }, image, v.style(ui.Style { overlay, blocks_input: false, opacity: dim }))
+        v.decorative()
+    } else if icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 16.0, ink, 0.0, overlay) }
+}
+/// How much room it takes, with the gap after it.
+fn lead_width(icon: Option<findhound.lucide.Icon>, image: ui.ImageId) -> f32 { if !image.is_none() { 28.0 } else if icon is .Some(_) { 24.0 } else { 0.0 } }
+/// The size of the panel with these items.
+pub fn menu_size<Msg>(mut v: ui.View<Msg>, items: [MenuItem], least: f32) -> ui.Size {
+    let (w, h): (f32, f32) = (least, 10.0)
+    for i in items {
+        let need: f32 = (if i.inset || i.kind == .Check || i.kind == .Radio { 32.0 } else { 8.0 }) + findhound.look.width(mut v, i.label, font(14.0, if i.kind == .Label { ui.FACE_MEDIUM } else { ui.FACE_REGULAR })) + 19.0
+        need += lead_width(i.icon, i.image)
+        if !i.shortcut.is_empty() { need += 16.0 + findhound.look.width(mut v, i.shortcut, shortcut_font()) }
+        if i.kind == .Sub { need += 24.0 }
+        w = std.f32.max(w, std.f32.ceil(need))
+        h += menu_item_height(i)
+    }
+    ui.Size { w, h }
+}
+/// A menu with its submenus. Draw it at the end of the window's root. `k.watch` the control it opens from.
+pub fn menu<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, m: Menu, items: [MenuItem], spec: MenuSpec, send: |move MenuMsg| -> Msg) {
+    v.scope(key, |move m: MenuMsg| -> Msg { send(move m) }) { mut v => menu_panel(mut v, k, t.on(t.card), key, m, items, 0, m.from, spec) }
+}
+fn menu_panel(mut v: ui.View<MenuMsg>, k: findhound.look.Kit, t: Theme, key: str, m: Menu, items: [MenuItem], level: u64, from: ui.Id, spec: MenuSpec) {
+    let need = menu_size(mut v, items, spec.least)
+    let width = if spec.width > 0.0 { spec.width } else { need.w }
+    let height = std.f32.min(need.h, v.height() - 16.0)
+    let open = m.open && level <= m.depth && (level == 0 || from != ui.NO_KEY)
+    let place = findhound.look.Place { side: spec.side, align: spec.align, gap: spec.gap, width, height, shift: spec.shift }
+    let list = v.scope_id().child(key).child("place").child("panel").child("items")
+    findhound.look.float(mut v, k, key, from, open, place, if level == 0 { Option.Some(MenuMsg.Close) } else { .None }) { mut v =>
+        menu_list(mut v, t, m, items, level, ui.Size { w: width, h: height }, if need.h > height { from } else { ui.NO_KEY }, true)
+        if open && level == m.depth { menu_keys(mut v, m, items, level, list, from) }
+    }
+    for i in 0..items.len() {
+        if items[i].kind != .Sub { continue }
+        let on = level < m.path.len() && m.path[level] == i
+        menu_panel(mut v, k, t, "${key}.${i}", m, items[i].items, level + 1, if on { list.index(i) } else { ui.NO_KEY }, MenuSpec { side: .Right, gap: 0.0, shift: -5.0 })
+    }
+}
+fn menu_keys(mut v: ui.View<MenuMsg>, m: Menu, items: [MenuItem], level: u64, list: ui.Id, of: ui.Id) {
+    let none = ui.Mods {}
+    v.key(.Down, none, .Step { down: true, of })
+    v.key(.Up, none, .Step { down: false, of })
+    v.key(.Home, none, .Edge { last: false, of })
+    v.key(.End, none, .Edge { last: true, of })
+    if level > 0 { v.key(.Left, none, .Back) }
+    if m.at is .Some(item) {
+        if items[item].kind == .Sub {
+            for key in [ui.KeyIn.Right, ui.KeyIn.Enter, ui.KeyIn.Space] { v.key(key, none, .Sub { level, item, list, keys: true }) }
+        } else {
+            v.key(.Enter, none, .Pick { level, item, list })
+            if m.typed.is_empty() { v.key(.Space, none, .Pick { level, item, list }) }
+        }
+    }
+    for item in 0..items.len() {
+        // ⌘1 to ⌘9 also work while the menu is open. The sign for Command takes three bytes.
+        let data = std.bytes.of_str(items[item].shortcut)
+        if data.len() == 4 && items[item].shortcut.starts_with("⌘") && data[3] >= 49u8 && data[3] <= 57u8 { v.key(.Char { ch: data[3].to_u32() }, ui.Mods { cmd: true }, .Pick { level, item, list }) }
+    }
+    if !m.typed.is_empty() { v.key(.Space, none, .Type { ch: 32u32, of }) }
+    for ch in 97u32..123u32 { v.key(.Char { ch }, none, .Type { ch, of }) }
+    for ch in 48u32..58u32 { v.key(.Char { ch }, none, .Type { ch, of }) }
+}
+/// The panel itself, without moving or floating. `level` is how many submenus deep it is.
+/// A list that scrolls, because it is taller than `size`, needs to know what it is `of`.
+pub fn menu_list(mut v: ui.View<MenuMsg>, t: Theme, m: Menu, items: [MenuItem], level: u64, size: ui.Size, of: ui.Id, overlay: bool) {
+    let tall = of != ui.NO_KEY
+    let look = v.style(shadow(if level > 0 { .Lg } else { .Md }, ui.Style { overlay, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: MD, clip_children: tall, focus_for: of }))
+    let box = ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), pad: ui.Insets.all(5.0), style: look }
+    if tall { v.scroll("items", box) { mut v => menu_rows(mut v, t, m, items, level, size.w, overlay) } }
+    else { v.col("items", box) { mut v => menu_rows(mut v, t, m, items, level, size.w, overlay) } }
+}
+fn menu_rows(mut v: ui.View<MenuMsg>, t: Theme, m: Menu, items: [MenuItem], level: u64, width: f32, overlay: bool) {
+    let list = v.scope_id()
+    let at: Option<u64> = if level < m.depth { .Some(m.path[level]) } else if level == m.depth { m.at } else { .None }
+    for i in 0..items.len() {
+        if items[i].kind == .Separator { menu_rule(mut v, t, i, width, overlay); continue }
+        let live = m.open && items[i].usable()
+        menu_row(mut v, t, items[i], i, at == .Some(i), overlay, if live { Option.Some(MenuMsg.Pick { level, item: i, list }) } else { .None })
+        if !live { continue }
+        let here = at == .Some(i) && !(level < m.depth && (m.at is .Some(_) || m.left > 0))
+        let left = m.depth > level && at != .Some(i)
+        let was = m.x
+        v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e =>
+            match e.kind {
+                .Move => if here { .Pass } else if left { .Send(.Drift { level, item: i, list, x: e.rect.x + e.x, now: e.time_ns, nearer: e.rect.x + e.x > was }) } else { .Send(.Over { level, item: i, list }) }
+                .Leave => .Send(.Off { level, item: i })
+                _ => .Pass
+            }
+        }
+    }
+}
+/// A line from edge to edge, with 4 above and below.
+fn menu_rule<Msg>(mut v: ui.View<Msg>, t: Theme, i: u64, width: f32, overlay: bool) {
+    v.col_ix(i, ui.Box { h: .Fixed(9.0) }) { mut v =>
+        let look = v.style(ui.Style { overlay, blocks_input: false })
+        v.canvas_static_styled("line", ui.Size { w: 1.0, h: 9.0 }, look) { mut c =>
+            c.line(ui.canvas.Pt.new(-4.0, 4.5), ui.canvas.Pt.new(width - 6.0, 4.5), ui.canvas.StrokeStyle { width: 1.0, ink: t.border })
+        }
+        v.decorative()
+    }
+}
+fn menu_row(mut v: ui.View<MenuMsg>, t: Theme, i: MenuItem, ix: u64, lit: bool, overlay: bool, move press: Option<MenuMsg>) {
+    let dim: f32 = if i.disabled { 0.5 } else { 1.0 }
+    let back = if !lit { t.background } else if i.destructive { t.fade(t.destructive, if t.dark { 0.2 } else { 0.1 }) } else { t.accent }
+    let ink = findhound.look.over(back, if i.destructive { t.destructive } else if lit { t.accent_foreground } else { t.foreground }, dim)
+    let quiet = findhound.look.over(back, t.muted_foreground, dim)
+    let marked = i.kind == .Check || i.kind == .Radio
+    let look = v.style(ui.Style { overlay, blocks_input: false, bg: if lit { .Some(back) } else { .None }, radius: SM })
+    v.stack_ix(ix, ui.Box { h: .Fixed(32.0), style: look }) { mut v =>
+        if press is .Some(msg) { v.on_click(msg.clone()) }
+        v.describe_label(i.label)
+        v.describe(if i.disabled { ui.DISABLED } else if i.kind == .Label { 0u8 } else if i.on { ui.CHECKED } else if lit { ui.SELECTED } else { ui.SELECTABLE }, i.shortcut)
+        if i.on {
+            v.row("mark", ui.Box { w: .Fixed(14.0 + 16.0), h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                if i.kind == .Check { findhound.look.lucide(mut v, "check", .Check, 16.0, ink, 0.0, overlay) } else {
+                    v.rect("dot", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: v.style(ui.Style { overlay, blocks_input: false, bg: .Some(ink), radius: 4.0 }) })
+                    v.decorative()
+                }
+            }
+        }
+        v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: if i.inset || marked { 32.0 } else { 8.0 }, right: 8.0 } }) { mut v =>
+            v.decorative()
+            lead(mut v, i.icon, i.image, if i.destructive || marked { ink } else { quiet }, dim, overlay)
+            findhound.look.words(mut v, "label", i.label, font(14.0, if i.kind == .Label { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }), ink)
+            if !i.shortcut.is_empty() || i.kind == .Sub { v.space() }
+            if !i.shortcut.is_empty() { findhound.look.words(mut v, "shortcut", i.shortcut, shortcut_font(), quiet) }
+            if i.kind == .Sub { findhound.look.lucide(mut v, "more", .ChevronRight, 16.0, quiet, 0.0, overlay) }
+        }
+    }
+}
+
+// Menubar
+
+pub struct BarMenu { label: str, items: Vec<MenuItem> }
+/// The menu that is open, or was last.
+pub struct Menubar { menu: Menu = Menu {}, which: u64 = 0, bar: ui.Id = ui.NO_KEY }
+@derive(Eq, Show)
+pub enum BarMsg {
+    /// A click on a name.
+    Toggle { which: u64, bar: ui.Id }
+    /// The pointer on another name while a menu is open.
+    Over(u64)
+    /// Left and right go to the next name, and open its menu if one is open.
+    Side { right: bool, which: u64, bar: ui.Id }
+    Menu(MenuMsg)
+}
+/// Call from `on`. Gives back the id of the chosen item.
+pub fn Menubar.on(mut b: Menubar, mut k: findhound.look.Kit, menus: [BarMenu], msg: BarMsg, mut cmds: ui.Cmds<BarMsg>) -> Option<u64> {
+    match msg {
+        .Toggle { which, bar } => {
+            b.which = which
+            b.bar = bar
+            // The names keep getting the pointer while a menu covers the window, so their places matter.
+            for i in 0..menus.len() { k.watch(bar.index(i)) }
+            return cmds.scope(|move m: MenuMsg| -> BarMsg { .Menu(move m) }) { mut c => b.menu.on(mut k, menus[which].items, .Toggle(bar.index(which)), mut c) }
+        }
+        .Over(which) => b.turn_to(which)
+        .Side { right, which, bar } => {
+            let n = menus.len()
+            let to = if right { (which + 1) % n } else { (which + n - 1) % n }
+            if b.menu.open {
+                b.turn_to(to)
+                b.menu.at = menu_next(menus[to].items, .None, true, false)
+            } else { cmds.focus(bar.index(to)) }
+        }
+        .Menu(m) => return cmds.scope(|move m: MenuMsg| -> BarMsg { .Menu(move m) }) { mut c => b.menu.on(mut k, menus[b.which].items, m, mut c) }
+    }
+    .None
+}
+fn Menubar.turn_to(mut b: Menubar, which: u64) {
+    b.which = which
+    b.menu.back = b.bar.index(which)
+    b.menu.show(b.bar.index(which))
+}
+/// The bar with the names of the menus. `menubar_menus` draws what opens.
+pub fn menubar<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, b: Menubar, menus: [BarMenu], send: |move BarMsg| -> Msg) {
+    v.scope(key, |move m: BarMsg| -> Msg { send(move m) }) { mut v =>
+        let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: MD }))
+        v.row("bar", ui.Box { w: .Hug, h: .Fixed(36.0), gap: 4.0, align: .Center, pad: ui.Insets.xy(5.0, 4.0), style: look }) { mut v =>
+            let bar = v.scope_id()
+            for i in 0..menus.len() {
+                let open = b.menu.open && b.which == i && b.bar == bar
+                let lit = open || k.focused(bar.index(i))
+                let look = v.style(ui.Style { bg: .Some(if lit { t.accent } else { ui.Color.clear() }), radius: SM })
+                v.row_ix(i, ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: look }) { mut v =>
+                    v.on_click(.Toggle { which: i, bar })
+                    v.describe(if open { ui.EXPANDED } else { 0u8 }, "")
+                    v.describe_label(menus[i].label)
+                    if !b.menu.open {
+                        v.on_key(.Down, ui.Mods {}, .Toggle { which: i, bar })
+                        v.on_key(.Left, ui.Mods {}, .Side { right: false, which: i, bar })
+                        v.on_key(.Right, ui.Mods {}, .Side { right: true, which: i, bar })
+                    }
+                    findhound.look.words(mut v, "label", menus[i].label, font(14.0, ui.FACE_MEDIUM), if lit { t.accent_foreground } else { t.foreground })
+                    v.decorative()
+                }
+            }
+        }
+    }
+}
+/// The menus of a menubar. Draw them at the end of the window's root. As in shadcn/ui, they fade in
+/// but are gone at once.
+pub fn menubar_menus<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, b: Menubar, menus: [BarMenu], send: |move BarMsg| -> Msg) {
+    v.scope(key, |move m: BarMsg| -> Msg { send(move m) }) { mut v =>
+        v.scope("menus", |move m: MenuMsg| -> BarMsg { .Menu(move m) }) { mut v =>
+            for i in 0..menus.len() {
+                if b.menu.open && b.which == i {
+                    menu_panel(mut v, k, t.on(t.card), "menu${i}", b.menu, menus[i].items, 0, b.menu.from, MenuSpec { gap: 8.0, least: 192.0, shift: -4.0 })
+                } else { let _ = findhound.look.glide(mut v, "menu${i}.open", false, 150.0, .Ease) }
+            }
+        }
+        if b.menu.open {
+            let above = v.style(ui.Style { overlay: true, blocks_input: false })
+            for i in 0..menus.len() {
+                let .Some(at) = k.anchor(b.bar.index(i)) else { continue }
+                let here = b.which == i
+                v.col("spot${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: at.x, top: at.y }, style: above }) { mut v =>
+                    if here {
+                        // A submenu takes these first. Keys have to be in front of the menu to work.
+                        let sub = if b.menu.at is .Some(i) { menu_part(menus[b.which].items, b.menu.path, b.menu.depth)[i].kind == .Sub } else { false }
+                        if b.menu.depth == 0 { v.key(.Left, ui.Mods {}, .Side { right: false, which: i, bar: b.bar }) }
+                        if !sub { v.key(.Right, ui.Mods {}, .Side { right: true, which: i, bar: b.bar }) }
+                    }
+                    v.rect("spot", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) }) })
+                    v.on_click(.Toggle { which: i, bar: b.bar })
+                    v.decorative()
+                    v.on_input_masked(ui.InputMask.of(.Move)) { move _e => if here { .Pass } else { .Send(.Over(i)) } }
+                }
+            }
+        }
+    }
+}

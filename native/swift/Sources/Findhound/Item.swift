@@ -70,6 +70,11 @@ struct Item: Equatable {
         s == "today" || s == "yesterday" || s.wholeMatch(of: #/\d+(d|mo|y)/#) != nil
     }
 
+    /// The palette's own row while it fills an empty index. FIRST in src/palette.rs.
+    var isFirstRead: Bool {
+        key.isEmpty && actions.isEmpty && title.hasPrefix("Reading your conversations")
+    }
+
     /// The heading this belongs under before anything is typed.
     func group(leading: Bool) -> String {
         if leading && source == "Findhound" { return "Needs you" }
@@ -169,6 +174,8 @@ extension Item.Action {
 /// One row of the settings, as native/settings.py describes it.
 struct Setting: Equatable {
     let kind, id, label, detail, value: String
+    /// The ID can start with which lists are open.
+    var name: Substring { id.split(separator: ":").last ?? "" }
     let options, icons: [String]
 
     init?(line: Substring) {

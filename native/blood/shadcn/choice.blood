@@ -1,0 +1,305 @@
+/// Controls that are on or off, or one of several.
+namespace findhound.shadcn
+
+/// What happened in a group of controls.
+@derive(Copy, Eq, Show)
+pub enum Choice {
+    /// This one was clicked or pressed.
+    Pick(u64)
+    /// An arrow key moved to this one, which now needs the focus.
+    Go(u64, ui.Id)
+}
+/// Gives focus to where the keyboard went. Returns the number of the control.
+pub fn Choice.follow<Msg>(c: Choice, mut cmds: ui.Cmds<Msg>) -> u64 {
+    match c {
+        .Pick(i) => i
+        .Go(i, id) => { cmds.focus(id); i }
+    }
+}
+/// Which arrow keys move through a group.
+@derive(Copy, Eq, Show)
+pub enum Axis { Across, Down, Both }
+/// Where the arrow keys, Home and End lead from control `at` of `n`, going around at the ends.
+/// Bits of `off` are the ones to skip.
+fn stops(at: u64, n: u64, off: u64, axis: Axis) -> Vec<(ui.KeyIn, u64)> {
+    let (next, last, first, end) = (at, at, at, at)
+    for i in 0..n {
+        if (off >> i) & 1 == 1 { continue }
+        first = std.num.min<u64>(first, i)
+        end = std.num.max<u64>(end, i)
+        // The closest one after this, and the closest one before, going around.
+        if next == at || (i + n - at - 1) % n < (next + n - at - 1) % n { next = i }
+        if last == at || (at + n - i - 1) % n < (at + n - last - 1) % n { last = i }
+    }
+    let out: Vec<(ui.KeyIn, u64)> = [(.Home, first), (.End, end)]
+    if axis != .Down { out.push((.Right, next)); out.push((.Left, last)) }
+    if axis != .Across { out.push((.Down, next)); out.push((.Up, last)) }
+    out
+}
+/// Binds those keys to the control that was just drawn. The controls are children of `group`
+/// named i0, i1 and so on.
+fn travel<Msg>(mut v: ui.View<Msg>, group: ui.Id, at: u64, n: u64, off: u64, axis: Axis, pick: |Choice| -> Msg) {
+    for (key, to) in stops(at, n, off, axis) { v.on_key(key, ui.Mods {}, pick(.Go(to, group.child("i${to}")))) }
+}
+/// A row, or a column when `down`.
+@inline
+fn pile<Msg>(mut v: ui.View<Msg>, key: str, down: bool, box: ui.Box, body: |mut ui.View<Msg>| -> ()) {
+    let group = if down { v.open_col(key, box) } else { v.open_row(key, box) }
+    body(mut v)
+    v.end(move group)
+}
+
+// Switch
+
+@derive(Copy)
+pub struct SwitchSpec { small: bool = false, disabled: bool = false }
+pub fn switch<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, on: bool, spec: SwitchSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let (w, h, thumb): (f32, f32, f32) = if spec.small { (24.0, 14.0, 12.0) } else { (32.0, 18.4, 16.0) }
+    let at = findhound.look.glide(mut v, "${key}.on", on, 150.0, .Standard)
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let empty = if t.dark { t.fade(findhound.look.rgb(0xffffffu32), 0.12) } else { t.input }
+    // Only the track's color and the thumb's place move. The thumb changes color at once.
+    let knob = if !t.dark { t.background } else if on { t.primary_foreground } else { t.foreground }
+    let track = v.style(shadow(.Xs, ui.Style {
+        bg: .Some(t.fade(findhound.look.mix(empty, t.primary, at), dim)), radius: h / 2.0
+        border_w: if k.focused(id) { 1.0 } else { 0.0 }, border: .Some(t.ring)
+    }))
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: track }) { mut v =>
+        if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        v.describe_switch(on)
+        v.describe_label(label)
+        ring(mut v, k, t, id, h / 2.0)
+        v.row("way", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 1.0 + (thumb - 2.0) * at } }) { mut v =>
+            v.rect("thumb", ui.Box { w: .Fixed(thumb), h: .Fixed(thumb), style: v.style(ui.Style { bg: .Some(t.fade(knob, dim)), radius: thumb / 2.0 }) })
+            v.decorative()
+        }
+    }
+}
+
+// Toggle and toggle group
+
+/// One button of a toggle group, or a toggle on its own.
+pub struct Toggle {
+    label: str
+    icon: Option<findhound.lucide.Icon> = .None
+    /// Shows just the icon. The label is still its name.
+    icon_only: bool = false
+    on: bool = false
+    disabled: bool = false
+    /// The icon's color while on. The background then stays clear.
+    tint: Option<ui.Color> = .None
+}
+@derive(Copy)
+pub struct ToggleSpec {
+    outline: bool = false
+    /// Sm, Default or Lg.
+    size: Size = .Default
+    /// Space between the buttons of a group. They touch without it and share one border.
+    gap: f32 = 0.0
+    vertical: bool = false
+    /// Just one can be on, so a screen reader calls them radio buttons.
+    single: bool = false
+    invalid: bool = false
+}
+fn toggle_height(size: Size) -> f32 { match size { .Sm => 32.0, .Lg => 40.0, _ => 36.0 } }
+fn toggle_width<Msg>(mut v: ui.View<Msg>, item: Toggle) -> f32 {
+    let icon: f32 = if item.icon is .Some(_) { 16.0 } else { 0.0 }
+    if item.icon_only { return icon }
+    // Whole points keep the text and the lines between buttons sharp.
+    std.f32.ceil(icon + (if icon > 0.0 { 8.0 } else { 0.0 }) + v.measure_text(item.label, font(14.0, ui.FACE_MEDIUM)))
+}
+/// The inside of a toggle: its background changes at once, its text color glides.
+fn toggle_face<Msg>(mut v: ui.View<Msg>, t: Theme, id: ui.Id, item: Toggle, outline: bool, box: ui.Box, look: ui.Style) {
+    let hot = !item.disabled && v.hover_within(id)
+    let dim: f32 = if item.disabled { 0.5 } else { 1.0 }
+    let fill: Option<ui.Color> = if hot || (item.on && item.tint is .None) { .Some(t.fade(t.accent, dim)) } else { look.bg }
+    let quiet = findhound.look.glide(mut v, "quiet", hot && !item.on && !outline, 150.0, .Standard)
+    let ink = findhound.look.over(fill ?? t.background, findhound.look.mix(t.foreground, t.muted_foreground, quiet), dim)
+    let style = v.style(ui.Style { bg: fill, ..look })
+    v.row("face", ui.Box { gap: 8.0, align: .Center, justify: .Center, style, ..box }) { mut v =>
+        v.decorative()
+        if item.icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 16.0, if item.on { item.tint ?? ink } else { ink }) }
+        if !item.icon_only { findhound.look.words(mut v, "label", item.label, font(14.0, ui.FACE_MEDIUM), ink) }
+    }
+}
+pub fn toggle<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, item: Toggle, spec: ToggleSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let h = toggle_height(spec.size)
+    let side: f32 = (match spec.size { .Sm => 6.0, .Lg => 10.0, _ => 8.0 }) + (if spec.outline { 1.0 } else { 0.0 })
+    let w = std.f32.max(h, toggle_width(mut v, item) + 2.0 * side)
+    toggle_button(mut v, k, t, id, key, item, spec, w, h)
+    if item.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+}
+/// A toggle with its own border and corners.
+fn toggle_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, key: str, item: Toggle, spec: ToggleSpec, w: f32, h: f32) {
+    let edge = if spec.invalid { t.destructive } else if k.focused(id) { t.ring } else { t.fade(t.input, if item.disabled { 0.5 } else { 1.0 }) }
+    let plain = ui.Style { radius: MD }
+    let look = if spec.outline { shadow(if item.disabled { .None } else { .Xs }, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(edge), ..plain }) } else { plain }
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        v.describe_label(item.label)
+        v.describe(ui.SELECTABLE | (if item.on { ui.SELECTED } else { 0u8 }), "")
+        ring(mut v, k, t, id, MD, spec.invalid)
+        toggle_face(mut v, t, id, item, spec.outline, ui.Box { w: .Fill, h: .Fill }, look)
+    }
+}
+/// Toggles that belong together. `pick` gets the one that was pressed, or where an arrow key
+/// went, which only moves the focus. See `Choice`.
+pub fn toggle_group<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, items: [Toggle], spec: ToggleSpec, pick: |Choice| -> Msg) {
+    let group = v.scope_id().child(key).child("items")
+    let n = items.len()
+    let h = toggle_height(spec.size)
+    let off: u64 = 0
+    let widths: Vec<f32> = []
+    let widest: f32 = 0.0
+    for i in 0..n {
+        if items[i].disabled { off |= 1u64 << i }
+        let w = toggle_width(mut v, items[i]) + 24.0
+        widest = std.f32.max(widest, w)
+        widths.push(w)
+    }
+    if spec.vertical { for w in mut widths { w = widest } }
+    let apart = spec.gap > 0.0
+    // Touching buttons lie inside the group's border, with a line between two of them.
+    let edge: f32 = if spec.outline && !apart { 1.0 } else { 0.0 }
+    let frame = if edge > 0.0 { shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.input), radius: MD }) } else { ui.Style {} }
+    v.stack(key, ui.Box { w: .Hug, h: .Hug, style: v.style(frame) }) { mut v =>
+        pile(mut v, "items", spec.vertical, ui.Box { w: .Hug, h: .Hug, gap: spec.gap, pad: ui.Insets.all(edge) }) { mut v =>
+            for i in 0..n {
+                let key = "i${i}"
+                let id = group.child(key)
+                if edge > 0.0 && i > 0 { separator(mut v, Theme { border: t.input, ..t }, "line${i}", !spec.vertical) }
+                if apart { toggle_button(mut v, k, t, id, key, items[i], spec, widths[i] + (if spec.outline { 2.0 } else { 0.0 }), h) } else {
+                    v.stack(key, ui.Box { w: .Fixed(widths[i]), h: .Fixed(h - 2.0 * edge) }) { mut v =>
+                        v.describe_label(items[i].label)
+                        toggle_face(mut v, t, id, items[i], spec.outline, ui.Box { w: .Fill, h: .Fill }, ui.Style { radii: .Some(ends(i, n, MD - edge, spec.vertical)) })
+                    }
+                }
+                if items[i].disabled { v.describe(ui.DISABLED, "") } else { v.on_click(pick(.Pick(i))) }
+                if spec.single { v.describe_radio(items[i].on) } else { v.describe(ui.SELECTABLE | (if items[i].on { ui.SELECTED } else { 0u8 }), "") }
+                travel(mut v, group, i, n, off, .Both, pick)
+            }
+        }
+        // The ring of a button that touches others lies over its neighbors, so it comes last.
+        let start: f32 = 0.0
+        for i in 0..n {
+            let id = group.child("i${i}")
+            let long = (if spec.vertical { h - 2.0 * edge } else { widths[i] }) + edge * (if i == 0 { 2.0 } else { 1.0 })
+            if !apart && k.focused(id) {
+                let size = if spec.vertical { ui.Size { w: widest + 2.0 * edge, h: long } } else { ui.Size { w: long, h } }
+                let radii = ends(i, n, MD, spec.vertical)
+                v.row("focus", ui.Box { w: .Hug, h: .Hug, pad: if spec.vertical { ui.Insets { top: start } } else { ui.Insets { left: start } } }) { mut v =>
+                    v.stack("at", ui.Box { w: .Fixed(0.0), h: .Fixed(0.0) }) { mut v =>
+                        ring(mut v, k, t, id, 0.0, false, false, .Some(size), .Some(radii))
+                        if spec.outline { findhound.look.outline(mut v, "edge", size, 0.0, -1.0, 1.0, t.ring, false, .Some(radii)) }
+                    }
+                }
+            }
+            start += long
+        }
+    }
+}
+/// The corners of button `i` of `n` that touch: only the outer ones of the group are round.
+fn ends(i: u64, n: u64, r: f32, vertical: bool) -> ui.CornerRadii {
+    let a = if i == 0 { r } else { 0.0 }
+    let b = if i + 1 == n { r } else { 0.0 }
+    if vertical { ui.CornerRadii.new(a, a, b, b) } else { ui.CornerRadii.new(a, b, b, a) }
+}
+
+// Checkbox and radio group
+
+@derive(Copy, Eq, Show)
+pub enum Check { Off, On, Mixed }
+/// A frame around a checkbox or radio button and its text. It fills the width and lights up
+/// with its control.
+@derive(Copy, Eq, Show)
+pub enum Card { None, Plain, Blue }
+@derive(Copy)
+pub struct MarkSpec {
+    disabled: bool = false
+    invalid: bool = false
+    /// Shows just the mark, as in a table. The label is still its name.
+    bare: bool = false
+    card: Card = .None
+}
+/// The box, or the circle of a radio button.
+fn mark<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, state: Check, round: bool, spec: MarkSpec) {
+    let on = state != .Off
+    let blue = spec.card == .Blue
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let full = if blue { findhound.look.rgb(if t.dark { 0x1447e6u32 } else { 0x155dfcu32 }) } else { t.primary }
+    let filled = on && !round
+    let edge = if filled { full } else if spec.invalid { t.destructive } else if k.focused(id) { t.ring } else { t.input }
+    let back = t.fade(if filled { full } else { t.field() }, dim)
+    let radius: f32 = if round { 8.0 } else { 4.0 }
+    let look = ui.Style { bg: .Some(back), border_w: 1.0, border: .Some(t.fade(edge, dim)), radius }
+    v.stack("mark", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), style: v.style(if spec.disabled { look } else { shadow(.Xs, look) }) }) { mut v =>
+        v.decorative()
+        ring(mut v, k, t, id, radius, spec.invalid, false, .Some(ui.Size { w: 16.0, h: 16.0 }))
+        if on {
+            v.row("middle", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                if round { v.rect("dot", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: v.style(ui.Style { bg: .Some(findhound.look.over(back, full, dim)), radius: 4.0 }) }) }
+                else { findhound.look.lucide(mut v, "check", if state == .Mixed { .Minus } else { .Check }, 14.0, findhound.look.over(back, if blue { findhound.look.rgb(0xffffffu32) } else { t.primary_foreground }, dim)) }
+            }
+        }
+    }
+}
+/// A mark with its text, all of it one control. In a card, the circle is at the end.
+fn marked<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, detail: str, state: Check, round: bool, spec: MarkSpec) {
+    let id = v.scope_id().child(key)
+    let on = state != .Off
+    let blue = spec.card == .Blue
+    let (frame, fill): (ui.Color, ui.Color) = if !on { (t.border, if blue && !spec.disabled && v.hover_within(id) { t.fade(t.accent, 0.5) } else { t.background }) }
+        else if blue { (findhound.look.rgb(if t.dark { 0x1c398eu32 } else { 0x155dfcu32 }), findhound.look.rgb(if t.dark { 0x162456u32 } else { 0xeff6ffu32 })) }
+        else { (t.primary, t.fade(t.primary, if t.dark { 0.10 } else { 0.05 })) }
+    let card = spec.card != .None
+    let here = if card { t.on(fill) } else { t }
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let style = v.style(if card { ui.Style { bg: .Some(fill), border_w: 1.0, border: .Some(t.fade(frame, dim)), radius: if blue { LG } else { MD } } } else { ui.Style {} })
+    // The card's own inside, 12 or 16, and its border.
+    let side: f32 = if blue { 13.0 } else if card { 17.0 } else { 0.0 }
+    let tight = !card || blue
+    let w = if card { ui.Sizing.Fill } else { ui.Sizing.Hug }
+    v.stack(key, ui.Box { w, h: .Hug, style }) { mut v =>
+        v.describe_label(label)
+        v.row("line", ui.Box { w, h: .Hug, gap: 12.0, align: if detail.is_empty() { .Center } else { .Start }, pad: ui.Insets.all(side) }) { mut v =>
+            if !(card && round) { mark(mut v, k, here, id, state, round, spec) }
+            if !spec.bare {
+                v.col("text", ui.Box { w, h: .Hug, gap: if card { 6.0 } else { 8.0 } }) { mut v =>
+                    v.decorative()
+                    let ink = here.fade(t.foreground, dim)
+                    if detail.is_empty() { findhound.look.words(mut v, "label", label, font(14.0, ui.FACE_MEDIUM), ink) } else {
+                        lines(mut v, "label", label, 14.0, if tight { 14.0 } else { 19.0 }, ui.FACE_MEDIUM, ink)
+                        lines(mut v, "detail", detail, 14.0, if tight { 20.0 } else { 21.0 }, ui.FACE_REGULAR, here.fade(t.muted_foreground, dim))
+                    }
+                }
+            }
+            if card && round { mark(mut v, k, here, id, state, round, spec) }
+        }
+    }
+}
+/// `detail` is a second, quieter line. It can be empty.
+pub fn checkbox<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, detail: str, state: Check, spec: MarkSpec, move msg: Msg) {
+    marked(mut v, k, t, key, label, detail, state, false, spec)
+    if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+    v.describe(if state == .Off { 0u8 } else { ui.CHECKED }, if state == .Mixed { "mixed" } else { "" })
+}
+pub struct Radio { label: str, detail: str = "", disabled: bool = false }
+/// One of several. `at` is the chosen one, or any number past the end for none. Arrow keys
+/// choose as they move, so `pick` means the same for both kinds of `Choice`.
+pub fn radio_group<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, items: [Radio], at: u64, spec: MarkSpec, pick: |Choice| -> Msg) {
+    let group = v.scope_id().child(key)
+    let n = items.len()
+    let off: u64 = 0
+    for i in 0..n { if spec.disabled || items[i].disabled { off |= 1u64 << i } }
+    v.col(key, ui.Box { w: if spec.card == .None { .Hug } else { .Fill }, h: .Hug, gap: 12.0 }) { mut v =>
+        for i in 0..n {
+            let on = i == at
+            let spec = MarkSpec { disabled: (off >> i) & 1 == 1, ..spec }
+            marked(mut v, k, t, "i${i}", items[i].label, items[i].detail, if on { .On } else { .Off }, true, spec)
+            if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(pick(.Pick(i))) }
+            v.describe_radio(on)
+            travel(mut v, group, i, n, off, .Both, pick)
+        }
+    }
+}

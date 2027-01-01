@@ -77,12 +77,12 @@ Web pages came through a fetch tool that returns extracts, not whole pages. `rea
 | 67 | link | off-topic | [Chromium Mac delegated rendering](https://chromium.org/developers/design-documents/chromium-graphics/mac-delegated-rendering) | Q2 | No latency content |
 | 68 | link | thin | [Blur Busters thread on Levien](https://forums.blurbusters.com/viewtopic.php?p=73308) | Q2 | Quotes only |
 | 69 | link | duplicate | [emg2qwerty on arXiv](https://arxiv.org/html/2410.20081v1) | Q3 | Fetch service cap twice; read on ar5iv |
-| 70 | code | read | [Recall src/live.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/live.rs) | Q1 | After 10 s without a check, a search blocks up to 1.5 s for a Python helper |
-| 71 | code | read | [Recall src/palette.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/palette.rs) | Q1,Q5 | Queries answered one at a time, no cache; actions refer to the last answered list |
-| 72 | code | read | [Recall src/main.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/main.rs) | Q1 | From four letters on, longer words share one candidate list; query is trimmed, so a space changes nothing |
-| 73 | code | read | [Recall native/search.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/native/search.rs) | Q1,Q5 | filter() blocks the caller until the whole reply arrives |
-| 74 | code | read | [Recall native/gpui/src/main.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/native/gpui/src/main.rs) | Q1,Q5 | Search runs in the key handler; rows are named by position; Escape on an empty box quits |
-| 75 | code | read | [Recall native/rune/src/main.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/native/rune/src/main.rs) | Q1,Q5 | Search runs inside view(); presses carry a row position |
+| 70 | code | read | [Findhound src/live.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/live.rs) | Q1 | After 10 s without a check, a search blocks up to 1.5 s for a Python helper |
+| 71 | code | read | [Findhound src/palette.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/palette.rs) | Q1,Q5 | Queries answered one at a time, no cache; actions refer to the last answered list |
+| 72 | code | read | [Findhound src/main.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/main.rs) | Q1 | From four letters on, longer words share one candidate list; query is trimmed, so a space changes nothing |
+| 73 | code | read | [Findhound native/search.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/native/search.rs) | Q1,Q5 | filter() blocks the caller until the whole reply arrives |
+| 74 | code | read | [Findhound native/gpui/src/main.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/native/gpui/src/main.rs) | Q1,Q5 | Search runs in the key handler; rows are named by position; Escape on an empty box quits |
+| 75 | code | read | [Findhound native/rune/src/main.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/native/rune/src/main.rs) | Q1,Q5 | Search runs inside view(); presses carry a row position |
 | 76 | code | read | [gpui 0.3.0 src/window.rs](https://static.crates.io/crates/gpui/gpui-0.3.0.crate) | Q2 | Pending changes are laid out before the next key is handled; presents on after fast input |
 | 77 | code | read | [gpui 0.3.0 src/elements/div.rs](https://static.crates.io/crates/gpui/gpui-0.3.0.crate#div.rs) | Q5 | Press is remembered per element id, and release runs the listener from the current frame |
 | 78 | code | read | [gpui_platform_macos 0.3.0 src/window.rs](https://static.crates.io/crates/gpui_platform_macos/gpui_platform_macos-0.3.0.crate) | Q2 | draw_after_input draws right after key-down if nothing was presented this tick |

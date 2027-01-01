@@ -1,0 +1,200 @@
+/// Toasts, as the library Sonner shows them: short messages at the bottom right, one behind the other.
+namespace findhound.shadcn
+
+@derive(Copy, Eq, Show)
+pub enum ToastKind { Plain, Success, Info, Warning, Error, Loading }
+/// What a toast says.
+pub struct Note {
+    kind: ToastKind = .Plain
+    title: str
+    description: str = ""
+    /// Labels of its buttons. Both close it.
+    action: str = ""
+    cancel: str = ""
+    /// The x at its corner.
+    x: bool = false
+    /// How long it stays, or 0 for until it is closed. One that is loading always stays.
+    ms: u64 = 4000
+}
+pub struct Toast { id: u64, note: Note, left: u64, here: bool = false, gone: bool = false }
+/// The caller keeps one for the window.
+pub struct Toasts {
+    list: Vec<Toast> = []
+    last: u64 = 0
+    /// The pointer is on them, so they spread out and stay.
+    open: bool = false
+    leaving: bool = false
+    turn: u64 = 0
+    /// A `Tick` is on its way, and there must be only one.
+    ticking: bool = false
+}
+@derive(Copy, Eq, Show)
+pub enum ToastMsg {
+    Enter(u64)
+    Tick
+    Over
+    Off
+    Fold(u64)
+    Close(u64)
+    Act(u64)
+    Drop(u64)
+}
+const TICK: u64 = 250
+/// Shows it, and gives back its id for `change`.
+pub fn Toasts.show(mut s: Toasts, mut k: findhound.look.Kit, move note: Note, mut cmds: ui.Cmds<ToastMsg>) -> u64 {
+    if !s.ticking { s.ticking = true; cmds.after(std.time.millis(TICK.to_i64()), .Tick) }
+    s.last += 1
+    let left = note.ms
+    s.list.push(Toast { id: s.last, note: move note, left })
+    // It is drawn out of sight first, so that its height is known when it slides in.
+    k.measure(toast_link(s.last))
+    cmds.after(std.time.millis(30), .Enter(s.last))
+    s.last
+}
+/// Says something else in the same toast, such as when what it was loading is there.
+pub fn Toasts.change(mut s: Toasts, id: u64, move note: Note) {
+    for i in 0..s.list.len() { if s.list[i].id == id { s.list[i].left = note.ms; s.list[i].note = move note; return } }
+}
+pub fn Toasts.close(mut s: Toasts, id: u64, mut cmds: ui.Cmds<ToastMsg>) {
+    for x in mut s.list { if x.id == id && !x.gone { x.gone = true; cmds.after(std.time.millis(400), .Drop(id)) } }
+}
+/// Call from `on`. Gives back the id of a toast whose action was pressed.
+pub fn Toasts.on(mut s: Toasts, msg: ToastMsg, mut cmds: ui.Cmds<ToastMsg>) -> Option<u64> {
+    match msg {
+        .Enter(id) => { for x in mut s.list { if x.id == id { x.here = true } } }
+        .Tick => {
+            if s.list.len() == 0 { s.ticking = false; return .None }
+            cmds.after(std.time.millis(TICK.to_i64()), .Tick)
+            if s.open { return .None }
+            let over: Vec<u64> = []
+            for x in mut s.list {
+                if x.note.ms == 0 || x.note.kind == .Loading { continue }
+                if x.left <= TICK { over.push(x.id) } else { x.left -= TICK }
+            }
+            for id in over { s.close(id, mut cmds) }
+        }
+        .Over => { s.open = true; s.leaving = false; s.turn += 1 }
+        // The pointer may only cross the space to the next one.
+        .Off => { s.leaving = true; s.turn += 1; cmds.after(std.time.millis(60), .Fold(s.turn)) }
+        .Fold(turn) => { if turn == s.turn { s.open = false; s.leaving = false } }
+        .Close(id) => s.close(id, mut cmds)
+        .Act(id) => { s.close(id, mut cmds); return .Some(id) }
+        .Drop(id) => {
+            for i in 0..s.list.len() { if s.list[i].id == id { let _ = s.list.try_remove(i); break } }
+            if s.list.len() == 0 { s.open = false; s.leaving = false; s.turn += 1 }
+        }
+    }
+    .None
+}
+/// What `Kit.measure` knows a toast by. A few are enough, as only three show.
+fn toast_link(id: u64) -> ui.Id { ui.key("toast").index(id % 16) }
+/// Draw it last, at the end of the window's root.
+pub fn toasts<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, s: Toasts, send: |move ToastMsg| -> Msg) {
+    let n = s.list.len()
+    if n == 0 { return }
+    let t = t.on(t.card)
+    let (vw, vh) = (v.width(), v.height())
+    let width = std.f32.min(356.0, vw - 32.0)
+    let left = vw - width - std.f32.min(24.0, (vw - width) / 2.0)
+    let heights: Vec<f32> = []
+    for x in s.list { heights.push(if k.anchor(toast_link(x.id)) is .Some(r) { r.h + 2.0 } else { 54.0 }) }
+    let (front, all, shown): (f32, f32, u64) = (54.0, 0.0, 0)
+    for i in 0..n {
+        let at = n - 1 - i
+        if s.list[at].gone { continue }
+        if shown == 0 { front = heights[at] }
+        if shown < 3 { all += heights[at] + 14.0; shown += 1 }
+    }
+    let quiet = s.open && !s.leaving
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
+        if shown > 0 {
+            // Also the space between them.
+            let high = if s.open { all - 14.0 } else { front + 14.0 * (shown - 1).to_f32() }
+            v.col("area", ui.Box { pad: ui.Insets { left, top: vh - 24.0 - high } }) { mut v =>
+                v.rect("room", ui.Box { w: .Fixed(width), h: .Fixed(high), style: v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) }) })
+                feel(mut v, quiet, send)
+                v.decorative()
+            }
+        }
+        for i in 0..n {
+            let (before, lift): (u64, f32) = (0, 0.0)
+            for j in i + 1..n { if !s.list[j].gone { before += 1; lift += heights[j] + 14.0 } }
+            let own = heights[i]
+            let gone = s.list[i].gone
+            let base = if s.open { lift } else { 14.0 * before.to_f32() }
+            let up = if !s.list[i].here { 0.0 - own } else if gone { base - own * (if before > 0 && !s.open { 0.4 } else { 1.0 }) } else { base }
+            let name = "${key}.${s.list[i].id}"
+            let y = findhound.look.move_to(mut v, "${name}.y", up, 400.0, .Ease)
+            let size = findhound.look.move_to(mut v, "${name}.size", if s.open { 1.0 } else { 1.0 - 0.05 * before.to_f32() }, 400.0, .Ease)
+            let high = findhound.look.move_to(mut v, "${name}.high", if s.open || before == 0 { own } else { front }, 400.0, .Ease)
+            let there = findhound.look.glide(mut v, "${name}.there", s.list[i].here && !gone && before < 3, 400.0, .Ease)
+            let words = findhound.look.glide(mut v, "${name}.words", s.open || before == 0, 400.0, .Ease)
+            if s.list[i].here && there < 0.01 { continue }
+            v.col_ix(s.list[i].id, ui.Box { pad: ui.Insets { left: left - OUT, top: vh - 24.0 - y - high - OUT } }) { mut v =>
+                let look = v.style(ui.Style {
+                    overlay: true, opacity: there, group_opacity: there < 1.0, scale: size
+                    anchor_x: (OUT + width / 2.0) / (OUT + width), anchor_y: (OUT + high / 2.0) / (OUT + high)
+                })
+                v.stack("toast", ui.Box { w: .Fixed(width + OUT), h: .Fixed(high + OUT), style: look }) { mut v =>
+                    v.col("edge", ui.Box { h: .Fill, pad: ui.Insets { left: OUT, top: OUT } }) { mut v => toast_card(mut v, k, t, s.list[i], words, send) }
+                    if s.list[i].note.x { toast_x(mut v, k, t, words, send(.Close(s.list[i].id))) }
+                }
+                feel(mut v, quiet, send)
+                v.decorative()
+            }
+        }
+    }
+}
+/// How far the x sticks out of the corner.
+const OUT: f32 = 7.0
+/// Notices the pointer.
+fn feel<Msg>(mut v: ui.View<Msg>, quiet: bool, send: |move ToastMsg| -> Msg) {
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e =>
+        match e.kind { .Move => if quiet { .Pass } else { .Send(send(.Over)) }, .Leave => .Send(send(.Off)), _ => .Pass }
+    }
+}
+fn toast_card<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, x: Toast, words: f32, send: |move ToastMsg| -> Msg) {
+    let n = x.note
+    let back = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: LG, shadow_blur: 12.0, shadow_dy: 4.0, shadow_alpha: findhound.look.black(0.1) })
+    v.stack("card", ui.Box { w: .Fill, h: .Fill, style: back }) { mut v =>
+        v.col("room", ui.Box { h: .Fixed(2000.0), pad: ui.Insets.all(1.0), style: v.style(ui.Style { overlay: true, blocks_input: false, opacity: words, group_opacity: words < 1.0 }) }) { mut v =>
+            v.row("content", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets.all(16.0), style: v.style(ui.Style { overlay: true, blocks_input: false, focus_for: toast_link(x.id) }) }) { mut v =>
+                let icon: Option<findhound.lucide.Icon> = match n.kind { .Success => .Some(.CircleCheck), .Info => .Some(.Info), .Warning => .Some(.TriangleAlert), .Error => .Some(.OctagonX), _ => .None }
+                if n.kind != .Plain {
+                    // It starts 3 to the left, and 4 more are after it.
+                    v.row("icon", ui.Box { w: .Fixed(17.0), h: .Fixed(16.0) }) { mut v =>
+                        if icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 16.0, t.foreground, 0.0, true) } else { spinner(mut v, k, "icon", 16.0, t.foreground, true) }
+                    }
+                }
+                v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+                    lines(mut v, "title", n.title, 13.0, 19.5, ui.FACE_MEDIUM, t.foreground)
+                    if !n.description.is_empty() { lines(mut v, "description", n.description, 13.0, 18.2, ui.FACE_REGULAR, if t.dark { findhound.look.rgb(0xe8e8e8u32) } else { findhound.look.rgb(0x3f3f3fu32) }) }
+                    v.describe_live_polite()
+                }
+                if !n.cancel.is_empty() { toast_button(mut v, k, t, "cancel", n.cancel, false, send(.Close(x.id))) }
+                if !n.action.is_empty() { toast_button(mut v, k, t, "action", n.action, true, send(.Act(x.id))) }
+            }
+        }
+    }
+}
+fn toast_x<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, words: f32, move msg: Msg) {
+    let id = v.scope_id().child("close")
+    let hot = hover(mut v, id, "close")
+    let look = v.style(ui.Style { overlay: true, bg: .Some(t.fade(t.accent, hot)), border_w: 1.0, border: .Some(t.border), radius: 10.0, opacity: words })
+    v.stack("close", ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), style: look }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label("Close")
+        ring(mut v, k, t, id, 10.0, false, true)
+        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => findhound.look.lucide(mut v, "icon", .X, 12.0, t.foreground, 0.0, true) }
+    }
+}
+fn toast_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, main: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let back = if main { t.foreground } else if t.dark { t.fade(t.foreground, 0.3) } else { t.fade(t.foreground, 0.08) }
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed(24.0), style: v.style(ui.Style { bg: .Some(back), radius: 4.0 }) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        ring(mut v, k, t, id, 4.0, false, true)
+        v.row("face", ui.Box { w: .Hug, h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v => findhound.look.words(mut v, "label", label, font(12.0, ui.FACE_MEDIUM), if main { t.background } else { t.foreground }) }
+    }
+}

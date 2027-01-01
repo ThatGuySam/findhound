@@ -1,0 +1,149 @@
+/// Every component of both kits in every state, with made-up data.
+///
+/// FINDHOUND_VIEW=kit opens it. FINDHOUND_KIT picks the kit, FINDHOUND_LOOK light or dark, FINDHOUND_PAGE
+/// the page by the name of its file, and FINDHOUND_SIZE the window's size, such as 900x1200.
+namespace findhound.gallery
+
+@derive(Eq, Show)
+pub enum Msg {
+    Page(u64)
+    Dark
+    Buttons(findhound.gallery.buttons.Msg)
+    Inputs(findhound.gallery.inputs.Msg)
+    Controls(findhound.gallery.controls.Msg)
+    Display(findhound.gallery.display.Msg)
+    Menus(findhound.gallery.menus.Msg)
+    Dialogs(findhound.gallery.dialogs.Msg)
+    Data(findhound.gallery.data.Msg)
+    Layout(findhound.gallery.layout.Msg)
+    Dates(findhound.gallery.dates.Msg)
+    Charts(findhound.gallery.charts.Msg)
+    Chat(findhound.gallery.chat.Msg)
+    SwiftKit(findhound.gallery.swift_kit.Msg)
+    SwiftControls(findhound.gallery.swift_controls.Msg)
+    SwiftPanels(findhound.gallery.swift_panels.Msg)
+}
+pub struct State {
+    kit: findhound.look.Kit
+    page: u64 = 0
+    buttons: findhound.gallery.buttons.State = findhound.gallery.buttons.State {}
+    inputs: findhound.gallery.inputs.State = findhound.gallery.inputs.State {}
+    controls: findhound.gallery.controls.State = findhound.gallery.controls.State {}
+    display: findhound.gallery.display.State = findhound.gallery.display.State {}
+    menus: findhound.gallery.menus.State = findhound.gallery.menus.State {}
+    dialogs: findhound.gallery.dialogs.State = findhound.gallery.dialogs.State {}
+    data: findhound.gallery.data.State = findhound.gallery.data.State {}
+    layout: findhound.gallery.layout.State = findhound.gallery.layout.State {}
+    dates: findhound.gallery.dates.State = findhound.gallery.dates.State {}
+    charts: findhound.gallery.charts.State = findhound.gallery.charts.State {}
+    chat: findhound.gallery.chat.State = findhound.gallery.chat.State {}
+    swift_kit: findhound.gallery.swift_kit.State = findhound.gallery.swift_kit.State {}
+    swift_controls: findhound.gallery.swift_controls.State = findhound.gallery.swift_controls.State {}
+    swift_panels: findhound.gallery.swift_panels.State = findhound.gallery.swift_panels.State {}
+}
+/// The pages of a kit: file name and title.
+const SHADCN: u64 = 11
+const NAMES: [str; 14] = ["buttons", "inputs", "controls", "display", "menus", "dialogs", "data", "layout", "dates", "charts", "chat", "swift_kit", "swift_controls", "swift_panels"]
+const TITLES: [str; 14] = ["Buttons", "Inputs", "Controls", "Display", "Menus", "Dialogs", "Data", "Layout", "Dates", "Charts", "Chat", "Kit", "Controls", "Panels"]
+pub fn page_named(look: findhound.look.Look, name: str) -> u64 {
+    for i in 0..NAMES.len() { if NAMES[i] == name { return i } }
+    if look is .Shadcn { 0u64 } else { SHADCN }
+}
+/// A titled part of a page, with its examples in a row.
+pub fn section<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, title: str, note: str, body: |mut ui.View<Msg>| -> ()) {
+    let (ink, quiet) = inks(k)
+    v.col(title, ui.Box { gap: 10.0 }) { mut v =>
+        v.row("head", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            findhound.look.words(mut v, "title", title, ui.Font.sized(12.0, ui.FACE_SEMIBOLD), ink)
+            if !note.is_empty() { findhound.look.words(mut v, "note", note, ui.Font.sized(12.0, ui.FACE_REGULAR), quiet) }
+        }
+        v.row("body", ui.Box { gap: 12.0, align: .Center }) { mut v => body(mut v) }
+    }
+}
+fn inks(k: findhound.look.Kit) -> (ui.Color, ui.Color) {
+    if k.look is .Shadcn { let t = findhound.shadcn.theme(k.dark); (t.foreground, t.muted_foreground) } else { let t = findhound.swift.theme(k.dark); (t.primary, t.quiet) }
+}
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let (ink, quiet) = inks(s.kit)
+    let back = if s.kit.look is .Shadcn { findhound.shadcn.theme(s.kit.dark).background } else { findhound.swift.theme(s.kit.dark).window }
+    let lit = findhound.look.over(back, ink, 0.08)
+    let root = v.style(ui.Style { bg: .Some(back) })
+    v.stack("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        v.row("window", ui.Box { h: .Fill }) { mut v =>
+            v.col("pages", ui.Box { w: .Fixed(140.0), h: .Fill, gap: 2.0, pad: ui.Insets { left: 12.0, top: 44.0, right: 8.0 } }) { mut v =>
+                let (first, end) = if s.kit.look is .Shadcn { (0u64, SHADCN) } else { (SHADCN, NAMES.len()) }
+                for i in first..end {
+                    let on = i == s.page
+                    let look = v.style(ui.Style { bg: .Some(if on { lit } else { ui.Color.clear() }), radius: 6.0, color: .Some(if on { ink } else { quiet }), font: ui.Font.sized(13.0, ui.FACE_MEDIUM), pad: ui.Insets.xy(10.0, 5.0) })
+                    v.button_box("page${i}", TITLES[i], .Fill, .Hug, look, .Page(i))
+                }
+            }
+            v.scroll("scroll", ui.Box { h: .Fill, gap: 24.0, pad: ui.Insets { left: 24.0, top: 44.0, right: 24.0, bottom: 24.0 } }) { mut v => pages(s, mut v, false) }
+        }
+        pages(s, mut v, true)
+    }
+}
+fn pages(s: State, mut v: ui.View<Msg>, over: bool) {
+    let k = s.kit
+    match s.page {
+        0 => v.scope("page", |move m: findhound.gallery.buttons.Msg| -> Msg { .Buttons(move m) }) { mut v => if over { findhound.gallery.buttons.float(k, s.buttons, mut v) } else { findhound.gallery.buttons.draw(k, s.buttons, mut v) } }
+        1 => v.scope("page", |move m: findhound.gallery.inputs.Msg| -> Msg { .Inputs(move m) }) { mut v => if over { findhound.gallery.inputs.float(k, s.inputs, mut v) } else { findhound.gallery.inputs.draw(k, s.inputs, mut v) } }
+        2 => v.scope("page", |move m: findhound.gallery.controls.Msg| -> Msg { .Controls(move m) }) { mut v => if over { findhound.gallery.controls.float(k, s.controls, mut v) } else { findhound.gallery.controls.draw(k, s.controls, mut v) } }
+        3 => v.scope("page", |move m: findhound.gallery.display.Msg| -> Msg { .Display(move m) }) { mut v => if over { findhound.gallery.display.float(k, s.display, mut v) } else { findhound.gallery.display.draw(k, s.display, mut v) } }
+        4 => v.scope("page", |move m: findhound.gallery.menus.Msg| -> Msg { .Menus(move m) }) { mut v => if over { findhound.gallery.menus.float(k, s.menus, mut v) } else { findhound.gallery.menus.draw(k, s.menus, mut v) } }
+        5 => v.scope("page", |move m: findhound.gallery.dialogs.Msg| -> Msg { .Dialogs(move m) }) { mut v => if over { findhound.gallery.dialogs.float(k, s.dialogs, mut v) } else { findhound.gallery.dialogs.draw(k, s.dialogs, mut v) } }
+        6 => v.scope("page", |move m: findhound.gallery.data.Msg| -> Msg { .Data(move m) }) { mut v => if over { findhound.gallery.data.float(k, s.data, mut v) } else { findhound.gallery.data.draw(k, s.data, mut v) } }
+        7 => v.scope("page", |move m: findhound.gallery.layout.Msg| -> Msg { .Layout(move m) }) { mut v => if over { findhound.gallery.layout.float(k, s.layout, mut v) } else { findhound.gallery.layout.draw(k, s.layout, mut v) } }
+        8 => v.scope("page", |move m: findhound.gallery.dates.Msg| -> Msg { .Dates(move m) }) { mut v => if over { findhound.gallery.dates.float(k, s.dates, mut v) } else { findhound.gallery.dates.draw(k, s.dates, mut v) } }
+        9 => v.scope("page", |move m: findhound.gallery.charts.Msg| -> Msg { .Charts(move m) }) { mut v => if over { findhound.gallery.charts.float(k, s.charts, mut v) } else { findhound.gallery.charts.draw(k, s.charts, mut v) } }
+        10 => v.scope("page", |move m: findhound.gallery.chat.Msg| -> Msg { .Chat(move m) }) { mut v => if over { findhound.gallery.chat.float(k, s.chat, mut v) } else { findhound.gallery.chat.draw(k, s.chat, mut v) } }
+        11 => v.scope("page", |move m: findhound.gallery.swift_kit.Msg| -> Msg { .SwiftKit(move m) }) { mut v => if over { findhound.gallery.swift_kit.float(k, s.swift_kit, mut v) } else { findhound.gallery.swift_kit.draw(k, s.swift_kit, mut v) } }
+        12 => v.scope("page", |move m: findhound.gallery.swift_controls.Msg| -> Msg { .SwiftControls(move m) }) { mut v => if over { findhound.gallery.swift_controls.float(k, s.swift_controls, mut v) } else { findhound.gallery.swift_controls.draw(k, s.swift_controls, mut v) } }
+        _ => v.scope("page", |move m: findhound.gallery.swift_panels.Msg| -> Msg { .SwiftPanels(move m) }) { mut v => if over { findhound.gallery.swift_panels.float(k, s.swift_panels, mut v) } else { findhound.gallery.swift_panels.draw(k, s.swift_panels, mut v) } }
+    }
+}
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Page(i) => { s.page = i }
+        .Dark => { s.kit.dark = !s.kit.dark }
+        .Buttons(m) => { let c = ui.Cmds.new<findhound.gallery.buttons.Msg>(); findhound.gallery.buttons.on(mut s.kit, mut s.buttons, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Buttons(move m) } }
+        .Inputs(m) => { let c = ui.Cmds.new<findhound.gallery.inputs.Msg>(); findhound.gallery.inputs.on(mut s.kit, mut s.inputs, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Inputs(move m) } }
+        .Controls(m) => { let c = ui.Cmds.new<findhound.gallery.controls.Msg>(); findhound.gallery.controls.on(mut s.kit, mut s.controls, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Controls(move m) } }
+        .Display(m) => { let c = ui.Cmds.new<findhound.gallery.display.Msg>(); findhound.gallery.display.on(mut s.kit, mut s.display, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Display(move m) } }
+        .Menus(m) => { let c = ui.Cmds.new<findhound.gallery.menus.Msg>(); findhound.gallery.menus.on(mut s.kit, mut s.menus, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Menus(move m) } }
+        .Dialogs(m) => { let c = ui.Cmds.new<findhound.gallery.dialogs.Msg>(); findhound.gallery.dialogs.on(mut s.kit, mut s.dialogs, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Dialogs(move m) } }
+        .Data(m) => { let c = ui.Cmds.new<findhound.gallery.data.Msg>(); findhound.gallery.data.on(mut s.kit, mut s.data, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Data(move m) } }
+        .Layout(m) => { let c = ui.Cmds.new<findhound.gallery.layout.Msg>(); findhound.gallery.layout.on(mut s.kit, mut s.layout, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Layout(move m) } }
+        .Dates(m) => { let c = ui.Cmds.new<findhound.gallery.dates.Msg>(); findhound.gallery.dates.on(mut s.kit, mut s.dates, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Dates(move m) } }
+        .Charts(m) => { let c = ui.Cmds.new<findhound.gallery.charts.Msg>(); findhound.gallery.charts.on(mut s.kit, mut s.charts, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Charts(move m) } }
+        .Chat(m) => { let c = ui.Cmds.new<findhound.gallery.chat.Msg>(); findhound.gallery.chat.on(mut s.kit, mut s.chat, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .Chat(move m) } }
+        .SwiftKit(m) => { let c = ui.Cmds.new<findhound.gallery.swift_kit.Msg>(); findhound.gallery.swift_kit.on(mut s.kit, mut s.swift_kit, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .SwiftKit(move m) } }
+        .SwiftControls(m) => { let c = ui.Cmds.new<findhound.gallery.swift_controls.Msg>(); findhound.gallery.swift_controls.on(mut s.kit, mut s.swift_controls, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .SwiftControls(move m) } }
+        .SwiftPanels(m) => { let c = ui.Cmds.new<findhound.gallery.swift_panels.Msg>(); findhound.gallery.swift_panels.on(mut s.kit, mut s.swift_panels, move m, mut c); findhound.look.relay(mut cmds, move c) { move m => .SwiftPanels(move m) } }
+    }
+    move cmds
+}
+pub fn window(mut s: State, w: f32, h: f32, move play: findhound.look.Play) -> u8 needs { ui.WindowHost } {
+    let sh = ui.Window.open(w, h, "Findhound · Components", if s.kit.dark { .Dark } else { .Light }, .Standard {})
+    if !sh.is_open() { return 2u8 }
+    defer sh.close()
+    findhound.gallery.swift_kit.load(mut s.swift_kit, mut sh)
+    let scene = ui.Scene.new<Msg>(w, h)
+    for i in 0..3 { s.display.faces.push(sh.upload_image(findhound.gallery.display.portrait(i), 80, 80)) }
+    if s.kit.still { scene.prefer(.Reduced) }
+    let ev = std.buf.filled<ui.engine.HostEvent>(16, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
+    let open = true
+    while open {
+        for e in play.next() { scene.input_with(mut s, e, draw, on) }
+        if play.right is .Some(at) { findhound.look.click_right(mut scene, mut s, at, draw, on) }
+        if play.on() { scene.invalidate() }
+        findhound.look.follow(mut scene, mut s.kit)
+        let kind = scene.step_host_with(s, mut sh, draw)
+        findhound.look.hide_focus_ring(mut scene)
+        if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
+        let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 16u64)
+        open = sh.poll_inputs_with(16u64, mut into, mut scene, mut s, ui.OutlineText {}, draw, on)
+        if findhound.look.clipboard(mut s.kit, sh.host_handle()) is .Some(text) { scene.input_with(mut s, ui.Input.Commit { text }, draw, on) }
+    }
+    0u8
+}

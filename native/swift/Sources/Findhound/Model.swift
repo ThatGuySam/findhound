@@ -56,13 +56,31 @@ final class Model {
 
     var settings: [Setting] = []
     var settingsFailed = false
+    /// The setting that is being applied, for those that take a while.
+    private(set) var applying: String?
+    /// The list changes soon without a new search, because the index was replaced.
+    @ObservationIgnored private var expecting: TimeInterval = 0
     @ObservationIgnored let icons = Icons()
     @ObservationIgnored let labels = Labels()
+    /// What floats above the window in the shadcn look.
+    @ObservationIgnored let popups = Popups()
+    /// Set in Settings and shared with the other apps.
+    private(set) var look = Look()
     /// What is shown next to the list. See Preview.swift.
     var preview: Preview?
     @ObservationIgnored var reading: Process?
     @ObservationIgnored var following: Task<Void, Never>?
     private(set) var iconsLoaded = 0
+    /// Where a new chat can start, in the order to show them. See Handoff.swift.
+    var chatApps = SavedApps.load() {
+        didSet { if chatApps != oldValue { SavedApps.save(chatApps) } }
+    }
+    /// The app that is being opened with a new chat.
+    var starting: String?
+    /// More conversations are still being added to a new index.
+    var filling = false
+    /// What the pointed at button would hand over.
+    var reaching: Background?
 
     @ObservationIgnored var offset: CGFloat = 0
     @ObservationIgnored var listFrame = CGRect.zero
@@ -80,16 +98,24 @@ final class Model {
 
     init(query: String = "") {
         self.query = query
+        if let kit = engine.ask("kit", within: 0.5) { look = Self.look(kit) }
         asking = true
         // The palette reads the newest items in a few milliseconds, so the window can
         // open with them in place.
         engine.search(query, within: 0.25) { reply in
             MainActor.assumeIsolated { self.receive(reply, for: query) }
         }
+        loadChatApps()
+    }
+
+    private static func look(_ kit: String) -> Look {
+        Look(shad: kit.trimmingCharacters(in: .whitespacesAndNewlines) == "shadcn")
     }
 
     var hits: [Item] { now.hits }
     var phase: Phase { now.phase }
+    /// Nothing is there yet, because the index is being filled for the first time.
+    var firstRead: Bool { hits.count == 1 && hits[0].isFirstRead }
     var current: Item? { hits.indices.contains(picked) ? hits[picked] : nil }
     var showsHover: Bool { pointing }
 
@@ -136,14 +162,6 @@ final class Model {
         } else {
             next.phase = .failed
         }
-        // During the very first scan the only row says so, and it has no key.
-        if next.hits.count == 1, next.hits[0].key.isEmpty {
-            readAgain()
-            if asked == shownQuery, next.hits == now.hits {
-                now.number = next.number
-                return
-            }
-        }
         // Results replace the placeholders once, and not under a pressed mouse button.
         // The click itself can arrive just after the button comes up.
         if case .loading = now.phase, asked == shownQuery {
@@ -151,6 +169,15 @@ final class Model {
                 now.number = next.number
                 return askAgain()
             }
+        }
+        let reading = next.hits.count == 1 && next.hits[0].isFirstRead
+        if reading || Self.clock < expecting { lookAgain() }
+        // Nothing new, so leave the list and what is picked in it alone.
+        if asked == shownQuery, now.phase == .results, next.phase == .results, reply?.run == run,
+            next.hits == now.hits, firstRead || Self.clock < expecting
+        {
+            now.number = next.number
+            return
         }
         if let reply, reply.run != run {
             past = []
@@ -168,6 +195,7 @@ final class Model {
         } else {
             next.layout = Layout(next.hits, grouped: blank)
         }
+        if firstRead && !reading && !next.hits.isEmpty { fill() }
         shownQuery = asked
         now = next
         picked = 0
@@ -193,15 +221,30 @@ final class Model {
         }
     }
 
-    /// Show the first conversations when they are there, without waiting for a key.
-    private func readAgain() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            MainActor.assumeIsolated {
-                guard self.hits.count == 1, self.hits[0].key.isEmpty, !self.asking,
-                    self.wanted == nil
-                else { return }
-                self.wanted = self.query
-                self.pump()
+    /// The first results show up by themselves, as does an index that was put back.
+    private func lookAgain() {
+        looking?.cancel()
+        looking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled, !self.asking, self.wanted == nil else { return }
+            self.wanted = self.query
+            self.pump()
+        }
+    }
+    @ObservationIgnored private var looking: Task<Void, Never>?
+
+    /// The first results are there, and the rest follow for a minute or two.
+    private func fill() {
+        filling = true
+        engine.ask("reading") { reply in
+            let going = reply?.hasPrefix("1") == true
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if going { return DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { self.fill() } } }
+                    self.filling = false
+                    // Show the rest, unless someone is already using the list.
+                    if self.picked == 0, self.offset < 1, self.preview == nil { self.search() }
+                }
             }
         }
     }
@@ -354,7 +397,23 @@ final class Model {
 
     /// Apply a change. The reply holds the settings as they now stand.
     func set(_ setting: Setting, to value: String) {
+        let rebuilds = ["start-now", "bring-back"].contains(setting.name)
+        if rebuilds {
+            guard applying == nil else { return }
+            applying = setting.id
+        }
         settle("set\t\(setting.id)\t\(value)")
+        // The palette follows the store within a second or two.
+        if rebuilds {
+            preview = nil
+            expecting = .infinity
+            engine.ask("kit") { _ in
+                DispatchQueue.main.async {
+                    self.expecting = Self.clock + 6
+                    self.search()
+                }
+            }
+        }
     }
 
     private func settle(_ line: String) {
@@ -362,8 +421,10 @@ final class Model {
             let rows = (reply ?? "").split(separator: "\n").compactMap(Setting.init(line:))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    self.applying = nil
                     self.settingsFailed = rows.isEmpty
                     if !rows.isEmpty { self.settings = rows }
+                    if let kit = rows.first(where: { $0.name == "kit" }) { self.look = Self.look(kit.value) }
                     // Opening settings, or adding a browser there, can draw new icons.
                     self.icons.load("apps")
                     self.iconsLoaded += 1

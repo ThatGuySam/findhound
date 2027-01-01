@@ -1,0 +1,148 @@
+/// Selects. An open one is a `Menu`, whose items are of the kinds Item, Label and Separator.
+namespace findhound.shadcn
+
+@derive(Copy)
+pub struct SelectSpec {
+    small: bool = false
+    /// Without a width it hugs its text.
+    width: f32 = 0.0
+    icon: Option<findhound.lucide.Icon> = .None
+    /// Takes the place of the icon.
+    image: ui.ImageId = ui.ImageId.none()
+    disabled: bool = false
+    invalid: bool = false
+    /// Looks like the browser's own select.
+    native: bool = false
+}
+/// The control. `text` is what is chosen, and empty for nothing, which shows `hint`.
+pub fn select_trigger<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, name: str, text: str, hint: str, open: bool, spec: SelectSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key, false, spec.disabled)
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let white = findhound.look.rgb(0xffffffu32)
+    let back = if t.dark { t.fade(white, (0.045 + 0.03 * hot) * dim) } else { t.background }
+    let edge = if spec.invalid { t.destructive } else if k.focused(id) { t.ring } else { t.fade(t.input, dim) }
+    let look = ui.Style { bg: .Some(back), radius: MD, border_w: 1.0, border: .Some(edge) }
+    let style = v.style(if spec.disabled { look } else { shadow(.Xs, look) })
+    let empty = text.is_empty() && !spec.native
+    let w = if spec.width > 0.0 { ui.Sizing.Fixed(spec.width) } else { ui.Sizing.Hug }
+    v.stack(key, ui.Box { w, h: .Fixed(if spec.small { 32.0 } else { 36.0 }), style }) { mut v =>
+        if spec.disabled { v.describe(ui.DISABLED, text) } else { v.on_click(msg.clone()); v.describe(if open { ui.EXPANDED } else { 0u8 }, text) }
+        v.describe_label(name)
+        if !open && !spec.disabled { for key in [ui.KeyIn.Down, ui.KeyIn.Up] { v.on_key(key, ui.Mods {}, msg.clone()) } }
+        ring(mut v, k, t, id, MD, spec.invalid)
+        v.row("face", ui.Box { w, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, right: if spec.native { 14.0 } else { 13.0 } } }) { mut v =>
+            v.decorative()
+            lead(mut v, spec.icon, spec.image, findhound.look.over(back, t.muted_foreground, dim), dim, false)
+            let face = font(14.0, ui.FACE_REGULAR)
+            let words = if text.is_empty() { hint } else { text }
+            let room = if spec.width > 0.0 { spec.width - 50.0 - lead_width(spec.icon, spec.image) } else { 1000.0 }
+            findhound.look.words(mut v, "text", findhound.look.cut(mut v, words, face, room), face, findhound.look.over(back, if empty { t.muted_foreground } else { t.foreground }, dim))
+            if spec.width > 0.0 { v.space() }
+            findhound.look.lucide(mut v, "more", .ChevronDown, 16.0, findhound.look.over(back, t.muted_foreground, 0.5 * dim))
+        }
+    }
+}
+/// Like `Menu.on`, for a select. `chosen` is the id of the chosen item, which is where it opens.
+pub fn Menu.choose(mut m: Menu, mut k: findhound.look.Kit, items: [MenuItem], chosen: Option<u64>, msg: MenuMsg, mut cmds: ui.Cmds<MenuMsg>) -> Option<u64> {
+    let was = m.open
+    let out = m.on(mut k, items, msg, mut cmds)
+    if m.open && !was {
+        m.at = menu_next(items, .None, true, false)
+        for i in 0..items.len() { if items[i].kind == .Item && chosen == .Some(items[i].id) { m.at = .Some(i) } }
+        if m.at is .Some(i) { k.reveal(m.from, i) }
+    }
+    out
+}
+/// The text of the chosen item, or nothing.
+pub fn chosen_label(items: [MenuItem], chosen: Option<u64>) -> str {
+    for i in items { if i.kind == .Item && chosen == .Some(i.id) { return i.label.clone() } }
+    ""
+}
+fn choice_height(i: MenuItem) -> f32 { match i.kind { .Label => 28.0, .Separator => 9.0, _ => 32.0 } }
+/// The list of a select. Draw it at the end of the window's root. With `aligned` it lies over its
+/// control, with the chosen item in the same place, which is Radix's other way to open it.
+pub fn select<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, m: Menu, items: [MenuItem], chosen: Option<u64>, aligned: bool, send: |move MenuMsg| -> Msg) {
+    v.scope(key, |move m: MenuMsg| -> Msg { send(move m) }) { mut v => select_panel(mut v, k, t.on(t.card), key, m, items, chosen, aligned) }
+}
+fn select_panel(mut v: ui.View<MenuMsg>, k: findhound.look.Kit, t: Theme, key: str, m: Menu, items: [MenuItem], chosen: Option<u64>, aligned: bool) {
+    let at = k.anchor(m.from) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let (width, full, spot): (f32, f32, f32) = (std.f32.max(128.0, at.w), 10.0, 5.0)
+    for i in items {
+        let face = font(if i.kind == .Label { 12.0 } else { 14.0 }, ui.FACE_REGULAR)
+        width = std.f32.max(width, std.f32.ceil(findhound.look.width(mut v, i.label, face)) + 51.0 + lead_width(i.icon, i.image))
+        if i.kind == .Item && chosen == .Some(i.id) { spot = full - 5.0 }
+        full += choice_height(i)
+    }
+    let room = if aligned { v.height() - 20.0 } else { std.f32.max(at.y, v.height() - at.y - at.h) - 12.0 }
+    let height = std.f32.min(full, room)
+    let place = if aligned { findhound.look.Place { side: .Right, gap: -at.w, width, height, shift: at.h / 2.0 - spot - 16.0, slide: 0.0 } } else { findhound.look.Place { width, height } }
+    let list = v.scope_id().child(key).child("place").child("panel").child("card").child("items")
+    findhound.look.float(mut v, k, key, m.from, m.open, place, .Some(.Close)) { mut v =>
+        select_list(mut v, k, t, m, items, chosen, ui.Size { w: width, h: height }, full > height, true)
+        if m.open { menu_keys(mut v, m, items, 0, list, m.from) }
+    }
+}
+/// The panel itself, without moving or floating.
+pub fn select_list(mut v: ui.View<MenuMsg>, k: findhound.look.Kit, t: Theme, m: Menu, items: [MenuItem], chosen: Option<u64>, size: ui.Size, tall: bool, overlay: bool) {
+    let look = v.style(shadow(.Md, ui.Style { overlay, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: MD }))
+    v.col("card", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), pad: ui.Insets.all(1.0), style: look }) { mut v =>
+        let (at, most) = k.rolled(m.from)
+        let pad = ui.Insets.all(4.0)
+        if !tall { v.col("items", ui.Box { pad }) { mut v => choices(mut v, t, m, items, chosen, size.w, overlay) } } else {
+            if at > 0.0 { roll_button(mut v, t, m, false, overlay) }
+            let link = v.style(ui.Style { focus_for: m.from, overlay, blocks_input: false })
+            v.scroll("items", ui.Box { h: .Fill, pad, style: link }) { mut v => choices(mut v, t, m, items, chosen, size.w, overlay) }
+            if at < most { roll_button(mut v, t, m, true, overlay) }
+        }
+    }
+}
+fn roll_button(mut v: ui.View<MenuMsg>, t: Theme, m: Menu, down: bool, overlay: bool) {
+    v.row(if down { "lower" } else { "upper" }, ui.Box { h: .Fixed(24.0), align: .Center, justify: .Center }) { mut v =>
+        v.decorative()
+        findhound.look.lucide(mut v, "icon", if down { .ChevronDown } else { .ChevronUp }, 16.0, t.foreground, 0.0, overlay)
+    }
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e =>
+        match e.kind { .Move => if m.rolling { .Pass } else { .Send(.Roll { down, of: m.from }) }, .Leave => .Send(.Halt), _ => .Pass }
+    }
+}
+fn choices(mut v: ui.View<MenuMsg>, t: Theme, m: Menu, items: [MenuItem], chosen: Option<u64>, width: f32, overlay: bool) {
+    let list = v.scope_id()
+    for i in 0..items.len() {
+        if items[i].kind == .Separator { menu_rule(mut v, t, i, width, overlay); continue }
+        let here = m.at == .Some(i)
+        let live = m.open && items[i].usable()
+        choice(mut v, t, items[i], i, here, items[i].kind == .Item && chosen == .Some(items[i].id), overlay, if live { Option.Some(MenuMsg.Pick { level: 0, item: i, list }) } else { .None })
+        if !live { continue }
+        v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move e =>
+            match e.kind {
+                .Move => if here { .Pass } else { .Send(.Over { level: 0, item: i, list }) }
+                .Leave => .Send(.Off { level: 0, item: i })
+                _ => .Pass
+            }
+        }
+    }
+}
+/// An item with a check at its end when it is chosen.
+fn choice<Msg: std.Clone>(mut v: ui.View<Msg>, t: Theme, i: MenuItem, ix: u64, lit: bool, chosen: bool, overlay: bool, move press: Option<Msg>) {
+    let dim: f32 = if i.disabled { 0.5 } else { 1.0 }
+    let back = if lit { t.accent } else { t.background }
+    let quiet = findhound.look.over(back, t.muted_foreground, dim)
+    let heading = i.kind == .Label
+    let look = v.style(ui.Style { overlay, blocks_input: false, bg: if lit { .Some(back) } else { .None }, radius: SM })
+    v.row_ix(ix, ui.Box { h: .Fixed(choice_height(i)), gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: look }) { mut v =>
+        if press is .Some(msg) { v.on_click(msg.clone()) }
+        v.describe_label(i.label)
+        v.describe(if i.disabled { ui.DISABLED } else if heading { 0u8 } else if chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+        lead(mut v, i.icon, i.image, quiet, dim, overlay)
+        findhound.look.words(mut v, "label", i.label, font(if heading { 12.0 } else { 14.0 }, ui.FACE_REGULAR), if heading { quiet } else { findhound.look.over(back, if lit { t.accent_foreground } else { t.foreground }, dim) })
+        v.decorative()
+        if chosen {
+            v.space()
+            v.row("mark", ui.Box { w: .Fixed(14.0), h: .Fill, align: .Center }) { mut v =>
+                // 16 wide in a place of 14, so 1 too far on both sides.
+                findhound.look.lucide(mut v, "check", .Check, 16.0, quiet, 0.0, overlay)
+            }
+        }
+    }
+}

@@ -3,7 +3,7 @@ import XCTest
 
 @testable import Findhound
 
-/// Run with RECALL_DEMO=1 and RECALL_FINDER set to a built finder.
+/// Run with FINDHOUND_DEMO=1 and FINDHOUND_FINDER set to a built finder.
 @MainActor final class ModelTests: XCTestCase {
     private func wait(_ model: Model, _ done: (Model) -> Bool) {
         let end = Date().addingTimeInterval(8)
@@ -46,6 +46,40 @@ import XCTest
         XCTAssertEqual(layout.row(at: Layout.inset + Layout.row + Layout.tall + 1), 2)
     }
 
+    func testQuotesAndTheFirstRead() {
+        XCTAssertEqual(String(Prose.render("> Hello **you**\n>", terms: []).characters), "▎ Hello you\n▎ ")
+        let first = Item(line: "Reading your conversations for the first time\tType again\t\t\t\t\t\t,,,,\t\t\t")
+        XCTAssertEqual(first?.isFirstRead, true)
+        XCTAssertEqual(Item(line: "Reading your conversations\tCodex\tApp\t\t\tk\t\t,,,,\t")?.isFirstRead, false)
+    }
+
+    func testWhatANewChatGets() {
+        let model = model()
+        wait(model) { !$0.chatApps.isEmpty }
+        XCTAssertEqual(model.chatApps.first?.id, "claude")
+        XCTAssertEqual(model.chatApps.filter(\.pinned).count, 1)
+        XCTAssertEqual(model.background.map { [$0.rows.count, $0.found ? 1 : 0] }, [1, 0])
+        model.query = "venue"
+        wait(model) { $0.background?.found == true }
+        let background = model.background!
+        XCTAssertLessThanOrEqual(background.rows.count, Model.most)
+        XCTAssertTrue(background.rows.allSatisfy { model.hits[$0].readable })
+        let copied = ChatApp(id: "x", name: "Other", icon: "", fills: false)
+        XCTAssertTrue(background.title(copied).hasPrefix("Copy "))
+        // Sample data opens nothing.
+        model.start(model.chatApps[0], with: background)
+        XCTAssertEqual(model.starting, "claude")
+        wait(model) { $0.starting == nil }
+    }
+
+    func testLucideDrawsInsideItsBox() {
+        for name in Lucide.shapes.keys {
+            let box = Lucide.path(name).boundingRect
+            XCTAssertGreaterThan(box.width + box.height, 4, name)
+            XCTAssertTrue(CGRect(x: 0, y: 0, width: 24, height: 24).contains(box), "\(name) \(box)")
+        }
+    }
+
     func testHeadingsOnlyWhenInOrder() {
         func item(_ age: String) -> Item { Item(line: "T\tCodex  ·  \(age)\t\t\t\tk\t\t,,,,\t")! }
         let sorted = Layout([item("today"), item("2d"), item("3d")], grouped: true)
@@ -77,7 +111,7 @@ import XCTest
     }
 
     func testLateClicks() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["RECALL_SLOW"] != nil)
+        try XCTSkipIf(ProcessInfo.processInfo.environment["FINDHOUND_SLOW"] != nil)
         let model = model()
         sleep(Model.late)
         let old = model.now
@@ -102,7 +136,7 @@ import XCTest
     }
 
     func testClickPreviews() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["RECALL_SLOW"] != nil)
+        try XCTSkipIf(ProcessInfo.processInfo.environment["FINDHOUND_SLOW"] != nil)
         let model = model()
         model.query = "conference rate"
         wait(model) { $0.hits.contains { $0.title == "Venue shortlist" } }
@@ -177,9 +211,9 @@ import XCTest
         wait(model) { $0.settings.first { $0.id == "browser" }?.value == "Safari" }
     }
 
-    /// Run with RECALL_SLOW=400, which loads the sample data in two steps.
+    /// Run with FINDHOUND_SLOW=400, which loads the sample data in two steps.
     func testWaitingForOtherComputers() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["RECALL_SLOW"] == nil)
+        try XCTSkipIf(ProcessInfo.processInfo.environment["FINDHOUND_SLOW"] == nil)
         let model = Model(query: "conference")
         model.listFrame = CGRect(x: 0, y: 53, width: 760, height: 480)
         wait(model) { $0.phase == .loading(others: true) }

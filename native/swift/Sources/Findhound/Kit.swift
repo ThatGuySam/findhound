@@ -1,26 +1,103 @@
 import SwiftUI
 
-// The building blocks of the window, and the only place that decides how they look.
-// Everything else is a standard macOS control.
+// The building blocks of the window, in both looks that docs/looks.md describes. The
+// Swift look is drawn here, with standard macOS controls for everything else. The
+// shadcn look takes its parts from the files that start with Shad.
 
-enum Look {
-    static let corner: CGFloat = 10
-    static let small: CGFloat = 7
-    static let edge: CGFloat = 8
-    static let title = Font.system(size: 13.5, weight: .medium)
-    static let excerpt = Font.system(size: 12)
-    static let detail = Font.system(size: 11.5)
-    static let label = Font.system(size: 11, weight: .semibold)
+struct Look: Equatable {
+    /// Whether this is the shadcn look.
+    var shad = false
+
+    var corner: CGFloat { shad ? Shad.Radius.sm : 10 }
+    var small: CGFloat { shad ? Shad.Radius.md : 7 }
+    var title: Font { .system(size: shad ? 14 : 13.5, weight: .medium) }
+    var excerpt: Font { .system(size: 12) }
+    var detail: Font { .system(size: shad ? 12 : 11.5) }
+    var label: Font { shad ? Shad.xs.weight(.medium) : .system(size: 11, weight: .semibold) }
+    var text: Font { .system(size: shad ? 14 : 13) }
     /// Fast and without bounce. Selection and new results do not animate at all.
-    static let fade = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
+    var fade: Animation { shad ? Shad.change : .timingCurve(0.23, 1, 0.32, 1, duration: 0.16) }
 
+    var strong: Color { shad ? Shad.foreground : .primary }
     /// Small text. The system's secondary grey is too light for it in light mode.
-    static let quiet = Color.primary.opacity(0.68)
-    static let hover = Color.primary.opacity(0.05)
-    static let picked = Color.primary.opacity(0.1)
-    static let control = Color.primary.opacity(0.09)
-    static let pressed = Color.primary.opacity(0.16)
-    static let mark = Color.yellow.opacity(0.3)
+    var quiet: Color { shad ? Shad.onMuted : .primary.opacity(0.68) }
+    var hover: Color { shad ? Shad.ghostHover : .primary.opacity(0.05) }
+    var picked: Color { shad ? Shad.accent : .primary.opacity(0.1) }
+    var control: Color { shad ? Shad.muted : .primary.opacity(0.09) }
+    var pressed: Color { .primary.opacity(0.16) }
+    var mark: Color { shad ? Shad.mark : .yellow.opacity(0.3) }
+    var line: Color { shad ? Shad.border : .primary.opacity(0.09) }
+    var bar: Color { shad ? Shad.primary : .accentColor }
+
+    /// A row's buttons and the space between them.
+    var button: CGFloat { shad ? 32 : 30 }
+    var badge: CGFloat { shad ? 18 : 16 }
+}
+
+private struct LookKey: EnvironmentKey { static let defaultValue = Look() }
+extension EnvironmentValues {
+    var look: Look {
+        get { self[LookKey.self] }
+        set { self[LookKey.self] = newValue }
+    }
+}
+
+/// An icon in both looks: a symbol of the system, or one of Lucide's.
+struct Glyph: View {
+    let symbol: String
+    let lucide: String
+    var size: CGFloat = 14
+    var weight = Font.Weight.medium
+    var style = HierarchicalShapeStyle.secondary
+    @Environment(\.look) private var look
+
+    var body: some View {
+        if look.shad {
+            Lucide(lucide)  // In the color of the button around it.
+        } else {
+            Image(systemName: symbol).font(.system(size: size, weight: weight)).foregroundStyle(style)
+        }
+    }
+}
+
+/// A line between two parts.
+struct Line: View {
+    var vertical = false
+    @Environment(\.look) private var look
+
+    var body: some View {
+        if look.shad { ShadSeparator(vertical: vertical) } else { Divider() }
+    }
+}
+
+/// What stands in an empty place, with something to press if that helps.
+struct Notice<Action: View>: View {
+    let title: String
+    let symbol: String
+    let lucide: String
+    let text: String
+    @ViewBuilder var action: Action
+    @Environment(\.look) private var look
+
+    var body: some View {
+        if look.shad {
+            ShadEmpty(icon: lucide, title: title, text: text) { action.buttonStyle(.shad(.outline, .sm)) }
+        } else {
+            ContentUnavailableView {
+                Label(title, systemImage: symbol)
+            } description: {
+                Text(text)
+            } actions: {
+                action
+            }
+        }
+    }
+}
+
+extension Notice where Action == EmptyView {
+    init(title: String, symbol: String, lucide: String, text: String) {
+        self.init(title: title, symbol: symbol, lucide: lucide, text: text) { EmptyView() }
+    }
 }
 
 extension Shape where Self == RoundedRectangle {
@@ -32,14 +109,22 @@ extension Shape where Self == RoundedRectangle {
 /// A button with only an icon. It lights up under the pointer, and a label says its name.
 struct IconButton<Icon: View>: View {
     let name: String
+    /// On the selected row, whose color is the one that hovering has elsewhere.
+    var raised = false
     let action: () -> Void
     @ViewBuilder let icon: Icon
+    @Environment(\.look) private var look
 
     var body: some View {
-        Button(action: action) { icon.frame(width: 30, height: 28) }
-            .buttonStyle(QuietButton())
-            .named(name)
-            .accessibilityLabel(name)
+        Group {
+            if look.shad {
+                Button(action: action) { icon }.buttonStyle(.shad(.ghost, .iconSm, quiet: true, raised: raised))
+            } else {
+                Button(action: action) { icon.frame(width: 30, height: 28) }.buttonStyle(QuietButton())
+            }
+        }
+        .named(name)
+        .accessibilityLabel(name)
     }
 }
 
@@ -114,63 +199,51 @@ extension View {
 
 private struct LabelLayer: View {
     let labels: Labels
+    @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ZStack {
-            if let label = labels.shown {
-                Beside(target: label.frame) {
+            if let label = labels.shown, look.shad {
+                // Below the search row's buttons there is room, above all others.
+                let below = label.frame.minY < 60
+                Beside(anchor: label.frame, side: below ? .bottom : .top, gap: 6) {
+                    ShadTooltip(text: label.text).transition(.shadPop(below: below))
+                    ShadTooltip.Arrow(below: below).transition(.opacity)
+                }
+            } else if let label = labels.shown {
+                Beside(anchor: label.frame) {
                     Text(label.text)
                         .font(.system(size: 11.5, weight: .medium))
                         .lineLimit(1)
                         .padding(.horizontal, 8)
                         .frame(height: 24)
-                        .background(.thickMaterial, in: .soft(Look.small))
-                        .overlay { RoundedRectangle.soft(Look.small).strokeBorder(Color.primary.opacity(0.12)) }
+                        .background(.thickMaterial, in: .soft(look.small))
+                        .overlay { RoundedRectangle.soft(look.small).strokeBorder(Color.primary.opacity(0.12)) }
                         .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                 }
                 .transition(still ? .opacity : .opacity.combined(with: .offset(y: 2)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(Look.fade, value: labels.shown == nil)
+        .animation(look.shad ? Shad.pop : look.fade, value: labels.shown == nil)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
 
-/// Puts a small view under a target and centered on it, but always inside the window.
-private struct Beside: SwiftUI.Layout {
-    let target: CGRect
-    private static let gap: CGFloat = 4
-    private static let edge: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            let x = min(max(target.midX - size.width / 2, Self.edge), bounds.width - size.width - Self.edge)
-            var y = target.maxY + Self.gap
-            if y + size.height > bounds.height - Self.edge { y = target.minY - Self.gap - size.height }
-            view.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: .unspecified)
-        }
-    }
-}
-
 struct QuietButton: ButtonStyle {
+    @Environment(\.look) private var look
     @State private var over = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
-                configuration.isPressed ? Look.pressed : over ? Look.control : .clear,
-                in: .soft(Look.small)
+                configuration.isPressed ? look.pressed : over ? look.control : .clear,
+                in: .soft(look.small)
             )
-            .contentShape(.soft(Look.small))
-            .animation(Look.fade, value: over)
+            .contentShape(.soft(look.small))
+            .animation(look.fade, value: over)
             .onHover { over = $0 }
     }
 }
@@ -179,14 +252,19 @@ struct QuietButton: ButtonStyle {
 struct KeyCap: View {
     let key: String
     init(_ key: String) { self.key = key }
+    @Environment(\.look) private var look
 
     var body: some View {
+        if look.shad { ShadKbd(key) } else { cap }
+    }
+
+    private var cap: some View {
         Text(key)
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(minWidth: 20, minHeight: 20)
             .padding(.horizontal, key.count > 1 ? 3 : 0)
-            .background(Look.control, in: .soft(5))
+            .background(look.control, in: .soft(5))
             .accessibilityHidden(true)
     }
 }
@@ -198,9 +276,32 @@ struct Badge: View {
     let color: Color
     /// A one-color mark to show in place of the symbol.
     var mark: Image?
-    static let height: CGFloat = 16
+    /// Something is wrong, which the shadcn look shows in its own color.
+    var warns = false
+    /// On the selected row.
+    var raised = false
+    @Environment(\.look) private var look
 
     var body: some View {
+        if !look.shad {
+            tinted
+        } else if warns {
+            ShadBadge(text: text, variant: .outline, tint: Shad.destructive, height: look.badge) {
+                Lucide("triangle-alert", size: 12)
+            }
+        } else {
+            ShadBadge(text: text, variant: .secondary, raised: raised, height: look.badge) {
+                if let mark {
+                    mark.renderingMode(.template).resizable().scaledToFit().frame(width: 11, height: 11)
+                        .foregroundStyle(Shad.online)
+                } else {
+                    Circle().fill(Shad.online).frame(width: 6, height: 6)
+                }
+            }
+        }
+    }
+
+    private var tinted: some View {
         HStack(spacing: 3) {
             if let mark {
                 mark.renderingMode(.template).resizable().scaledToFit().frame(width: 11, height: 11)
@@ -212,7 +313,7 @@ struct Badge: View {
         // Towards black or white, so it stays readable in light and dark.
         .foregroundStyle(color.mix(with: .primary, by: 0.35))
         .padding(.horizontal, 5)
-        .frame(height: Self.height)
+        .frame(height: look.badge)
         .background(color.opacity(0.15), in: .soft(5))
         .fixedSize()
     }
@@ -222,17 +323,23 @@ struct Badge: View {
 struct SourceIcon: View {
     let item: Item
     let icons: Icons
+    @Environment(\.look) private var look
 
     var body: some View {
         Group {
             if let image = Self.names[item.source].flatMap(icons.app) {
                 image.resizable().interpolation(.high)
+            } else if look.shad {
+                Lucide(Self.lucide[item.source] ?? "message-square")
+                    .foregroundStyle(Shad.foreground)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .shadSurface(Shad.muted, radius: Shad.Radius.sm)
             } else {
                 Image(systemName: Self.symbols[item.source] ?? "text.bubble")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Look.control, in: .soft(6.5))
+                    .background(look.control, in: .soft(6.5))
             }
         }
         .frame(width: 28, height: 28)
@@ -246,6 +353,10 @@ struct SourceIcon: View {
         "Antigravity": "app-antigravity", "OpenCode": "app-opencode", "T3": "app-t3",
         "Rex": "app-rex",
     ]
+    private static let lucide = [
+        "Project": "layers", "Section": "inbox", "Site": "globe", "Device": "monitor",
+        "Files": "file-text", "Findhound": "triangle-alert",
+    ]
     private static let symbols = [
         "Project": "square.stack.3d.up", "Section": "tray.full", "Site": "globe",
         "Device": "desktopcomputer", "Files": "doc.text", "Findhound": "exclamationmark.triangle",
@@ -255,18 +366,20 @@ struct SourceIcon: View {
 /// Text with a soft highlight behind the words that matched.
 struct Marked: View {
     let pieces: [(text: String, matched: Bool)]
+    @Environment(\.look) private var look
 
     var body: some View {
         pieces.reduce(Text(verbatim: "")) { line, piece in
             let text = Text(verbatim: piece.text)
             return Text("\(line)\(piece.matched ? text.customAttribute(Match()) : text)")
         }
-        .textRenderer(Highlighter())
+        .textRenderer(Highlighter(color: look.mark))
     }
 
     struct Match: TextAttribute {}
 
     struct Highlighter: TextRenderer {
+        let color: Color
         // Room for the highlight to stick out of the text.
         var displayPadding: EdgeInsets { EdgeInsets(top: 2, leading: 3, bottom: 2, trailing: 3) }
 
@@ -274,7 +387,7 @@ struct Marked: View {
             for line in layout {
                 for run in line where run[Match.self] != nil {
                     let box = run.typographicBounds.rect.insetBy(dx: -1.5, dy: -0.5)
-                    context.fill(Path(roundedRect: box, cornerRadius: 3.5), with: .color(Look.mark))
+                    context.fill(Path(roundedRect: box, cornerRadius: 3.5), with: .color(color))
                 }
                 for run in line { context.draw(run) }
             }
@@ -287,17 +400,36 @@ struct Placeholder: View {
     let row: Int
     @State private var dim = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.look) private var look
+
+    private var long: CGFloat { 190 + CGFloat(row * 67 % 130) }
 
     var body: some View {
+        if look.shad { skeleton } else { bars }
+    }
+
+    private var skeleton: some View {
+        HStack(spacing: 12) {
+            ShadSkeleton(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 7) {
+                ShadSkeleton(width: long, height: 12)
+                ShadSkeleton(width: 120, height: 10)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private var bars: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 6.5, style: .continuous).frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 7) {
-                Capsule().frame(width: 190 + CGFloat(row * 67 % 130), height: 9)
+                Capsule().frame(width: long, height: 9)
                 Capsule().frame(width: 120, height: 7)
             }
             Spacer()
         }
-        .foregroundStyle(Look.control)
+        .foregroundStyle(look.control)
         .padding(.horizontal, 10)
         .opacity(dim ? 0.45 : 1)
         .onAppear {
