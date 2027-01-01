@@ -102,38 +102,24 @@ fn pages(s: State, mut v: ui.View<Msg>, over: bool) {
         _ => v.scope("page", |move m: recall.gallery.swift_panels.Msg| -> Msg { .SwiftPanels(move m) }) { mut v => if over { recall.gallery.swift_panels.float(k, s.swift_panels, mut v) } else { recall.gallery.swift_panels.draw(k, s.swift_panels, mut v) } }
     }
 }
-/// Passes on what a page's `on` asked for. Blood's `cmds.scope` refuses messages with text in them.
-fn relay<Child>(mut cmds: ui.Cmds<Msg>, move child: ui.Cmds<Child>, wrap: |move Child| -> Msg) {
-    while child.pop() is .Some(effect) {
-        cmds.push(match move effect {
-            .Send { msg } => .Send { msg: wrap(move msg) }
-            .After { delay_ns, msg } => .After { delay_ns, msg: wrap(move msg) }
-            .Focus { key } => .Focus { key }
-            .Animate { key, prop, to, token } => .Animate { key, prop, to, token }
-            .Quit => .Quit
-            .Fullscreen => .Fullscreen
-            .Authority { change } => .Authority { change }
-        })
-    }
-}
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match move msg {
         .Page(i) => { s.page = i }
         .Dark => { s.kit.dark = !s.kit.dark }
-        .Buttons(m) => { let c = ui.Cmds.new<recall.gallery.buttons.Msg>(); recall.gallery.buttons.on(mut s.kit, mut s.buttons, move m, mut c); relay(mut cmds, move c) { move m => .Buttons(move m) } }
-        .Inputs(m) => { let c = ui.Cmds.new<recall.gallery.inputs.Msg>(); recall.gallery.inputs.on(mut s.kit, mut s.inputs, move m, mut c); relay(mut cmds, move c) { move m => .Inputs(move m) } }
-        .Controls(m) => { let c = ui.Cmds.new<recall.gallery.controls.Msg>(); recall.gallery.controls.on(mut s.kit, mut s.controls, move m, mut c); relay(mut cmds, move c) { move m => .Controls(move m) } }
-        .Display(m) => { let c = ui.Cmds.new<recall.gallery.display.Msg>(); recall.gallery.display.on(mut s.kit, mut s.display, move m, mut c); relay(mut cmds, move c) { move m => .Display(move m) } }
-        .Menus(m) => { let c = ui.Cmds.new<recall.gallery.menus.Msg>(); recall.gallery.menus.on(mut s.kit, mut s.menus, move m, mut c); relay(mut cmds, move c) { move m => .Menus(move m) } }
-        .Dialogs(m) => { let c = ui.Cmds.new<recall.gallery.dialogs.Msg>(); recall.gallery.dialogs.on(mut s.kit, mut s.dialogs, move m, mut c); relay(mut cmds, move c) { move m => .Dialogs(move m) } }
-        .Data(m) => { let c = ui.Cmds.new<recall.gallery.data.Msg>(); recall.gallery.data.on(mut s.kit, mut s.data, move m, mut c); relay(mut cmds, move c) { move m => .Data(move m) } }
-        .Layout(m) => { let c = ui.Cmds.new<recall.gallery.layout.Msg>(); recall.gallery.layout.on(mut s.kit, mut s.layout, move m, mut c); relay(mut cmds, move c) { move m => .Layout(move m) } }
-        .Dates(m) => { let c = ui.Cmds.new<recall.gallery.dates.Msg>(); recall.gallery.dates.on(mut s.kit, mut s.dates, move m, mut c); relay(mut cmds, move c) { move m => .Dates(move m) } }
-        .Charts(m) => { let c = ui.Cmds.new<recall.gallery.charts.Msg>(); recall.gallery.charts.on(mut s.kit, mut s.charts, move m, mut c); relay(mut cmds, move c) { move m => .Charts(move m) } }
-        .Chat(m) => { let c = ui.Cmds.new<recall.gallery.chat.Msg>(); recall.gallery.chat.on(mut s.kit, mut s.chat, move m, mut c); relay(mut cmds, move c) { move m => .Chat(move m) } }
-        .SwiftKit(m) => { let c = ui.Cmds.new<recall.gallery.swift_kit.Msg>(); recall.gallery.swift_kit.on(mut s.kit, mut s.swift_kit, move m, mut c); relay(mut cmds, move c) { move m => .SwiftKit(move m) } }
-        .SwiftControls(m) => { let c = ui.Cmds.new<recall.gallery.swift_controls.Msg>(); recall.gallery.swift_controls.on(mut s.kit, mut s.swift_controls, move m, mut c); relay(mut cmds, move c) { move m => .SwiftControls(move m) } }
-        .SwiftPanels(m) => { let c = ui.Cmds.new<recall.gallery.swift_panels.Msg>(); recall.gallery.swift_panels.on(mut s.kit, mut s.swift_panels, move m, mut c); relay(mut cmds, move c) { move m => .SwiftPanels(move m) } }
+        .Buttons(m) => { let c = ui.Cmds.new<recall.gallery.buttons.Msg>(); recall.gallery.buttons.on(mut s.kit, mut s.buttons, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Buttons(move m) } }
+        .Inputs(m) => { let c = ui.Cmds.new<recall.gallery.inputs.Msg>(); recall.gallery.inputs.on(mut s.kit, mut s.inputs, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Inputs(move m) } }
+        .Controls(m) => { let c = ui.Cmds.new<recall.gallery.controls.Msg>(); recall.gallery.controls.on(mut s.kit, mut s.controls, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Controls(move m) } }
+        .Display(m) => { let c = ui.Cmds.new<recall.gallery.display.Msg>(); recall.gallery.display.on(mut s.kit, mut s.display, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Display(move m) } }
+        .Menus(m) => { let c = ui.Cmds.new<recall.gallery.menus.Msg>(); recall.gallery.menus.on(mut s.kit, mut s.menus, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Menus(move m) } }
+        .Dialogs(m) => { let c = ui.Cmds.new<recall.gallery.dialogs.Msg>(); recall.gallery.dialogs.on(mut s.kit, mut s.dialogs, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Dialogs(move m) } }
+        .Data(m) => { let c = ui.Cmds.new<recall.gallery.data.Msg>(); recall.gallery.data.on(mut s.kit, mut s.data, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Data(move m) } }
+        .Layout(m) => { let c = ui.Cmds.new<recall.gallery.layout.Msg>(); recall.gallery.layout.on(mut s.kit, mut s.layout, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Layout(move m) } }
+        .Dates(m) => { let c = ui.Cmds.new<recall.gallery.dates.Msg>(); recall.gallery.dates.on(mut s.kit, mut s.dates, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Dates(move m) } }
+        .Charts(m) => { let c = ui.Cmds.new<recall.gallery.charts.Msg>(); recall.gallery.charts.on(mut s.kit, mut s.charts, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Charts(move m) } }
+        .Chat(m) => { let c = ui.Cmds.new<recall.gallery.chat.Msg>(); recall.gallery.chat.on(mut s.kit, mut s.chat, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .Chat(move m) } }
+        .SwiftKit(m) => { let c = ui.Cmds.new<recall.gallery.swift_kit.Msg>(); recall.gallery.swift_kit.on(mut s.kit, mut s.swift_kit, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .SwiftKit(move m) } }
+        .SwiftControls(m) => { let c = ui.Cmds.new<recall.gallery.swift_controls.Msg>(); recall.gallery.swift_controls.on(mut s.kit, mut s.swift_controls, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .SwiftControls(move m) } }
+        .SwiftPanels(m) => { let c = ui.Cmds.new<recall.gallery.swift_panels.Msg>(); recall.gallery.swift_panels.on(mut s.kit, mut s.swift_panels, move m, mut c); recall.look.relay(mut cmds, move c) { move m => .SwiftPanels(move m) } }
     }
     move cmds
 }

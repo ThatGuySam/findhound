@@ -538,7 +538,10 @@ fn menu_items(s: State) -> Vec<recall.shadcn.MenuItem> {
     out
 }
 fn turn(mut m: recall.shadcn.Menu, mut k: recall.look.Kit, items: [recall.shadcn.MenuItem], msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
-    cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Menu(move m) }) { mut c => m.on(mut k, items, msg, mut c) }
+    let c = ui.Cmds.new<recall.shadcn.MenuMsg>()
+    let chosen = m.on(mut k, items, msg, mut c)
+    recall.look.relay(mut cmds, move c) { move m => .Menu(move m) }
+    chosen
 }
 fn menu(mut s: State, msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
     let items = menu_items(s)

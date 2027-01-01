@@ -103,6 +103,21 @@ pub fn hide_focus_ring<Msg>(mut scene: ui.Scene<Msg>) {
     scene.slab.shown.focus_layer_alpha = 0.0
 }
 
+/// Passes on what the `on` of a part asked for. Blood's own `cmds.scope` refuses messages with text in them.
+pub fn relay<Msg: std.Storable, Child: std.Storable>(mut cmds: ui.Cmds<Msg>, move child: ui.Cmds<Child>, wrap: |move Child| -> Msg) {
+    while child.pop() is .Some(effect) {
+        cmds.push(match move effect {
+            .Send { msg } => .Send { msg: wrap(move msg) }
+            .After { delay_ns, msg } => .After { delay_ns, msg: wrap(move msg) }
+            .Focus { key } => .Focus { key }
+            .Animate { key, prop, to, token } => .Animate { key, prop, to, token }
+            .Quit => .Quit
+            .Fullscreen => .Fullscreen
+            .Authority { change } => .Authority { change }
+        })
+    }
+}
+
 // Color
 
 pub fn rgb(hex: u32) -> ui.Color { ui.Color.from_rgb(hex, 1.0) }

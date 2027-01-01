@@ -83,12 +83,14 @@ pub fn quiet_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key:
     }
 }
 /// A button with only an icon.
+@inline
 pub fn icon_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, symbol: str, ink: ui.Color, move msg: Msg, open: bool = false) {
     quiet_button(mut v, k, t, key, name, ui.Box.fixed(30.0, 28.0), move msg, open) { mut v =>
         v.system_symbol("symbol", symbol, 20.0, 14.0, 1u8, .Color { color: ink })
     }
 }
 /// The same with an app's icon, which is 24 by 20 as icons.swift draws them.
+@inline
 pub fn image_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, image: ui.ImageId, move msg: Msg, open: bool = false) {
     let id = v.scope_id().child(key)
     v.stack(key, ui.Box.fixed(30.0, 28.0)) { mut v =>
@@ -113,6 +115,7 @@ pub fn key_cap<Msg>(mut v: ui.View<Msg>, t: Theme, name: str, key: str) {
     }
 }
 /// Something the keys do, with its keys. It can also be clicked.
+@inline
 pub fn bar_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, keys: [str], move msg: Msg, open: bool = false) {
     let lit = recall.look.glide(mut v, "${key}.lit", open || v.hover_within(v.scope_id().child(key)), 160.0, .Quick)
     let on = t.on(recall.look.mix(t.window, t.control, lit))
