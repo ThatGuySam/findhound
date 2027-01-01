@@ -62,6 +62,118 @@ class Collection(unittest.TestCase):
         self.assertEqual(len(self.rows()), 1)
         self.assertIn("search here", self.rows()[0]["text"])
 
+    def claude(self, *entries, uid="11111111-1111-4111-8111-111111111111", folder="demo"):
+        path = self.home / ".claude/projects" / folder / f"{uid}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(map(json.dumps, entries)))
+        sources.transcript(path, "Claude Code")
+        return self.rows()[-1]
+
+    def said(self, text, minute, kind=None, **extra):
+        return {
+            "type": "user",
+            "timestamp": f"2026-01-02T03:{minute:02}:00.000Z",
+            "message": {"content": text},
+            **({"origin": {"kind": kind}} if kind else {}),
+            **extra,
+        }
+
+    def test_claude_chat_is_as_recent_as_the_users_last_message(self):
+        start = sources.stamp("2026-01-02T03:00:00Z")
+        queued = {"type": "queued_command", "commandMode": "prompt", "prompt": "And b"}
+        cases = [
+            # An agent reports back, a task ends and a tool answers after the last words.
+            (5, self.said("Done", 9, "task-notification")),
+            (5, self.said("Hello", 9, "peer")),
+            (5, self.said("<scheduled-task>Check</scheduled-task>", 9, "human")),
+            (5, self.said([{"type": "tool_result", "content": "ok"}], 9)),
+            (5, self.said("Notes", 9, isMeta=True)),
+            (9, self.said("Go on", 9, "human")),
+            (9, self.said("<command-name>/clear</command-name>", 9)),
+            (9, {**self.said("", 9), "type": "attachment", "attachment": queued}),
+        ]
+        for n, (minute, entry) in enumerate(cases):
+            uid = f"{n}1111111-1111-4111-8111-111111111111"
+            row = self.claude(self.said("Fix it", 5, "human"), entry, uid=uid)
+            self.assertEqual(row["updated"], start + minute * 60, entry)
+            self.assertNotIn("label", row.get("tags", {}))
+
+    def test_chats_nobody_wrote_in_have_no_date(self):
+        row = self.claude(
+            self.said("Look around", 5, isSidechain=True),
+            uid="agent-a1b2c3",
+            folder="demo/22222222-2222-4222-8222-222222222222/subagents",
+        )
+        self.assertEqual((row["updated"], row["tags"]["label"]), (0, "automatic"))
+        row = self.claude(self.said("<scheduled-task>x", 1), self.said("Ok", 2, "peer"))
+        self.assertEqual((row["updated"], row["tags"]["label"]), (0, "automatic"))
+
+    def test_claude_titles_and_links(self):
+        uid = "11111111-1111-4111-8111-111111111111"
+        ask = self.said("Fix the header please", 5, "human")
+        self.assertEqual(self.claude(ask)["title"], "Fix the header please")
+        self.assertEqual(set(self.rows()[-1]["links"]), {"File"})
+        sources.seen.clear()
+        made = {"type": "ai-title", "aiTitle": "Header fix"}
+        remote = {"type": "bridge-session", "bridgeSessionId": "cse_01Demo"}
+        row = self.claude(ask, made, remote)
+        self.assertEqual(row["title"], "Header fix")
+        self.assertEqual(
+            row["links"]["Claude web"], "https://claude.ai/code/session_01Demo"
+        )
+        # The app can take over a session it does not list yet.
+        (self.home / "Library/Application Support/Claude").mkdir(parents=True)
+        sources.claude_desktop.root = None
+        sources.seen.clear()
+        chosen = {"type": "custom-title", "customTitle": "Site header"}
+        row = self.claude(ask, chosen, made)
+        self.assertEqual(row["title"], "Site header")
+        self.assertEqual(row["links"]["Claude app"], f"claude://resume?session={uid}")
+
+    def test_codex_automations_have_no_date(self):
+        with (
+            contextlib.closing(sqlite3.connect(self.home / "state_5.sqlite")) as db,
+            db,
+        ):
+            db.executescript("""
+                CREATE TABLE threads(id,title,name,updated_at,rollout_path,cwd,source,thread_source);
+                INSERT INTO threads VALUES ('thread-1','Mine',NULL,99,'','','vscode','user'),
+                    ('thread-2','Nightly',NULL,98,'','','vscode','automation'),
+                    ('thread-3','Helper',NULL,97,'','','{"subagent":{}}',NULL),
+                    ('thread-4','Older',NULL,96,'','','cli',NULL);
+            """)
+        with (
+            contextlib.closing(
+                sqlite3.connect(self.home / "thread_history_1.sqlite")
+            ) as db,
+            db,
+        ):
+            db.execute(
+                "CREATE TABLE thread_items(thread_id,item_type,rollout_ordinal,item_json,created_at_ms)"
+            )
+            for n, when in [(1, 50_000), (1, 60_000), (2, 70_000), (3, 80_000)]:
+                item = json.dumps({"content": [{"text": "hello"}]})
+                db.execute(
+                    "INSERT INTO thread_items VALUES (?,'userMessage',?,?,?)",
+                    (f"thread-{n}", when, item, when + 1_700_000_000_000),
+                )
+        with patch.object(sources, "DB", self.home):
+            sources.codex()
+        found = {
+            r["title"]: (r["updated"], r.get("tags", {}).get("label"))
+            for r in self.rows()
+            if r["source"] == "Codex"
+        }
+        self.assertEqual(
+            found,
+            {
+                "Mine": (1_700_000_060, None),
+                "Nightly": (0, "automatic"),
+                "Helper": (0, "automatic"),
+                "Older": (96, None),
+            },
+        )
+
     def test_import_ignores_untrusted_destination(self):
         sources.emit("Muse", "example", "Test", 12, url="javascript:alert(0)")
         self.assertEqual(self.rows()[0]["links"], {})

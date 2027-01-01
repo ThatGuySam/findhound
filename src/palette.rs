@@ -50,6 +50,8 @@ fn loading(others: bool) -> String {
 
 /// Where the Claude app shows one of its Claude Code sessions. See native/live.py.
 const CLAUDE: &str = "claude://claude.ai/epitaxy/";
+/// Makes the Claude app take over a session that it does not list, then shows it.
+const ADOPT: &str = "claude://resume?session=";
 
 /// The second line of a result: where it is from, how old it is and its tags.
 pub(super) fn detail(doc: &Value) -> String {
@@ -67,14 +69,6 @@ pub(super) fn detail(doc: &Value) -> String {
         _ => "".into(),
     };
     let source = clean(get("source"));
-    if doc["rule"].is_string() {
-        return format!(
-            "{} · {} · {}",
-            source,
-            clean(get("host")),
-            clean(get("date"))
-        );
-    }
     let mut detail = match source.as_str() {
         "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
         _ => source,
@@ -94,6 +88,7 @@ pub(super) fn detail(doc: &Value) -> String {
     for part in [
         missing::label(doc).into(),
         date,
+        clean(get("rule")),
         clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
     ] {
         if !part.is_empty() {
@@ -104,18 +99,35 @@ pub(super) fn detail(doc: &Value) -> String {
     detail
 }
 
-fn row(doc: &Value, query: &str) -> String {
-    let get = |k: &str| doc[k].as_str().unwrap_or("");
-    // Byte ranges of the matched words. They follow the icons, where older clients skip them.
-    let (mut display, mut marks) = (String::new(), vec![]);
-    for (part, matched) in preview::line(doc, query) {
-        let start = display.len();
-        display.push_str(&part);
+/// Text and the byte ranges of its matched words, such as 3-7 12-15.
+fn marked(pieces: preview::Pieces) -> (String, String) {
+    let (mut text, mut marks) = (String::new(), vec![]);
+    for (part, matched) in pieces {
+        let start = text.len();
+        text.push_str(&part);
         if matched {
-            marks.push(format!("{start}-{}", display.len()));
+            marks.push(format!("{start}-{}", text.len()));
         }
     }
-    let marks = marks.join(" ");
+    (text, marks.join(" "))
+}
+
+/// A row for clients that show the whole title and the matching words on lines of their
+/// own. Two columns follow the usual ones: those words and what matched in them.
+fn tall(doc: &Value, query: &str) -> String {
+    let (title, excerpt) = preview::both(doc, query);
+    let (excerpt, marks) = marked(excerpt);
+    let usual = columns(doc, marked(title));
+    format!("{}\t{excerpt}\t{marks}\n", usual.trim_end_matches('\n'))
+}
+
+fn row(doc: &Value, query: &str) -> String {
+    columns(doc, marked(preview::line(doc, query)))
+}
+
+/// The marks follow the icons, where older clients skip them.
+fn columns(doc: &Value, (display, marks): (String, String)) -> String {
+    let get = |k: &str| doc[k].as_str().unwrap_or("");
     let links = actions(doc);
     let label = |i: usize| links.get(i).map(|x| x.0).unwrap_or("");
     let icons: String = (0..4)
@@ -205,6 +217,7 @@ fn hint(doc: &Value, label: &str, value: &str) -> String {
     let source = doc["source"].as_str().unwrap_or("");
     let in_tab = doc["open"].as_str().is_some_and(|v| v.starts_with("rex:"));
     match label {
+        "App" if value.starts_with(ADOPT) => "Open in Claude (adds it to the app)".into(),
         "Go to" if value.starts_with(CLAUDE) => "Go to this session in Claude".into(),
         "Go to" => "Go to its open tab in Rex".into(),
         // Rex would only open the same session twice, so actions.py shows the tab.
@@ -255,8 +268,9 @@ pub(super) fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     if let Some(v) = get("Codex").filter(|s| s.starts_with("codex://threads/")) {
         links.push(("App", v))
     }
-    if let Some(v) = get("Claude app").filter(|s| s.starts_with(CLAUDE)) {
-        if doc["open"].as_str() != Some(v) {
+    let here = |s: &&str| s.starts_with(CLAUDE) || (s.starts_with(ADOPT) && doc["away"] != true);
+    if let Some(v) = get("Claude app").filter(here) {
+        if doc["open"].as_str().is_none_or(|open| !open.starts_with(CLAUDE)) {
             links.push(("App", v))
         }
     }
@@ -452,7 +466,9 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let mut copies: Option<bool> = None;
     let mut blinked = false;
     // Clients that show placeholders say so. Others get their reply once it is complete.
-    let retries = std::env::args().any(|a| a == "--retry");
+    let asked = |flag: &str| std::env::args().any(|a| a == flag);
+    let retries = asked("--retry");
+    let print = if asked("--excerpts") { tall } else { row };
     // Tests and comparisons need the full results from the start.
     let whole = ["RECALL_WAIT", "RECALL_PROBE", "RECALL_TEST"]
         .iter()
@@ -571,7 +587,13 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         let docs = loop {
             if let Some(filter) = super::review::filter(&query) {
                 match super::review::hits(filter) {
-                    Ok(reviews) => break reviews,
+                    Ok(mut reviews) => {
+                        live.wait(Ready::All, Duration::from_secs(5));
+                        if let Some(index) = live.ready(Ready::All) {
+                            super::review::name(&mut reviews, &index);
+                        }
+                        break reviews;
+                    }
                     Err(e) => {
                         eprintln!("{e}");
                         break vec![];
@@ -620,7 +642,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         combined.extend(docs);
         let docs = combined;
         for m in &docs {
-            out.write_all(row(m, &query).as_bytes())?;
+            out.write_all(print(m, &query).as_bytes())?;
         }
         // The first scan can take a while, and an empty list would look broken.
         if live.ready(wanted).is_some_and(|index| index.is_empty()) {
@@ -629,7 +651,8 @@ pub(super) fn run(live: Live) -> io::Result<()> {
             }
             // The index follows the finished scan within about a second.
             if scan.is_some() && scanned.elapsed() < Duration::from_secs(2) {
-                out.write_all(FIRST.as_bytes())?;
+                let more = if asked("--excerpts") { "\t\t\n" } else { "\n" };
+                write!(out, "{}{more}", FIRST.trim_end_matches('\n'))?;
             }
         }
         number += 1;
@@ -776,6 +799,27 @@ fn recent_searches_show_names() {
     assert!(twins.iter().any(|(_, q)| *q == id(2) || *q == id(3)));
     // A name that would not find the conversation keeps searching by ID.
     assert_eq!(show(&[id(5)]), [pair("status:done calendar", &id(5))]);
+}
+
+#[test]
+fn tall_rows_add_the_excerpt() {
+    let m = serde_json::json!({"source":"Codex","uid":"x","title":"Plan the spring conference","text":"Ask Anna first"});
+    let line = tall(&m, "anna");
+    let columns: Vec<_> = line.trim_end_matches('\n').split('\t').collect();
+    assert_eq!(columns[0], "Plan the spring conference");
+    assert_eq!(columns[9..], ["Ask Anna first", "4-8"]);
+    assert_eq!(columns.len(), row(&m, "anna").split('\t').count() + 2);
+    assert!(tall(&m, "").ends_with("\t\t\t\n"));
+}
+
+#[test]
+fn the_claude_app_can_take_over_a_session() {
+    let mut m = serde_json::json!({"source":"Claude Code","uid":"123456","links":{"Claude app":"claude://resume?session=123456"}});
+    assert_eq!(actions(&m)[0].0, "App");
+    assert!(row(&m, "").contains("Open in Claude (adds it to the app)"));
+    // The transcript is on another computer, where this link would not reach.
+    m["away"] = true.into();
+    assert_eq!(actions(&m)[0].0, "Terminal");
 }
 
 #[test]
