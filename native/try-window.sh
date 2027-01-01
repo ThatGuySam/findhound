@@ -15,7 +15,7 @@ mkdir -p ~/.claude/projects/y ~/Code/demo
 echo '{"type":"user","cwd":"/tmp","message":{"content":"Compare calendar imports"}}' > ~/.claude/projects/y/22222222-2222-4222-8222-222222222222.jsonl
 echo "# Venue notes" > ~/Code/demo/venue.md
 crash() {
-  sleep 8
+  sleep 5
   for f in ~/Library/Logs/DiagnosticReports/Findhound*.ips; do
     [[ -e $f ]] || continue
     python3 - "$f" <<'P'
@@ -40,8 +40,7 @@ osascript -e 'tell application "System Events" to name of first process whose fr
 open -a "$APP"; crash "open again"
 pkill -f Findhound.app; sleep 1; open --stderr /tmp/err "$APP"; sleep 5
 type 'keystroke "v"'; crash "one letter"; cat /tmp/err
-open -a "$APP"; sleep 2
-type 'keystroke "venue visit"'; sleep 3; shot search; crash "typing"
+type 'keystroke "enue visit"'; sleep 3; shot search; crash "typing"
 type 'key code 36'; sleep 6; shot opened; crash "return"
 sleep 15; shot opened-later
 osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' || true
