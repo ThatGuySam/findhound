@@ -308,7 +308,7 @@ def main():
     parser.add_argument("query", nargs="*")
     args = parser.parse_args()
     os.umask(0o077)
-    root = Path(os.environ["RECALL_HOME"])
+    root = Path(os.environ["FINDHOUND_HOME"])
     root.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(root / "claude-review.sqlite")
     db.execute(

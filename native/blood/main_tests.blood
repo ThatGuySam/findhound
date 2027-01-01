@@ -1,4 +1,4 @@
-namespace recall
+namespace findhound
 
 fn sample() -> State {
     State {

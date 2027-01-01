@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Every part of the shadcn look on one page, to compare with ui.shadcn.com. Open it with
-/// RECALL_VIEW=kit.
+/// FINDHOUND_VIEW=kit.
 struct ShadGallery: View {
     @State private var popups = Popups()
     @State private var labels = Labels()

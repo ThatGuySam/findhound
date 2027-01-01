@@ -4,7 +4,7 @@ December 31, 2026.
 
 ## Short answer
 
-Recall can have the next answer ready before the finger moves. It cannot light the screen before the key, and warm search is already a small part of that wait. In order:
+Findhound can have the next answer ready before the finger moves. It cannot light the screen before the key, and warm search is already a small part of that wait. In order:
 
 1. Remove a hidden wait of up to 1.5 s and keep the app running behind a hotkey.
 2. Work out the answer for every next letter while the current one is on screen.
@@ -12,10 +12,10 @@ Recall can have the next answer ready before the finger moves. It cannot light t
 
 Untimed so far: whether step 2 finishes between fast keystrokes.
 
-## What we found in Recall
+## What we found in Findhound
 
-- **The first search after a pause can block.** If the last check of open apps is over 10 s old, the search waits for a Python helper, [up to 1.5 s](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/live.rs).
-- **Escape on an empty box [quits the GPUI app](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/native/gpui/src/main.rs).** The next use pays the 3.1 s launch again.
+- **The first search after a pause can block.** If the last check of open apps is over 10 s old, the search waits for a Python helper, [up to 1.5 s](https://github.com/ThatGuySam/findhound/blob/7010e61/src/live.rs).
+- **Escape on an empty box [quits the GPUI app](https://github.com/ThatGuySam/findhound/blob/7010e61/native/gpui/src/main.rs).** The next use pays the 3.1 s launch again.
 - **Search runs inside the key handler,** so its time adds directly to typing delay. Nothing is cached, even for backspace.
 
 ## The floor
@@ -28,9 +28,9 @@ Untimed so far: whether step 2 finishes between fast keystrokes.
 
 **About 23 ms** to first light with software taking no time. A [0.93 ms custom keyboard](https://michael.stapelberg.ch/posts/2021-05-08-keyboard-input-latency-qmk-kinesis/) plus 4 ms of key travel gives about 13 ms. At 60 Hz the display part doubles to 16.7 ms. One MacBook Pro panel then needs [24.5 ms to brighten](https://www.notebookcheck.net/Apple-MacBook-Pro-16-2024-review-Enormous-battery-life-and-better-performance-of-the-M4-Pro.917793.0.html) from black to white.
 
-**Where we are.** Zed reports [24 to 26 ms](https://zed.dev/blog/this-month-in-gpui-2026-11) from key press to pixels for GPUI at 120 Hz, without naming the instrument. A separate test with generated keys got [24.7 ms at 100 Hz](https://developer.apple.com/forums/thread/841189). If neither includes the keyboard, my estimate is 40 ms in total, about 17 ms of it macOS and framework. Recall's 4.4 ms median search comes on top, about a tenth.
+**Where we are.** Zed reports [24 to 26 ms](https://zed.dev/blog/this-month-in-gpui-2026-11) from key press to pixels for GPUI at 120 Hz, without naming the instrument. A separate test with generated keys got [24.7 ms at 100 Hz](https://developer.apple.com/forums/thread/841189). If neither includes the keyboard, my estimate is 40 ms in total, about 17 ms of it macOS and framework. Findhound's 4.4 ms median search comes on top, about a tenth.
 
-Recall's pinned GPUI already draws right after a key press. Bluetooth, the built-in keyboard and the test display are unmeasured.
+Findhound's pinned GPUI already draws right after a key press. Bluetooth, the built-in keyboard and the test display are unmeasured.
 
 ## Ready before the key
 
@@ -53,7 +53,7 @@ Recall's pinned GPUI already draws right after a key press. Bluetooth, the built
 
 KDE's launcher let Enter act on stale results: someone typed "inkscape" and [got Input Method](https://bugs.kde.org/show_bug.cgi?id=519579). Its fix holds Enter until the answer fits the text, or 750 ms pass.
 
-- **Click:** remember the row's key at mouse-down and open that on release. Recall's GPUI rows are identified by position, so a list swapped mid-click would open the wrong item. Lists change only on input today, so this matters once results arrive on their own.
+- **Click:** remember the row's key at mouse-down and open that on release. Findhound's GPUI rows are identified by position, so a list swapped mid-click would open the wrong item. Lists change only on input today, so this matters once results arrive on their own.
 - **Return after typing:** open the top result for the full text typed, never an older list.
 - **Return after arrow keys:** open the highlighted row.
 - **New data:** hold it until the next keystroke.

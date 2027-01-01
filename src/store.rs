@@ -24,7 +24,8 @@ pub const EMPTY: &str = "Nothing is indexed yet. Run: findhound refresh\n\
 /// Keep in step with home() in store.py.
 pub fn home() -> PathBuf {
     let set = |key: &str| env::var_os(key).filter(|v| !v.is_empty());
-    if let Some(path) = set("RECALL_HOME") {
+    // A schedule from before the new name still passes the second one.
+    if let Some(path) = set("FINDHOUND_HOME").or_else(|| set("RECALL_HOME")) {
         return path.into();
     }
     let user = PathBuf::from(set("HOME").unwrap_or_default());
@@ -83,8 +84,10 @@ pub fn packaged() -> Option<PathBuf> {
 
 /// The folder with the helper scripts: the packaged app's copy or the checkout.
 pub fn root() -> PathBuf {
-    // private.sh sets RECALL_CHECKOUT, to leave its own folder out of the download.
-    let checkout = option_env!("RECALL_CHECKOUT").unwrap_or(env!("CARGO_MANIFEST_DIR"));
+    // private.sh sets FINDHOUND_CHECKOUT, to leave its own folder out of the download.
+    let checkout = option_env!("FINDHOUND_CHECKOUT")
+        .or(option_env!("RECALL_CHECKOUT"))
+        .unwrap_or(env!("CARGO_MANIFEST_DIR"));
     packaged().map_or(checkout.into(), |r| r.join("app"))
 }
 
@@ -755,7 +758,7 @@ impl Live {
             let some = || (!index.is_empty()).then(|| docs().into_iter().flatten().collect());
             catch_unwind(AssertUnwindSafe(some))
         };
-        if env::var("RECALL_SAVED").as_deref() != Ok("0") {
+        if env::var("FINDHOUND_SAVED").as_deref() != Ok("0") {
             if let Some(saved) = Saved::open(&db).filter(Saved::intact) {
                 if let Ok(found) = hits(&Catalog::Saved(Arc::new(saved))) {
                     return Ok(found);
@@ -772,7 +775,7 @@ impl Live {
         let target = live.clone();
         thread::spawn(move || {
             // Comparisons and people with too little disk space can go without the file.
-            let save = env::var("RECALL_SAVED").as_deref() != Ok("0");
+            let save = env::var("FINDHOUND_SAVED").as_deref() != Ok("0");
             let load = || {
                 let db = ready()?;
                 let saved = if save { Saved::open(&db) } else { None };

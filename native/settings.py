@@ -78,7 +78,7 @@ FINDER = next(
     if p.is_file() or p.parent.name == "release"
 )
 SCHEDULE = store.schedule()
-DEMO = os.getenv("RECALL_DEMO") == "1"
+DEMO = os.getenv("FINDHOUND_DEMO") == "1"
 # The packaged app holds the command too. It works in a terminal once it is linked in
 # the last of these folders. The others can hold a link made by hand or by Homebrew,
 # or another command that a terminal may find first.
@@ -178,7 +178,7 @@ def used(key, found):
 
 def look(p):
     """The look all native apps share. src/palette.rs reads the same choice."""
-    chosen = os.getenv("RECALL_KIT") or p.get("kit")
+    chosen = os.getenv("FINDHOUND_KIT") or p.get("kit")
     return chosen if chosen in LOOKS else LOOKS[0]
 
 
@@ -554,7 +554,7 @@ def demo(key, value, opened):
     p = {"recent": ["query"] * 12, "index": {"opencode": False}}
     if key in ("browser", "terminal", "kit"):
         p[key] = value
-        os.environ.pop("RECALL_KIT", None)  # A choice in the page wins from here.
+        os.environ.pop("FINDHOUND_KIT", None)  # A choice in the page wins from here.
     elif key == "remember":
         p[key] = value == "on"
     elif key == "clear":

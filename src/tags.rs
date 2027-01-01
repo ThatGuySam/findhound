@@ -147,19 +147,19 @@ fn filters_leave_ordinary_text() {
     assert!(filters[1].exclude && filters[1].value == "old");
     assert_eq!(parse("status:"), (String::new(), vec![]));
     for q in [
-        "project:\"Codename Recall\" café",
-        "PROJECT:\"codename recall\"café",
+        "project:\"Codename Heron\" café",
+        "PROJECT:\"codename heron\"café",
     ] {
         let (text, filters) = parse(q);
         assert_eq!(text, "café");
-        assert_eq!(filters[0].value, "codename recall");
+        assert_eq!(filters[0].value, "codename heron");
     }
     assert_eq!(parse("project:\"open é").1[0].value, "open é");
 }
 
 #[test]
 fn filters_match_metadata() {
-    let doc = serde_json::json!({"tags":{"project":"Recall","repo":["Demo/planner","Demo/journal"],"status":["settled","pinned"]}});
+    let doc = serde_json::json!({"tags":{"project":"Findhound","repo":["Demo/planner","Demo/journal"],"status":["settled","pinned"]}});
     let ok = |q: &str| parse(q).1.iter().all(|f| f.accepts(&doc));
     assert!(ok("repo:journal status:pinned status:settled"));
     assert!(ok("-status:archived"));
@@ -167,7 +167,7 @@ fn filters_match_metadata() {
     assert!(!ok("section:anything"));
     assert_eq!(
         summary(&doc),
-        "settled  ·  pinned  ·  Recall  ·  planner  ·  journal"
+        "settled  ·  pinned  ·  Findhound  ·  planner  ·  journal"
     );
     let same =
         serde_json::json!({"tags":{"project":"journal","repo":"Demo/journal","status":"active"}});

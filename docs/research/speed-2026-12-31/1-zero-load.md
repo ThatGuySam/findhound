@@ -1,4 +1,4 @@
-# Can Recall open with nothing to load?
+# Can Findhound open with nothing to load?
 
 December 31, 2026. Nothing built or timed. Skill: chat edition of ae2ec0c.
 
@@ -8,7 +8,7 @@ Yes. Build the index at save time, in a file that needs no unpacking, and map it
 
 But the first search also waits up to 1.5 seconds for a Python check of open tabs. Measure that first.
 
-## What Recall does now
+## What Findhound does now
 
 - `palette.rs` starts the open-tabs check only after the index has loaded. The first search waits for it, for at most 1.5 s (`live.rs`). So does any search when the last check is over 10 s old.
 - `missing.rs` walks the Claude Code folder and checks Codex files on every load, and its marks change scores.
@@ -50,18 +50,18 @@ So about 2 ms for a rare word. With today's scoring added (4.4 ms median, 10.4 m
 ## Alternatives
 
 - **Keep the engine running.** This also removes process start. Alone, it holds today's 822 MB and still loads after a restart. Mapped pages are [freed under pressure, while ordinary memory is compressed](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/doc/vm/pageout_scan.md).
-- **SQLite FTS5.** It stays in step with the store. Its trigram search [needs three characters](https://sqlite.org/fts5.html), and Recall's scoring is still needed.
+- **SQLite FTS5.** It stays in step with the store. Its trigram search [needs three characters](https://sqlite.org/fts5.html), and Findhound's scoring is still needed.
 
 ## Strongest evidence against
 
 - Mapping moves the cost to the first search. A common word reads most of the text, which could take a second after a restart.
 - On one Apple Silicon Mac, mapping was [1.2 to 1.3 times faster than reading](https://himanshuat.com/blogs/the-fault-policy-not-the-page-size) for files under a third of memory, but slower near full memory.
-- Database researchers [advise against mmap](https://www.pdl.cmu.edu/ftp/Database/p13-crotty.pdf), except perhaps for read-only data that fits in memory. Recall fits that.
+- Database researchers [advise against mmap](https://www.pdl.cmu.edu/ftp/Database/p13-crotty.pdf), except perhaps for read-only data that fits in memory. Findhound fits that.
 
 ## Checks to run on a Mac
 
-1. Time launch to first result with `RECALL_LIVE=0` and without.
-2. Write today's index to a flat file and time "recall", "r" and "research". Pass: 25 ms p95 when warm, 150 ms after a restart, and identical results in identical order.
+1. Time launch to first result with `FINDHOUND_LIVE=0` and without.
+2. Write today's index to a flat file and time a six-letter word, "r" and "research". Pass: 25 ms p95 when warm, 150 ms after a restart, and identical results in identical order.
 3. Stop the writer at 100 random moments, then shorten and corrupt copies. Pass: no crash, and every bad file is found and rebuilt.
 
 ## Receipt

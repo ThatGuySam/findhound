@@ -153,7 +153,7 @@ final class Engine: @unchecked Sendable {
 
     /// The packaged app has the finder beside it. Development builds use the checkout.
     static var finder: URL {
-        if let path = ProcessInfo.processInfo.environment["RECALL_FINDER"] {
+        if let path = ProcessInfo.processInfo.environment["FINDHOUND_FINDER"] {
             return URL(fileURLWithPath: path)
         }
         let here = Bundle.main.executableURL?.resolvingSymlinksInPath()
@@ -162,11 +162,15 @@ final class Engine: @unchecked Sendable {
         {
             return beside
         }
-        return support.appendingPathComponent("Recall/target/release/finder")
+        let new = home.appendingPathComponent("findhound/target/release/finder")
+        // Where the checkout was before the new name.
+        let old = support.appendingPathComponent("Recall/target/release/finder")
+        let files = FileManager.default
+        return files.fileExists(atPath: old.path) && !files.fileExists(atPath: new.path) ? old : new
     }
 
-    static var support: URL {
-        let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
-        return URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support")
+    static var home: URL {
+        URL(fileURLWithPath: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory())
     }
+    static var support: URL { home.appendingPathComponent("Library/Application Support") }
 }

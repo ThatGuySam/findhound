@@ -22,8 +22,10 @@ CHECKOUT = Path(__file__).resolve().parent / "local"
 
 def home():
     """Keep in step with home() in src/store.rs."""
-    if os.environ.get("RECALL_HOME"):
-        return Path(os.environ["RECALL_HOME"])
+    # A schedule from before the new name still passes the second one.
+    for key in ("FINDHOUND_HOME", "RECALL_HOME"):
+        if os.environ.get(key):
+            return Path(os.environ[key])
     if sys.platform == "darwin":
         data = Path.home() / "Library/Application Support"
         old, new = data / "Recall/local", data / "Findhound"
