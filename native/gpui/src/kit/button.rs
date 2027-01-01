@@ -46,6 +46,8 @@ pub struct Button {
     open: bool,
     corners: Option<Corners<Pixels>>,
     borders: Option<Edges<Pixels>>,
+    tight: bool,
+    ringless: bool,
     focus: Option<FocusHandle>,
     click: Option<Click>,
 }
@@ -65,6 +67,8 @@ pub fn button(id: impl Into<ElementId>) -> Button {
         open: false,
         corners: None,
         borders: None,
+        tight: false,
+        ringless: false,
         focus: None,
         click: None,
     }
@@ -114,6 +118,29 @@ impl Button {
     pub fn joined(mut self, corners: Corners<Pixels>, borders: Edges<Pixels>) -> Self {
         self.corners = Some(corners);
         self.borders = Some(borders);
+        self
+    }
+    /// Less room at the sides and around the icon, as in a pagination.
+    pub fn tight(mut self) -> Self {
+        self.tight = true;
+        self
+    }
+    /// The group's size. An icon button stays one.
+    pub(super) fn size_in_group(mut self, size: ButtonSize) -> Self {
+        use ButtonSize::*;
+        let icon = matches!(self.size, IconXs | IconSm | Icon | IconLg);
+        self.size = match size {
+            Xs | IconXs if icon => IconXs,
+            Sm | IconSm if icon => IconSm,
+            Default | Icon if icon => Icon,
+            Lg | IconLg if icon => IconLg,
+            size => size,
+        };
+        self
+    }
+    /// Leave the focus ring to a group, which draws it above the buttons beside it.
+    pub(super) fn ringless(mut self) -> Self {
+        self.ringless = true;
         self
     }
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
@@ -269,7 +296,10 @@ impl RenderOnce for Button {
         let t = cx.theme().clone();
         let link = self.variant == ButtonVariant::Link;
         let skin = skin(&t, self.variant, now.over || self.open, now.down);
-        let (height, wide, tight, gap, glyph) = metrics(&t, self.size);
+        let (height, mut wide, mut tight, mut gap, glyph) = metrics(&t, self.size);
+        if self.tight {
+            (wide, tight, gap) = t.pick((8., 8., 3.), (10., 10., 4.));
+        }
         let square = wide == 0.;
         let text = match self.size {
             ButtonSize::Xs => t.text.xs,
@@ -324,7 +354,7 @@ impl RenderOnce for Button {
             .bg(background)
             .border(line)
             .shadow(skin.shadow);
-        if amount > 0. {
+        if amount > 0. && !self.ringless {
             shape = shape.ring(ring_color, ring_width);
         }
         if let Some(borders) = self.borders {

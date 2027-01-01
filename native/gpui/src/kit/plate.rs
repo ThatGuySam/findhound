@@ -4,8 +4,8 @@
 //! a plate traces that curve itself. In the shadcn look it is a plain rounded box, as in CSS.
 use super::theme::{Shadow, Themed, clear};
 use gpui::{
-    App, BorderStyle, Bounds, BoxShadow, Corners, Edges, Hsla, IntoElement, PathBuilder, Pixels,
-    Point, RenderOnce, Styled, Window, canvas, point, px, quad, size,
+    App, BorderStyle, Bounds, BoxShadow, ContentMask, Corners, Edges, Hsla, IntoElement,
+    PathBuilder, Pixels, Point, RenderOnce, Styled, Window, canvas, point, px, quad, size,
 };
 
 /// Fills its parent, which must be `relative()`. Make it the first child.
@@ -85,6 +85,13 @@ impl RenderOnce for Plate {
 }
 
 impl Plate {
+    /// Draw it from a canvas, where the place is only known after layout.
+    pub fn paint_at(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+        let theme = cx.theme();
+        let shadow = theme.shadow(self.shadow);
+        self.paint(bounds, &shadow, theme.swift(), window);
+    }
+
     fn paint(
         &self,
         bounds: Bounds<Pixels>,
@@ -117,7 +124,20 @@ impl Plate {
                 BorderStyle::Solid,
             ));
         }
-        let whole = self.width == Edges::all(px(1.));
+        // The sides where a joined control leaves out its border have square corners.
+        let (none, one) = (px(0.), px(1.));
+        let open = |side: Pixels, a: Pixels, b: Pixels| side == none && a == none && b == none;
+        let w = &self.width;
+        let gone = Edges {
+            top: open(w.top, radius.top_left, radius.top_right),
+            right: open(w.right, radius.top_right, radius.bottom_right),
+            bottom: open(w.bottom, radius.bottom_left, radius.bottom_right),
+            left: open(w.left, radius.top_left, radius.bottom_left),
+        };
+        let whole = (w.top == one || gone.top)
+            && (w.right == one || gone.right)
+            && (w.bottom == one || gone.bottom)
+            && (w.left == one || gone.left);
         // A full circle or capsule is the same in both looks.
         let round = radius == Corners::all(most);
         if smooth && whole && !round && !self.dashed && radius != Corners::all(px(0.)) {
@@ -130,9 +150,17 @@ impl Plate {
             if self.border.a > 0. {
                 let half = px(0.5);
                 let radius = radius.map(|r| (*r - half).max(px(0.)));
-                let path = continuous(PathBuilder::stroke(px(1.)), bounds.dilate(-half), radius);
+                // A missing side is drawn too, but outside of what can be seen.
+                let inset = |gone: bool| if gone { px(-2.) } else { half };
+                let line = Bounds::from_corners(
+                    bounds.origin + point(inset(gone.left), inset(gone.top)),
+                    bounds.bottom_right() - point(inset(gone.right), inset(gone.bottom)),
+                );
+                let path = continuous(PathBuilder::stroke(px(1.)), line, radius);
                 if let Ok(path) = path.build() {
-                    window.paint_path(path, self.border);
+                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                        window.paint_path(path, self.border)
+                    });
                 }
             }
             return;
