@@ -349,6 +349,12 @@ fn finish<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, move g: ui.Gro
         }
     }
     ring(mut v, k, t, v.scope_id(), MD)
+    v.end(move g)
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave).with(.Blur)) { move e =>
+        let next: Option<ChartSpot> = if e.kind is .Move { p.find(e.x, e.y) } else { .None }
+        if next == spot { .Pass } else { .Send(send(next)) }
+    }
+    // Keys belong to what was drawn last, so they wait for the whole chart.
     if n > 0 {
         let at: Option<u64> = if shown is .Some(s) { .Some(s.at) } else { .None }
         v.on_key(.Left, ui.Mods {}, send(.Some(p.spot((at ?? n).saturating_sub(1)))))
@@ -356,11 +362,6 @@ fn finish<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, move g: ui.Gro
         v.on_key(.Home, ui.Mods {}, send(.Some(p.spot(0))))
         v.on_key(.End, ui.Mods {}, send(.Some(p.spot(n - 1))))
         if at is .Some(_) { v.on_key(.Escape, ui.Mods {}, send(.None)) }
-    }
-    v.end(move g)
-    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave).with(.Blur)) { move e =>
-        let next: Option<ChartSpot> = if e.kind is .Move { p.find(e.x, e.y) } else { .None }
-        if next == spot { .Pass } else { .Send(send(next)) }
     }
 }
 fn said(category: str, keys: Vec<ChartKey>) -> str {
@@ -570,17 +571,26 @@ fn strips(top: Vec<Piece>, under: Vec<Piece>, end: f32, wash: Wash) -> Vec<ui.en
     }
     out
 }
-/// Draws the first part of a curve, by its length. A canvas has room for about 30 pieces.
-fn stroke<Msg>(mut v: ui.View<Msg>, key: str, line: Vec<Piece>, part: f32, width: f32, ink: ui.Color) {
+/// How much of each piece shows when `part` of the curve does: of its length, or of its width when it
+/// has a fill that comes in with it.
+fn drawn(line: Vec<Piece>, part: f32, filled: bool) -> Vec<f32> {
     let all: f32 = 0.0
-    for p in line { all += p.length() }
+    for p in line { all += if filled { p.d.x - p.a.x } else { p.length() } }
     let left = all * part
+    let out: Vec<f32> = []
+    for p in line {
+        let long = if filled { p.d.x - p.a.x } else { p.length() }
+        out.push(if left <= 0.0 { 0.0 } else if long <= left { 1.0 } else { left / long })
+        left -= long
+    }
+    out
+}
+/// A canvas has room for about 30 pieces.
+fn stroke<Msg>(mut v: ui.View<Msg>, key: str, line: Vec<Piece>, parts: Vec<f32>, width: f32, ink: ui.Color) {
     for start in 0..(line.len() + 29) / 30 {
         v.canvas_static("${key}.${start}", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
             for i in start*30..std.num.min(start * 30 + 30, line.len()) {
-                let long = line[i].length()
-                if left > 0.0 && long > 0.0 { c.cubic_bezier(line[i].a, line[i].b, line[i].c, line[i].d, ui.canvas.StrokeStyle { width, ink, s1: std.f32.min(1.0, left / long), caps: 1u32 }) }
-                left -= long
+                if parts[i] > 0.0 { c.cubic_bezier(line[i].a, line[i].b, line[i].c, line[i].d, ui.canvas.StrokeStyle { width, ink, s1: parts[i], caps: 1u32 }) }
             }
         }
     }
@@ -672,7 +682,7 @@ pub fn line_chart<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: s
             let fill = strips(curve, under, room.x + room.w * grow, Wash { t, ink, fade: line.fill == .Gradient, high, deep })
             v.stack("${d.series[s].key}.fill", ui.Box { h: .Fill }) { mut v => v.tris(fill) }
         }
-        stroke(mut v, d.series[s].key, curve, grow, if line.fill == .None { 2.0 } else { 1.0 }, ink)
+        stroke(mut v, d.series[s].key, curve, drawn(curve, grow, line.fill != .None), if line.fill == .None { 2.0 } else { 1.0 }, ink)
         curves.push(move curve)
         tops.push(move ys)
     }
