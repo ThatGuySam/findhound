@@ -52,12 +52,7 @@ impl Page {
                 let data = [
                     400, 300, 200, 300, 200, 278, 189, 239, 300, 200, 278, 189, 349,
                 ];
-                let bars = data.map(|n| {
-                    div()
-                        .flex_1()
-                        .h(px(n as f32 * 0.3))
-                        .bg(t.color.chart[0])
-                });
+                let bars = data.map(|n| div().flex_1().h(px(n as f32 * 0.3)).bg(t.color.chart[0]));
                 div()
                     .child(
                         div()
@@ -115,7 +110,9 @@ impl Render for Page {
             .footer(|door, _, _| buttons(door, "Done"));
         let goal = self.goal(cx.entity());
         div()
-            .child(part("Drawer", cx).child(row([goal.into_any_element(), held.into_any_element()])))
+            .child(
+                part("Drawer", cx).child(row([goal.into_any_element(), held.into_any_element()])),
+            )
             .child(part("Sides", cx).child(row(sides)))
     }
 }

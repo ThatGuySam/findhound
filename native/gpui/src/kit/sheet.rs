@@ -79,17 +79,15 @@ pub(super) fn edge_panel(
         back
     };
     let measure = canvas(
-        move |bounds, _, cx| {
+        move |bounds, window, cx| {
             let now = if edge.upright() {
                 bounds.size.width
             } else {
                 bounds.size.height
             };
             if *length.read(cx) != now {
-                length.update(cx, |length, cx| {
-                    *length = now;
-                    cx.notify()
-                })
+                length.update(cx, |length, _| *length = now);
+                window.request_animation_frame()
             }
         },
         |_, _, _, _| (),
@@ -245,15 +243,7 @@ impl RenderOnce for Sheet {
             .border(t.color.border)
             .shadow(Shadow::Lg);
         let none = px(0.);
-        let (panel, _) = edge_panel(
-            &o.id,
-            self.edge,
-            surface,
-            none,
-            |n| n * out,
-            window,
-            cx,
-        );
+        let (panel, _) = edge_panel(&o.id, self.edge, surface, none, |n| n * out, window, cx);
         let heading = (!self.bare)
             .then(|| heading(o.title.clone(), o.description.clone(), 6., false, cx))
             .flatten();
