@@ -45,8 +45,8 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
             let font = recall.swift.title()
             let short = recall.look.cut(mut v, text, font, 340.0)
             recall.swift.marked(mut v, t, "plain", text, [], font, t.primary)
-            recall.swift.marked(mut v, t, "marks", text, [mark(2, 5), mark(8, 18), mark(46, 56)], font, t.primary)
-            recall.swift.marked(mut v, t, "cut", short, [mark(8, 18), mark(46, 56)], font, t.primary)
+            recall.swift.marked(mut v, t, "marks", text, [mark(2, 5), mark(8, 18), mark(45, 55)], font, t.primary)
+            recall.swift.marked(mut v, t, "cut", short, [mark(8, 18), mark(45, 55)], font, t.primary)
             recall.swift.marked(mut v, t, "large", "Conference planning", [mark(0, 10)], ui.Font.sized(18.0, ui.FACE_REGULAR), t.primary)
         }
     }

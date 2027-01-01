@@ -1,16 +1,83 @@
-/// Gallery page: Panels.
+/// Gallery page: menus, tooltips, popovers, alerts and empty states.
 namespace recall.gallery.swift_panels
 
 @derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+pub enum Msg { Press, Open(u64, ui.Id), Close, Menu(recall.swift.MenuAct), Tip(recall.swift.TipAct) }
+pub struct State {
+    /// Which menu is open, and the one that was last.
+    open: Option<u64> = .None
+    last: u64 = 0
+    from: ui.Id = ui.NO_KEY
+    menu: recall.swift.Menu = recall.swift.Menu {}
+    tip: recall.swift.Tip = recall.swift.Tip {}
+    said: str = "Nothing picked yet"
+}
+fn menu_items(which: u64) -> Vec<recall.swift.Item> {
+    let out: Vec<recall.swift.Item> = []
+    if which == 0 {
+        out.push(recall.swift.Item { title: "Open in Codex", keys: "⌘1" })
+        out.push(recall.swift.Item { title: "Open on the web", keys: "⌘2" })
+        out.push(recall.swift.Item { title: "Resume in the terminal", keys: "⌘3" })
+        out.push(recall.swift.Item { title: "Show in Finder", keys: "⌘4" })
+    } else if which == 1 {
+        out.push(recall.swift.Item { title: "Recent searches", kind: .Header })
+        out.push(recall.swift.Item { title: "conference" })
+        out.push(recall.swift.Item { title: "travel receipts" })
+        out.push(recall.swift.Item { title: "venue shortlist" })
+    } else {
+        let more: Vec<recall.swift.Item> = []
+        more.push(recall.swift.Item { title: "Codex" })
+        more.push(recall.swift.Item { title: "Terminal", on: true })
+        more.push(recall.swift.Item { kind: .Line })
+        more.push(recall.swift.Item { title: "Other app…" })
+        out.push(recall.swift.Item { title: "Open", symbol: "arrow.up.forward.app", keys: "⌘O" })
+        out.push(recall.swift.Item { title: "Open with", symbol: "square.grid.2x2", more })
+        out.push(recall.swift.Item { kind: .Line })
+        out.push(recall.swift.Item { title: "Sort by", kind: .Header })
+        out.push(recall.swift.Item { title: "Date", on: true })
+        out.push(recall.swift.Item { title: "Name" })
+        out.push(recall.swift.Item { kind: .Line })
+        out.push(recall.swift.Item { title: "Delete…", symbol: "trash", keys: "⌘⌫", off: true })
+    }
+    out
+}
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.swift.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.swift.detail(), t.primary)
+    recall.gallery.section(mut v, k, "Menus", s.said) { mut v =>
+        let id = v.scope_id().child("recent")
+        recall.swift.icon_button(mut v, k, t, "recent", "Recent searches", "clock.arrow.circlepath", t.secondary, .Open(1, id), s.open == .Some(1))
+        recall.swift.help(mut v, s.tip, id, "Recent searches  ⌘Y", |move a| .Tip(move a))
+        let gear = v.scope_id().child("settings")
+        recall.swift.icon_button(mut v, k, t, "settings", "Settings", "gearshape", t.secondary, .Press)
+        recall.swift.help(mut v, s.tip, gear, "Settings  ⌘,", |move a| .Tip(move a))
+        recall.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Open(0, v.scope_id().child("actions")), s.open == .Some(0))
+        recall.swift.bar_button(mut v, k, t, "all", "Everything", [], .Open(2, v.scope_id().child("all")), s.open == .Some(2))
+    }
+    v.row("nothing", ui.Box { h: .Fixed(240.0) }) { mut v =>
+        recall.swift.empty(mut v, t, "none", "magnifyingglass", "No results", "Nothing matches “conference”. Try fewer words.", { mut _v => })
+        recall.swift.empty(mut v, t, "failed", "exclamationmark.magnifyingglass", "Search isn’t available", "Findhound couldn’t reach its search engine.", { mut _v => })
+    }
 }
 /// Panels that lie above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = recall.swift.theme(k.dark)
+    recall.swift.menu(mut v, k, t, "menu", s.from, s.open is .Some(_), menu_items(s.last), s.menu, recall.look.Place { width: 0.0, height: 0.0, gap: 6.0, align: if s.last == 2 { .Start } else { .End } }, .Close, |act| .Menu(act))
+    recall.swift.tooltip(mut v, k, t, "tip", s.tip)
+}
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Press => { s.tip.hide() }
+        .Open(which, id) => { k.watch(id); s.tip.hide(); s.menu = recall.swift.Menu {}; s.open = .Some(which); s.last = which; s.from = id }
+        .Close => { s.open = .None; k.give_back(s.from, mut cmds) }
+        .Menu(act) => {
+            let items = menu_items(s.last)
+            if s.menu.on(mut k, items, act) is .Some((i, sub)) {
+                s.said = if sub is .Some(j) { "Picked ${items[i].more[j].title}" } else { "Picked ${items[i].title}" }
+                s.open = .None
+                k.give_back(s.from, mut cmds)
+            }
+        }
+        .Tip(act) => { s.tip.on(mut k, move act, mut cmds, |move a| .Tip(move a)) }
+    }
 }

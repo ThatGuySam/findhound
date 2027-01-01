@@ -68,6 +68,7 @@ pub enum Face { Symbol(str), Image(ui.ImageId) }
 
 /// A button that shows nothing but its content until the pointer is on it. `name` is for
 /// screen readers, and `open` keeps it lit while its menu is open.
+@inline
 pub fn quiet_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, name: str, box: ui.Box, move msg: Msg, open: bool, body: |mut ui.View<Msg>| -> ()) {
     let id = v.scope_id().child(key)
     v.stack(key, ui.Box { w: box.w, h: box.h }) { mut v =>
@@ -113,18 +114,20 @@ pub fn key_cap<Msg>(mut v: ui.View<Msg>, t: Theme, name: str, key: str) {
 }
 /// Something the keys do, with its keys. It can also be clicked.
 pub fn bar_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, keys: [str], move msg: Msg, open: bool = false) {
+    let lit = recall.look.glide(mut v, "${key}.lit", open || v.hover_within(v.scope_id().child(key)), 160.0, .Quick)
+    let on = t.on(recall.look.mix(t.window, t.control, lit))
     quiet_button(mut v, k, t, key, label, ui.Box { w: .Hug, h: .Fixed(28.0), gap: 4.0, pad: ui.Insets.xy(6.0, 0.0) }, move msg, open) { mut v =>
         v.row("label", ui.Box { w: .Hug, pad: ui.Insets { right: 3.0 } }) { mut v =>
             recall.look.words(mut v, "label", label, ui.Font.sized(12.0, ui.FACE_MEDIUM), t.quiet)
         }
-        for i in 0..keys.len() { key_cap(mut v, t, "key${i}", keys[i]) }
+        for i in 0..keys.len() { key_cap(mut v, on, "key${i}", keys[i]) }
     }
 }
 
 pub const BADGE: f32 = 16.0
 fn badge_font() -> ui.Font { ui.Font.sized(10.5, ui.FACE_SEMIBOLD) }
 /// How much room a badge takes.
-pub fn badge_width<Msg>(mut v: ui.View<Msg>, text: str) -> f32 { v.measure_text(text, badge_font()) + 22.0 }
+pub fn badge_width<Msg>(mut v: ui.View<Msg>, text: str) -> f32 { v.measure_text(text, badge_font()) + 23.0 }
 /// A short state in front of the details, such as Open in Codex. `ink` is green or orange.
 pub fn badge<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, symbol: str, ink: ui.Color) {
     // Towards black or white, so it stays readable in light and dark.
@@ -132,7 +135,7 @@ pub fn badge<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, symbol: st
     let back = v.style(ui.Style { bg: .Some(t.fade(ink, 0.15)), radius: 5.0, corners: .Squircle })
     let wide = badge_width(mut v, text)
     v.row(key, ui.Box { w: .Fixed(wide), h: .Fixed(BADGE), gap: 3.0, align: .Center, pad: ui.Insets.xy(5.0, 0.0), style: back }) { mut v =>
-        v.system_symbol("symbol", symbol, 9.0, 8.0, 3u8, .Color { color: front })
+        v.system_symbol("symbol", symbol, 10.0, 8.0, 3u8, .Color { color: front })
         v.decorative()
         recall.look.words(mut v, "text", text, badge_font(), front)
     }
@@ -171,7 +174,6 @@ pub fn app_icon<Msg>(mut v: ui.View<Msg>, key: str, image: ui.ImageId, missing: 
 pub fn marked<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, marks: [recall.item.Mark], font: ui.Font, ink: ui.Color) {
     let end = if text.ends_with("…") { text.len() - "…".len() } else { text.len() }
     let high = std.f32.round(font.effective_pt() * 1.2)
-    let back = v.style(ui.Style { bg: .Some(t.mark), radius: 3.5, corners: .Squircle })
     let wide = v.measure_text(text, font)
     v.stack(key, ui.Box { w: .Fixed(wide), h: .Fixed(high) }) { mut v =>
         for i in 0..marks.len() {
@@ -180,16 +182,25 @@ pub fn marked<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, marks: [r
             // The text is drawn in one piece, so its letters stand where they do without marks.
             let left = v.measure_text(text[0..marks[i].from], font)
             let right = v.measure_text(text[0..to], font)
-            mark(mut v, "mark${i}", ui.Rect { x: left - 1.5, y: 0.0 - 0.5, w: right - left + 3.0, h: high + 1.0 }, back)
+            // A canvas, because only that can stick out of the text.
+            v.canvas_static("mark${i}", ui.Size { w: 0.0, h: 0.0 }) { mut c => patch(mut c, ui.Rect { x: left - 1.5, y: 0.0 - 0.5, w: right - left + 3.0, h: high + 1.0 }, 3.5, t.mark) }
+            v.decorative()
         }
         recall.look.words(mut v, "text", text, font, ink)
     }
 }
-fn mark<Msg>(mut v: ui.View<Msg>, key: str, at: ui.Rect, look: ui.StyleId) {
-    v.row(key, ui.Box { w: .Fixed(0.0), h: .Fixed(0.0), pad: ui.Insets { left: at.x, top: at.y } }) { mut v =>
-        v.rect("back", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: look })
-        v.decorative()
-    }
+/// A filled box with round corners.
+fn patch(mut c: ui.canvas.Ctx, at: ui.Rect, r: f32, ink: ui.Color) {
+    let (right, bottom, middle) = (at.x + at.w, at.y + at.h, at.y + at.h / 2.0)
+    c.line(ui.canvas.Pt.new(at.x, middle), ui.canvas.Pt.new(right, middle), ui.canvas.StrokeStyle { width: at.h - 2.0 * r, ink })
+    c.line(ui.canvas.Pt.new(at.x + r, middle), ui.canvas.Pt.new(right - r, middle), ui.canvas.StrokeStyle { width: at.h, ink })
+    // Each corner is an arc as wide as its radius, so it fills the quarter.
+    let st = ui.canvas.StrokeStyle { width: r, ink }
+    let q: f32 = 1.5707964
+    c.arc(ui.canvas.Pt.new(right - r, bottom - r), r / 2.0, 0.0, q, st)
+    c.arc(ui.canvas.Pt.new(at.x + r, bottom - r), r / 2.0, q, 2.0 * q, st)
+    c.arc(ui.canvas.Pt.new(at.x + r, at.y + r), r / 2.0, 2.0 * q, 3.0 * q, st)
+    c.arc(ui.canvas.Pt.new(right - r, at.y + r), r / 2.0, 3.0 * q, 4.0 * q, st)
 }
 
 /// The name of a group of results.

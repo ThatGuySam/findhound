@@ -1,0 +1,320 @@
+/// What lies above the window: menus, tooltips, popovers and alerts. And what fills an empty one.
+/// Draw the floating ones at the end of the window's root.
+namespace recall.swift
+
+/// The color of menus and popovers.
+pub fn Theme.panel(t: Theme) -> Theme { t.on(recall.look.rgb(if t.dark { 0x303030u32 } else { 0xf0f0f0u32 })) }
+fn panel_style(t: Theme, radius: f32) -> ui.Style {
+    ui.Style {
+        overlay: true, blocks_input: false, bg: .Some(t.window), radius, corners: .Squircle
+        border_w: 0.5, border: .Some(t.fade(recall.look.rgb(if t.dark { 0xffffffu32 } else { 0x000000u32 }), if t.dark { 0.2 } else { 0.18 }))
+        shadow_blur: 18.0, shadow_dy: 8.0, shadow_alpha: recall.look.black(if t.dark { 0.45 } else { 0.22 })
+    }
+}
+
+// Menus
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Action, Header, Line }
+pub struct Item {
+    title: str = ""
+    kind: Kind = .Action
+    /// An SF Symbol in front of the title.
+    symbol: str = ""
+    image: ui.ImageId = ui.ImageId.none()
+    /// Its shortcut, as shown at the right. One such as ⌘1 also works while the menu is open.
+    keys: str = ""
+    /// Has a check mark.
+    on: bool = false
+    off: bool = false
+    /// The items of its submenu.
+    more: Vec<Item> = []
+}
+fn Item.live(item: Item) -> bool { item.kind is .Action && !item.off }
+
+/// Which item of an open menu is lit. Keep it next to what says that the menu is open, and
+/// start with a new one each time it opens.
+pub struct Menu {
+    at: Option<u64> = .None
+    /// The lit item of the open submenu.
+    sub: Option<u64> = .None
+    typed: str = ""
+    typed_ns: u64 = 0
+}
+/// The menu is at the first place, its submenu at the second.
+@derive(Copy, Eq, Show)
+pub enum MenuAct {
+    /// The pointer is on an item. Its control, in case it has a submenu.
+    Point(u64, ui.Id)
+    PointSub(u64)
+    Away
+    Pick(u64)
+    PickSub(u64)
+    Step(bool)
+    Edge(bool)
+    /// Return, or Right with the lit item's control.
+    Enter(ui.Id)
+    Into(ui.Id)
+    Back
+    Type(u32, u64)
+}
+fn step(items: [Item], from: Option<u64>, down: bool) -> Option<u64> {
+    let n = items.len()
+    let i = from ?? (if down { n - 1 } else { 0u64 })
+    for _ in 0..n {
+        i = if down { (i + 1) % n } else { (i + n - 1) % n }
+        if items[i].live() { return .Some(i) }
+    }
+    .None
+}
+/// Applies what happened. Returns the picked item and, if it was in a submenu, the one in there.
+pub fn Menu.on(mut m: Menu, mut k: recall.look.Kit, items: [Item], act: MenuAct) -> Option<(u64, Option<u64>)> {
+    if items.len() == 0 { return .None }
+    let inside = m.sub is .Some(_)
+    let list: [Item] = if inside { items[m.at ?? 0].more } else { items }
+    let lit = if inside { m.sub } else { m.at }
+    match act {
+        .Point(i, id) => {
+            if items[i].more.len() > 0 { k.watch(id) }
+            m.at = if items[i].live() { .Some(i) } else { .None }
+            m.sub = .None
+        }
+        .PointSub(i) => { m.sub = if list[i].live() { .Some(i) } else { .None } }
+        .Away => { if !inside { m.at = .None } }
+        .Pick(i) => { if items[i].live() && items[i].more.len() == 0 { return .Some((i, .None)) } }
+        .PickSub(i) => { if m.at is .Some(at) && items[at].more[i].live() { return .Some((at, .Some(i))) } }
+        .Step(down) => light(mut m, inside, step(list, lit, down))
+        .Edge(last) => light(mut m, inside, step(list, .None, !last))
+        .Enter(id) => {
+            let .Some(i) = lit else { return .None }
+            if inside { return .Some((m.at ?? 0, .Some(i))) }
+            if items[i].more.len() == 0 { return .Some((i, .None)) }
+            k.watch(id)
+            m.sub = step(items[i].more, .None, true)
+        }
+        .Into(id) => {
+            if !inside && lit is .Some(i) && items[i].more.len() > 0 { k.watch(id); m.sub = step(items[i].more, .None, true) }
+        }
+        .Back => { m.sub = .None }
+        .Type(ch, now) => {
+            // Letters typed soon after each other belong to one word.
+            let text = if now - m.typed_ns < 1000000000 { m.typed.clone() } else { "" }
+            std.text.push_scalar(mut text, ch)
+            m.typed_ns = now
+            for i in 0..list.len() {
+                if list[i].live() && starts(list[i].title, text) { light(mut m, inside, .Some(i)); break }
+            }
+            m.typed = move text
+        }
+    }
+    .None
+}
+fn light(mut m: Menu, inside: bool, i: Option<u64>) { if inside { m.sub = i } else { m.at = i } }
+fn starts(title: str, text: str) -> bool {
+    if text.len() > title.len() { return false }
+    for i in 0..text.len() { if std.text.ascii_lower(title.byte(i)) != std.text.ascii_lower(text.byte(i)) { return false } }
+    true
+}
+
+const ITEM: f32 = 24.0
+const RULE: f32 = 11.0
+const PAD: f32 = 5.0
+fn menu_font() -> ui.Font { ui.Font.sized(13.0, ui.FACE_REGULAR) }
+fn heading_font() -> ui.Font { ui.Font.sized(11.0, ui.FACE_SEMIBOLD) }
+/// Where titles start, after check marks and pictures.
+fn lead(items: [Item]) -> (f32, f32) {
+    let (marks, faces): (f32, f32) = (9.0, 0.0)
+    for item in items {
+        if item.on { marks = 20.0 }
+        if !item.symbol.is_empty() || !item.image.is_none() { faces = 24.0 }
+    }
+    (marks, faces)
+}
+/// The size of a menu with these items.
+pub fn menu_size<Msg>(mut v: ui.View<Msg>, items: [Item]) -> ui.Size {
+    let (marks, faces) = lead(items)
+    let (w, h): (f32, f32) = (0.0, 2.0 * PAD)
+    for item in items {
+        let wide = match item.kind {
+            .Action => marks + faces + v.measure_text(item.title, menu_font()) + (if item.keys.is_empty() { 0.0 } else { 24.0 + v.measure_text(item.keys, menu_font()) }) + (if item.more.len() > 0 { 24.0 } else { 0.0 })
+            .Header => 9.0 + v.measure_text(item.title, heading_font())
+            .Line => 0.0
+        }
+        w = std.f32.max(w, wide)
+        h += if item.kind is .Line { RULE } else { ITEM }
+    }
+    ui.Size { w: std.f32.ceil(w) + 10.0 + 2.0 * PAD, h }
+}
+/// A menu that opened from the control `from`. `open` has to call `k.watch(from)` when it
+/// becomes true. Apply what `send` gets with `Menu.on`. Width and height in `place` are ignored.
+///
+/// It appears at once and fades out, like those of macOS. The arrow keys, Home, End, Return and
+/// Escape work, and typing goes to the item that starts with it.
+pub fn menu<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, items: [Item], m: Menu, place: recall.look.Place, move close: Msg, send: |MenuAct| -> Msg) {
+    if items.len() == 0 { return }
+    let size = menu_size(mut v, items)
+    let shape = recall.look.Place { width: size.w, height: size.h, ms: 0.0, from: 1.0, slide: 0.0, ..place }
+    let lit = v.scope_id().child(key).child("place").child("panel").child("menu").child("item${m.at ?? 0}")
+    recall.look.float(mut v, k, key, from, open, shape, .Some(move close)) { mut v =>
+        if open {
+            v.key(.Down, ui.Mods {}, send(.Step(true)))
+            v.key(.Up, ui.Mods {}, send(.Step(false)))
+            v.key(.Home, ui.Mods {}, send(.Edge(false)))
+            v.key(.End, ui.Mods {}, send(.Edge(true)))
+            v.key(.Enter, ui.Mods {}, send(.Enter(lit)))
+            v.key(.Space, ui.Mods {}, send(.Enter(lit)))
+            v.key(.Right, ui.Mods {}, send(.Into(lit)))
+            v.key(.Left, ui.Mods {}, send(.Back))
+            for ch in 48u32..123u32 {
+                if ch < 58 || ch >= 97 { v.key(.Char { ch }, ui.Mods {}, send(.Type(ch, v.now_ns))) }
+            }
+            for i in 0..items.len() {
+                let data = std.bytes.of_str(items[i].keys)
+                // The sign for Command takes three bytes.
+                if data.len() == 4 && items[i].keys.starts_with("⌘") && items[i].live() { v.key(.Char { ch: std.text.ascii_lower(data[3]).to_u32() }, ui.Mods { cmd: true }, send(.Pick(i))) }
+            }
+        }
+        sheet(mut v, t, items, m.at, size.w, open, send, false)
+    }
+    let sub = open && m.sub is .Some(_)
+    for i in 0..items.len() {
+        // Each keeps its place while it fades, so each has its own panel.
+        if items[i].more.len() == 0 { continue }
+        let inner = menu_size(mut v, items[i].more)
+        let row = v.scope_id().child(key).child("place").child("panel").child("menu").child("item${i}")
+        let on = open && m.at == .Some(i)
+        let beside = recall.look.Place { side: .Right, gap: 0.0 - 2.0, width: inner.w, height: inner.h, shift: 0.0 - PAD, ms: 0.0, from: 1.0, slide: 0.0 }
+        recall.look.float(mut v, k, "${key}.more${i}", row, on, beside, .None) { mut v => sheet(mut v, t, items[i].more, if sub { m.sub } else { .None }, inner.w, on, send, true) }
+    }
+}
+fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wide: f32, open: bool, send: |MenuAct| -> Msg, inner: bool) {
+    let t = t.panel()
+    let (marks, faces) = lead(items)
+    let card = v.style(panel_style(t, 10.0))
+    let lit = v.style(ui.Style { bg: .Some(t.accent), radius: 6.0, corners: .Squircle, overlay: true, blocks_input: false })
+    let rule = v.style(ui.Style { bg: .Some(t.line), overlay: true, blocks_input: false })
+    v.col("menu", ui.Box { pad: ui.Insets.all(PAD), style: card }) { mut v =>
+        for i in 0..items.len() {
+            let item = items[i]
+            if item.kind is .Line {
+                v.col("item${i}", ui.Box { h: .Fixed(RULE), justify: .Center, pad: ui.Insets.xy(9.0, 0.0) }) { mut v => v.rect("line", ui.Box { h: .Fixed(1.0), style: rule }) }
+                v.decorative()
+                continue
+            }
+            if item.kind is .Header {
+                v.row("item${i}", ui.Box { h: .Fixed(ITEM), align: .Center, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
+                    recall.look.words(mut v, "title", item.title, heading_font(), t.secondary)
+                    v.describe_heading()
+                }
+                continue
+            }
+            let id = v.scope_id().child("item${i}")
+            let on = at == .Some(i)
+            let white = recall.look.rgb(0xffffffu32)
+            let ink = if on { white } else if item.off { t.tertiary } else { t.primary }
+            let soft = if on { white } else if item.off { t.tertiary } else { t.secondary }
+            v.row("item${i}", ui.Box { h: .Fixed(ITEM), align: .Center, style: if on { lit } else { ui.StyleId.none() } }) { mut v =>
+                v.describe_label(item.title)
+                v.describe((if item.off { ui.DISABLED } else { 0u8 }) | (if item.on { ui.CHECKED } else { 0u8 }) | (if on { ui.SELECTED } else { 0u8 }), item.keys)
+                if open && item.live() { v.on_click(send(if inner { .PickSub(i) } else { .Pick(i) })) }
+                v.row("mark", ui.Box { w: .Fixed(marks), align: .Center, pad: ui.Insets { left: 5.0 } }) { mut v =>
+                    v.decorative()
+                    if item.on { v.system_symbol("check", "checkmark", 12.0, 10.0, 3u8, .Color { color: ink }) }
+                }
+                if faces > 0.0 {
+                    v.row("face", ui.Box { w: .Fixed(faces), align: .Center }) { mut v =>
+                        v.decorative()
+                        if !item.image.is_none() { v.image("image", ui.Size { w: 18.0, h: 18.0 }, item.image) } else if !item.symbol.is_empty() { v.system_symbol("symbol", item.symbol, 18.0, 13.0, 0u8, .Color { color: ink }) }
+                    }
+                }
+                recall.look.words(mut v, "title", item.title, menu_font(), ink)
+                v.decorative()
+                v.space()
+                v.row("end", ui.Box { w: .Hug, align: .Center, pad: ui.Insets { right: 10.0 } }) { mut v =>
+                    v.decorative()
+                    if item.more.len() > 0 { v.system_symbol("arrow", "chevron.right", 10.0, 10.0, 2u8, .Color { color: ink }) } else { recall.look.words(mut v, "keys", item.keys, menu_font(), soft) }
+                }
+            }
+            if open && !on {
+                v.on_input_masked(ui.InputMask.of(.Move)) { move _e => .Send(send(if inner { .PointSub(i) } else { .Point(i, id) })) }
+            }
+        }
+    }
+    if open && at is .Some(_) {
+        v.on_input_masked(ui.InputMask.of(.Leave)) { move _e => .Send(send(.Away)) }
+    }
+}
+
+// Tooltips
+
+/// Which control shows its tooltip. Keep one for the whole window.
+pub struct Tip {
+    /// The control under the pointer, and the one that had the last tooltip.
+    id: ui.Id = ui.NO_KEY
+    from: ui.Id = ui.NO_KEY
+    text: str = ""
+    shown: bool = false
+    /// The last one went away just now.
+    warm: bool = false
+}
+@derive(Eq, Show)
+pub enum TipAct { Enter(ui.Id, str), Leave(ui.Id), Show(ui.Id), Cool }
+/// Gives the control before it a tooltip. Also hide it when the control is pressed, with Tip.hide.
+pub fn help<Msg>(mut v: ui.View<Msg>, tip: Tip, id: ui.Id, text: str, send: |move TipAct| -> Msg) {
+    let here = tip.id == id
+    v.on_input_masked(ui.InputMask.of(if here { .Leave } else { .Move })) { move _e => .Send(send(if here { .Leave(id) } else { .Enter(id, text.clone()) })) }
+}
+pub fn Tip.hide(mut tip: Tip) { tip.shown = false }
+/// It comes after 250 ms, or at once when the last one just went away.
+pub fn Tip.on<Msg>(mut tip: Tip, mut k: recall.look.Kit, move act: TipAct, mut cmds: ui.Cmds<Msg>, wrap: |move TipAct| -> Msg) {
+    match move act {
+        .Enter(id, text) => {
+            k.watch(id)
+            tip.shown = tip.warm
+            tip.id = id
+            tip.from = id
+            tip.text = move text
+            cmds.after(std.time.millis(250), wrap(.Show(id)))
+        }
+        .Leave(id) => {
+            if tip.id != id { return }
+            tip.warm = tip.shown
+            tip.shown = false
+            tip.id = ui.NO_KEY
+            cmds.after(std.time.millis(300), wrap(.Cool))
+        }
+        .Show(id) => { if tip.id == id { tip.shown = true } }
+        .Cool => { tip.warm = false }
+    }
+}
+pub fn tooltip<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, tip: Tip) {
+    if tip.text.is_empty() { return }
+    let t = t.panel()
+    let font = ui.Font.sized(11.0, ui.FACE_REGULAR)
+    let wide = std.f32.ceil(v.measure_text(tip.text, font)) + 14.0
+    // The last one stays where it was while it fades.
+    let place = recall.look.Place { align: .Center, gap: 6.0, width: wide, height: 20.0, ms: 0.0, from: 1.0, slide: 0.0 }
+    recall.look.float(mut v, k, key, tip.from, tip.shown, place, .None) { mut v =>
+        let look = v.style(ui.Style { shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: recall.look.black(0.16), ..panel_style(t, 5.0) })
+        v.row("tip", ui.Box { h: .Fixed(20.0), align: .Center, justify: .Center, style: look }) { mut v =>
+            v.decorative()
+            recall.look.words(mut v, "text", tip.text, font, t.primary)
+        }
+    }
+}
+
+// Nothing to show
+
+/// Fills a place that is empty or failed to load. `body` draws buttons below the text.
+pub fn empty<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, symbol: str, title: str, text: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.system_symbol("symbol", symbol, 48.0, 36.0, 1u8, .Color { color: t.tertiary })
+        v.decorative()
+        v.spacer("above", .Fixed(1.0), .Fixed(20.0))
+        recall.look.words(mut v, "title", title, ui.Font.sized(17.0, ui.FACE_BOLD), t.secondary)
+        v.describe_heading()
+        v.spacer("between", .Fixed(1.0), .Fixed(5.0))
+        if !text.is_empty() { recall.look.words(mut v, "text", text, ui.Font.sized(15.0, ui.FACE_REGULAR), t.secondary) }
+        v.row("actions", ui.Box { w: .Hug, gap: 8.0, pad: ui.Insets { top: 16.0 } }) { mut v => body(mut v) }
+    }
+}
