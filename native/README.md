@@ -290,6 +290,8 @@ history off, which keeps saved searches until you clear them. The palette proces
 for the current results. The Blood client stays open on selection.
 
 Rune and GPUI preview and hand over as the Swift app does, by the rules in [preview.rs](preview.rs).
+Blood does too, and [preview.blood](blood/preview.blood), [prose.blood](blood/prose.blood) and
+[ask.blood](blood/ask.blood) repeat the rules in Blood.
 A click shows the passage, a second one or Return opens the result. ⌘P shows and closes the
 preview, and so does the right arrow at the end of the words and Escape. ⌘G and ⇧⌘G go
 through the matches, ⌘N starts a chat with the first app, and ⌘C copies text selected in the
