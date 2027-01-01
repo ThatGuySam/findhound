@@ -1,0 +1,96 @@
+/// The bars and rows of the main window.
+namespace recall.swift
+
+/// What a button of a row shows: an SF Symbol by name, or an uploaded image of 24 by 20.
+pub enum Face { Symbol(str), Image(ui.ImageId) }
+pub struct RowSpec {
+    /// The app the result comes from. A symbol takes its place when there is none.
+    image: ui.ImageId = ui.ImageId.none()
+    picked: bool = false
+    /// Off while the keyboard moves the list, so the row under a resting pointer doesn't light up.
+    pointing: bool = true
+    /// Off when a heading already says it.
+    date: bool = true
+    /// How wide the row is. Text is cut to fit.
+    width: f32
+    /// One for each action.
+    faces: Vec<Face> = []
+}
+/// Room for four buttons. It is always kept free, so a title never changes length.
+const BUTTONS: f32 = 4.0 * 30.0 + 3.0 * 2.0
+
+/// A result. `send` gets the number of the button that was pressed, or none for the row itself.
+/// Right after it, `v.on_input_masked` can open a menu on a right click.
+pub fn result<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, item: recall.item.Item, spec: RowSpec, send: |Option<u64>| -> Msg) {
+    let lit = spec.picked || spec.pointing && v.hover_within(v.scope_id().child(key))
+    let on = if spec.picked { t.on(t.picked) } else if lit { t.on(t.hover) } else { t }
+    let look = v.style(ui.Style { bg: if lit { .Some(on.window) } else { .None }, radius: CORNER, corners: .Squircle })
+    let missing = !item.missing.is_empty()
+    v.row(key, ui.Box { h: .Fixed(recall.item.ROW), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look }) { mut v =>
+        v.on_click(send(.None))
+        v.describe_label("${item.title}, ${item.source}")
+        v.describe(if spec.picked { ui.SELECTED } else { 0u8 }, item.missing)
+        if spec.image.is_none() { tile(mut v, on, "icon", source_symbol(item.source), missing) } else { app_icon(mut v, "icon", spec.image, missing) }
+        let room = spec.width - 20.0 - 28.0 - 24.0 - BUTTONS
+        v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
+            marked(mut v, on, "title", recall.look.cut(mut v, item.title, title(), room), item.marks, title(), if missing { on.secondary } else { on.primary })
+            details(mut v, on, item, room)
+        }
+        v.row("end", ui.Box { w: .Fixed(BUTTONS), h: .Fill, gap: 2.0, align: .Center, justify: .End }) { mut v =>
+            if lit {
+                for i in 0..item.actions.len() {
+                    match spec.faces[i] {
+                        .Symbol(name) => icon_button(mut v, k, on, "action${i}", item.says(i), name, on.secondary, send(.Some(i)))
+                        .Image(image) => image_button(mut v, k, on, "action${i}", item.says(i), image, send(.Some(i)))
+                    }
+                }
+            } else if spec.date && !item.age.is_empty() { recall.look.words(mut v, "when", recall.item.when(item.age), detail(), on.quiet) }
+        }
+    }
+}
+/// As tall as a badge, so titles sit at the same height with and without one.
+fn details<Msg>(mut v: ui.View<Msg>, t: Theme, item: recall.item.Item, room: f32) {
+    v.row("details", ui.Box { h: .Fixed(BADGE), gap: 6.0, align: .Center }) { mut v =>
+        let left = room
+        if !item.open.is_empty() {
+            let text = "Open in ${item.open}"
+            left -= badge_width(mut v, text) + 6.0
+            badge(mut v, t, "open", text, "circle.fill", t.green)
+        }
+        if !item.missing.is_empty() && item.source != "Findhound" {
+            left -= badge_width(mut v, "File missing") + 6.0
+            badge(mut v, t, "missing", "File missing", "exclamationmark.triangle.fill", t.orange)
+        }
+        recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), detail(), left), detail(), t.quiet)
+    }
+}
+
+fn divider<Msg>(mut v: ui.View<Msg>, t: Theme) {
+    v.rect("line", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(t.line) }) })
+    v.decorative()
+}
+/// The top of the window, next to the window's own buttons. `body` draws the search field and
+/// then a row of icon buttons, 2 apart.
+@inline
+pub fn header_bar<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug }) { mut v =>
+        v.row("bar", ui.Box { h: .Fixed(52.0), gap: 10.0, align: .Center, pad: ui.Insets { left: 90.0, right: 12.0 } }) { mut v =>
+            v.system_symbol("glass", "magnifyingglass", 20.0, 16.0, 1u8, .Color { color: t.secondary })
+            v.decorative()
+            body(mut v)
+        }
+        divider(mut v, t)
+    }
+}
+/// The bottom of the window: how many results there are, and what the keys do as `bar_button`s.
+@inline
+pub fn footer_bar<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, count: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug }) { mut v =>
+        divider(mut v, t)
+        v.row("bar", ui.Box { h: .Fixed(40.0), gap: 14.0, align: .Center, pad: ui.Insets { left: 18.0, right: 10.0 } }) { mut v =>
+            recall.look.words(mut v, "count", count, ui.Font.sized(12.0, ui.FACE_REGULAR), t.quiet)
+            v.spacer("gap", .Fill, .Hug)
+            body(mut v)
+        }
+    }
+}

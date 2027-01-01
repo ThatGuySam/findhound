@@ -1,0 +1,179 @@
+namespace recall.gallery.swift_tests
+
+fn stage(page: str) -> recall.gallery.menus.Stage {
+    let t = recall.gallery.menus.Stage.new(page)
+    t.s.kit.look = .Swift
+    t.rest(0)
+    t
+}
+fn part(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
+fn panel(key: str) -> ui.Id { ui.key("root").child("page").child(key).child("place").child("panel") }
+fn focus(mut t: recall.gallery.menus.Stage, id: ui.Id) {
+    t.scene.input_with(mut t.s, ui.Input.Focus { id }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+}
+
+test "a menu is used with the keyboard alone, and gives focus back" {
+    let t = stage("swift_panels")
+    let open = part("Menus").child("all")
+    focus(mut t, open)
+    t.press(.Enter)
+    assert t.s.swift_panels.open == .Some(2) && t.s.swift_panels.menu.at is .None
+    t.press(.Down)
+    assert t.s.swift_panels.menu.at == .Some(0)
+    t.press(.Up)
+    // The last item is disabled, so this goes around to the one before it.
+    assert t.s.swift_panels.menu.at == .Some(5)
+    t.letter("d")
+    assert t.s.swift_panels.menu.at == .Some(4)
+    t.press(.Home)
+    t.press(.Down)
+    t.press(.Right)
+    assert t.s.swift_panels.menu.sub == .Some(0)
+    t.press(.Left)
+    assert t.s.swift_panels.menu.sub is .None && t.s.swift_panels.menu.at == .Some(1)
+    t.press(.Right)
+    t.press(.Down)
+    t.press(.Enter)
+    assert t.s.swift_panels.said == "Picked Terminal" && t.s.swift_panels.open is .None
+    t.rest(600)
+    assert t.scene.focused() == open
+}
+test "letters typed soon after each other are one word" {
+    let t = stage("swift_panels")
+    t.click(part("Menus").child("actions"))
+    t.letter("o")
+    t.letter("p")
+    t.letter("e")
+    assert t.s.swift_panels.menu.at == .Some(0)
+    t.rest(1200)
+    t.letter("r")
+    assert t.s.swift_panels.menu.at == .Some(2)
+    t.press(.Escape)
+    assert t.s.swift_panels.open is .None
+}
+test "the pointer opens a submenu and picks in it, and a disabled item does nothing" {
+    let t = stage("swift_panels")
+    t.click(part("Menus").child("all"))
+    let menu = panel("menu").child("menu")
+    t.click(menu.child("item7"))
+    assert t.s.swift_panels.open == .Some(2)
+    t.point(menu.child("item1"))
+    t.rest(100)
+    t.click(panel("menu.more1").child("menu").child("item3"))
+    assert t.s.swift_panels.said == "Picked Other app…"
+}
+test "a shortcut shown in an open menu works" {
+    let t = stage("swift_panels")
+    t.click(part("Menus").child("actions"))
+    t.scene.input_with(mut t.s, ui.Input.Key { key: .Char { ch: 50u32 }, mods: ui.Mods { cmd: true } }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+    assert t.s.swift_panels.said == "Picked Open on the web"
+}
+test "a right click opens a menu at the pointer" {
+    let t = stage("swift_panels")
+    let at = t.middle(part("Context menu, popover and alerts").child("area"))
+    recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+    let assert .Some(r) = t.scene.rect_of(panel("menu"))
+    assert t.s.swift_panels.open == .Some(3) && r.x == at.w && r.y == at.h
+}
+test "Return and Escape answer an alert, but Return never deletes" {
+    let t = stage("swift_panels")
+    let row = part("Context menu, popover and alerts")
+    t.click(row.child("ask"))
+    t.press(.Enter)
+    assert t.s.swift_panels.said == "Said yes" && !t.s.swift_panels.asks
+    t.rest(600)
+    t.click(row.child("delete"))
+    t.press(.Enter)
+    assert t.s.swift_panels.said != "Said no"
+    if t.s.swift_panels.asks { t.press(.Escape) }
+    assert t.s.swift_panels.said == "Said no" && !t.s.swift_panels.asks
+}
+test "a popover closes with Escape and gives focus back" {
+    let t = stage("swift_panels")
+    let open = part("Context menu, popover and alerts").child("popover")
+    t.click(open)
+    assert t.s.swift_panels.popover
+    t.press(.Escape)
+    assert !t.s.swift_panels.popover && t.scene.focused() == open
+}
+test "a tooltip waits 250 ms and goes when its control is pressed" {
+    let t = stage("swift_panels")
+    let gear = part("Menus").child("settings")
+    t.point(gear)
+    t.rest(200)
+    assert t.s.kit.tip.id == ui.NO_KEY
+    t.rest(100)
+    assert t.s.kit.tip.id == gear
+    t.click(gear)
+    t.rest(600)
+    assert t.s.kit.tip.id == ui.NO_KEY
+}
+test "a picker opens over its value and keeps what was picked" {
+    let t = stage("swift_controls")
+    let pick = part("Pickers and segments").child("appearance")
+    t.click(pick)
+    let assert .Some(value) = t.scene.rect_of(pick)
+    let assert .Some(item) = t.scene.rect_of(panel("menu").child("menu").child("item0"))
+    assert item.y + item.h / 2.0 == value.y + value.h / 2.0
+    t.press(.Down)
+    t.press(.Down)
+    t.press(.Enter)
+    assert t.s.swift_controls.picks[0] == 2
+    t.rest(600)
+    focus(mut t, pick)
+    t.press(.Down)
+    assert t.s.swift_controls.open == .Some(0) && t.s.swift_controls.menu.at == .Some(2)
+}
+test "arrow keys move through radio buttons, segments and sliders" {
+    let t = stage("swift_controls")
+    let radio = part("Checkboxes and radio buttons").child("radio")
+    focus(mut t, radio.child("i0"))
+    t.press(.Down)
+    assert t.s.swift_controls.radio == 1 && t.scene.focused() == radio.child("i1")
+    let range = part("Pickers and segments").child("range")
+    focus(mut t, range.child("i0"))
+    t.press(.Left)
+    assert t.s.swift_controls.segment == 2 && t.scene.focused() == range.child("i2")
+    focus(mut t, part("Sliders, progress and spinners").child("stops"))
+    t.press(.Right)
+    assert t.s.swift_controls.stop == 75.0
+    t.press(.Home)
+    assert t.s.swift_controls.stop == 0.0
+}
+test "a slider goes to where it is pressed" {
+    let t = stage("swift_controls")
+    t.click(part("Sliders, progress and spinners").child("level"))
+    assert t.s.swift_controls.level == 50.0
+}
+test "a switch turns, and nothing that is disabled can be pressed" {
+    let t = stage("swift_controls")
+    let row = part("Switches")
+    t.click(row.child("s1"))
+    assert t.s.swift_controls.switches[1]
+    t.click(row.child("s3"))
+    t.click(part("Push buttons").child("off"))
+    t.click(part("Pickers and segments").child("range-off").child("i0"))
+    assert t.s.swift_controls.presses == 0 && t.s.swift_controls.segment == 0
+}
+test "a row shows its buttons under the pointer, and they don't pick it" {
+    let t = stage("swift_kit")
+    let rows = part("Main window").child("window").child("rows")
+    let button = rows.child("row1").child("end").child("action1")
+    assert t.scene.rect_of(button) is .None
+    t.point(rows.child("row1"))
+    t.click(button)
+    assert t.s.swift_kit.said == "Show in Finder" && t.s.swift_kit.picked == 0
+    t.click(rows.child("row2"))
+    assert t.s.swift_kit.picked == 2
+}
+test "a menu stays open when its header is clicked, and closes with a click outside" {
+    let t = stage("swift_panels")
+    t.click(part("Menus").child("all"))
+    t.click(panel("menu").child("menu").child("item3"))
+    assert t.s.swift_panels.open == .Some(2)
+    t.click(part("Menus").child("recent"))
+    assert t.s.swift_panels.open is .None
+}
