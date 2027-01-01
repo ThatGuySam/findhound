@@ -257,20 +257,25 @@ pub fn hide_focus_ring<Msg>(mut scene: ui.Scene<Msg>) {
     skip_ornaments(mut scene)
 }
 /// Blood lets Tab stop at everything that can be clicked. What is marked as decorative, such as the
-/// space around a panel, is only for the pointer.
+/// space around a panel, is only for the pointer. The rows of a list with a `Roll` are for the arrows.
 fn skip_ornaments<Msg>(mut scene: ui.Scene<Msg>) {
-    for mark in scene.slab.v.decl.marks {
-        if !mark.decorative { continue }
-        let id = scene.slab.v.decl.id[mark.node.to_u64()]
-        for i in 0..scene.routing.displayed.tabs.len() {
-            if scene.routing.displayed.tabs[i].owner.key == id.bits { let _ = scene.routing.displayed.tabs.try_remove(i); break }
-        }
+    for mark in scene.slab.v.decl.marks { if mark.decorative { skip(mut scene, mark.node.to_u64()) } }
+    for i in 0..scene.slab.v.decl.len() {
+        if scene.slab.v.decl.parent[i] == ui.NO_NODE { continue }
+        let list = scene.slab.v.decl.parent[i].to_u64()
+        if scene.slab.v.decl.kind[list] is .Scroll && scene.slab.v.decl.style_of(list).focus_for != ui.NO_KEY { skip(mut scene, i) }
+    }
+}
+fn skip<Msg>(mut scene: ui.Scene<Msg>, node: u64) {
+    let id = scene.slab.v.decl.id[node]
+    for i in 0..scene.routing.displayed.tabs.len() {
+        if scene.routing.displayed.tabs[i].owner.key == id.bits { let _ = scene.routing.displayed.tabs.try_remove(i); return }
     }
 }
 
 /// Passes on what the `on` of a part asked for. Blood's own `cmds.scope` refuses messages with text in them.
 pub fn relay<Msg: std.Storable, Child: std.Storable>(mut cmds: ui.Cmds<Msg>, move child: ui.Cmds<Child>, wrap: |move Child| -> Msg) {
-    while child.pop() is .Some(effect) {
+    child.drain { move effect =>
         cmds.push(match move effect {
             .Send { msg } => .Send { msg: wrap(move msg) }
             .After { delay_ns, msg } => .After { delay_ns, msg: wrap(move msg) }
