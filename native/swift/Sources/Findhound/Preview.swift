@@ -373,10 +373,12 @@ private struct MessageView: View {
         .padding(.leading, 16)
         .padding(.trailing, 14)
         .padding(.vertical, 7)
-        .background(alignment: .leading) {
+        .background {
             if current {
-                Look.hover
-                Rectangle().fill(Color.accentColor).frame(width: 3)
+                ZStack(alignment: .leading) {
+                    Look.hover
+                    Rectangle().fill(Color.accentColor).frame(width: 3)
+                }
             }
         }
     }

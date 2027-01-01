@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Draws the window into a PNG without showing it: `Findhound --snap out.png`.
 /// RECALL_QUERY, RECALL_KEYS, RECALL_VIEW=settings and RECALL_LOOK=light set the scene.
+/// RECALL_PREVIEW previews that row, and RECALL_SIZE=1000x680 sets the size.
 @MainActor enum Snapshot {
     static func write(to path: String) {
         let env = ProcessInfo.processInfo.environment
@@ -11,9 +12,11 @@ import SwiftUI
         app.appearance = NSAppearance(named: env["RECALL_LOOK"] == "light" ? .aqua : .darkAqua)
         let model = Model(query: env["RECALL_QUERY"] ?? "")
         let page = env["RECALL_VIEW"] == "settings"
+        let sides = (env["RECALL_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
+        let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : NSSize(width: 760, height: 600)
         let window = page
             ? window(SettingsView(model: model), size: NSSize(width: 500, height: 640), tall: false)
-            : window(MainView(model: model), size: NSSize(width: 760, height: 600), tall: true)
+            : window(MainView(model: model), size: size, tall: true)
         let host = window.contentView!
         settle(0.4)
         if env["RECALL_SLOW"] == nil {

@@ -232,7 +232,7 @@ final class Model {
             let list = past.last { $0.number == number } ?? now
             // A click shows what it is about. A second one opens it, as Return does.
             if button == nil, list.hits.indices.contains(row), list.hits[row].readable,
-                NSApp.currentEvent?.clickCount ?? 1 < 2
+                Self.clicks < 2
             {
                 if number == now.number { picked = row }
                 return show(number: number, row: row, item: list.hits[row])
@@ -241,6 +241,12 @@ final class Model {
         case .thisDevice: thisDevice()
         case .nothing: break
         }
+    }
+
+    /// Only mouse events have a count. Asking any other kind, such as a key, throws.
+    private static var clicks: Int {
+        guard let event = NSApp?.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return 1 }
+        return event.clickCount
     }
 
     /// A click on Search this device only.
