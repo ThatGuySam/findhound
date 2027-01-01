@@ -28,6 +28,7 @@ pub struct Item {
     pub info: list::Info,
     key: String,
 }
+#[derive(Clone, Default)]
 pub struct Setting {
     pub kind: String,
     pub id: String,
@@ -336,7 +337,10 @@ impl Search {
     }
     pub fn can_complete(&self) -> bool {
         self.loading.is_none()
-            && self.hits.get(self.pos).and_then(|item| item.actions.first())
+            && self
+                .hits
+                .get(self.pos)
+                .and_then(|item| item.actions.first())
                 .is_some_and(|a| a == "Complete")
     }
 
@@ -639,7 +643,11 @@ impl Search {
         };
         if let Some(loading) = loading {
             let button = row == PLACEHOLDERS && loading.others;
-            return if button { Aim::ThisDevice } else { Aim::Nothing };
+            return if button {
+                Aim::ThisDevice
+            } else {
+                Aim::Nothing
+            };
         }
         let Some(item) = hits.get(row) else {
             return Aim::Nothing;
@@ -665,7 +673,11 @@ impl Search {
             0
         };
         // Show all lists what belongs to a project, section or device.
-        if item.actions.get(action).is_some_and(|a| a == "Show all" || a == "Complete") {
+        if item
+            .actions
+            .get(action)
+            .is_some_and(|a| a == "Show all" || a == "Complete")
+        {
             return self.search_reply(&format!("show:{number}/{row}"));
         }
         let stdin = self.process.stdin.as_mut().unwrap();
