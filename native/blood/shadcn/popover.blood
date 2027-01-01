@@ -1,0 +1,54 @@
+/// Tooltips, popovers and hover cards.
+namespace recall.shadcn
+
+@derive(Copy)
+pub struct TooltipSpec { side: recall.look.Side = .Above, align: ui.Align = .Center }
+/// Draw it at the end of the window's root. It shows while the pointer is on the control, or the
+/// keyboard. `keys` is a shortcut after the text, or empty.
+pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, of: ui.Id, text: str, keys: str = "", spec: TooltipSpec = TooltipSpec {}) {
+    let ink = font(12.0, ui.FACE_REGULAR)
+    let cap = font(12.0, ui.FACE_MEDIUM)
+    let cap_width = if keys.is_empty() { 0.0 } else { std.f32.max(20.0, recall.look.width(mut v, keys, cap) + 8.0) }
+    let width = std.f32.ceil(recall.look.width(mut v, text, ink)) + 25.0 + (if keys.is_empty() { 0.0 } else { cap_width + 8.0 })
+    // Radix keeps as much room as the arrow is high, though it sticks out only half of that.
+    let place = recall.look.Place { side: spec.side, align: spec.align, gap: 10.0, width, height: if keys.is_empty() { 28.0 } else { 32.0 } }
+    recall.look.float(mut v, k, "tip${of.bits}", of, k.tip.id == of, place, .None) { mut v =>
+        let at = k.anchor(of) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        let (side, x, y) = recall.look.settle(mut v, at, place)
+        let (w, h) = (place.width, place.height)
+        // `focus_for` is how the kit knows that this control has a tooltip.
+        let look = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(t.foreground), radius: MD, focus_for: of })
+        v.stack("tip", ui.Box { w: .Fixed(w), h: .Fixed(h), style: look }) { mut v =>
+            v.describe_label(text)
+            let (mx, my) = (std.f32.clamp(at.x + at.w / 2.0 - x, 9.0, w - 9.0), std.f32.clamp(at.y + at.h / 2.0 - y, 9.0, h - 9.0))
+    match side {
+            .Above => arrow(mut v, mx, h, 0.0, 1.0, t.foreground)
+            .Below => arrow(mut v, mx, 0.0, 0.0, -1.0, t.foreground)
+            .Right => arrow(mut v, 0.0, my, -1.0, 0.0, t.foreground)
+            .Left => arrow(mut v, w, my, 1.0, 0.0, t.foreground)
+        }
+            v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                v.decorative()
+                recall.look.words(mut v, "text", text, font(12.0, ui.FACE_REGULAR), t.background)
+                if !keys.is_empty() {
+                    let back = recall.look.over(t.foreground, t.background, if t.dark { 0.1 } else { 0.2 })
+                    let style = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(back), radius: SM })
+                    v.row("keys", ui.Box { w: .Fixed(cap_width), h: .Fixed(20.0), align: .Center, justify: .Center, style }) { mut v =>
+                        recall.look.words(mut v, "keys", keys, font(12.0, ui.FACE_MEDIUM), t.background)
+                    }
+                }
+            }
+        }
+    }
+}
+/// shadcn's arrow is a 10 wide square with corners of 2, which stands on one of them 2 inside the
+/// edge. This is what sticks out of it, pointing to (dx, dy). One shape can fade without seams, so
+/// its tip is a little lower instead of round.
+fn arrow<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, dx: f32, dy: f32, ink: ui.Color) {
+    let look = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.canvas_static_styled("arrow", ui.Size { w: 0.0, h: 0.0 }, look) { mut c =>
+        let (half, out): (f32, f32) = (5.07, 4.6)
+        c.tri_solid(ui.canvas.Pt.new(x - dy * half, y - dx * half), ui.canvas.Pt.new(x + dy * half, y + dx * half), ui.canvas.Pt.new(x + dx * out, y + dy * out), ink, 0u32)
+    }
+    v.decorative()
+}

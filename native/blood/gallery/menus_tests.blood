@@ -2,8 +2,8 @@ namespace recall.gallery.menus
 
 /// The page in a scene without a window.
 struct Stage { scene: ui.Scene<recall.gallery.Msg>, s: recall.gallery.State, now: u64 = 1000000000 }
-fn Stage.new() -> Stage {
-    let t = Stage { scene: ui.Scene.new<recall.gallery.Msg>(900.0, 900.0), s: recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: 4 } }
+fn Stage.new(page: str) -> Stage {
+    let t = Stage { scene: ui.Scene.new<recall.gallery.Msg>(900.0, 900.0), s: recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: recall.gallery.page_named(.Shadcn, page) } }
     t.rest(0)
     t
 }
@@ -43,7 +43,7 @@ fn body(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").
 fn panel(menu: str, key: str) -> ui.Id { ui.key("root").child("page").child(menu).child(key).child("place").child("panel").child("items") }
 
 test "a dropdown menu is used with the keyboard alone" {
-    let t = Stage.new()
+    let t = Stage.new("menus")
     let open = body("Dropdown and context menu").child("drop")
     t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
     t.rest(0)
@@ -66,7 +66,7 @@ test "a dropdown menu is used with the keyboard alone" {
     assert !t.s.menus.drop.open && t.scene.focused() == open && t.scene.focus_visible()
 }
 test "typing finds items, and the same letter again goes to the next one" {
-    let t = Stage.new()
+    let t = Stage.new("menus")
     t.click(body("Dropdown and context menu").child("drop"))
     t.rest(300)
     assert t.s.menus.drop.at == .None
@@ -80,7 +80,7 @@ test "typing finds items, and the same letter again goes to the next one" {
     assert t.s.menus.drop.at == .Some(8)
 }
 test "a right click opens the menu at the pointer, and a click chooses" {
-    let t = Stage.new()
+    let t = Stage.new("menus")
     let at = t.middle(body("Dropdown and context menu").child("area"))
     recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
     t.rest(300)
@@ -92,7 +92,7 @@ test "a right click opens the menu at the pointer, and a click chooses" {
     assert !t.s.menus.bookmarks && !t.s.menus.context.open
 }
 test "a submenu opens under the pointer after a moment and stays on the way to it" {
-    let t = Stage.new()
+    let t = Stage.new("menus")
     let at = t.middle(body("Dropdown and context menu").child("area"))
     recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
     t.rest(300)
