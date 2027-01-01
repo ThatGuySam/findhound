@@ -215,14 +215,8 @@ impl Model {
         }
         // A press without a pointer, as from a screen reader, is in the middle of its row.
         let y = self.pointer.unwrap_or_else(|| {
-            let mut top = search::list::INSET - self.search.offset;
-            for entry in &self.search.layout.entries {
-                if *entry == search::list::Entry::Row(row) {
-                    break;
-                }
-                top += entry.height();
-            }
-            top + search::list::ROW / 2.
+            let (top, height) = self.search.layout.place(row);
+            top + height / 2. - self.search.offset
         });
         self.search.press_at(y)
     }

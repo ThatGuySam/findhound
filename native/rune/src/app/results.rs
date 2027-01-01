@@ -44,11 +44,11 @@ impl Model {
                 ROW,
                 |s: &Model, i| match s.search.layout.entries[i] {
                     Entry::Header(name) => name.into(),
-                    Entry::Row(i) => format!("hit{i}").into(),
+                    Entry::Row(i) | Entry::Tall(i) => format!("hit{i}").into(),
                 },
                 move |s: &Model, i| match s.search.layout.entries[i] {
                     Entry::Header(name) => heading(name, &t),
-                    Entry::Row(i) => s.row(i, grouped, &t),
+                    Entry::Row(i) | Entry::Tall(i) => s.row(i, grouped, &t),
                 },
             )
             .virtual_row_heights(|s: &Model, i| s.search.layout.entries[i].height());

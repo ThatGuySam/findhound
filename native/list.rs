@@ -3,6 +3,8 @@
 #![allow(dead_code)]
 
 pub const ROW: f32 = 50.;
+/// A row that also shows an excerpt.
+pub const TALL: f32 = 68.;
 pub const HEADER: f32 = 30.;
 /// Space around the list.
 pub const INSET: f32 = 8.;
@@ -155,6 +157,22 @@ impl Info {
         .into()
     }
 
+    /// Only the place, for a button that stands with others like it.
+    pub fn place(&self, label: &str, icon: &str) -> String {
+        match label {
+            "App" => self.app_name(icon),
+            "Web" => match icon {
+                "web-claude" => "claude.ai",
+                "web-chatgpt" | "web-codex" => "chatgpt.com",
+                _ => "Website",
+            }
+            .into(),
+            "Folder" => "Finder".into(),
+            "Go to" => format!("Go to {}", self.open.as_deref().unwrap_or("Tab")),
+            _ => label.into(),
+        }
+    }
+
     /// A short form for the bar at the bottom.
     pub fn short(&self, label: &str, icon: &str) -> String {
         match label {
@@ -172,12 +190,21 @@ impl Info {
 pub enum Entry {
     Header(&'static str),
     Row(usize),
+    Tall(usize),
 }
 impl Entry {
+    /// Which result this is, unless it is a heading.
+    pub fn row(self) -> Option<usize> {
+        match self {
+            Entry::Header(_) => None,
+            Entry::Row(i) | Entry::Tall(i) => Some(i),
+        }
+    }
     pub fn height(self) -> f32 {
         match self {
             Entry::Header(_) => HEADER,
             Entry::Row(_) => ROW,
+            Entry::Tall(_) => TALL,
         }
     }
 }
@@ -194,15 +221,25 @@ impl Layout {
         Self { entries }
     }
 
-    /// Headings only help while the groups are in order. A ranked search has none.
-    pub fn new<'a>(items: impl Iterator<Item = &'a Info>, grouped: bool) -> Self {
+    /// The results, each with whether it shows an excerpt. Headings only help while the
+    /// groups are in order. A ranked search has none.
+    pub fn new<'a>(items: impl Iterator<Item = (&'a Info, bool)>, grouped: bool) -> Self {
         let items: Vec<_> = items.collect();
-        let plain = Self::rows(items.len());
+        let place = |(i, (_, tall)): (usize, &(&Info, bool))| {
+            if *tall {
+                Entry::Tall(i)
+            } else {
+                Entry::Row(i)
+            }
+        };
+        let plain = Self {
+            entries: items.iter().enumerate().map(place).collect(),
+        };
         if !grouped {
             return plain;
         }
         let (mut seen, mut entries) = (Vec::<&str>::new(), Vec::new());
-        for (i, item) in items.iter().enumerate() {
+        for (i, (item, _)) in items.iter().enumerate() {
             let leading = seen.iter().all(|s| matches!(*s, "Needs you" | "Open now"));
             let group = item.group(leading);
             if seen.last() != Some(&group) {
@@ -212,7 +249,7 @@ impl Layout {
                 seen.push(group);
                 entries.push(Entry::Header(group));
             }
-            entries.push(Entry::Row(i));
+            entries.push(plain.entries[i]);
         }
         Self { entries }
     }
@@ -231,27 +268,30 @@ impl Layout {
         let mut top = INSET;
         for entry in &self.entries {
             if y >= top && y < top + entry.height() {
-                return match entry {
-                    Entry::Row(i) => Some(*i),
-                    Entry::Header(_) => None,
-                };
+                return entry.row();
             }
             top += entry.height();
         }
         None
     }
 
-    /// The scroll offset that brings a row into a view this high, moving as little as
-    /// possible. The first row brings its heading along.
-    pub fn reveal(&self, row: usize, offset: f32, view: f32) -> f32 {
+    /// How far from the top of the content a row starts, and its height.
+    pub fn place(&self, row: usize) -> (f32, f32) {
         let mut top = INSET;
         for entry in &self.entries {
-            if *entry == Entry::Row(row) {
-                break;
+            if entry.row() == Some(row) {
+                return (top, entry.height());
             }
             top += entry.height();
         }
-        let end = top + ROW;
+        (top, ROW)
+    }
+
+    /// The scroll offset that brings a row into a view this high, moving as little as
+    /// possible. The first row brings its heading along.
+    pub fn reveal(&self, row: usize, offset: f32, view: f32) -> f32 {
+        let (top, height) = self.place(row);
+        let end = top + height;
         let offset = if row == 0 {
             0.
         } else if top - INSET < offset {
@@ -294,7 +334,7 @@ fn headings() {
         "Codex  ·  7d",
         "Codex  ·  8d",
     ]);
-    let layout = Layout::new(list.iter(), true);
+    let layout = Layout::new(list.iter().map(|i| (i, false)), true);
     use Entry::*;
     let entries = [
         Header("Today"),
@@ -313,6 +353,6 @@ fn headings() {
     assert_eq!(layout.reveal(3, 0., 200.), layout.height() - 200.);
     // Out of order, so without headings.
     let mixed = infos(&["Codex  ·  today", "Codex  ·  3d", "Codex  ·  today"]);
-    assert!(!Layout::new(mixed.iter(), true).grouped());
-    assert!(!Layout::new(list.iter(), false).grouped());
+    assert!(!Layout::new(mixed.iter().map(|i| (i, false)), true).grouped());
+    assert!(!Layout::new(list.iter().map(|i| (i, false)), false).grouped());
 }

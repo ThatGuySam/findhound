@@ -9,6 +9,7 @@ gpui_platform = {version="=0.3.0",default-features=false,features=["font-kit","w
 gpui-base = "=1.2.0"
 # The date type of gpui-base's calendar, and already in the lock file through it.
 jiff = "1.1"
+serde_json = "1"
 
 [features]
 snap = ["gpui/test-support", "gpui_platform/test-support"]
