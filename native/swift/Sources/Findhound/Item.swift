@@ -25,6 +25,8 @@ struct Item: Equatable {
     /// Why nothing can open this conversation. Empty when it can be opened.
     var missing = ""
 
+    init() {}
+
     /// Nil when the line does not have the columns this version knows. A finder from
     /// before December 31 leaves out the last two.
     init?(line: Substring) {
