@@ -179,7 +179,9 @@ struct Row: View {
     let model: Model
     let i: Int
 
-    private var item: Item { model.hits[i] }
+    // When a search finds fewer results, SwiftUI can draw a row once more before it
+    // takes the row away.
+    private var item: Item { model.hits.indices.contains(i) ? model.hits[i] : Item() }
     private var picked: Bool { model.picked == i }
     private var over: Bool { model.showsHover && model.hovered == i }
 

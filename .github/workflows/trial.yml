@@ -12,6 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [xcode-27, macos-26]
+        fixed: [yes]
+        include:
+          - os: macos-26
+            fixed: no
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -22,6 +26,10 @@ jobs:
           command -v uv || brew install uv
           xcrun swiftc --version
           sed -i '' 's/^strip .*//' native/package.sh
+          if [[ ${{ matrix.fixed }} == false ]]; then
+            sed -i '' 's/private var item: Item { .*/private var item: Item { model.hits[i] }/' native/swift/Sources/Findhound/MainView.swift
+            git diff
+          fi
           native/package.sh 2>&1 | grep -v "replacing existing\|Compiling"
           mkdir -p /tmp/a && tar -xzf dist/*.tar.gz -C /tmp/a
           APP=$(echo /tmp/a/*/Findhound.app) trial/window.sh

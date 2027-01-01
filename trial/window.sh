@@ -35,8 +35,8 @@ APP=${APP:-/Applications/Findhound.app}
 open "$APP"; sleep 15; crash "first launch"
 osascript -e 'tell application "System Events" to name of first process whose frontmost is true'
 open -a "$APP"; crash "open again"
-open -a "$APP"; sleep 2
-type 'keystroke "v"'; crash "one letter"
+pkill -f Findhound.app; sleep 1; open --stderr /tmp/err "$APP"; sleep 5
+type 'keystroke "v"'; crash "one letter"; cat /tmp/err
 open -a "$APP"; sleep 2
 type 'keystroke "venue visit"'; sleep 3; shot search; crash "typing"
 type 'key code 36'; sleep 6; shot opened; crash "return"
