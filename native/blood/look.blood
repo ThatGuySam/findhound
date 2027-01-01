@@ -9,7 +9,8 @@ pub fn Look.named(name: str) -> Look { if name == "shadcn" { .Shadcn } else { .S
 /// A control that opened something, and where it was last.
 pub struct Anchor { id: ui.Id, rect: Option<ui.Rect>, tip: bool = false }
 /// A list whose place is watched: how far it is scrolled, how far it can be, and what to do next.
-pub struct Roll { id: ui.Id, at: f32 = 0.0, most: f32 = 0.0, by: f32 = 0.0, row: ui.Id = ui.NO_KEY }
+/// `of` is any id, which the list's style has as its `focus_for`.
+pub struct Roll { of: ui.Id, list: ui.Id = ui.NO_KEY, at: f32 = 0.0, most: f32 = 0.0, by: f32 = 0.0, row: Option<u64> = .None }
 
 /// Which control shows its tooltip, and the one under the pointer since when.
 @derive(Copy)
@@ -49,17 +50,17 @@ pub fn Kit.give_back<Msg>(mut k: Kit, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
     k.quiet = !k.focused(id)
     cmds.focus(id)
 }
-fn roll_of(mut k: Kit, list: ui.Id) -> u64 {
-    for i in 0..k.rolls.len() { if k.rolls[i].id == list { return i } }
-    k.rolls.push(Roll { id: list })
+fn roll_of(mut k: Kit, of: ui.Id) -> u64 {
+    for i in 0..k.rolls.len() { if k.rolls[i].of == of { return i } }
+    k.rolls.push(Roll { of })
     k.rolls.len() - 1
 }
-/// Scroll a list until this row is in view.
-pub fn Kit.reveal(mut k: Kit, list: ui.Id, row: ui.Id) { let i = roll_of(mut k, list); k.rolls[i].row = row }
-pub fn Kit.roll(mut k: Kit, list: ui.Id, by: f32) { let i = roll_of(mut k, list); k.rolls[i].by += by }
+/// Scroll a list until the row with this index is in view.
+pub fn Kit.reveal(mut k: Kit, of: ui.Id, row: u64) { let i = roll_of(mut k, of); k.rolls[i].row = .Some(row) }
+pub fn Kit.roll(mut k: Kit, of: ui.Id, by: f32) { let i = roll_of(mut k, of); k.rolls[i].by += by }
 /// How far a list is scrolled and how far it can be. Both are 0 before the first `reveal` or `roll`.
-pub fn Kit.rolled(k: Kit, list: ui.Id) -> (f32, f32) {
-    for r in k.rolls { if r.id == list { return (r.at, r.most) } }
+pub fn Kit.rolled(k: Kit, of: ui.Id) -> (f32, f32) {
+    for r in k.rolls { if r.of == of { return (r.at, r.most) } }
     (0.0, 0.0)
 }
 pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
@@ -114,16 +115,21 @@ fn tooltips<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit, focus: ui.Id) -> bool {
     waits || was != k.tip.id
 }
 fn turn<Msg>(mut scene: ui.Scene<Msg>, mut r: Roll) -> bool {
-    let .Some(range) = scene.scroll_range_of(r.id) else { return false }
+    if (r.by != 0.0 || r.row is .Some(_)) && scene.rect_of(r.list) is .None {
+        for i in 0..scene.slab.v.decl.len() {
+            if scene.slab.v.decl.kind[i] is .Scroll && scene.slab.v.decl.style_of(i).focus_for == r.of { r.list = scene.slab.v.decl.id[i] }
+        }
+    }
+    let .Some(range) = scene.scroll_range_of(r.list) else { return false }
     let by = r.by
-    r.by = 0.0
-    if r.row != ui.NO_KEY {
-        let (.Some(list), .Some(row)) = (scene.rect_of(r.id), scene.rect_of(r.row)) else { return false }
-        r.row = ui.NO_KEY
+    if r.row is .Some(ix) {
+        let (.Some(list), .Some(row)) = (scene.rect_of(r.list), scene.rect_of(r.list.index(ix))) else { return false }
         by = std.f32.min(0.0, row.y - list.y - 4.0) + std.f32.max(0.0, row.y + row.h + 4.0 - list.y - list.h)
     }
-    if by != 0.0 { let _ = scene.eph.scroll_by(r.id, by, range.most, scene.now_ns) }
-    let at = scene.scroll_of(r.id)
+    r.by = 0.0
+    r.row = .None
+    if by != 0.0 { let _ = scene.eph.scroll_by(r.list, by, range.most, scene.now_ns) }
+    let at = scene.scroll_of(r.list)
     let changed = at != r.at || range.most != r.most
     r.at = at
     r.most = range.most
