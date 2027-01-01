@@ -5,7 +5,8 @@ set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true ]] || { echo "Run this on a throwaway Mac." >&2; exit 1; }
 name=$(python3 native/formula.py name)
 store="$HOME/Library/Application Support/Findhound/findhound.sqlite"
-saved() { sqlite3 "$store" "SELECT count(*), count(DISTINCT uid) FROM records WHERE source LIKE 'Claude Code%'"; }
+# The store also holds the full text of each chat, in a snapshot of its own.
+saved() { sqlite3 "$store" "SELECT count(*), count(DISTINCT uid) FROM records WHERE snapshot='local:Claude Code'"; }
 named() { sudo scutil --set HostName "$1"; echo "Named $(python3 -c 'import socket; print(socket.gethostname())')"; }
 refresh() { "$name" refresh > /tmp/refresh 2>&1 || { cat /tmp/refresh; exit 1; }; echo "Saved and distinct after $1: $(saved)"; }
 
@@ -35,6 +36,7 @@ named hotel-7.local
 refresh "another new name"
 [[ $(saved) == "25|25" ]]
 [[ $(sqlite3 "$store" "SELECT count(*) FROM lost") == 0 ]]
-"$name" search "venue visit 17" | grep -q "Plan venue visit 17"
+"$name" search "venue visit 17" > /tmp/found
+grep -q "Plan venue visit 17" /tmp/found
 pgrep -fl "^/Applications/Findhound.app/Contents/MacOS/Findhound"
 echo "UPDATE WORKS"
