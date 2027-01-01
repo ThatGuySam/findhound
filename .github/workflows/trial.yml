@@ -11,32 +11,55 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        row: [fixed, before]
+        row:
+          - "crashed a064126 keep"
+          - "crashed-fixed a064126 fix"
+          - "candidate-unfixed bb5180e undo"
     runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - run: |
+          set -- ${{ matrix.row }}
+          git checkout -q "$2"
+          f=native/swift/Sources/Findhound
+          case $3 in
+            fix) sed -i '' 's/private var item: Item { .*/private var item: Item { model.hits.indices.contains(i) ? model.hits[i] : Item() }/' $f/MainView.swift
+                 perl -0pi -e 's/(    \/\/\/ Nil when the line)/    init() {}\n\n$1/' $f/Item.swift;;
+            undo) sed -i '' 's/private var item: Item { .*/private var item: Item { model.hits[i] }/' $f/MainView.swift;;
+          esac
+          git diff | cat
           rustup toolchain install 1.100.1 --profile minimal
           rustup default 1.100.1
-          if [[ ${{ matrix.row }} == before ]]; then
-            sed -i '' 's/private var item: Item { .*/private var item: Item { model.hits[i] }/' native/swift/Sources/Findhound/MainView.swift
-            git diff
-          fi
-          cargo build --locked --release & swift build -c release --package-path native/swift; wait
-          n=0
-          for words in "Plan the venue visit" "Compare calendar imports" "Badge layout for speakers" "Vendor contract dates" "Travel receipts" "Volunteer rota" "Venue parking" "Invite list"; do
-            n=$((n+1)); mkdir -p ~/.claude/projects/x
-            echo "{\"type\":\"user\",\"cwd\":\"/tmp\",\"message\":{\"content\":\"$words\"}}" > ~/.claude/projects/x/1111111$n-1111-4111-8111-111111111111.jsonl
+          command -v uv || brew install uv
+          sed -i '' 's/^strip .*//' native/package.sh
+          native/package.sh > /tmp/build 2>&1 || { tail -30 /tmp/build; exit 1; }
+          mkdir -p /tmp/a && tar -xzf dist/*.tar.gz -C /tmp/a
+          APP=$(echo /tmp/a/*/Findhound.app)
+          mkdir -p ~/.claude/projects/y ~/Code/demo
+          echo '{"type":"user","cwd":"/tmp","message":{"content":"Compare calendar imports"}}' > ~/.claude/projects/y/22222222-2222-4222-8222-222222222222.jsonl
+          echo "# Venue notes" > ~/Code/demo/venue.md
+          set +e
+          for round in 1 2 3 4; do
+            rm -rf "$HOME/Library/Application Support/Findhound"
+            open --stderr /tmp/err$round "$APP"; sleep 12; open -a "$APP"; sleep 2
+            osascript -e 'tell application "System Events" to keystroke "v"'; sleep 5
+            if pgrep -x Findhound >/dev/null; then echo "RESULT $1 round $round: running"; else echo "RESULT $1 round $round: QUIT"; fi
+            sed "s/^/ERR /" /tmp/err$round | head -20
+            pkill -x Findhound; sleep 2
           done
-          target/release/finder refresh; target/release/finder search --json v | head -c 300
-          app=native/swift/.build/release/Findhound
-          RECALL_FINDER=$PWD/target/release/finder $app 2> /tmp/err & sleep 6
-          osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "Findhound") to true'
-          for round in 1 2 3 4 5; do
-            for word in v ve venue q badge zzz; do
-              osascript -e "tell application \"System Events\" to keystroke \"$word\"" -e 'delay 0.5' -e 'tell application "System Events" to keystroke "a" using command down' -e 'tell application "System Events" to key code 51' -e 'delay 0.5'
-              pgrep -x Findhound >/dev/null || { echo "QUIT in round $round at $word"; cat /tmp/err; exit 1; }
-            done
-          done
-          echo "STILL RUNNING"
+          sleep 15
+          for r in ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports; do sudo ls "$r" | sed "s/^/REPORT /"; done
+          file=$(ls -t ~/Library/Logs/DiagnosticReports/Findhound*.ips 2>/dev/null | head -1)
+          [[ -z $file ]] || python3 - "$file" <<'P'
+          import json,sys
+          head,body=open(sys.argv[1]).read().split("\n",1); d=json.loads(body)
+          print("CRASH",d.get("exception"),d.get("termination"),d.get("asi"))
+          im=d["usedImages"]
+          for t in d["threads"]:
+              if t.get("triggered"):
+                  for x in t["frames"][:40]: print("CRASH  ",im[x["imageIndex"]].get("name"),x.get("symbol"),x.get("sourceFile"),x.get("sourceLine"))
+          P
+          exit 0
