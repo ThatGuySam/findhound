@@ -170,6 +170,9 @@ conversations stay in their own apps.
 
 ## Build it yourself
 
+On a Mac, your own build sits beside the app from Homebrew. It has its own command,
+`findhound-dev`, its own apps and its own index, so neither changes the other.
+
 The command needs Rust 1.100 or later and Python 3.12 or later:
 
 ```sh
@@ -178,9 +181,9 @@ git clone https://github.com/ThatGuySam/findhound ~/findhound
 cd ~/findhound
 cargo build --locked --release
 mkdir -p ~/.local/bin
-ln -s ~/findhound/target/release/finder ~/.local/bin/findhound
+ln -s ~/findhound/target/release/finder ~/.local/bin/findhound-dev
 export PATH="$HOME/.local/bin:$PATH"
-findhound refresh
+findhound-dev refresh
 ```
 
 Add the `export` line to `~/.zshrc` to keep the command in new terminals, and keep
@@ -195,12 +198,13 @@ cd ~/findhound/native
 ./install Swift
 ```
 
-Open **Findhound Swift** from the Applications folder in your home folder.
+Open **Findhound Dev Swift** from the Applications folder in your home folder.
 Rune, GPUI and Blood are the same app built with three other interface libraries.
 Use their names in place of Swift to try them.
 
-To remove this version, run `findhound config background stop`, then delete the
-index folder, `~/findhound`, `~/.local/bin/findhound` and the app.
+To remove this version, run `findhound-dev config background stop`, then delete
+`~/Library/Application Support/Findhound Dev`, `~/findhound`,
+`~/.local/bin/findhound-dev` and the app.
 
 ## Try it without your own data
 

@@ -1,4 +1,4 @@
-#compdef findhound finder
+#compdef findhound findhound-dev finder
 local -a before choices
 local i
 for (( i=2; i<CURRENT; i++ )); do

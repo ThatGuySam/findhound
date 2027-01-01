@@ -89,8 +89,8 @@ fn built(folder: &Path) -> Option<PathBuf> {
         .iter()
         .map(|name| {
             (
-                folder.join(format!("Findhound {name}.app")),
-                format!("lc.sam.findhound.{}", name.to_lowercase()),
+                folder.join(format!("Findhound Dev {name}.app")),
+                format!("lc.sam.findhound.dev.{}", name.to_lowercase()),
             )
         })
         .find(|(app, wanted)| id(app).as_ref() == Some(wanted))
@@ -152,16 +152,16 @@ mod tests {
     fn a_checkout_opens_an_app_it_built() {
         let root = env::temp_dir().join(format!("findhound-built-{}", std::process::id()));
         let add = |name: &str, id: &str| {
-            let to = root.join(format!("Findhound {name}.app"));
+            let to = root.join(format!("Findhound Dev {name}.app"));
             fs::rename(app(&root, id, "one"), &to).unwrap();
             to
         };
         fs::create_dir_all(&root).unwrap();
         assert_eq!(built(&root), None);
-        let blood = add("Blood", "lc.sam.findhound.blood");
+        let blood = add("Blood", "lc.sam.findhound.dev.blood");
         add("Rune", "org.other");
         assert_eq!(built(&root), Some(blood));
-        let swift = add("Swift", "lc.sam.findhound.swift");
+        let swift = add("Swift", "lc.sam.findhound.dev.swift");
         assert_eq!(built(&root), Some(swift));
         fs::remove_dir_all(root).unwrap();
     }

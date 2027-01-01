@@ -29,20 +29,21 @@ for name in "$@"; do
    ;;
  *) exit 2;;
  esac
- app="$HOME/Applications/Findhound $name.app"
+ # A name and ID of its own, so that it can sit beside the app from Homebrew.
+ app="$HOME/Applications/Findhound Dev $name.app"
  if [[ -e "$app" ]]; then
-   # Only replace this app, which had another ID before the new name.
+   # Only replace this app.
    id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")
-   [[ $id == "lc.sam.findhound.$variant" || $id == "lc.sam.recall.$variant" ]]
+   [[ $id == "lc.sam.findhound.dev.$variant" ]]
  fi
  mkdir -p "$app/Contents/MacOS"
  install -m 700 "$bin" "$app/Contents/MacOS/Findhound"
  cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Findhound $name</string>
-<key>CFBundleDisplayName</key><string>Findhound $name</string>
-<key>CFBundleIdentifier</key><string>lc.sam.findhound.$variant</string>
+<key>CFBundleName</key><string>Findhound Dev $name</string>
+<key>CFBundleDisplayName</key><string>Findhound Dev $name</string>
+<key>CFBundleIdentifier</key><string>lc.sam.findhound.dev.$variant</string>
 <key>CFBundleExecutable</key><string>Findhound</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
@@ -54,5 +55,5 @@ PLIST
  codesign --force --sign - "$app"
  codesign --verify --strict "$app"
  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
- echo "Verified Findhound $name"
+ echo "Verified Findhound Dev $name"
 done

@@ -1,6 +1,7 @@
 mod app;
 mod compare;
 mod completion;
+mod copies;
 mod fast;
 mod list;
 mod live;
@@ -558,7 +559,7 @@ fn search(args: &[String]) -> io::Result<()> {
     let color = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
     write!(out, "{}", list::show(shown, &query, color))?;
     if hits.len() > shown.len() {
-        writeln!(out, "More matches: findhound search --all {query}")?;
+        writeln!(out, "More matches: {} search --all {query}", copies::name())?;
     }
     Ok(())
 }
@@ -567,9 +568,16 @@ fn main() {
     if let Err(err) = run() {
         // The reader of a pipe, such as head, may stop early.
         if err.kind() != io::ErrorKind::BrokenPipe {
-            eprintln!("{err}");
+            eprintln!("{}", copies::named(&err.to_string()));
             std::process::exit(1)
         }
+    }
+}
+
+/// Say so when a terminal finds another copy of the command first.
+fn explain() {
+    if let Some(text) = copies::notice() {
+        eprintln!("{text}\n");
     }
 }
 
@@ -586,14 +594,16 @@ fn run() -> io::Result<()> {
         env::set_var("PYTHONDONTWRITEBYTECODE", "1");
     }
     if matches!(cmd, "help" | "--help" | "-h") {
-        print!("{HELP}");
+        print!("{}", copies::named(HELP));
         return Ok(());
     }
     if matches!(cmd, "version" | "--version" | "-V") {
-        println!("findhound {}", env!("CARGO_PKG_VERSION"));
+        println!("{} {}", copies::name(), env!("CARGO_PKG_VERSION"));
+        explain();
         return Ok(());
     }
     if cmd == "app" {
+        explain();
         return app::open();
     }
     if matches!(
@@ -616,6 +626,7 @@ fn run() -> io::Result<()> {
     }
     env::set_current_dir(store::root())?;
     if !COMMANDS.contains(&cmd) {
+        explain();
         return Err(io::Error::other(format!(
             "There is no command {cmd}. Try: findhound search {}",
             args.join(" ")

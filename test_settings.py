@@ -174,6 +174,7 @@ class Settings(unittest.TestCase):
             other.unlink(missing_ok=True)
             other.write_text("other")
             self.assertIn("another copy", self.row("link")[2])
+            self.assertIn("find-that-dev", self.row("command")[3])
             self.assertEqual(len(self.row("link")), 5)  # No button.
             for key in ("link", "unlink"):
                 settings.change(key, "")

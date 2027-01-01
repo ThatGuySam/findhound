@@ -90,7 +90,7 @@ with subprocess.Popen([cli, "gui", str(port)], stdout=subprocess.PIPE) as server
 for label, path in apps.items():
     app = root / "native" / path
     if os.getenv("FINDHOUND_INSTALLED"):
-        app = Path.home() / f"Applications/Findhound {label}.app/Contents/MacOS/Findhound"
+        app = Path.home() / f"Applications/Findhound Dev {label}.app/Contents/MacOS/Findhound"
     start = time.perf_counter()
     run = subprocess.run(
         [app],
