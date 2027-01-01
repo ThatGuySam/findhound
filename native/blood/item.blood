@@ -2,11 +2,12 @@
 /// and where each row is. Item.swift and native/list.rs hold the same rules.
 namespace findhound.item
 
+@derive(std.Json)
 pub struct Action {
-    label: str
-    icon: str
+    label: str = ""
+    icon: str = ""
     /// The palette explains the cases that need it, such as which tab Go to means.
-    hint: str
+    hint: str = ""
 }
 /// Bytes of a text that matched the search.
 @derive(Copy, Eq, Show)
@@ -149,6 +150,26 @@ pub fn Item.short(item: Item, i: u64) -> str {
         "Go to" => "Go to ${if item.open.is_empty() { "Tab" } else { item.open }}"
         _ => action.label.clone()
     }
+}
+/// Only the place, for a button that stands with others like it.
+pub fn Item.place(item: Item, i: u64) -> str {
+    let action = item.actions[i]
+    match action.label {
+        "App" => app(item, action)
+        "Web" => match action.icon {
+            "web-claude" => "claude.ai"
+            "web-chatgpt" | "web-codex" => "chatgpt.com"
+            _ => "Website"
+        }
+        "Folder" => "Finder"
+        "Go to" => "Go to ${if item.open.is_empty() { "Tab" } else { item.open }}"
+        _ => action.label.clone()
+    }
+}
+/// Whether there is something to read before opening it.
+pub fn Item.readable(item: Item) -> bool {
+    let thing = match item.source { "Project" | "Section" | "Site" | "Device" | "Rex" | "Findhound" => true, _ => false }
+    !thing && item.actions.len() > 0 && !completes(item)
 }
 fn completes(item: Item) -> bool { item.actions.len() > 0 && item.actions[0].label == "Complete" }
 /// How many results there are, in words. Shortcuts that lead the list are not results.

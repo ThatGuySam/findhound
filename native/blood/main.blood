@@ -30,10 +30,23 @@ enum Msg {
     Flip
     Move(bool)
     Shift(bool)
+    /// Show or close the preview of the picked row.
+    Preview
+    Close
+    /// Open the previewed result in one of its places.
+    Place(u64)
+    /// The next or the previous match in the preview.
+    Match(bool)
+    Link(str)
+    /// A new chat in an app, by its place in the list, with the results or with what the preview shows.
+    Ask { main: bool, app: u64 }
+    /// The menu of all apps.
+    Asks(bool)
 }
-/// What the open menu lists: the actions of a row, earlier searches, or the options of a setting.
+/// What the open menu lists: the actions of a row, earlier searches, the options of a setting, or the
+/// apps that can start a chat, for the results or beside the preview.
 @derive(Eq, Show)
-enum Lists { Row(u64), Recents, Choice(u64) }
+enum Lists { Row(u64), Recents, Choice(u64), Ask(bool) }
 /// One row of the settings page, as native/settings.py wrote it.
 struct Setting { kind: str, id: str, label: str, detail: str, value: str, options: Vec<str>, icons: Vec<str> }
 /// A press this soon after the list changes was aimed at what was there before.
@@ -53,10 +66,15 @@ struct Shown {
     hits: Vec<findhound.item.Item> = []
     layout: findhound.item.Layout = findhound.item.Layout {}
     loading: Option<bool> = .None
+    found: str = ""
+    picked: u64 = 0
 }
-/// What a press was aimed at.
+/// What a press was aimed at: a row of a list, one of its buttons, or something else.
 @derive(Eq, Show)
-enum Aim { Open(u64, u64, u64), Here, Nothing }
+enum Aim { Row(u64, u64), Button(u64, u64, u64), Here, Nothing }
+/// A click on a row, where it was and when. A second one there opens the row.
+@derive(Copy)
+struct Tap { number: u64, row: u64, at: u64, x: f32, y: f32 }
 struct State {
     kit: findhound.look.Kit = findhound.look.Kit {}
     /// FINDHOUND_KIT decides the look until someone changes it here.
@@ -70,6 +88,8 @@ struct State {
     dirty: bool = false
     failed: bool = false
     query: str = ""
+    /// The search that these are the results of.
+    found: str = ""
     hits: Vec<findhound.item.Item> = []
     layout: findhound.item.Layout = findhound.item.Layout {}
     picked: u64 = 0
@@ -92,9 +112,24 @@ struct State {
     released: Option<u64> = .None
     held: bool = false
     spot: f32 = 0.0
+    spot_x: f32 = 0.0
+    tapped: Option<Tap> = .None
+    /// This press is the second of two, so it opens the row whatever is under it now.
+    twice: bool = false
     /// Return pressed before the results for the latest query arrived.
     waiting: Option<u64> = .None
     target: str = ""
+    preview: Preview = Preview {}
+    /// When to show the picked row in the preview.
+    due: Option<u64> = .None
+    /// A website to open, from a link in the preview.
+    link: str = ""
+    /// The apps that can start a chat, the one that is starting, and what is still to do.
+    apps: Vec<ChatApp> = []
+    starting: str = ""
+    hands: Vec<Hand> = []
+    /// What the open menu would hand over.
+    about: Background = Background {}
     /// Settings page. No rows while it is open means they could not be read.
     settings: bool = false
     rows: Vec<Setting> = []
@@ -174,7 +209,7 @@ fn update(mut s: State, mut child: std.sys.IoChild) {
 fn remember(mut s: State) {
     // Before the first reply there was no list.
     if s.number > 0 {
-        s.past.push(Shown { since: s.since, number: s.number, scroll: s.scroll, hits: s.hits.clone(), layout: s.layout.clone(), loading: s.loading })
+        s.past.push(Shown { since: s.since, number: s.number, scroll: s.scroll, hits: s.hits.clone(), layout: s.layout.clone(), loading: s.loading, found: s.found.clone(), picked: s.picked })
     }
     s.since = s.now
     // Keep the lists shown within the last moment and the one before them.
@@ -190,7 +225,7 @@ fn may_retry(s: State) -> bool {
 }
 fn retry(mut s: State, mut child: std.sys.IoChild) {
     if !may_retry(s) { return }
-    let old = Shown { since: s.since, number: s.number, layout: s.layout.clone(), loading: s.loading }
+    let old = Shown { since: s.since, number: s.number, layout: s.layout.clone(), loading: s.loading, found: s.found.clone() }
     search(mut s, mut child)
     if s.loading != old.loading {
         s.past.push(move old)
@@ -205,6 +240,8 @@ fn search(mut s: State, mut child: std.sys.IoChild) {
 /// Show the reply to a search. One that has to wait gets a single row that says so.
 fn take(mut s: State, move reply: Option<str>) {
     s.number += 1
+    s.found = s.query.clone()
+    follow_later(mut s)
     s.loading = .None
     s.hits.clear()
     s.layout = findhound.item.slots(0)
@@ -264,6 +301,8 @@ fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
     if line == "settings" && s.forced { return }
     wear(mut s)
 }
+/// One result of the list on screen.
+fn one(s: State, row: u64) -> Background { Background { number: s.number, rows: [row], query: s.found.clone() } }
 /// Draw the app in the look the settings name.
 fn wear(mut s: State) {
     for row in s.rows { if is_look(row) { s.kit.look = findhound.look.Look.named(row.value) } }
@@ -272,7 +311,7 @@ fn wear(mut s: State) {
 fn is_look(row: Setting) -> bool { row.id == "kit" || row.id.ends_with(":kit") }
 fn page() -> ui.Id { ui.key("root").child("page") }
 fn search_field() -> ui.Id { page().child("header").child("search") }
-fn results_list() -> ui.Id { page().child("results") }
+fn results_list() -> ui.Id { page().child("body").child("results") }
 /// Scroll just far enough to show the whole picked row.
 fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     if !s.follow || s.settings { return }
@@ -299,17 +338,22 @@ fn run(mut s: State, row: u64, action: u64) {
     let (number, hits) = (s.number, s.hits.clone())
     choose(mut s, number, hits, row, action)
 }
+/// The list that a press at this time was about, if it is not the one on screen now: the latest
+/// that had been there long enough, or else the oldest one.
+fn before(s: State, at: u64) -> Option<u64> {
+    if at >= s.since + LATE || s.past.len() == 0 { return .None }
+    let i = s.past.len() - 1
+    while i > 0 && at < s.past[i].since + LATE { i = i - 1 }
+    .Some(if at < s.past[i].since + LATE { 0u64 } else { i })
+}
 /// What a press at this time on a row that is on screen now was aimed at.
 /// `spot` is how far below the top of the list it was, or less than 0 if that is not known.
 fn aim(s: State, at: u64, row: u64, button: Option<u64>, spot: f32) -> Aim {
-    if at >= s.since + LATE || s.past.len() == 0 {
+    let .Some(i) = before(s, at) else {
         if s.loading is .Some(others) { return if row == PLACEHOLDERS && others { Aim.Here } else { Aim.Nothing } }
-        return if row < s.hits.len() { Aim.Open(s.number, row, button ?? 0) } else { Aim.Nothing }
+        if row >= s.hits.len() { return .Nothing }
+        return if button is .Some(b) { Aim.Button(s.number, row, b) } else { Aim.Row(s.number, row) }
     }
-    // The latest list that had been there long enough, or else the oldest one.
-    let i = s.past.len() - 1
-    while i > 0 && at < s.past[i].since + LATE { i = i - 1 }
-    if at < s.past[i].since + LATE { i = 0 }
     let was = row
     if spot >= 0.0 {
         // A heading or the space around the list was nothing to press.
@@ -318,32 +362,45 @@ fn aim(s: State, at: u64, row: u64, button: Option<u64>, spot: f32) -> Aim {
     }
     if s.past[i].loading is .Some(others) { return if was == PLACEHOLDERS && others { Aim.Here } else { Aim.Nothing } }
     if was >= s.past[i].hits.len() { return .Nothing }
-    let action: u64 = 0
     if button is .Some(b) {
         // Buttons line up on the right, so count from there.
         let had = s.past[i].hits[was].actions.len()
         let has = if row < s.hits.len() { s.hits[row].actions.len() } else { b + 1 }
-        if had + b > has { action = had + b - has }
+        if had + b >= has { return .Button(s.past[i].number, was, had + b - has) }
     }
-    .Open(s.past[i].number, was, action)
+    .Row(s.past[i].number, was)
 }
-/// A click on a row that is on screen now, or on one of its buttons. It counts for what was
-/// there when the button went down, if the list has just changed.
-fn click(mut s: State, row: u64, button: Option<u64>) {
+/// The results of a list that is still known.
+fn hits_of(s: State, number: u64) -> Vec<findhound.item.Item> {
+    for old in s.past { if old.number == number { return old.hits.clone() } }
+    s.hits.clone()
+}
+/// When the button went down for the click that is handled now, and whether there was such a press.
+fn press_time(mut s: State) -> (u64, bool) {
     // A press that was let go elsewhere has nothing to do with this click, which can also
     // come from the keyboard.
     let stale = if s.released is .Some(t) { s.now > t + LATE } else { false }
-    let at = s.now
-    let spot: f32 = 0.0 - 1.0
-    if s.pressed is .Some(t) && !stale { at = t; spot = s.spot }
+    let pressed = s.pressed
     s.pressed = .None
     s.held = false
+    if pressed is .Some(t) && !stale { (t, true) } else { (s.now, false) }
+}
+/// A click on a row that is on screen now, or on one of its buttons. It counts for what was
+/// there when the button went down, if the list has just changed.
+///
+/// A row that can be read shows its preview, and a second click opens it. Others open at once.
+fn click(mut s: State, row: u64, button: Option<u64>) {
+    let (at, real) = press_time(mut s)
+    let spot = if real { s.spot } else { -1.0 }
     match aim(s, at, row, button, spot) {
-        .Open(number, was, action) => {
-            let hits = s.hits.clone()
-            for old in s.past { if old.number == number { hits = old.hits.clone() } }
-            choose(mut s, number, hits, was, action)
+        .Row(number, was) => {
+            let hits = hits_of(s, number)
+            if !hits[was].readable() { choose(mut s, number, hits, was, 0); return }
+            if number == s.number { s.picked = was }
+            show(mut s, number, was, hits[was])
+            s.tapped = if real { .Some(Tap { number, row: was, at, x: s.spot_x, y: s.spot }) } else { .None }
         }
+        .Button(number, was, action) => { let hits = hits_of(s, number); choose(mut s, number, hits, was, action) }
         .Here => {
             let query = std.text.trim("${std.text.trim(s.query)} device:this")
             search_for(mut s, query)
@@ -351,10 +408,22 @@ fn click(mut s: State, row: u64, button: Option<u64>) {
         .Nothing => {}
     }
 }
-/// The mouse button went down or up, at this distance below the top of the list.
-fn press_changed(mut s: State, down: bool, spot: f32) {
+/// The mouse button went down or up, at this distance below the top of the list and from the left.
+fn press_changed(mut s: State, down: bool, spot: f32, x: f32 = 0.0) {
     s.held = down
-    if down { s.pressed = .Some(s.now); s.released = .None; s.spot = spot } else { s.released = .Some(s.now) }
+    if !down {
+        s.released = .Some(s.now)
+        let twice = s.twice
+        s.twice = false
+        if twice && s.tapped is .Some(tap) { s.tapped = .None; let hits = hits_of(s, tap.number); choose(mut s, tap.number, hits, tap.row, 0) }
+        return
+    }
+    s.pressed = .Some(s.now)
+    s.released = .None
+    s.spot = spot
+    s.spot_x = x
+    // The first click made room for the preview, which can be under the pointer now.
+    s.twice = if s.tapped is .Some(tap) { s.now < tap.at + TWICE && std.f32.abs(x - tap.x) <= 4.0 && std.f32.abs(spot - tap.y) <= 4.0 } else { false }
 }
 /// Run this search on the next turn of the window loop.
 fn search_for(mut s: State, move query: str) {
@@ -366,6 +435,7 @@ fn pick(mut s: State, row: u64) {
     s.picked = row
     s.follow = true
     s.pointing = false
+    follow_later(mut s)
 }
 /// The lines of the open menu, and the number each gives back.
 fn menu_items(s: State) -> Vec<findhound.shadcn.MenuItem> {
@@ -374,7 +444,9 @@ fn menu_items(s: State) -> Vec<findhound.shadcn.MenuItem> {
         .Row(row) => {
             if row >= s.hits.len() { return out }
             for i in 0..s.hits[row].actions.len() { out.push(findhound.shadcn.MenuItem { label: s.hits[row].says(i), id: i, shortcut: "⌘${i + 1}" }) }
+            more_items(s, row, mut out)
         }
+        .Ask(_) => { out = ask_items(s) }
         .Recents => {
             out.push(findhound.shadcn.menu_label(if s.recents.len() == 0 { "No recent searches" } else { "Recent searches" }))
             for i in 0..s.recents.len() { out.push(findhound.shadcn.MenuItem { label: s.recents[i].0.clone(), id: i }) }
@@ -398,6 +470,8 @@ fn turn(mut m: findhound.shadcn.Menu, mut k: findhound.look.Kit, items: [findhou
 }
 fn menu(mut s: State, msg: findhound.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
     let items = menu_items(s)
+    // The Swift look has its own rows, which a submenu opens beside.
+    if !shadcn(s) && msg is .Sub { list, .. } { s.kit.watch(list) }
     // Typing goes on in the search box, whatever the menu opened from.
     if s.menu.open && !(s.lists is .Choice(_)) { s.menu.back = search_field() }
     let was = s.menu.open
@@ -405,7 +479,9 @@ fn menu(mut s: State, msg: findhound.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
     // The search box would keep the arrow keys and letters to itself.
     if s.menu.open && !was { cmds.focus(ui.NO_KEY) }
     let .Some(i) = chosen else { return }
+    if !(s.lists is .Recents || s.lists is .Choice(_)) && chose(mut s, i) { return }
     match s.lists {
+        .Ask(_) => {}
         .Row(row) => run(mut s, row, i)
         .Recents => { let query = s.recents[i].1.clone(); search_for(mut s, move query) }
         .Choice(row) => set_option(mut s, row, i)
@@ -413,6 +489,8 @@ fn menu(mut s: State, msg: findhound.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
 }
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     let n = s.hits.len()
+    // A second click is for the row that the first one was on.
+    if s.twice && !(msg is .Edit(_)) { return move cmds }
     match move msg {
         .Edit(value) => search_for(mut s, move value)
         .Clear => { search_for(mut s, ""); cmds.focus(search_field()) }
@@ -439,10 +517,10 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Recents => { s.lists = .Recents; menu(mut s, .Toggle(page().child("header").child("buttons").child("recent")), mut cmds) }
         .Actions => {
             if s.menu.open { menu(mut s, .Close, mut cmds) }
-            else if s.picked < n && s.hits[s.picked].actions.len() > 0 { s.lists = .Row(s.picked); menu(mut s, .Toggle(page().child("footer").child("actions")), mut cmds) }
+            else if s.picked < n && s.hits[s.picked].actions.len() > 0 { s.lists = .Row(s.picked); s.about = one(s, s.picked); menu(mut s, .Toggle(page().child("footer").child("actions")), mut cmds) }
         }
         .RowMenu { row, x, y } => {
-            if row < n && s.hits[row].actions.len() > 0 { s.lists = .Row(row); menu(mut s, .Spot { from: results_list(), x, y }, mut cmds) }
+            if row < n && s.hits[row].actions.len() > 0 { s.lists = .Row(row); s.about = one(s, row); menu(mut s, .Spot { from: results_list(), x, y }, mut cmds) }
         }
         .Menu(m) => menu(mut s, m, mut cmds)
         .Done => {
@@ -476,7 +554,24 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
                 }
             }
         }
-        .Exit => { if s.query.is_empty() { cmds.quit() } else { search_for(mut s, "") } }
+        .Preview => { if s.preview.on { close_preview(mut s) } else { show_picked(mut s) }; cmds.focus(search_field()) }
+        .Close => { close_preview(mut s); cmds.focus(search_field()) }
+        .Place(i) => { if s.preview.on { s.target = "${s.preview.number}/${s.preview.row}:${i}" } }
+        .Match(on) => step_match(mut s, on)
+        .Link(to) => { s.link = move to }
+        .Ask { main, app } => {
+            let (at, _) = press_time(mut s)
+            let about = if main { background_at(s, at) } else { Option.Some(previewed(s)) }
+            if about is .Some(about) { start(mut s, app, about) }
+            cmds.focus(search_field())
+        }
+        .Asks(main) => {
+            let (at, _) = press_time(mut s)
+            let about = if main { background_at(s, at) } else { Option.Some(previewed(s)) }
+            if s.menu.open { menu(mut s, .Close, mut cmds) }
+            else if about is .Some(about) { s.about = about; s.lists = .Ask(main); menu(mut s, .Toggle(asks_id(main).child("more")), mut cmds) }
+        }
+        .Exit => { if s.preview.on { close_preview(mut s) } else if s.query.is_empty() { cmds.quit() } else { search_for(mut s, "") } }
     }
     move cmds
 }
@@ -561,7 +656,30 @@ fn test_loading(mut s: State, mut child: std.sys.IoChild) -> bool {
     if s.loading is .Some(_) || s.failed || s.hits.len() == 0 { return false }
     true
 }
-fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, look: str, move play: findhound.look.Play) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
+/// Show the first conversation that can be read, and hand it to the first app. Sample data starts nothing.
+fn test_preview(mut s: State, mut child: std.sys.IoChild, finder: str) -> bool needs { std.sys.Process, std.sys.Clock } {
+    search_for(mut s, "conference")
+    s.dirty = false
+    update(mut s, mut child)
+    while s.picked < s.hits.len() && !s.hits[s.picked].readable() { s.picked += 1 }
+    show_picked(mut s)
+    s.hands.push(.List)
+    let (reading, handing) = (Job {}, Job {})
+    let asked = false
+    let end = std.perf.now_ns() + 20000000000
+    while std.perf.now_ns() < end {
+        s.now = std.perf.now_ns()
+        let _ = read_preview(mut s, mut child, mut reading, finder)
+        let came = let_apps(mut s, mut child, mut handing, finder)
+        if came && asked { break }
+        if came && s.preview.read && s.apps.len() > 0 { let about = previewed(s); start(mut s, 0, about); asked = true }
+        else if came { s.hands.push(.List) }
+    }
+    reading.finish(true)
+    handing.finish(true)
+    asked && s.starting.is_empty() && s.apps.len() > 0 && s.preview.on && s.preview.passage.messages.len() > 0 && s.preview.passage.hits > 0
+}
+fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, look: str, move play: findhound.look.Play, finder: str, demo: bool) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let sh = ui.Window.open(size.w, size.h, "Findhound · Blood", if s.kit.dark { .Dark } else { .Light }, .Standard { unified_toolbar: true, min_w_pt: 560.0, min_h_pt: 320.0 })
     if !sh.is_open() { return 2u8 }
     defer sh.close()
@@ -570,6 +688,14 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, l
     if s.kit.still { scene.prefer(.Reduced) }
     let ev = std.buf.filled<ui.engine.HostEvent>(1, ui.engine.HostEvent { kind: 0u32, mods: 0u32, a: 0, b: 0, t_ns: 0u64 })
     ui.dispatch_with(mut scene, mut s, .Focus, draw, on)
+    let (reading, handing) = (Job {}, Job {})
+    // The apps from last time, so that the buttons are there when the window opens.
+    let saved = "${icons}/chats.json"
+    if !demo {
+        let text = try { std.sys.Fs.read_text(saved)? } catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }
+        let _ = take_apps(mut s, .Some(text))
+    }
+    s.hands.push(.List)
     let open = true
     while open {
         s.now = std.perf.now_ns()
@@ -586,9 +712,20 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, l
             scene.invalidate()
         }
         if refresh(mut s, mut child) { scene.invalidate() }
+        if read_preview(mut s, mut child, mut reading, finder) { scene.invalidate() }
+        if let_apps(mut s, mut child, mut handing, finder) {
+            // The list can hold an app that was installed a moment ago.
+            let missing = false
+            for app in s.apps { if app_icon(s, app.icon).is_none() { missing = true } }
+            if missing { load_icons(mut s, mut sh, "${icons}/apps.txt", "${icons}/apps.rgba") }
+            if !demo { let _ = try { std.sys.Fs.write_atomic(saved, std.bytes.of_str(std.json.encode<Vec<ChatApp>>(s.apps)))?; true } catch { std.sys.IoError { .. } => false } }
+            scene.invalidate()
+        }
+        if !s.link.is_empty() { visit(s.link); s.link = "" }
         findhound.look.follow(mut scene, mut s.kit)
         follow(mut scene, mut s)
         follow_setting(mut scene, mut s)
+        reveal(mut scene, mut s)
         let kind = scene.step_host_with(s, mut sh, draw)
         findhound.look.hide_focus_ring(mut scene)
         if !(kind is ui.engine.FrameKind.Idle) {
@@ -604,8 +741,9 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, l
             s.now = std.perf.now_ns()
             if kind == ui.engine.EV_DOWN {
                 let top = if scene.rect_of(results_list()) is .Some(r) { r.y } else { 0.0 }
-                press_changed(mut s, true, ev[0].b.to_f32() / 16.0 - top)
-            } else if kind == ui.engine.EV_UP || kind == ui.engine.EV_BLUR { press_changed(mut s, false, 0.0) }
+                press_changed(mut s, true, ev[0].b.to_f32() / 16.0 - top, ev[0].a.to_f32() / 16.0)
+            } else if kind == ui.engine.EV_UP { press_changed(mut s, false, 0.0) }
+            else if kind == ui.engine.EV_BLUR { s.twice = false; press_changed(mut s, false, 0.0) }
             else if kind == ui.engine.EV_MOVE || kind == ui.engine.EV_SCROLL {
                 // Rows that move under a resting pointer do not light up.
                 if !s.pointing { s.pointing = true; scene.invalidate() }
@@ -618,6 +756,9 @@ fn window(mut s: State, mut child: std.sys.IoChild, icons: str, size: ui.Size, l
             }
         }
     }
+    reading.finish(true)
+    // A chat that is starting still opens.
+    handing.finish(false)
     0u8
 }
 /// Follow the Mac's light or dark mode and Reduce Motion. FINDHOUND_LOOK overrides the first.
@@ -637,7 +778,7 @@ fn exists(path: str) -> bool needs { std.sys.Fs } {
     let _ = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => return false }
     true
 }
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } {
     let look = std.sys.Env.var("FINDHOUND_LOOK") ?? ""
     let forced = std.sys.Env.var("FINDHOUND_KIT") ?? ""
     let size = size_of(std.sys.Env.var("FINDHOUND_SIZE") ?? "")
@@ -653,7 +794,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     let home = std.sys.Env.var("HOME") ?? ""
     // The second place of each pair is where things were before the new name.
     let support = "${home}/Library/Application Support"
-    let process = std.sys.command(if exists("${home}/findhound/target/release/finder.d") { "${home}/findhound/target/release/finder" } else { "${support}/Recall/target/release/finder" })
+    let finder = if exists("${home}/findhound/target/release/finder.d") { "${home}/findhound/target/release/finder" } else { "${support}/Recall/target/release/finder" }
+    let process = std.sys.command(finder)
     std.sys.arg(mut process, "palette")
     std.sys.arg(mut process, "--retry")
     std.sys.arg(mut process, "--excerpts")
@@ -664,6 +806,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     if !s.forced { s.kit.look = findhound.look.Look.named(std.text.trim(ask(mut child, "\tkit\n", 10000000000u64) ?? "")) }
     update(mut s, mut child)
     if (std.sys.Env.var("FINDHOUND_VIEW") ?? "") == "settings" { s.target = "settings" }
+    let demo = (std.sys.Env.var("FINDHOUND_DEMO") ?? "") == "1"
     let code = 0u8
     let queries = std.sys.Env.var("FINDHOUND_PROBE") ?? ""
     if !queries.is_empty() {
@@ -685,11 +828,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     } else if (std.sys.Env.var("FINDHOUND_TEST") ?? "") == "1" {
         if s.hits.len() == 0 { code = 5u8 }
         // Demo mode answers from fixed sample rows and saves nothing.
-        if (std.sys.Env.var("FINDHOUND_DEMO") ?? "") == "1" && !test_settings(mut s, mut child) { code = 7u8 }
+        if demo && !test_settings(mut s, mut child) { code = 7u8 }
+        if demo && code == 0 && !test_preview(mut s, mut child, finder) { code = 9u8 }
     } else if (std.sys.Env.var("FINDHOUND_LOADS") ?? "") == "1" {
         if !test_loading(mut s, mut child) { code = 8u8 }
     } else {
-        code = provide { ui.WindowHost } { window(mut s, mut child, if exists("${support}/Recall/local/icons/index.txt") { "${support}/Recall/local/icons" } else { "${support}/Findhound Dev/icons" }, size, look, move play) }
+        code = provide { ui.WindowHost } { window(mut s, mut child, if exists("${support}/Recall/local/icons/index.txt") { "${support}/Recall/local/icons" } else { "${support}/Findhound Dev/icons" }, size, look, move play, finder, demo) }
     }
     child.close_stdin()
     let _ = try child.wait()

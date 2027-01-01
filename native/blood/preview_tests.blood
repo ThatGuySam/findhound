@@ -1,0 +1,248 @@
+namespace findhound
+
+const FACTS: str = "{\"doc\":{\"title\":\"title 0\",\"source\":\"Demo\",\"links\":{\"App\":null}},\"about\":\"budget\",\"terms\":[\"budget\"],\"actions\":[{\"label\":\"App\",\"icon\":\"app-claude\",\"hint\":\"\"},{\"label\":\"Web\",\"icon\":\"web-claude\",\"hint\":\"\"}],\"limits\":[\"Only here.\"]}\n"
+fn passage(n: u64) -> str {
+    let out = "{\"skipped\":3}"
+    for i in 0..n { out = "${out},{\"who\":\"${if i % 2 == 0 { "user" } else { "assistant" }}\",\"text\":\"The budget for venue ${i}\\nand more\",\"line\":${i},\"when\":0,\"hit\":${i % 2 == 0}}" }
+    "{\"messages\":[${out}],\"best\":${n - 1},\"hits\":${n / 2 + 1},\"note\":\"\"}"
+}
+/// Three results, with the second in the preview and read.
+fn reading(look: findhound.look.Look, n: u64) -> State {
+    let s = found(3)
+    s.kit.look = look
+    show_row(mut s, 1, 1)
+    take_facts(mut s, FACTS)
+    take_passage(mut s, .Some(passage(n)))
+    s
+}
+fn frames(mut w: ui.Scene<Msg>, mut s: State, n: u64) {
+    let sh = ui.FakeShell {}
+    for _ in 0..n { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = findhound.look.follow(mut w, mut s.kit); reveal(mut w, mut s) }
+}
+fn apps(mut s: State) {
+    assert take_apps(mut s, .Some("[{\"id\":\"claude\",\"name\":\"Claude\",\"icon\":\"app-claude\",\"fills\":true,\"twin\":false,\"pinned\":true},{\"id\":\"claude-code\",\"name\":\"Claude Code\",\"icon\":\"app-claude\",\"fills\":true,\"twin\":true,\"pinned\":false},{\"id\":\"antigravity\",\"name\":\"Antigravity\",\"icon\":\"app-antigravity\",\"fills\":false,\"twin\":false,\"pinned\":false}]"))
+}
+
+test "the preview shows who wrote what, and where to open it" {
+    for look in both() {
+        let s = reading(look, 4)
+        assert s.preview.read && s.preview.passage.messages.len() == 5 && s.preview.at == 3
+        assert speaker(s.preview, 0) == "" && speaker(s.preview, 1) == "You" && speaker(s.preview, 2) == "Demo"
+        assert counter(s.preview) == "Match 2 of 2, the best of 3"
+        assert footnote(s.preview) == "Only here. Apps and websites open a chat at its end, not at this passage."
+        let w = fresh(mut s)
+        frames(mut w, mut s, 4)
+        let assert .Some(list) = w.rect_of(results_list())
+        let assert .Some(pane) = w.rect_of(pane())
+        assert list.w == 285.0 && pane.x == 286.0 && pane.x + pane.w == 750.0
+        hit(mut w, mut s, place_id(s, 0, 1))
+        assert s.target == "1/1:1" && s.preview.on
+        hit(mut w, mut s, pane().child("head").child("top").child("close"))
+        assert !s.preview.on && !w.quit
+    }
+}
+test "the message that matches best is in view, and the next ones are a key away" {
+    for look in both() {
+        let s = reading(look, 40)
+        let w = fresh(mut s)
+        frames(mut w, mut s, 8)
+        let list = message_list(s)
+        let assert .Some(view) = w.rect_of(list)
+        assert s.preview.at == 40 && !s.preview.reveal && w.scroll_of(list) > 0.0
+        // That is the end, and Next starts over.
+        s.preview.passage.messages[40].hit = true
+        let _ = key(mut w, mut s, .Char { ch: 103u32 }, true)
+        frames(mut w, mut s, 8)
+        assert s.preview.at == 1 && w.scroll_of(list) == 0.0
+        for _ in 0..10 { step_match(mut s, true) }
+        frames(mut w, mut s, 8)
+        let assert .Some(row) = w.rect_of(list.child("text").child("m${s.preview.at}"))
+        assert std.f32.abs(row.y + row.h / 2.0 - view.y - view.h / 2.0) < 1.0
+        step_match(mut s, false)
+        assert s.preview.at == 19
+    }
+}
+test "a conversation that can't be read says so" {
+    for look in both() {
+        let s = reading(look, 2)
+        take_passage(mut s, .None)
+        assert s.preview.passage.note == "This conversation could not be read."
+        take_passage(mut s, .Some("nonsense"))
+        assert s.preview.read && s.preview.passage.messages.len() == 0
+        let w = fresh(mut s)
+        apps(mut s)
+        frames(mut w, mut s, 3)
+        assert w.rect_of(pane().child("none")) is .Some(_) && w.rect_of(asks_id(false)) is .None
+    }
+}
+test "a second click opens the row, whatever is under it by then" {
+    for look in both() {
+        let s = found(3)
+        s.kit.look = look
+        let w = fresh(mut s)
+        frames(mut w, mut s, 2)
+        let y = middle(w, s, 1)
+        press_at(mut w, mut s, 600.0, y)
+        assert shown(s) == "1/1" && s.target == "" && s.picked == 1
+        take_facts(mut s, FACTS)
+        take_passage(mut s, .Some(passage(30)))
+        s.now += TWICE / 2
+        press_at(mut w, mut s, 600.0, y)
+        assert s.target == "1/1:0" && shown(s) == "1/1"
+        // The third is for what is there.
+        press_at(mut w, mut s, 600.0, y)
+        assert s.target == ""
+        // Two slow clicks are not a double click.
+        press_at(mut w, mut s, 100.0, y)
+        s.now += 2 * TWICE
+        press_at(mut w, mut s, 100.0, y)
+        assert s.target == ""
+    }
+}
+test "projects and devices open with one click, and close the preview when picked" {
+    let s = State { now: 10 * LATE }
+    take(mut s, .Some("one\tDemo\tApp\t\t\tk0\t\t,,,,\t\nall\tProject\tShow all\t\t\tk1\t\t,,,,\t\n"))
+    click(mut s, 1, .None)
+    assert s.target == "show:1/1" && !s.preview.on
+    show_picked(mut s)
+    assert shown(s) == "1/0"
+    pick(mut s, 1)
+    s.now += PAUSE
+    assert follow_now(mut s) && !s.preview.on
+}
+test "the preview follows the picked row once picking pauses" {
+    let s = found(9)
+    let w = fresh(mut s)
+    let _ = key(mut w, mut s, .Down)
+    assert !s.preview.on
+    let _ = key(mut w, mut s, .Char { ch: 112u32 }, true)
+    assert shown(s) == "1/1" && s.preview.asks
+    let _ = key(mut w, mut s, .Down)
+    s.now += PAUSE / 2
+    assert !follow_now(mut s) && shown(s) == "1/1"
+    let _ = key(mut w, mut s, .Down)
+    s.now += PAUSE / 2
+    assert !follow_now(mut s)
+    s.now += PAUSE / 2
+    assert follow_now(mut s) && shown(s) == "1/3"
+    // A new list brings its first row.
+    change(mut s, rows(2, "new"))
+    s.now += PAUSE
+    assert follow_now(mut s) && shown(s) == "2/0"
+    let _ = key(mut w, mut s, .Char { ch: 112u32 }, true)
+    assert !s.preview.on && s.due is .None
+}
+test "Escape closes the preview first" {
+    let s = reading(.Swift, 2)
+    s.query = "title"
+    let w = fresh(mut s)
+    let _ = key(mut w, mut s, .Escape)
+    assert !s.preview.on && s.query == "title" && !w.quit
+}
+test "Right at the end of the text shows the preview, and moves the caret before that" {
+    let s = found(3)
+    let w = fresh(mut s)
+    let _ = key(mut w, mut s, .Char { ch: 97u32 })
+    s.dirty = false
+    let _ = key(mut w, mut s, .Left)
+    let _ = key(mut w, mut s, .Right)
+    assert !s.preview.on
+    let _ = key(mut w, mut s, .Right)
+    assert s.preview.on
+}
+test "the best results go along, or the picked one without a search" {
+    let s = found(9)
+    assert background(s) == .Some(Background { number: 1, rows: [0] })
+    s.query = "title"
+    change(mut s, rows(9, "title"))
+    let assert .Some(all) = background(s)
+    assert all.rows == [0, 1, 2, 3, 4] && all.found && all.number == 2 && all.words() == "these 5 results"
+    change(mut s, rows(1, "title"))
+    let assert .Some(few) = background(s)
+    assert few.words() == "this result"
+    change(mut s, "\tloading\t1\n")
+    assert background(s) is .None
+}
+test "Ask starts one chat at a time, with what was there when it was pressed" {
+    for look in both() {
+        let s = found(3)
+        s.kit.look = look
+        apps(mut s)
+        s.query = "title"
+        change(mut s, rows(3, "title"))
+        s.now += 2 * LATE
+        let w = fresh(mut s)
+        frames(mut w, mut s, 2)
+        let _ = key(mut w, mut s, .Char { ch: 110u32 }, true)
+        assert s.starting == "claude" && s.hands == [Hand.Start("claude", Background { number: 2, rows: [0, 1, 2], found: true, query: "title" })]
+        hit(mut w, mut s, asks_id(true).child("app1"))
+        assert s.hands.len() == 1
+        s.starting = ""
+        s.hands.clear()
+        change(mut s, rows(1, "new"))
+        s.now += LATE / 2
+        ui.dispatch_with(mut w, mut s, .Ask { main: true, app: 1 }, draw, on)
+        assert s.hands == [Hand.Start("claude-code", Background { number: 2, rows: [0, 1, 2], found: true, query: "title" })]
+    }
+}
+test "the menu has every app, and keeps one of them first" {
+    for look in both() {
+        let s = reading(look, 2)
+        apps(mut s)
+        let w = fresh(mut s)
+        hit(mut w, mut s, asks_id(false).child("more"))
+        assert s.menu.open && s.lists == .Ask(false)
+        let items = menu_items(s)
+        assert items[0].label == "New chat with this conversation" && items[3].label == "Antigravity (copies, you paste)" && items.len() == 6
+        hit(mut w, mut s, line_of(s, 3))
+        assert s.hands == [Hand.Start("antigravity", Background { number: 1, rows: [1] })] && !s.menu.open
+        s.hands.clear()
+        s.starting = ""
+        hit(mut w, mut s, asks_id(false).child("more"))
+        for _ in 0..4 { let _ = key(mut w, mut s, .Down) }
+        let _ = key(mut w, mut s, .Right)
+        let _ = key(mut w, mut s, .Down)
+        let _ = key(mut w, mut s, .Enter)
+        assert s.hands == [Hand.Pin("claude-code")] && !s.menu.open
+    }
+}
+test "the menu of a row starts a chat about it, and previews it" {
+    for look in both() {
+        let s = found(3)
+        s.kit.look = look
+        apps(mut s)
+        let w = fresh(mut s)
+        ui.dispatch_with(mut w, mut s, .RowMenu { row: 2, x: 100.0, y: 200.0 }, draw, on)
+        // Two actions, a line, the submenu, a line and the preview.
+        hit(mut w, mut s, line_of(s, 5))
+        assert shown(s) == "1/2" && !s.menu.open && s.target == ""
+        ui.dispatch_with(mut w, mut s, .RowMenu { row: 1, x: 100.0, y: 200.0 }, draw, on)
+        for _ in 0..3 { let _ = key(mut w, mut s, .Down) }
+        let _ = key(mut w, mut s, .Right)
+        let _ = key(mut w, mut s, .Enter)
+        assert s.hands == [Hand.Start("claude", Background { number: 1, rows: [1] })]
+    }
+}
+test "a request hands the results over as they came" {
+    let about = Background { number: 1, rows: [0, 1], found: true, query: "a \"b\"" }
+    let text = start_request("claude", about, [FACTS, "", FACTS])
+    let doc = "{\"title\":\"title 0\",\"source\":\"Demo\",\"links\":{\"App\":null}}"
+    assert text == "{\"to\":\"claude\",\"docs\":[${doc},${doc}],\"about\":\"budget\",\"terms\":[\"budget\"],\"query\":\"a \\\"b\\\"\"}"
+}
+test "a broken reply keeps the apps" {
+    let s = found(1)
+    apps(mut s)
+    assert !take_apps(mut s, .Some("")) && !take_apps(mut s, .None) && s.apps.len() == 3
+}
+test "the bar at the bottom fits in a narrow window" {
+    for look in both() {
+        let s = found(3)
+        s.kit.look = look
+        apps(mut s)
+        let w = ui.Scene.new<Msg>(560.0, 400.0)
+        ui.dispatch_with(mut w, mut s, .Focus, draw, on)
+        frames(mut w, mut s, 2)
+        let assert .Some(end) = w.rect_of(page().child("footer").child("actions"))
+        assert end.x + end.w <= 550.5 && w.rect_of(page().child("footer").child("second")) is .None
+    }
+}

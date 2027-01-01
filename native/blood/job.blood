@@ -1,0 +1,129 @@
+/// The helpers that the window asks without waiting: `finder preview` reads a conversation, and
+/// `finder handoff` starts a chat. Each gets one request and answers with one reply.
+namespace findhound
+
+/// Linear while it holds a child, so the window has to `finish` it.
+struct Job {
+    io: Option<std.sys.IoChild> = .None
+    /// What the child has not read yet, and what it has said so far.
+    request: std.bytes.Bytes = std.bytes.Bytes.new()
+    sent: u64 = 0
+    reply: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+/// What a look at a job found.
+@derive(Eq, Show)
+enum Heard { Idle, Waiting, Done(str), Failed }
+
+fn Job.busy(j: Job) -> bool { j.io is .Some(_) }
+/// Start over with this request. False when the child does not start.
+fn Job.begin(mut j: Job, finder: str, what: str, request: str) -> bool needs { std.sys.Process } {
+    j.stop()
+    let process = std.sys.command(finder)
+    std.sys.arg(mut process, what)
+    let io = try { std.sys.spawn_io(process, std.sys.SpawnOptions.piped())? } catch { std.sys.IoError { .. } => return false }
+    j.request.push_bytes(std.bytes.of_str(request))
+    let old = std.mem.replace<Option<std.sys.IoChild>>(mut j.io, .Some(move io))
+    if move old is .Some(io) { io.abort() }
+    true
+}
+fn Job.stop(mut j: Job) needs { std.sys.Process } {
+    let old = std.mem.replace<Option<std.sys.IoChild>>(mut j.io, .None)
+    if move old is .Some(io) { io.abort() }
+    j.request.clear()
+    j.reply.clear()
+    j.sent = 0
+}
+/// Write and read as much as goes without waiting.
+fn Job.poll(mut j: Job) -> Heard needs { std.sys.Process } {
+    let taken = std.mem.replace<Option<std.sys.IoChild>>(mut j.io, .None)
+    let .Some(io) = move taken else { return .Idle }
+    let (done, failed) = (false, false)
+    while j.sent < j.request.len() {
+        match try io.write_some(j.request.view_of()[j.sent..j.request.len()]) {
+            .Ok(n) => { j.sent += n; if j.sent == j.request.len() { io.close_stdin() } }
+            .Err(std.sys.IoError { kind, path: _ }) => { if !(kind is .WouldBlock) { failed = true }; break }
+        }
+    }
+    while !failed && !done {
+        match try io.read_stdout_within(mut j.reply, 0) {
+            .Ok(0) => { done = true }
+            .Ok(_) => {}
+            .Err(std.sys.IoError { kind, path: _ }) => { if !(kind is .TimedOut) { failed = true }; break }
+        }
+    }
+    if failed { io.abort(); j.stop(); return .Failed }
+    if !done {
+        let old = std.mem.replace<Option<std.sys.IoChild>>(mut j.io, .Some(move io))
+        if move old is .Some(io) { io.abort() }
+        return .Waiting
+    }
+    let _ = try io.wait()
+    let text = std.text.from_utf8_lossy(j.reply.view_of())
+    j.stop()
+    .Done(move text)
+}
+/// The window closes. Without `stop` the child goes on by itself.
+fn Job.finish(move j: Job, stop: bool) needs { std.sys.Process } {
+    let Job { io, request, sent, reply: _ } = move j
+    if move io is .Some(io) {
+        // One that has not got its whole request can do nothing.
+        if stop || sent < request.len() { io.abort() } else {
+            match io.detach() { .Ok(_) => {}, .Err(std.sys.IoDetachError { child, error: _ }) => child.abort() }
+        }
+    }
+}
+
+/// What the palette says about a result, as JSON. Empty if it does not know that list any more.
+fn facts_of(mut child: std.sys.IoChild, number: u64, row: u64) -> str { ask(mut child, "\tpreview:${number}/${row}\n", 10000000000u64) ?? "" }
+
+/// Keep the preview up to date. True when something on screen changed.
+fn read_preview(mut s: State, mut child: std.sys.IoChild, mut job: Job, finder: str) -> bool needs { std.sys.Process, std.sys.Clock } {
+    let changed = follow_now(mut s)
+    if !s.preview.on { job.stop(); return changed }
+    if s.preview.asks {
+        // Searches go on while this reads.
+        let facts = facts_of(mut child, s.preview.number, s.preview.row)
+        take_facts(mut s, facts)
+        if !job.begin(finder, "preview", facts) { take_passage(mut s, .None) }
+        return true
+    }
+    if s.preview.read { return changed }
+    match job.poll() {
+        .Done(text) => { take_passage(mut s, .Some(text)); date_messages(mut s); return true }
+        .Failed | .Idle => { take_passage(mut s, .None); return true }
+        .Waiting => {}
+    }
+    if !s.preview.late && s.now >= s.preview.since + BRIEF { s.preview.late = true; return true }
+    changed
+}
+/// Start the chats that were asked for, one after the other. True when there is a new list of apps.
+fn let_apps(mut s: State, mut child: std.sys.IoChild, mut job: Job, finder: str) -> bool needs { std.sys.Process } {
+    if job.busy() {
+        let heard = job.poll()
+        if heard is .Waiting { return false }
+        s.starting = ""
+        for hand in s.hands { if hand is .Start(app, _) { s.starting = app.clone() } }
+        let _ = take_apps(mut s, if heard is .Done(text) { .Some(text) } else { .None })
+        return true
+    }
+    if s.hands.len() == 0 { return false }
+    let hand = try { s.hands.remove(0)? } catch { std.NotFound { .. } => return false }
+    let request = match hand {
+        .List => "{}"
+        .Pin(app) => "{\"pin\":${std.json.encode<str>(app)}}"
+        .Start(app, about) => {
+            let facts: Vec<str> = []
+            for row in about.rows { facts.push(facts_of(mut child, about.number, row)) }
+            start_request(app, about, facts)
+        }
+    }
+    if !job.begin(finder, "handoff", request) { s.starting = ""; return true }
+    false
+}
+/// Open a website from a conversation.
+fn visit(link: str) needs { std.sys.Process } {
+    if !link.starts_with("https://") && !link.starts_with("http://") { return }
+    let process = std.sys.command("/usr/bin/open")
+    std.sys.arg(mut process, link)
+    let _ = try { std.sys.run_batch([process], 1)?; true } catch { std.sys.IoError { .. } => false }
+}

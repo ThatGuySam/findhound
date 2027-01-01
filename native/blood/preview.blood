@@ -1,0 +1,407 @@
+/// The preview beside the list: the part of a conversation that a search found, and buttons for the
+/// places that can open it. native/preview.py reads the conversation. Preview.swift holds the same
+/// rules.
+namespace findhound
+
+/// What the palette says about a result. `doc` stays as it came, for native/preview.py and
+/// native/handoff.py.
+@derive(std.Json)
+struct Facts {
+    @std.Json(raw: true) doc: str = "null"
+    about: str = ""
+    terms: Vec<str> = []
+    actions: Vec<findhound.item.Action> = []
+    limits: Vec<str> = []
+}
+/// A review result is about one passage, which its excerpt holds.
+@derive(std.Json)
+struct Review {
+    @std.Json(raw: true) rule: str = "null"
+    excerpt: Option<str> = .None
+}
+@derive(std.Json)
+struct Message {
+    /// user, assistant, other, or nothing for a document.
+    who: str = ""
+    text: str = ""
+    when: i64 = 0
+    hit: bool = false
+    /// How many messages are left out here. The rest is then empty.
+    skipped: u64 = 0
+}
+@derive(std.Json)
+struct Passage {
+    messages: Vec<Message> = []
+    best: u64 = 0
+    /// How many messages have the words. Only some of them are shown.
+    hits: u64 = 0
+    note: str = ""
+}
+struct Preview {
+    on: bool = false
+    /// The result, by the number of its list and its place there.
+    number: u64 = 0
+    row: u64 = 0
+    /// Its actions are all it has, which can be more than its row shows.
+    item: findhound.item.Item = findhound.item.Item { title: "" }
+    /// Goes up with each result, so that each starts at its own place.
+    turn: u64 = 0
+    /// The palette still has to be asked about it, and since when it is being read.
+    asks: bool = false
+    since: u64 = 0
+    late: bool = false
+    limits: Vec<str> = []
+    terms: Vec<str> = []
+    quote: str = ""
+    /// False while it is being read.
+    read: bool = false
+    passage: Passage = Passage {}
+    /// The text and the date of each message, ready to draw.
+    texts: Vec<findhound.prose.Rich> = []
+    dates: Vec<str> = []
+    /// The message that was scrolled to last, and whether that still has to happen.
+    at: u64 = 0
+    reveal: bool = false
+    tries: u64 = 0
+}
+/// Keep up with the picked row, once the picking pauses this long.
+const PAUSE: u64 = 120000000
+/// A second press this soon after the first opens the row.
+const TWICE: u64 = 500000000
+/// Reading that ends within this time shows no spinner.
+const BRIEF: u64 = 250000000
+
+fn show(mut s: State, number: u64, row: u64, item: findhound.item.Item) {
+    s.due = .None
+    if !item.readable() { s.preview.on = false; return }
+    if s.preview.on && s.preview.number == number && s.preview.row == row { return }
+    s.preview = Preview { on: true, number, row, item: item.clone(), turn: s.preview.turn + 1, asks: true, since: s.now }
+}
+/// Show a row of one of the lists that are still known.
+fn show_row(mut s: State, number: u64, row: u64) {
+    let hits = s.hits.clone()
+    for old in s.past { if old.number == number { hits = old.hits.clone() } }
+    if row < hits.len() { show(mut s, number, row, hits[row]) }
+}
+fn show_picked(mut s: State) {
+    if s.failed || s.loading is .Some(_) { return }
+    let (number, row) = (s.number, s.picked)
+    show_row(mut s, number, row)
+}
+fn close_preview(mut s: State) {
+    s.due = .None
+    s.preview.on = false
+}
+/// The picked row or the list changed.
+fn follow_later(mut s: State) { if s.preview.on { s.due = .Some(s.now + PAUSE) } }
+/// Show the picked row, if it is time to.
+fn follow_now(mut s: State) -> bool {
+    let .Some(due) = s.due else { return false }
+    if s.now < due { return false }
+    s.due = .None
+    if !s.preview.on || s.dirty || s.picked >= s.hits.len() { return false }
+    show_picked(mut s)
+    true
+}
+fn take_facts(mut s: State, text: str) {
+    s.preview.asks = false
+    let facts = try { std.json.decode<Facts>(text)? } catch { std.json.Bad { .. } => return }
+    let review = try { std.json.decode<Review>(facts.doc)? } catch { std.json.Bad { .. } => Review {} }
+    s.preview.quote = if review.rule == "null" { "" } else { review.excerpt ?? "" }
+    s.preview.terms = facts.terms
+    s.preview.limits = facts.limits
+    s.preview.item.actions = facts.actions
+}
+/// Show what native/preview.py found. None when it could not read anything.
+fn take_passage(mut s: State, reply: Option<str>) {
+    let failed = Passage { note: "This conversation could not be read." }
+    let passage = if reply is .Some(text) { try { std.json.decode<Passage>(text)? } catch { std.json.Bad { .. } => move failed } } else { move failed }
+    let texts: Vec<findhound.prose.Rich> = []
+    let dates: Vec<str> = []
+    for m in passage.messages {
+        texts.push(findhound.prose.read(m.text, s.preview.terms, s.preview.quote))
+        dates.push("")
+    }
+    s.preview.at = if passage.best < passage.messages.len() { passage.best } else { 0 }
+    s.preview.texts = move texts
+    s.preview.dates = move dates
+    s.preview.passage = move passage
+    s.preview.read = true
+    s.preview.reveal = true
+    s.preview.tries = 0
+}
+/// The dates of the messages, in the time of this computer.
+fn date_messages(mut s: State) needs { std.sys.Clock } {
+    for i in 0..s.preview.dates.len() {
+        let when = s.preview.passage.messages[i].when
+        if when <= 0 || when > 9000000000 { continue }
+        let t = std.time.Timestamp { ns: when * 1000000000 }
+        s.preview.dates[i] = try { date(std.time.local(t)?) } catch { std.sys.IoError { .. } => "" }
+    }
+}
+/// Such as Jan 1, 6:50 PM.
+fn date(t: std.time.DateTime) -> str {
+    let day = std.time.format_civil(t, "%b %e")
+    let hour = t.time.hour.to_u64()
+    let least = std.time.format_civil(t, "%M")
+    "${day.replace("  ", " ")}, ${if hour % 12 == 0 { 12u64 } else { hour % 12 }}:${least} ${if hour < 12 { "AM" } else { "PM" }}"
+}
+/// The messages with the words.
+fn Preview.places(p: Preview) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..p.passage.messages.len() { if p.passage.messages[i].hit { out.push(i) } }
+    out
+}
+/// Which of them was scrolled to last, from 1.
+fn Preview.place(p: Preview) -> u64 {
+    let places = p.places()
+    for i in 0..places.len() { if places[i] == p.at { return i + 1 } }
+    1
+}
+fn step_match(mut s: State, on: bool) {
+    let places = s.preview.places()
+    if !s.preview.on || places.len() == 0 { return }
+    let n = places.len()
+    s.preview.at = places[(s.preview.place() - 1 + (if on { 1 } else { n - 1 })) % n]
+    s.preview.reveal = true
+    s.preview.tries = 0
+}
+fn counter(p: Preview) -> str {
+    let shown = p.places().len()
+    if p.passage.hits == 1 { return "1 match" }
+    "Match ${p.place()} of ${shown}${if p.passage.hits > shown { ", the best of ${p.passage.hits}" } else { "" }}"
+}
+/// Who wrote this, unless it is the same as right before.
+fn speaker(p: Preview, i: u64) -> str {
+    let who = p.passage.messages[i].who
+    if i > 0 && p.passage.messages[i-1].skipped == 0 && p.passage.messages[i-1].who == who { return "" }
+    match who {
+        "user" => "You"
+        "assistant" => if p.item.source == "Claude Code" || p.item.source == "Claude Cloud" { "Claude" } else { p.item.source.clone() }
+        "other" => "Automatic message"
+        _ => ""
+    }
+}
+/// Why a place is missing from the buttons, and what none of them can do.
+fn footnote(p: Preview) -> str {
+    let out = ""
+    for limit in p.limits { out = if out.is_empty() { limit.clone() } else { "${out} ${limit}" } }
+    let chat = false
+    for action in p.item.actions { if action.label == "App" || action.label == "Web" || action.label == "Terminal" || action.label == "Go to" { chat = true } }
+    if !chat || !p.read || p.passage.messages.len() == 0 { return out }
+    let all = "Apps and websites open a chat at its end, not at this passage."
+    if out.is_empty() { all } else { "${out} ${all}" }
+}
+/// Bring the message into the middle of the preview.
+fn reveal(mut scene: ui.Scene<Msg>, mut s: State) {
+    if !s.preview.on || !s.preview.read || !s.preview.reveal || s.settings { return }
+    let list = message_list(s)
+    s.preview.tries += 1
+    let found = false
+    if scene.scroll_range_of(list) is .Some(range) {
+        if scene.rect_of(list) is .Some(view) && scene.rect_of(list.child("text").child("m${s.preview.at}")) is .Some(row) {
+            found = true
+            let by = row.y + row.h / 2.0 - view.y - view.h / 2.0
+            if by != 0.0 && scene.eph.scroll_by(list, by, range.most, scene.now_ns) { scene.invalidate() }
+        }
+    }
+    // Messages that all fit have nothing to scroll, which shows after a few frames.
+    if found || s.preview.tries > 5 { s.preview.reveal = false } else { scene.invalidate() }
+}
+
+// Drawing
+
+/// Beside a preview the list is narrower.
+fn list_width(s: State, all: f32) -> f32 {
+    if s.preview.on { std.f32.round(std.f32.min(std.f32.max(all * 0.38, 240.0), 380.0)) } else { all }
+}
+fn pane() -> ui.Id { page().child("body").child("pane") }
+fn message_list(s: State) -> ui.Id { pane().child("messages${s.preview.turn}") }
+fn small_font(s: State) -> ui.Font { ui.Font.sized(if shadcn(s) { 12.0 } else { 11.5 }, ui.FACE_REGULAR) }
+
+fn draw_pane(s: State, wide: f32, mut v: ui.View<Msg>) {
+    let p = s.preview
+    v.col("pane", ui.Box { w: .Fixed(wide), h: .Fill }) { mut v =>
+        v.describe_label("Preview of ${p.item.title}")
+        pane_head(s, wide, mut v)
+        rule(s, mut v, "under")
+        if !p.read {
+            v.col("waiting", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                if p.late {
+                    if shadcn(s) { findhound.shadcn.spinner(mut v, s.kit, "spinner", 16.0, paint(s.kit).quiet) } else { findhound.swift.spinner(mut v, s.kit, findhound.swift.theme(s.kit.dark), "spinner", "Loading", .Small) }
+                }
+            }
+        } else if p.passage.messages.len() == 0 {
+            empty(s, mut v, .FileText, "text.page.slash", "Nothing to show", if p.passage.note.is_empty() { "Open it to read it." } else { p.passage.note }, false, .Focus)
+        } else {
+            if p.passage.hits > 0 || !p.passage.note.is_empty() { match_bar(s, wide, mut v) }
+            v.scroll("messages${p.turn}", ui.Box { h: .Fill, pad: ui.Insets.xy(0.0, 8.0) }) { mut v =>
+                // Long conversations have many lines, which only change with these.
+                v.col_rev("text", look_of(s, wide), ui.Box { w: .Fixed(wide) }) { mut v => for i in 0..p.passage.messages.len() { message(s, i, wide, mut v) } }
+            }
+        }
+        let foot = footnote(p)
+        if !foot.is_empty() {
+            rule(s, mut v, "over")
+            v.col("foot", ui.Box { pad: ui.Insets.xy(16.0, 8.0) }) { mut v => small_lines(s, foot, wide - 32.0, mut v) }
+        }
+    }
+}
+/// A number that changes with everything that the messages are drawn from.
+fn look_of(s: State, wide: f32) -> u64 {
+    let out = s.preview.turn * 4 + (if s.kit.dark { 2 } else { 0 }) + (if shadcn(s) { 1 } else { 0 })
+    out.wrapping_mul(1000003).wrapping_add(s.preview.at).wrapping_mul(1000003).wrapping_add((wide * 4.0).to_u64())
+}
+fn small_lines(s: State, text: str, room: f32, mut v: ui.View<Msg>) {
+    let lines = findhound.prose.wrap(mut v, text, .Plain, if shadcn(s) { 12.0 } else { 11.5 }, room, 12)
+    for i in 0..lines.len() { v.row("line${i}", ui.Box { h: .Fixed(15.0), align: .Center }) { mut v => findhound.look.words(mut v, "text", lines[i], small_font(s), paint(s.kit).quiet) } }
+}
+fn pane_head(s: State, wide: f32, mut v: ui.View<Msg>) {
+    let p = paint(s.kit)
+    let item = s.preview.item
+    v.col("head", ui.Box { gap: 10.0, pad: ui.Insets { left: 16.0, top: 12.0, right: 10.0, bottom: 12.0 } }) { mut v =>
+        v.row("top", ui.Box { gap: 8.0 }) { mut v =>
+            let room = wide - 26.0 - 8.0 - 32.0
+            v.col("about", ui.Box { w: .Fixed(room), gap: 3.0 }) { mut v =>
+                v.col("title", ui.Box {}) { mut v =>
+                    v.describe_heading()
+                    let lines = findhound.prose.wrap(mut v, item.title, .Title, 14.0, room, 2)
+                    for i in 0..lines.len() { v.row("line${i}", ui.Box { h: .Fixed(17.0), align: .Center }) { mut v => findhound.look.words(mut v, "text", lines[i], ui.Font.sized(14.0, ui.FACE_SEMIBOLD), p.ink) } }
+                }
+                let facts = item.source.clone()
+                if !item.age.is_empty() { facts = "${facts}  ·  ${findhound.item.when(item.age)}" }
+                for tag in item.tags { facts = "${facts}  ·  ${tag}" }
+                findhound.look.words(mut v, "facts", findhound.look.cut(mut v, facts, small_font(s), room), small_font(s), p.quiet)
+            }
+            small_button(s, mut v, "close", "Close the preview", .X, "xmark", .Close)
+        }
+        place_buttons(s, wide - 26.0, mut v)
+        // With nothing to read there is nothing to hand over.
+        if s.apps.len() > 0 && !(s.preview.read && s.preview.passage.messages.len() == 0) { ask_buttons(s, mut v, "Ask about it in", previewed(s), false) }
+    }
+}
+fn small_button(s: State, mut v: ui.View<Msg>, key: str, name: str, icon: findhound.lucide.Icon, symbol: str, move msg: Msg) {
+    if shadcn(s) {
+        let t = findhound.shadcn.theme(s.kit.dark)
+        findhound.shadcn.button(mut v, s.kit, t, key, name, findhound.shadcn.ButtonSpec { variant: .Ghost, size: .IconSm, icon: .Some(icon), rest: .Some(t.muted_foreground) }, move msg)
+    } else {
+        let t = findhound.swift.theme(s.kit.dark)
+        findhound.swift.quiet_button(mut v, s.kit, t, key, name, ui.Box.fixed(30.0, 28.0), move msg, false) { mut v => v.system_symbol("symbol", symbol, 20.0, 11.0, 2u8, .Color { color: t.secondary }) }
+    }
+}
+/// The buttons of each row. They go on below when a row is full.
+fn place_rows(s: State, room: f32, mut v: ui.View<Msg>) -> Vec<Vec<u64>> {
+    let item = s.preview.item
+    let font = ui.Font.sized(if shadcn(s) { 14.0 } else { 12.0 }, ui.FACE_MEDIUM)
+    let rows: Vec<Vec<u64>> = [[]]
+    let x: f32 = 0.0
+    for i in 0..item.actions.len() {
+        let w = findhound.look.width(mut v, item.place(i), font) + (if shadcn(s) { 52.0 } else { 43.0 })
+        if x > 0.0 && x + w > room { rows.push([]); x = 0.0 }
+        let last = rows.len() - 1
+        rows[last].push(i)
+        x += w + 6.0
+    }
+    rows
+}
+/// Buttons that name the places it opens in.
+fn place_buttons(s: State, room: f32, mut v: ui.View<Msg>) {
+    if s.preview.item.actions.len() == 0 { return }
+    let rows = place_rows(s, room, mut v)
+    v.col("places", ui.Box { gap: 6.0 }) { mut v =>
+        for r in 0..rows.len() {
+            v.row("row${r}", ui.Box { w: .Hug, gap: 6.0 }) { mut v => for i in rows[r] { place_button(s, mut v, i) } }
+        }
+    }
+}
+fn place_button(s: State, mut v: ui.View<Msg>, i: u64) {
+    let item = s.preview.item
+    let (symbol, icon) = symbols(s, item.actions[i])
+    let image = named_icon(s, item.actions[i].icon)
+    let key = "place${i}"
+    if shadcn(s) {
+        findhound.shadcn.button(mut v, s.kit, findhound.shadcn.theme(s.kit.dark), key, item.place(i), findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm, icon, image }, .Place(i))
+        return
+    }
+    let t = findhound.swift.theme(s.kit.dark)
+    let on = t.on(t.control)
+    v.row("${key}.box", ui.Box { w: .Hug, h: .Fixed(28.0), style: v.style(ui.Style { bg: .Some(t.control), radius: findhound.swift.SMALL, corners: .Squircle }) }) { mut v =>
+        findhound.swift.quiet_button(mut v, s.kit, on, key, item.says(i), ui.Box { w: .Hug, h: .Fixed(28.0), gap: 5.0, pad: ui.Insets { left: 5.0, right: 9.0 } }, .Place(i), false) { mut v =>
+            v.row("icon", ui.Box { w: .Fixed(24.0), h: .Fixed(20.0), align: .Center, justify: .Center }) { mut v =>
+                if symbol.is_empty() { v.image("image", ui.Size { w: 24.0, h: 20.0 }, image) } else { v.system_symbol("symbol", symbol, 20.0, 14.0, 1u8, .Color { color: on.secondary }) }
+            }
+            findhound.look.words(mut v, "text", item.place(i), ui.Font.sized(12.0, ui.FACE_MEDIUM), on.primary)
+        }
+    }
+}
+/// The button of a place, which is in this row of them.
+fn place_id(s: State, r: u64, i: u64) -> ui.Id {
+    let row = pane().child("head").child("places").child("row${r}")
+    if shadcn(s) { row.child("place${i}") } else { row.child("place${i}.box").child("place${i}") }
+}
+/// How many messages match, and buttons to go through them.
+fn match_bar(s: State, wide: f32, mut v: ui.View<Msg>) {
+    let p = s.preview
+    let many = p.places().len() > 1
+    v.row("bar", ui.Box { min_h: 32.0, gap: 2.0, align: .Center, pad: ui.Insets { left: 16.0, right: 10.0 } }) { mut v =>
+        let room = wide - 26.0 - (if many { 68.0 } else { 0.0 })
+        v.col("count", ui.Box { w: .Fixed(room) }) { mut v => small_lines(s, if p.passage.note.is_empty() { counter(p) } else { p.passage.note }, room, mut v) }
+        if many {
+            small_button(s, mut v, "before", "Previous match", .ChevronUp, "chevron.up", .Match(false))
+            small_button(s, mut v, "after", "Next match", .ChevronDown, "chevron.down", .Match(true))
+        }
+    }
+}
+fn message(s: State, i: u64, wide: f32, mut v: ui.View<Msg>) {
+    let p = paint(s.kit)
+    let m = s.preview.passage.messages[i]
+    if m.skipped > 0 { left_out(s, i, mut v); return }
+    let size: f32 = if shadcn(s) { 14.0 } else { 13.0 }
+    let high: f32 = if shadcn(s) { 19.5 } else { 18.5 }
+    let lines = findhound.prose.lines(mut v, s.preview.texts[i], size, wide - 30.0)
+    let who = speaker(s.preview, i)
+    let current = i == s.preview.at && m.hit
+    let (hover, bar, mark, link): (ui.Color, ui.Color, ui.Color, ui.Color) = if shadcn(s) {
+        let t = findhound.shadcn.theme(s.kit.dark)
+        (if t.dark { t.fade(t.accent, 0.5) } else { t.accent }, t.primary, t.fade(t.primary, if t.dark { 0.25 } else { 0.15 }), t.primary)
+    } else {
+        let t = findhound.swift.theme(s.kit.dark)
+        (t.hover, t.accent, t.mark, t.accent)
+    }
+    let height = 14.0 + lines.len().to_f32() * high + (if who.is_empty() { 0.0 } else { 18.0 })
+    v.row("m${i}", ui.Box { w: .Fixed(wide), h: .Fixed(height), style: v.style(ui.Style { bg: if current { .Some(hover) } else { .None } }) }) { mut v =>
+        v.rect("edge", ui.Box { w: .Fixed(3.0), h: .Fixed(height), style: v.style(ui.Style { bg: if current { .Some(bar) } else { .None } }) })
+        v.decorative()
+        v.col("body", ui.Box { w: .Fixed(wide - 3.0), h: .Fixed(height), gap: 3.0, pad: ui.Insets { left: 13.0, top: 7.0, right: 14.0, bottom: 7.0 } }) { mut v =>
+            if !who.is_empty() {
+                v.row("who", ui.Box { h: .Fixed(15.0), gap: 6.0, align: .Center }) { mut v =>
+                    findhound.look.words(mut v, "name", who, if shadcn(s) { ui.Font.sized(12.0, ui.FACE_MEDIUM) } else { ui.Font.sized(11.0, ui.FACE_SEMIBOLD) }, p.ink)
+                    if !s.preview.dates[i].is_empty() { findhound.look.words(mut v, "when", s.preview.dates[i], ui.Font.sized(11.0, ui.FACE_REGULAR), p.quiet) }
+                }
+            }
+            v.col("text", ui.Box {}) { mut v =>
+                let inks = findhound.prose.Inks { text: if m.hit { p.ink } else { p.quiet }, faint: findhound.look.mix(p.back, p.soft, 0.6), link, mark }
+                findhound.prose.draw(mut v, s.preview.texts[i], lines, size, high, inks, |to| .Link(to.clone()))
+            }
+        }
+    }
+}
+fn left_out(s: State, i: u64, mut v: ui.View<Msg>) {
+    let n = s.preview.passage.messages[i].skipped
+    let parts = false
+    for m in s.preview.passage.messages { if m.skipped == 0 && m.who.is_empty() { parts = true } }
+    v.row("m${i}", ui.Box { h: .Fixed(30.0), gap: 8.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+        rule(s, mut v, "left")
+        findhound.look.words(mut v, "count", "${n} ${if parts { "paragraph" } else { "message" }}${if n == 1 { "" } else { "s" }}", ui.Font.sized(11.0, ui.FACE_REGULAR), paint(s.kit).quiet)
+        rule(s, mut v, "right")
+    }
+}
+fn pane_tips(s: State, mut v: ui.View<Msg>) {
+    let head = pane().child("head")
+    tip(s, mut v, head.child("top").child("close"), "Close the preview", "esc")
+    let rows = place_rows(s, v.width() - list_width(s, v.width()) - 1.0 - 26.0, mut v)
+    for r in 0..rows.len() { for i in rows[r] { tip(s, mut v, place_id(s, r, i), s.preview.item.says(i), "") } }
+    tip(s, mut v, pane().child("bar").child("before"), "Previous match", "⇧⌘G")
+    tip(s, mut v, pane().child("bar").child("after"), "Next match", "⌘G")
+    if s.apps.len() > 0 { ask_tips(s, mut v, previewed(s), false) }
+}

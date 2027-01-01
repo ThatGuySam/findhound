@@ -13,6 +13,8 @@ pub struct ButtonSpec {
     /// Before and after the label. An icon-only button has just the first.
     icon: Option<findhound.lucide.Icon> = .None
     after: Option<findhound.lucide.Icon> = .None
+    /// An app's icon in place of `icon`, 24 by 20.
+    image: ui.ImageId = ui.ImageId.none()
     /// Turns the icon, such as the arrow of an open menu.
     spin: bool = false
     disabled: bool = false
@@ -134,10 +136,10 @@ pub fn button_with<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, ke
         if shares { joined(mut v, spec.place, radius, back, edge, lift) }
         // A group draws the ring itself, above the buttons beside this one.
         if spec.place == .Alone { ring(mut v, k, t, id, radius, spec.invalid) }
-        let pad = ui.Insets { left: if spec.icon is .Some(_) { near } else { side }, right: spec.end ?? if spec.after is .Some(_) { near } else { side } }
+        let pad = ui.Insets { left: if spec.icon is .Some(_) || !spec.image.is_none() { near } else { side }, right: spec.end ?? if spec.after is .Some(_) { near } else { side } }
         v.row("face", ui.Box { w, h: .Fill, gap, align: .Center, justify: .Center, pad }) { mut v =>
             v.decorative()
-            if spec.icon is .Some(icon) {
+            if !spec.image.is_none() { v.image_styled("image", ui.Size { w: 24.0, h: 20.0 }, spec.image, v.style(ui.Style { opacity: dim })) } else if spec.icon is .Some(icon) {
                 if spec.spin { spinner(mut v, k, "icon", icon_size, front) } else { findhound.look.lucide(mut v, "icon", icon, icon_size, front) }
             }
             if !alone {

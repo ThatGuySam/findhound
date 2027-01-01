@@ -1,0 +1,199 @@
+/// The Ask buttons: one click starts a new chat in an AI app with what was found. The apps and the
+/// message come from native/handoff.py. Handoff.swift holds the same rules.
+namespace findhound
+
+/// An app that can start a chat.
+@derive(Eq, Show, std.Json)
+struct ChatApp {
+    id: str
+    name: str
+    icon: str = ""
+    /// Always first.
+    pinned: bool = false
+    /// Whether the message arrives by itself. Otherwise it is on the clipboard.
+    fills: bool = true
+    /// Another side of an app that is listed too, such as Claude Code in Claude.
+    twin: bool = false
+}
+/// What a new chat starts with.
+@derive(Eq, Show)
+struct Background {
+    number: u64 = 0
+    rows: Vec<u64> = []
+    /// Whether these are the results of a search, rather than one conversation.
+    found: bool = false
+    query: str = ""
+}
+fn Background.words(b: Background) -> str {
+    if !b.found { "this conversation" } else if b.rows.len() == 1 { "this result" } else { "these ${b.rows.len()} results" }
+}
+fn Background.title(b: Background, app: ChatApp) -> str {
+    if app.fills { "New chat in ${app.name} with ${b.words()}" } else { "Copy ${b.words()} and open ${app.name}" }
+}
+/// So many of the best results go along with a search.
+const MOST: u64 = 5
+/// How many apps have a button. All of them are in the menu.
+const ASKED: u64 = 4
+/// What native/handoff.py has to do next.
+@derive(Eq, Show)
+enum Hand { List, Pin(str), Start(str, Background) }
+
+fn goes_along(number: u64, query: str, hits: Vec<findhound.item.Item>, picked: u64) -> Option<Background> {
+    if std.text.trim(query).is_empty() {
+        // Nothing was searched for, so only the picked conversation is meant.
+        if picked >= hits.len() || !hits[picked].readable() { return .None }
+        return .Some(Background { number, rows: [picked], query: query.clone() })
+    }
+    let rows: Vec<u64> = []
+    for i in 0..hits.len() { if rows.len() < MOST && hits[i].readable() { rows.push(i) } }
+    if rows.len() == 0 { .None } else { .Some(Background { number, rows: move rows, found: true, query: query.clone() }) }
+}
+/// The best results, or the picked conversation when nothing was searched for.
+fn background(s: State) -> Option<Background> {
+    if s.failed || s.loading is .Some(_) { .None } else { goes_along(s.number, s.found, s.hits, s.picked) }
+}
+/// The same for a press at this time, which can be about the list before.
+fn background_at(s: State, at: u64) -> Option<Background> {
+    let .Some(i) = before(s, at) else { return background(s) }
+    if s.past[i].loading is .Some(_) { return .None }
+    goes_along(s.past[i].number, s.past[i].found, s.past[i].hits, s.past[i].picked)
+}
+/// The conversation in the preview.
+fn previewed(s: State) -> Background { Background { number: s.preview.number, rows: [s.preview.row], query: s.found.clone() } }
+
+/// Start a chat. One at a time, because each opens an app.
+fn start(mut s: State, app: u64, about: Background) {
+    if !s.starting.is_empty() || app >= s.apps.len() { return }
+    s.starting = s.apps[app].id.clone()
+    s.hands.push(.Start(s.apps[app].id.clone(), about.clone()))
+}
+/// What native/handoff.py reads. `facts` is what the palette says about each result.
+fn start_request(to: str, about: Background, facts: [str]) -> str {
+    let docs = ""
+    let (topic, terms): (str, str) = ("", "[]")
+    for text in facts {
+        let fact = try { std.json.decode<Facts>(text)? } catch { std.json.Bad { .. } => continue }
+        if fact.doc == "null" { continue }
+        docs = if docs.is_empty() { fact.doc.clone() } else { "${docs},${fact.doc}" }
+        topic = fact.about.clone()
+        terms = std.json.encode<Vec<str>>(fact.terms)
+    }
+    "{\"to\":${std.json.encode<str>(to)},\"docs\":[${docs}],\"about\":${std.json.encode<str>(topic)},\"terms\":${terms},\"query\":${std.json.encode<str>(about.query)}}"
+}
+/// Take in the reply, which lists the apps again, because their order follows what was used.
+fn take_apps(mut s: State, reply: Option<str>) -> bool {
+    let .Some(text) = reply else { return false }
+    let apps = try { std.json.decode<Vec<ChatApp>>(text)? } catch { std.json.Bad { .. } => return false }
+    s.apps = move apps
+    true
+}
+
+// Menus
+
+const PREVIEW: u64 = 100
+const ASK: u64 = 200
+const FIRST: u64 = 300
+/// Every app that can start a chat, and which of them stays first.
+fn ask_items(s: State) -> Vec<findhound.shadcn.MenuItem> {
+    let out = [findhound.shadcn.menu_label("New chat with ${s.about.words()}")]
+    let first: Vec<findhound.shadcn.MenuItem> = []
+    for i in 0..s.apps.len() {
+        let app = s.apps[i]
+        out.push(findhound.shadcn.MenuItem { label: if app.fills { app.name.clone() } else { "${app.name} (copies, you paste)" }, id: ASK + i, image: app_icon(s, app.icon) })
+        first.push(findhound.shadcn.MenuItem { kind: .Check, label: app.name.clone(), id: FIRST + i, on: app.pinned })
+    }
+    out.push(findhound.shadcn.menu_line())
+    out.push(findhound.shadcn.MenuItem { kind: .Sub, label: "Always First", items: move first })
+    out
+}
+/// What a menu of a row has after its actions.
+fn more_items(s: State, row: u64, mut out: Vec<findhound.shadcn.MenuItem>) {
+    if !s.hits[row].readable() { return }
+    if s.apps.len() > 0 {
+        let apps: Vec<findhound.shadcn.MenuItem> = []
+        for i in 0..s.apps.len() { apps.push(findhound.shadcn.MenuItem { label: s.apps[i].name.clone(), id: ASK + i, image: app_icon(s, s.apps[i].icon) }) }
+        out.push(findhound.shadcn.menu_line())
+        out.push(findhound.shadcn.MenuItem { kind: .Sub, label: "New Chat About This In", items: move apps })
+    }
+    if !s.preview.on {
+        out.push(findhound.shadcn.menu_line())
+        out.push(findhound.shadcn.MenuItem { label: "Preview", id: PREVIEW, shortcut: "⌘P" })
+    }
+}
+/// Do what a line of these menus says. False if it is none of them.
+fn chose(mut s: State, id: u64) -> bool {
+    if id >= FIRST {
+        if id - FIRST < s.apps.len() { s.hands.push(.Pin(s.apps[id - FIRST].id.clone())) }
+    } else if id >= ASK {
+        let about = s.about.clone()
+        start(mut s, id - ASK, about)
+    } else if id == PREVIEW { show_row(mut s, s.about.number, s.about.rows[0]) } else { return false }
+    true
+}
+
+// Drawing
+
+fn asks_id(main: bool) -> ui.Id { if main { page().child("footer").child("ask") } else { pane().child("head").child("ask") } }
+/// How wide the buttons are, with their label.
+fn ask_width(s: State, mut v: ui.View<Msg>, label: str) -> f32 {
+    let n = std.num.min(s.apps.len(), ASKED) + 1
+    v.measure_text(label, small_font(s)) + 4.0 + n.to_f32() * ((if shadcn(s) { 32.0 } else { 30.0 }) + 1.0)
+}
+/// The pinned app, the three used last, and all others in a menu. `main` is for the results.
+fn ask_buttons(s: State, mut v: ui.View<Msg>, label: str, about: Background, main: bool) {
+    let p = paint(s.kit)
+    v.row("ask", ui.Box { w: .Hug, gap: 1.0, align: .Center }) { mut v =>
+        v.describe_label("New chat with ${about.words()}")
+        v.row("label", ui.Box { w: .Hug, pad: ui.Insets { right: 4.0 } }) { mut v => findhound.look.words(mut v, "text", label, small_font(s), p.quiet) }
+        for n in 0..std.num.min(s.apps.len(), ASKED) { ask_button(s, mut v, n, about, main) }
+        let open = s.menu.open && s.lists is .Ask(at) && at == main
+        if shadcn(s) {
+            let t = findhound.shadcn.theme(s.kit.dark)
+            findhound.shadcn.button(mut v, s.kit, t, "more", "More apps", findhound.shadcn.ButtonSpec { variant: .Ghost, size: .IconSm, icon: .Some(.ChevronDown), rest: .Some(t.muted_foreground), open }, .Asks(main))
+        } else {
+            let t = findhound.swift.theme(s.kit.dark)
+            findhound.swift.quiet_button(mut v, s.kit, t, "more", "More apps", ui.Box.fixed(30.0, 28.0), .Asks(main), open) { mut v => v.system_symbol("symbol", "chevron.down", 20.0, 10.0, 2u8, .Color { color: t.secondary }) }
+        }
+    }
+}
+fn ask_button(s: State, mut v: ui.View<Msg>, n: u64, about: Background, main: bool) {
+    let app = s.apps[n]
+    let (name, key) = (about.title(app), "app${n}")
+    let msg = Msg.Ask { main, app: n }
+    let busy = !s.starting.is_empty()
+    if shadcn(s) {
+        let t = findhound.shadcn.theme(s.kit.dark)
+        findhound.shadcn.button_with(mut v, s.kit, t, key, name, findhound.shadcn.ButtonSpec { variant: .Ghost, size: .IconSm, disabled: busy }, move msg) { mut v => app_face(s, mut v, app) }
+    } else {
+        findhound.swift.quiet_button(mut v, s.kit, findhound.swift.theme(s.kit.dark), key, name, ui.Box.fixed(30.0, 28.0), move msg, false) { mut v => app_face(s, mut v, app) }
+    }
+}
+/// An app's icon, or a spinner while it starts. Two sides of one app have the same icon, so the one
+/// for code gets a mark.
+fn app_face(s: State, mut v: ui.View<Msg>, app: ChatApp) {
+    let p = paint(s.kit)
+    if s.starting == app.id {
+        if shadcn(s) { findhound.shadcn.spinner(mut v, s.kit, "starting", 16.0, p.quiet) } else { findhound.swift.spinner(mut v, s.kit, findhound.swift.theme(s.kit.dark), "starting", "Starting", .Small) }
+        return
+    }
+    let dim: f32 = if s.starting.is_empty() { 1.0 } else { 0.5 }
+    v.stack("face", ui.Box.fixed(24.0, 20.0)) { mut v =>
+        let image = named_icon(s, app.icon)
+        if image.is_none() {
+            v.row("letter", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => findhound.look.words(mut v, "text", first_letter(app.name), ui.Font.sized(11.0, ui.FACE_SEMIBOLD), p.soft) }
+        } else { v.image_styled("image", ui.Size { w: 24.0, h: 20.0 }, image, v.style(ui.Style { opacity: dim })) }
+        if app.twin || app.id == "claude-code" || app.id == "codex" {
+            let white = findhound.look.rgb(0xffffffu32)
+            let back = v.style(ui.Style { bg: .Some(findhound.look.over(p.back, findhound.look.rgb(0x000000u32), 0.75 * dim)), radius: 3.0 })
+            v.col("corner", ui.Box { w: .Fixed(25.0), h: .Fixed(21.0), pad: ui.Insets { left: 12.0, top: 12.0 } }) { mut v =>
+                v.row("code", ui.Box { w: .Fixed(13.0), h: .Fixed(9.0), align: .Center, justify: .Center, style: back }) { mut v => v.system_symbol("symbol", "chevron.left.forwardslash.chevron.right", 9.0, 6.0, 3u8, .Color { color: white }) }
+            }
+        }
+    }
+}
+fn first_letter(name: str) -> str { if name.is_empty() { "" } else { name[0..std.text.decode_char(name, 0).len].clone() } }
+fn ask_tips(s: State, mut v: ui.View<Msg>, about: Background, main: bool) {
+    let id = asks_id(main)
+    for n in 0..std.num.min(s.apps.len(), ASKED) { tip(s, mut v, id.child("app${n}"), about.title(s.apps[n]), if main && n == 0 { "⌘N" } else { "" }) }
+    tip(s, mut v, id.child("more"), "More apps", "")
+}

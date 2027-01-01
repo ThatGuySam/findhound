@@ -1,0 +1,71 @@
+namespace findhound.prose
+
+/// Each span as its face and text.
+fn parts(r: Rich) -> Vec<(Face, str)> {
+    let out: Vec<(Face, str)> = []
+    for s in r.spans { out.push((s.face, r.text[s.from..s.to].clone())) }
+    out
+}
+fn marked(r: Rich) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in r.spans { if s.marked { out.push(r.text[s.from..s.to].clone()) } }
+    out
+}
+fn of(text: str) -> Rich { read(text, [], "") }
+
+test "bold, code and headings lose their signs" {
+    assert parts(of("a **b** `c *d*` e")) == [(Face.Plain, "a "), (Face.Bold, "b"), (Face.Plain, " "), (Face.Code, "c *d*"), (Face.Plain, " e")]
+    assert parts(of("## Title `x`")) == [(Face.Heading, "Title "), (Face.Code, "x")]
+    assert parts(of("> said")) == [(Face.Faint, "▎ "), (Face.Plain, "said")]
+    assert of("  - one\n* two").text == "  •  one\n•  two"
+    assert parts(of("```sh\nls **x**\n```\nafter")) == [(Face.Code, "ls **x**"), (Face.Plain, "\nafter")]
+}
+test "signs that mean nothing stay" {
+    for text in ["2 * 3 * 4", "snake_case_name", "a ** b", "**open", "`open", "#tag", "[x] done", "[a](b c)", "a_", "*", "\\"] { assert of(text).text == text }
+    assert of("\\*not\\*").text == "*not*"
+    assert of("*slanted* _too_ ~~gone~~").text == "slanted too gone"
+}
+test "only websites become links" {
+    let r = of("see [the **docs**](https://example.com/a) or [this](file:///etc)")
+    assert r.text == "see the docs or this"
+    let links: Vec<str> = []
+    for s in r.spans { if !s.link.is_empty() { links.push(s.link.clone()) } }
+    assert links == ["https://example.com/a", "https://example.com/a"]
+}
+test "spans follow each other without gaps, also when marked" {
+    let r = read("Über **Budget** und budgets, `x`", ["budget", "über"], "und")
+    let at: u64 = 0
+    for s in r.spans { assert s.from == at && s.to > s.from; at = s.to }
+    assert at == r.text.len()
+    assert marked(r) == ["Über", "Budget", "und", "budget"]
+}
+test "words match at their start, and short ones only whole" {
+    assert marked(read("prefix fix fixed", ["fix"], "")) == ["fix", "fix"]
+    assert marked(read("go going ago", ["go", "ago"], "")) == ["go", "ago"]
+    assert marked(read("go going", ["go"], "")) == ["go", "go"]
+    assert marked(read("conferences", ["conf", "conference"], "")) == ["conference"]
+}
+/// Every byte of plain text is this wide.
+fn even(text: str) -> Vec<(u64, f32)> {
+    let out: Vec<(u64, f32)> = []
+    for i in 0..text.len() { out.push((i + 1, if text.byte(i) == '\n' { 0.0 } else { 1.0 })) }
+    out
+}
+fn folded(text: str, room: f32) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in fold(text, even(text), room) { out.push(text[line.from..line.to].clone()) }
+    out
+}
+test "lines break after spaces, and inside of words that are too long" {
+    assert folded("one two three", 7.0) == ["one two ", "three"]
+    assert folded("one two three", 20.0) == ["one two three"]
+    assert folded("a\n\nb", 9.0) == ["a", "", "b"]
+    assert folded("abcdefgh ij", 3.0) == ["abc", "def", "gh ", "ij"]
+    assert folded("    abcdef", 6.0) == ["    ab", "cdef"]
+    assert folded("", 9.0) == [""]
+    for room in [1.0, 2.0, 5.0, 11.0] {
+        let all = ""
+        for line in folded("some words of very different lengths", room) { all = "${all}${line}"; assert std.text.trim(line).len().to_f32() <= room }
+        assert all == "some words of very different lengths"
+    }
+}

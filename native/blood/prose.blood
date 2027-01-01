@@ -1,0 +1,376 @@
+/// Turns the Markdown that agents write into lines of text, and marks the words searched for.
+/// Blood has one font per text and wraps by itself, so this breaks the lines. Preview.swift holds
+/// the same rules.
+namespace findhound.prose
+
+@derive(Copy, Eq, Show)
+pub enum Face { Plain, Bold, Code, Heading, Title, Faint }
+/// Bytes of a text that look alike.
+@derive(Eq, Show)
+pub struct Span { from: u64, to: u64, face: Face = .Plain, link: str = "", marked: bool = false }
+/// A text and its spans, which follow each other without gaps.
+pub struct Rich { text: str = "", spans: Vec<Span> = [] }
+
+fn put(mut r: Rich, text: str, face: Face, link: str) {
+    if text.is_empty() { return }
+    let from = r.text.len()
+    r.text.push(text)
+    let to = r.text.len()
+    let n = r.spans.len()
+    if n > 0 && r.spans[n-1].face == face && r.spans[n-1].link == link { r.spans[n-1].to = to; return }
+    r.spans.push(Span { from, to, face, link: link.clone() })
+}
+/// Text in one face.
+pub fn plain(text: str, face: Face) -> Rich {
+    let out = Rich {}
+    put(mut out, text, face, "")
+    out
+}
+/// The text of a message, with the words that matched marked.
+pub fn read(source: str, terms: [str], quote: str) -> Rich {
+    let out = Rich {}
+    let code = false
+    for line in std.text.split(source, "\n") {
+        let bare = std.text.trim(line)
+        if bare.starts_with("```") { code = !code; continue }
+        if !out.text.is_empty() { put(mut out, "\n", .Plain, "") }
+        if code { put(mut out, line, .Code, "") } else { read_line(mut out, line, bare) }
+    }
+    let marks = matches(out.text, terms)
+    if find_quote(out.text, quote) is .Some(mark) { marks.push(mark) }
+    mark_spans(mut out, marks)
+    out
+}
+fn read_line(mut out: Rich, line: str, bare: str) {
+    if bare == ">" || bare.starts_with("> ") {
+        put(mut out, "▎ ", .Faint, "")
+        if bare.len() > 2 {
+            let said = std.text.trim(bare[2..bare.len()])
+            read_line(mut out, said, said)
+        }
+        return
+    }
+    let level: u64 = 0
+    while level < bare.len() && bare.byte(level) == '#' { level += 1 }
+    if level >= 1 && level <= 6 && level < bare.len() && bare.byte(level) == ' ' { inline(mut out, bare[level+1..bare.len()], .Heading, ""); return }
+    if bare.starts_with("- ") || bare.starts_with("* ") {
+        let indent: u64 = 0
+        while indent < line.len() && line.byte(indent) == ' ' { indent += 1 }
+        put(mut out, line[0..indent], .Plain, "")
+        put(mut out, "•  ", .Plain, "")
+        inline(mut out, bare[2..bare.len()], .Plain, "")
+        return
+    }
+    inline(mut out, line, .Plain, "")
+}
+fn letter(b: u8) -> bool { b >= 128u8 || b >= '0' && b <= '9' || (b | 32u8) >= 'a' && (b | 32u8) <= 'z' }
+fn punctuation(b: u8) -> bool { b > 32u8 && b < 127u8 && !letter(b) }
+/// How many times the byte at `at` stands there in a row.
+fn run(text: str, at: u64) -> u64 {
+    let end = at
+    while end < text.len() && text.byte(end) == text.byte(at) { end += 1 }
+    end - at
+}
+/// Bold, code and links. Blood has no slanted text, so that only loses its stars.
+fn inline(mut out: Rich, text: str, face: Face, link: str) {
+    let n = text.len()
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < n {
+        let b = text.byte(at)
+        if b == '\\' && at + 1 < n && punctuation(text.byte(at + 1)) {
+            put(mut out, text[from..at], face, link)
+            put(mut out, text[at+1..at+2], face, link)
+            at += 2
+            from = at
+            continue
+        }
+        if b == '`' {
+            let ticks = run(text, at)
+            if code_end(text, at + ticks, ticks) is .Some(end) {
+                put(mut out, text[from..at], face, link)
+                let (a, z) = (at + ticks, end)
+                if z - a > 2 && text.byte(a) == ' ' && text.byte(z - 1) == ' ' { a += 1; z = z - 1 }
+                put(mut out, text[a..z], .Code, link)
+                at = end + ticks
+                from = at
+            } else { at += ticks }
+            continue
+        }
+        if b == '*' || b == '_' || b == '~' {
+            let size = run(text, at)
+            if size <= 3 && (b != '~' || size == 2) && opens(text, at, size) {
+                if emphasis_end(text, at + size, b, size) is .Some(end) {
+                    put(mut out, text[from..at], face, link)
+                    inline(mut out, text[at+size..end], if b != '~' && size >= 2 && face == .Plain { .Bold } else { face }, link)
+                    at = end + size
+                    from = at
+                    continue
+                }
+            }
+            at += size
+            continue
+        }
+        if b == '[' && link.is_empty() {
+            if link_at(text, at) is .Some((middle, end)) {
+                put(mut out, text[from..at], face, link)
+                let to = text[middle+2..end]
+                // Text from a chat must not open anything but a website.
+                let web = to.starts_with("https://") || to.starts_with("http://")
+                inline(mut out, text[at+1..middle], face, if web { to } else { "" })
+                at = end + 1
+                from = at
+                continue
+            }
+        }
+        at += 1
+    }
+    put(mut out, text[from..n], face, link)
+}
+fn code_end(text: str, from: u64, ticks: u64) -> Option<u64> {
+    let at = from
+    while at < text.len() {
+        if text.byte(at) != '`' { at += 1; continue }
+        let size = run(text, at)
+        if size == ticks { return .Some(at) }
+        at += size
+    }
+    .None
+}
+/// Underscores inside of a name are part of it.
+fn opens(text: str, at: u64, size: u64) -> bool {
+    if at + size >= text.len() || text.byte(at + size) == ' ' { return false }
+    text.byte(at) != '_' || at == 0 || !letter(text.byte(at - 1))
+}
+fn emphasis_end(text: str, from: u64, b: u8, size: u64) -> Option<u64> {
+    let at = from
+    while at < text.len() {
+        let c = text.byte(at)
+        if c == '\\' { at += 2; continue }
+        if c == '`' {
+            let ticks = run(text, at)
+            at = if code_end(text, at + ticks, ticks) is .Some(end) { end + ticks } else { at + ticks }
+            continue
+        }
+        if c != b { at += 1; continue }
+        let here = run(text, at)
+        let after = at + here
+        let inside = b == '_' && after < text.len() && letter(text.byte(after))
+        if here == size && at > from && text.byte(at - 1) != ' ' && !inside { return .Some(at) }
+        at = after
+    }
+    .None
+}
+/// Where the text of a link ends, and its address.
+fn link_at(text: str, at: u64) -> Option<(u64, u64)> {
+    let middle = at + 1
+    while middle < text.len() && text.byte(middle) != ']' { middle += 1 }
+    if middle == at + 1 || middle + 1 >= text.len() || text.byte(middle + 1) != '(' { return .None }
+    let end = middle + 2
+    while end < text.len() && text.byte(end) != ')' {
+        if text.byte(end) == ' ' { return .None }
+        end += 1
+    }
+    if end >= text.len() || end == middle + 2 { .None } else { .Some((middle, end)) }
+}
+
+// Marks
+
+fn find_quote(text: str, quote: str) -> Option<findhound.item.Mark> {
+    if quote.is_empty() { return .None }
+    let data = std.bytes.of_str(quote)
+    let end: u64 = 0
+    let letters: u64 = 0
+    while end < data.len() && letters < 60 { end = char_end(data, end); letters += 1 }
+    for part in [quote.clone(), quote[0..end].clone()] {
+        let at = try { std.text.find(text, part)? } catch { std.NotFound { .. } => continue }
+        return .Some(findhound.item.Mark { from: at, to: at + part.len() })
+    }
+    .None
+}
+fn char_end(data: [u8], at: u64) -> u64 {
+    let end = at + 1
+    while end < data.len() && (data[end] & 0xC0u8) == 0x80u8 { end += 1 }
+    end
+}
+/// Where a word starts with one of the terms. Short terms have to be the whole word if there
+/// are others, as in src/preview.rs.
+pub fn matches(text: str, terms: [str]) -> Vec<findhound.item.Mark> {
+    let out: Vec<findhound.item.Mark> = []
+    let wanted: Vec<str> = []
+    for term in terms {
+        if term.is_empty() { continue }
+        // The longest comes first.
+        let i: u64 = 0
+        while i < wanted.len() && wanted[i].len() >= term.len() { i += 1 }
+        let _ = try { wanted.insert(i, std.text.lower(term))?; true } catch { std.NotFound { .. } => false }
+    }
+    if wanted.len() == 0 { return out }
+    let before = false
+    let at: u64 = 0
+    while at < text.len() {
+        let c = std.text.decode_char(text, at)
+        let word = std.text.is_alphanumeric(c.c)
+        if word && !before {
+            for term in wanted {
+                let .Some(end) = starts(text, at, term) else { continue }
+                let short = terms.len() > 1 && std.text.char_count(term) <= 2
+                if short && end < text.len() && std.text.is_alphanumeric(std.text.decode_char(text, end).c) { continue }
+                out.push(findhound.item.Mark { from: at, to: end })
+                break
+            }
+        }
+        before = word
+        at += c.len
+    }
+    out
+}
+/// Where the term ends, if the text has it here. Upper and lower case count as the same.
+fn starts(text: str, from: u64, term: str) -> Option<u64> {
+    let at = from
+    let i: u64 = 0
+    while i < term.len() {
+        if at >= text.len() { return .None }
+        let a = std.text.decode_char(text, at)
+        let b = std.text.decode_char(term, i)
+        if std.text.lower_char(a.c) != b.c { return .None }
+        at += a.len
+        i += b.len
+    }
+    .Some(at)
+}
+/// Cut the spans where marks start and end.
+fn mark_spans(mut r: Rich, marks: [findhound.item.Mark]) {
+    if marks.len() == 0 { return }
+    let out: Vec<Span> = []
+    for span in r.spans {
+        let at = span.from
+        while at < span.to {
+            let end = span.to
+            let marked = false
+            for mark in marks {
+                if mark.from <= at && at < mark.to { marked = true }
+                if mark.from > at && mark.from < end { end = mark.from }
+                if mark.to > at && mark.to < end { end = mark.to }
+            }
+            out.push(Span { from: at, to: end, face: span.face, link: span.link.clone(), marked })
+            at = end
+        }
+    }
+    r.spans = move out
+}
+
+// Lines
+
+pub fn font(face: Face, size: f32) -> ui.Font {
+    match face {
+        .Plain | .Faint => ui.Font.sized(size, ui.FACE_REGULAR)
+        .Bold => ui.Font.sized(size, ui.FACE_SEMIBOLD)
+        .Heading => ui.Font.sized(13.0, ui.FACE_SEMIBOLD)
+        .Title => ui.Font.sized(size, ui.FACE_SEMIBOLD)
+        .Code => ui.Font.sized(12.0, ui.FACE_MONO)
+    }
+}
+/// How wide each character is, as the byte after it and the width. Measured one by one, because
+/// Blood only remembers about a thousand texts and a conversation has more words than that.
+fn widths<Msg>(mut v: ui.View<Msg>, r: Rich, size: f32) -> Vec<(u64, f32)> {
+    let out: Vec<(u64, f32)> = []
+    for span in r.spans {
+        let face = font(span.face, size)
+        let known: Vec<f32> = []
+        for _ in 0..128 { known.push(-1.0) }
+        let at = span.from
+        while at < span.to {
+            let c = std.text.decode_char(r.text, at)
+            let end = at + c.len
+            let b = r.text.byte(at).to_u64()
+            if b < 128 {
+                if known[b] < 0.0 { known[b] = if b == 10 { 0.0 } else { v.measure_text(r.text[at..end], face) } }
+                out.push((end, known[b]))
+            } else { out.push((end, v.measure_text(r.text[at..end], face))) }
+            at = end
+        }
+    }
+    out
+}
+/// Where each line starts and ends. Lines break after a space, or inside of a word that is longer
+/// than a line.
+pub fn fold(text: str, widths: [(u64, f32)], room: f32) -> Vec<findhound.item.Mark> {
+    let out: Vec<findhound.item.Mark> = []
+    let (start, x): (u64, f32) = (0, 0.0)
+    // The last place to break at, how wide the line is up to there, and whether that line has words.
+    let (gap, wide, words): (u64, f32, bool) = (0, 0.0, false)
+    let at: u64 = 0
+    for (end, w) in widths {
+        let b = text.byte(at)
+        if b == '\n' {
+            out.push(findhound.item.Mark { from: start, to: at })
+            start = end; x = 0.0; gap = end; wide = 0.0; words = false
+            at = end
+            continue
+        }
+        if b != ' ' && x + w > room && at > start {
+            if gap > start {
+                out.push(findhound.item.Mark { from: start, to: gap })
+                start = gap
+                x -= wide
+            }
+            if x + w > room && at > start {
+                out.push(findhound.item.Mark { from: start, to: at })
+                start = at
+                x = 0.0
+            }
+            gap = start
+            wide = 0.0
+        }
+        x += w
+        if b == ' ' { if words { gap = end; wide = x } } else { words = true }
+        at = end
+    }
+    out.push(findhound.item.Mark { from: start, to: text.len() })
+    out
+}
+/// The spans of each line.
+pub fn lines<Msg>(mut v: ui.View<Msg>, r: Rich, size: f32, room: f32) -> Vec<Vec<Span>> {
+    let out: Vec<Vec<Span>> = []
+    // Letters in a row can be a little wider than each alone.
+    for line in fold(r.text, widths(mut v, r, size), room * 0.99 - 2.0) {
+        let end = line.to
+        while end > line.from && r.text.byte(end - 1) == ' ' { end = end - 1 }
+        let parts: Vec<Span> = []
+        for span in r.spans {
+            if span.to <= line.from || span.from >= end { continue }
+            parts.push(Span { from: std.num.max(span.from, line.from), to: std.num.min(span.to, end), face: span.face, link: span.link.clone(), marked: span.marked })
+        }
+        out.push(move parts)
+    }
+    out
+}
+/// Lines of text in one font, for short ones such as a title. What is left over ends in ….
+pub fn wrap<Msg>(mut v: ui.View<Msg>, text: str, face: Face, size: f32, room: f32, most: u64) -> Vec<str> {
+    let r = plain(text, face)
+    let found = fold(text, widths(mut v, r, size), room * 0.99 - 2.0)
+    let out: Vec<str> = []
+    for i in 0..found.len() {
+        if i + 1 == most && found.len() > most { out.push(findhound.look.cut(mut v, text[found[i].from..text.len()], font(face, size), room)); break }
+        out.push(std.text.trim(text[found[i].from..found[i].to]))
+    }
+    out
+}
+
+@derive(Copy)
+pub struct Inks { text: ui.Color, faint: ui.Color, link: ui.Color, mark: ui.Color }
+/// The lines, `high` apart. `open` gets the address of a link that was clicked.
+pub fn draw<Msg>(mut v: ui.View<Msg>, r: Rich, lines: [Vec<Span>], size: f32, high: f32, inks: Inks, open: |str| -> Msg) {
+    for i in 0..lines.len() {
+        v.row("line${i}", ui.Box { h: .Fixed(high), align: .Center }) { mut v =>
+            for j in 0..lines[i].len() {
+                let span = lines[i][j]
+                let ink = if !span.link.is_empty() { inks.link } else if span.face == .Faint { inks.faint } else { inks.text }
+                let look = v.style(ui.Style { font: font(span.face, size), color: .Some(ink), bg: if span.marked { .Some(inks.mark) } else { .None } })
+                v.text("part${j}", r.text[span.from..span.to], look)
+                if !span.link.is_empty() { v.on_click(open(span.link)) }
+            }
+        }
+    }
+}

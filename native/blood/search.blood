@@ -36,6 +36,7 @@ fn panels(s: State, mut v: ui.View<Msg>) {
     let spec = match s.lists {
         .Row(_) => if on_spot(s) { findhound.shadcn.CONTEXT } else { findhound.shadcn.MenuSpec { side: .Above, align: .End, gap: 6.0, least: 200.0 } }
         .Recents => findhound.shadcn.MenuSpec { align: .End, gap: 6.0, least: 220.0 }
+        .Ask(_) => findhound.shadcn.MenuSpec { side: .Above, gap: 6.0, least: 240.0 }
         .Choice(row) => {
             if row < s.rows.len() { findhound.shadcn.select(mut v, s.kit, t, "options", s.menu, items, chosen_option(s, row), false, |move m| .Menu(move m)) }
             return
@@ -48,44 +49,59 @@ fn on_spot(s: State) -> bool { s.menu.from == results_list().child("spot") }
 /// The same menu as macOS draws it.
 fn swift_menu(s: State, items: [findhound.shadcn.MenuItem], mut v: ui.View<Msg>) {
     let chosen: Option<u64> = if s.lists is .Choice(row) && row < s.rows.len() { chosen_option(s, row) } else { .None }
-    let out: Vec<findhound.swift.Item> = []
+    let out = swift_items(items, chosen)
     let first: u64 = 0
-    for i in items {
-        let kind: findhound.swift.Kind = match i.kind { .Label => .Header, .Separator => .Line, _ => .Action }
-        let on = i.kind == .Item && chosen == .Some(i.id)
-        if on { first = out.len() }
-        out.push(findhound.swift.Item { title: i.label.clone(), kind, keys: i.shortcut.clone(), image: i.image, on })
-    }
+    for i in 0..out.len() { if out[i].on { first = i } }
     let none = findhound.look.Place { width: 0.0, height: 0.0 }
     let place = match s.lists {
         .Row(_) => if on_spot(s) { findhound.look.Place { side: .Right, gap: 0.0, ..none } } else { findhound.look.Place { side: .Above, align: .End, gap: 6.0, ..none } }
         .Recents => findhound.look.Place { align: .End, gap: 6.0, ..none }
+        .Ask(_) => findhound.look.Place { side: .Above, gap: 6.0, ..none }
         .Choice(_) => findhound.swift.picker_place(s.kit, s.menu.from, out, first)
     }
-    let (at, of) = (s.menu.at, s.menu.from)
-    findhound.swift.menu(mut v, s.kit, findhound.swift.theme(s.kit.dark), "menu", of, s.menu.open, out, findhound.swift.Menu { at }, place, Msg.Menu(.Close)) { act =>
+    // The kit's own menu has one level of submenus.
+    let of = s.menu.from
+    let inside = s.menu.depth > 0
+    let at: Option<u64> = if inside { .Some(s.menu.path[0]) } else { s.menu.at }
+    let sub: Option<u64> = if inside { s.menu.at } else { .None }
+    let opens = |item: u64| item < items.len() && items[item].kind == .Sub
+    findhound.swift.menu(mut v, s.kit, findhound.swift.theme(s.kit.dark), "menu", of, s.menu.open, out, findhound.swift.Menu { at, sub }, place, Msg.Menu(.Close)) { act =>
         .Menu(match act {
-            .Point(item, list) => .Over { level: 0, item, list }
+            .Point(item, list) => if opens(item) { .Sub { level: 0, item, list, keys: false } } else { .Over { level: 0, item, list } }
+            .PointSub(item) => if inside { .Over { level: 1, item, list: of } } else { .Halt }
             .Away => .Off { level: 0, item: at ?? 0 }
-            .Pick(item) => .Pick { level: 0, item, list: of }
-            .Enter(list) => if at is .Some(item) { .Pick { level: 0, item, list } } else { .Halt }
+            .Pick(item) => if opens(item) { .Halt } else { .Pick { level: 0, item, list: of } }
+            .PickSub(item) => if inside { .Pick { level: 1, item, list: of } } else { .Halt }
+            .Enter(list) => if sub is .Some(item) { .Pick { level: 1, item, list } } else if at is .Some(item) { if opens(item) { .Sub { level: 0, item, list, keys: true } } else { .Pick { level: 0, item, list } } } else { .Halt }
+            .Into(list) => if sub is .None && at is .Some(item) && opens(item) { .Sub { level: 0, item, list, keys: true } } else { .Halt }
+            .Back => .Back
             .Step(down) => .Step { down, of }
             .Edge(last) => .Edge { last, of }
             .Type(ch, _) => .Type { ch, of }
-            _ => .Halt
         })
     }
+}
+fn swift_items(items: [findhound.shadcn.MenuItem], chosen: Option<u64>) -> Vec<findhound.swift.Item> {
+    let out: Vec<findhound.swift.Item> = []
+    for i in items {
+        let kind: findhound.swift.Kind = match i.kind { .Label => .Header, .Separator => .Line, _ => .Action }
+        let on = i.on || i.kind == .Item && chosen == .Some(i.id)
+        out.push(findhound.swift.Item { title: i.label.clone(), kind, keys: i.shortcut.clone(), image: i.image, on, more: swift_items(i.items, .None) })
+    }
+    out
 }
 fn tips(s: State, mut v: ui.View<Msg>) {
     let buttons = page().child("header").child("buttons")
     tip(s, mut v, buttons.child("clear"), "Clear the search", "")
     tip(s, mut v, buttons.child("recent"), "Recent searches", "⌘Y")
     tip(s, mut v, buttons.child("settings"), "Settings", "⌘,")
+    if s.preview.on { pane_tips(s, mut v) }
+    if s.apps.len() > 0 && background(s) is .Some(about) { ask_tips(s, mut v, about, true) }
     for i in 0..s.hits.len() {
         let row = results_list().child("row${i}")
         if i != s.picked && !v.hover_within(row) { continue }
         if !s.hits[i].missing.is_empty() { tip(s, mut v, row, s.hits[i].missing, "") }
-        for j in 0..s.hits[i].actions.len() { tip(s, mut v, row.child("end").child("action${j}"), s.hits[i].says(j), "") }
+        if !s.preview.on { for j in 0..s.hits[i].actions.len() { tip(s, mut v, row.child("end").child("action${j}"), s.hits[i].says(j), "") } }
     }
 }
 fn tip(s: State, mut v: ui.View<Msg>, of: ui.Id, text: str, keys: str) {
@@ -98,6 +114,10 @@ fn draw_search(s: State, mut v: ui.View<Msg>) {
     v.key(.Char { ch: 102u32 }, cmd, .Focus)
     v.key(.Char { ch: 107u32 }, cmd, .Actions)
     v.key(.Char { ch: 121u32 }, cmd, .Recent)
+    v.key(.Char { ch: 112u32 }, cmd, .Preview)
+    v.key(.Char { ch: 110u32 }, cmd, .Ask { main: true, app: 0 })
+    v.key(.Char { ch: 103u32 }, cmd, .Match(true))
+    v.key(.Char { ch: 103u32 }, ui.Mods { cmd: true, shift: true }, .Match(false))
     for i in 0..4 { v.key(.Char { ch: 49u32 + i.to_u32() }, cmd, .Number(i)) }
     // These also work when a button has focus. Return is left to that button.
     v.key(.Down, ui.Mods {}, .Next)
@@ -106,17 +126,32 @@ fn draw_search(s: State, mut v: ui.View<Msg>) {
     v.col("page", ui.Box { h: .Fill }) { mut v =>
         header(s, mut v)
         rule(s, mut v, "above")
-        if s.failed || s.loading is .None && s.hits.len() == 0 { nothing(s, mut v) } else {
-            v.scroll("results", ui.Box { h: .Fill, pad: ui.Insets.all(findhound.item.INSET) }) { mut v =>
-                if s.loading is .Some(others) { placeholders(s, others, mut v) }
-                for entry in s.layout.entries {
-                    match entry {
-                        .Header(name) => {
-                            if shadcn(s) { group_heading(s, name, mut v) } else { findhound.swift.heading(mut v, findhound.swift.theme(s.kit.dark), "heading ${name}", name) }
+        let all = v.width()
+        let wide = list_width(s, all)
+        // The rows that go along light up, so it is clear what is handed over.
+        let going: Vec<u64> = []
+        if s.apps.len() > 0 {
+            if background(s) is .Some(about) && v.hover_within(asks_id(true)) { going = about.rows }
+            if s.preview.on && s.preview.number == s.number && v.hover_within(asks_id(false)) { going = [s.preview.row] }
+        }
+        v.row("body", ui.Box { h: .Fill }) { mut v =>
+            if s.failed || s.loading is .None && s.hits.len() == 0 { v.col("empty", ui.Box { w: .Fixed(wide), h: .Fill }) { mut v => nothing(s, wide, mut v) } } else {
+                v.scroll("results", ui.Box { w: .Fixed(wide), h: .Fill, pad: ui.Insets.all(findhound.item.INSET) }) { mut v =>
+                    if s.loading is .Some(others) { placeholders(s, others, mut v) }
+                    for entry in s.layout.entries {
+                        match entry {
+                            .Header(name) => {
+                                if shadcn(s) { group_heading(s, name, mut v) } else { findhound.swift.heading(mut v, findhound.swift.theme(s.kit.dark), "heading ${name}", name) }
+                            }
+                            .Row(i) | .Tall(i) => { if i < s.hits.len() { result(s, i, wide, going.contains(i), mut v) } }
                         }
-                        .Row(i) | .Tall(i) => { if i < s.hits.len() { result(s, i, mut v) } }
                     }
                 }
+            }
+            if s.preview.on {
+                v.rect("between", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(paint(s.kit).line) }) })
+                v.decorative()
+                draw_pane(s, all - wide - 1.0, mut v)
             }
         }
         rule(s, mut v, "below")
@@ -139,6 +174,9 @@ fn header(s: State, mut v: ui.View<Msg>) {
         if !s.dirty && s.loading is .None && s.picked < s.hits.len() && s.hits[s.picked].actions.len() > 0 && s.hits[s.picked].actions[0].label == "Complete" {
             v.on_key(.Tab, ui.Mods {}, .Enter(0))
         }
+        // Right at the end of the text goes on to the preview.
+        let ends = if s.kit.typing is .Some(t) { t.caret == s.query.len() && t.anchor == t.caret } else { false }
+        if ends && !s.preview.on && s.loading is .None && s.picked < s.hits.len() && s.hits[s.picked].readable() { v.on_key(.Right, ui.Mods {}, .Preview) }
         v.on_key(.Enter, ui.Mods {}, .Enter(0))
         v.on_key(.Enter, ui.Mods { opt: true }, .Enter(1))
         v.on_key(.Down, ui.Mods {}, .Next)
@@ -186,7 +224,7 @@ fn symbols(s: State, action: findhound.item.Action) -> (str, Option<findhound.lu
         _ => if named_icon(s, action.icon).is_none() { ("arrow.up.forward", .Some(.ArrowUpRight)) } else { ("", .None) }
     }
 }
-fn result(s: State, i: u64, mut v: ui.View<Msg>) {
+fn result(s: State, i: u64, wide: f32, goes: bool, mut v: ui.View<Msg>) {
     let item = s.hits[i]
     // The heading already says today and yesterday.
     let date = !(s.layout.grouped() && item.age.ends_with("day") && item.open.is_empty())
@@ -200,14 +238,16 @@ fn result(s: State, i: u64, mut v: ui.View<Msg>) {
         "Rex" => "app-rex"
         _ => ""
     })
-    let width = v.width() - 2.0 * findhound.item.INSET
-    if shadcn(s) { command_item(s, i, image, date, width, mut v) } else {
+    let width = wide - 2.0 * findhound.item.INSET
+    let p = paint(s.kit)
+    let edge: Option<ui.Color> = if goes { .Some(findhound.look.mix(p.back, if shadcn(s) { findhound.shadcn.theme(s.kit.dark).primary } else { findhound.swift.theme(s.kit.dark).accent }, 0.7)) } else { .None }
+    if shadcn(s) { command_item(s, i, image, date, width, edge, mut v) } else {
         let faces: Vec<findhound.swift.Face> = []
         for action in item.actions {
             let (symbol, _) = symbols(s, action)
             faces.push(if symbol.is_empty() { .Image(named_icon(s, action.icon)) } else { .Symbol(symbol) })
         }
-        let spec = findhound.swift.RowSpec { image, picked: i == s.picked, pointing: s.pointing, date, width, faces }
+        let spec = findhound.swift.RowSpec { image, picked: i == s.picked, pointing: s.pointing, date, width, faces, bare: s.preview.on, edge }
         findhound.swift.result(mut v, s.kit, findhound.swift.theme(s.kit.dark), "row${i}", item, spec, |button| .Go(i, button))
     }
     v.on_input_masked(ui.InputMask.of(.Down)) { move e =>
@@ -215,26 +255,27 @@ fn result(s: State, i: u64, mut v: ui.View<Msg>) {
     }
 }
 /// A result as an item of a Command. Its parts have the same names and places as in the Swift look.
-fn command_item(s: State, i: u64, image: ui.ImageId, date: bool, width: f32, mut v: ui.View<Msg>) {
+fn command_item(s: State, i: u64, image: ui.ImageId, date: bool, width: f32, edge: Option<ui.Color>, mut v: ui.View<Msg>) {
     let item = s.hits[i]
     let t = findhound.shadcn.theme(s.kit.dark)
     let picked = i == s.picked
     let lit = picked || s.pointing && v.hover_within(v.scope_id().child("row${i}"))
     let back = if picked { t.accent } else if lit { t.fade(t.accent, 0.5) } else { t.background }
-    let look = v.style(ui.Style { bg: if lit { .Some(back) } else { .None }, radius: findhound.shadcn.SM })
+    let look = v.style(ui.Style { bg: if lit { .Some(back) } else { .None }, radius: findhound.shadcn.SM, border_w: if edge is .Some(_) { 1.5 } else { 0.0 }, border: edge })
     // Room for four buttons is always kept free, so a title never changes length.
     let buttons: f32 = 4.0 * 32.0 + 3.0 * 2.0
-    let room = width - 20.0 - 28.0 - 24.0 - buttons
+    let room = width - 20.0 - 28.0 - (if s.preview.on { 12.0 } else { 24.0 + buttons })
     v.row("row${i}", ui.Box { h: .Fixed(item.height()), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look }) { mut v =>
         v.on_click(.Go(i, .None))
         v.describe_label("${item.title}, ${item.source}")
         v.describe(if picked { ui.SELECTED } else { 0u8 }, item.missing)
         if image.is_none() { tile(t.on(back), item, mut v) } else { findhound.swift.app_icon(mut v, "icon", image, !item.missing.is_empty()) }
         words(s, t.on(back), item, room, picked, mut v)
-        v.row("end", ui.Box { w: .Fixed(buttons), h: .Fill, gap: 2.0, align: .Center, justify: .End }) { mut v =>
+        // The preview has the buttons, and the list is narrow beside it.
+        if !s.preview.on { v.row("end", ui.Box { w: .Fixed(buttons), h: .Fill, gap: 2.0, align: .Center, justify: .End }) { mut v =>
             if lit { for j in 0..item.actions.len() { row_button(s, i, j, t.on(back), picked, mut v) } }
             else if date && !item.age.is_empty() { findhound.look.words(mut v, "when", findhound.item.when(item.age), ui.Font.sized(12.0, ui.FACE_REGULAR), t.muted_foreground) }
-        }
+        } }
     }
 }
 /// What kind of thing a result without an app is.
@@ -311,10 +352,10 @@ fn push_button(s: State, mut v: ui.View<Msg>, key: str, label: str, move msg: Ms
     else { findhound.swift.button(mut v, s.kit, findhound.swift.theme(s.kit.dark), key, label, findhound.swift.ButtonSpec { size: .Large }, move msg) }
 }
 /// In place of the list when there is nothing to show.
-fn nothing(s: State, mut v: ui.View<Msg>) {
+fn nothing(s: State, wide: f32, mut v: ui.View<Msg>) {
     let (title, text): (str, str) = if s.failed { ("Search isn’t available", "Findhound couldn’t reach its search engine.") }
         else if std.text.trim(s.query).is_empty() { ("No results", "Your conversations show up here once Findhound has read them.") }
-        else { ("No results", "Nothing matches “${findhound.look.cut(mut v, s.query, ui.Font.sized(13.0, ui.FACE_REGULAR), 240.0)}”. Try fewer words.") }
+        else { ("No results", "Nothing matches “${findhound.look.cut(mut v, s.query, ui.Font.sized(13.0, ui.FACE_REGULAR), std.f32.min(240.0, wide - 80.0))}”. Try fewer words.") }
     empty(s, mut v, if s.failed { .CircleAlert } else { .Search }, if s.failed { "exclamationmark.magnifyingglass" } else { "magnifyingglass" }, title, text, s.failed, .Retry)
 }
 /// `again` adds a button that sends `msg`.
@@ -326,16 +367,29 @@ fn empty(s: State, mut v: ui.View<Msg>, icon: findhound.lucide.Icon, symbol: str
 fn footer(s: State, mut v: ui.View<Msg>) {
     let p = paint(s.kit)
     v.row("footer", ui.Box { h: .Fixed(40.0), gap: 14.0, align: .Center, pad: ui.Insets { left: 18.0, right: 10.0 } }) { mut v =>
-        findhound.look.words(mut v, "count", findhound.item.count(s.hits, std.text.trim(s.query).is_empty()), ui.Font.sized(12.0, ui.FACE_REGULAR), p.quiet)
+        let count = findhound.item.count(s.hits, std.text.trim(s.query).is_empty())
+        let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+        findhound.look.words(mut v, "count", count, font, p.quiet)
+        let left = v.width() - 28.0 - v.measure_text(count, font) - 14.0
+        if s.apps.len() > 0 && background(s) is .Some(about) {
+            left -= ask_width(s, mut v, "Ask") + 14.0
+            ask_buttons(s, mut v, "Ask", about, true)
+        }
         v.spacer("gap", .Fill, .Hug)
         if s.picked < s.hits.len() {
             let item = s.hits[s.picked]
-            if item.actions.len() > 0 { bar_button(s, mut v, "first", item.short(0), ["↩"], .Enter(0)) }
-            if item.actions.len() > 1 { bar_button(s, mut v, "second", item.short(1), ["⌥", "↩"], .Enter(1)) }
+            // A narrow window drops the second hint, and then the first.
+            left -= bar_width(mut v, "Actions", 2) + 14.0
+            let first = if item.actions.len() > 0 { bar_width(mut v, item.short(0), 1) + 14.0 } else { 0.0 }
+            let second = if item.actions.len() > 1 { bar_width(mut v, item.short(1), 2) + 14.0 } else { 0.0 }
+            if item.actions.len() > 0 && first <= left { bar_button(s, mut v, "first", item.short(0), ["↩"], .Enter(0)) }
+            if item.actions.len() > 1 && first + second <= left { bar_button(s, mut v, "second", item.short(1), ["⌥", "↩"], .Enter(1)) }
             if item.actions.len() > 0 { bar_button(s, mut v, "actions", "Actions", ["⌘", "K"], .Actions) }
         }
     }
 }
+/// About how wide a hint with this many keys is, in either look.
+fn bar_width(mut v: ui.View<Msg>, label: str, keys: u64) -> f32 { v.measure_text(label, ui.Font.sized(12.0, ui.FACE_MEDIUM)) + 16.0 + keys.to_f32() * 24.0 }
 fn bar_button(s: State, mut v: ui.View<Msg>, key: str, label: str, keys: Vec<str>, move msg: Msg) {
     let open = key == "actions" && s.menu.open && s.lists is .Row(_) && !on_spot(s)
     if shadcn(s) {

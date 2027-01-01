@@ -138,7 +138,9 @@ fn fresh(mut s: State) -> ui.Scene<Msg> {
     ui.dispatch_with(mut w, mut s, .Focus, draw, on)
     w
 }
-test "clicking a result opens it, also on a highlighted word" {
+/// The row of the list that the preview shows, as the palette names it.
+fn shown(s: State) -> str { if s.preview.on { "${s.preview.number}/${s.preview.row}" } else { "" } }
+test "clicking a result shows its preview, also on a highlighted word" {
     let s = State { now: 10 * LATE }
     take(mut s, .Some("one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n"))
     let w = fresh(mut s)
@@ -151,9 +153,11 @@ test "clicking a result opens it, also on a highlighted word" {
     for i in 0..spots.len() {
         let (x, y) = spots[i]
         s.target = ""
+        s.preview.on = false
+        for _ in 0..2 { w.invalidate(); let sh = ui.FakeShell {}; let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
         w.input_with(mut s, ui.Input.Down { x: x, y: y }, draw, on)
         w.input_with(mut s, ui.Input.Up { x: x, y: y }, draw, on)
-        assert s.target == "1/0:0"
+        assert shown(s) == "1/0" && s.target == ""
     }
 }
 test "pointing at a row lights it and its buttons show, without moving anything" {
@@ -319,14 +323,20 @@ fn change(mut s: State, reply: str) {
     remember(mut s)
     take(mut s, .Some(reply.clone()))
 }
-/// Let two frames pass, then press and release at a point, as the window loop does.
+/// Let two frames pass, then press and release at a point, as the window loop does. It is never the
+/// second of two clicks, and no preview is open.
 fn tap(mut w: ui.Scene<Msg>, mut s: State, x: f32, y: f32) {
+    s.preview.on = false
+    s.tapped = .None
+    press_at(mut w, mut s, x, y)
+}
+fn press_at(mut w: ui.Scene<Msg>, mut s: State, x: f32, y: f32) {
     let sh = ui.FakeShell {}
     s.target = ""
     for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
     let top = if w.rect_of(results_list()) is .Some(r) { r.y } else { 0.0 }
     w.input_with(mut s, ui.Input.Down { x: x, y: y }, draw, on)
-    press_changed(mut s, true, y - top)
+    press_changed(mut s, true, y - top, x)
     w.input_with(mut s, ui.Input.Up { x: x, y: y }, draw, on)
     press_changed(mut s, false, 0.0)
 }
@@ -342,7 +352,7 @@ test "placeholders and their button use the same slots as results" {
     change(mut s, "\tloading\t1\n")
     let _ = key(mut w, mut s, .Up)
     assert s.loading == Option<bool>.Some(true) && s.hits.len() == 0 && !s.failed
-    assert w.rect_of(page().child("none")) is .None
+    assert w.rect_of(page().child("body").child("empty").child("none")) is .None
     let places: Vec<ui.Rect> = []
     for i in 0..PLACEHOLDERS+1 {
         let assert .Some(r) = w.rect_of(results_list().child("wait${i}"))
@@ -386,33 +396,33 @@ test "a press just after placeholders turn into results was aimed at them" {
     let _ = key(mut w, mut s, .Up)
     s.now += LATE / 2
     tap(mut w, mut s, 100.0, middle(w, s, 0))
-    assert s.target == "" && !s.dirty
+    assert s.target == "" && shown(s) == "" && !s.dirty
     tap(mut w, mut s, 375.0, middle(w, s, PLACEHOLDERS))
     assert s.target == "" && s.query == "conference device:this" && s.dirty
     s.query = "conference"
     s.dirty = false
     s.now += LATE
     tap(mut w, mut s, 100.0, middle(w, s, 0))
-    assert s.target == "3/0:0" && !s.dirty
+    assert shown(s) == "3/0" && s.target == "" && !s.dirty
 }
-test "a late press opens what was there before" {
+test "a late press is for what was there before" {
     let s = found(3)
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Up)
     change(mut s, rows(3, "new"))
     s.now += LATE / 2
     tap(mut w, mut s, 100.0, middle(w, s, 1))
-    assert s.target == "1/1:0"
+    assert shown(s) == "1/1"
     s.now += LATE
     tap(mut w, mut s, 100.0, middle(w, s, 1))
-    assert s.target == "2/1:0"
+    assert shown(s) == "2/1"
     // Typing fast does not bring back a list that nobody had time to see.
     change(mut s, rows(3, "third"))
     s.now += LATE / 10
     change(mut s, rows(3, "fourth"))
     s.now += LATE / 10
     tap(mut w, mut s, 100.0, middle(w, s, 1))
-    assert s.target == "2/1:0"
+    assert shown(s) == "2/1"
 }
 test "a press let go elsewhere does not count for a later key" {
     let s = found(3)
@@ -422,7 +432,7 @@ test "a press let go elsewhere does not count for a later key" {
     change(mut s, rows(3, "new"))
     s.now += 2 * LATE
     click(mut s, 2, .None)
-    assert s.target == "2/2:0"
+    assert shown(s) == "2/2"
 }
 test "late presses match buttons from the right and rows by where they were" {
     let s = found(20)
@@ -436,19 +446,19 @@ test "late presses match buttons from the right and rows by where they were" {
     s.scroll = 0.0
     let at = s.now + LATE / 2
     assert aim(s, at, 0, .None, 9.0) == Aim.Nothing
-    assert aim(s, at, 0, .None, 10.0) == Aim.Open(1, 0, 0)
-    assert aim(s, at, 0, .None, 59.0) == Aim.Open(1, 0, 0)
-    assert aim(s, at, 0, .None, 115.0) == Aim.Open(1, 2, 0)
+    assert aim(s, at, 0, .None, 10.0) == Aim.Row(1, 0)
+    assert aim(s, at, 0, .None, 59.0) == Aim.Row(1, 0)
+    assert aim(s, at, 0, .None, 115.0) == Aim.Row(1, 2)
     // The new row has two buttons and the old one had four.
-    assert aim(s, at, 0, .Some(0), 115.0) == Aim.Open(1, 2, 2)
-    assert aim(s, at, 0, .Some(1), 115.0) == Aim.Open(1, 2, 3)
-    assert aim(s, at + LATE, 0, .Some(1), 115.0) == Aim.Open(2, 0, 1)
+    assert aim(s, at, 0, .Some(0), 115.0) == Aim.Button(1, 2, 2)
+    assert aim(s, at, 0, .Some(1), 115.0) == Aim.Button(1, 2, 3)
+    assert aim(s, at + LATE, 0, .Some(1), 115.0) == Aim.Button(2, 0, 1)
     // The other way round, a button where there was none counts for the row.
     let few = State { now: 10 * LATE }
     take(mut few, .Some(rows(1, "old")))
     change(mut few, "new\tDemo\tApp\tWeb\tFolder\tk\tDetails\t,,,,\t\n")
-    assert aim(few, few.now, 0, .Some(0), 60.0) == Aim.Open(1, 0, 0)
-    assert aim(few, few.now, 0, .Some(3), 60.0) == Aim.Open(1, 0, 1)
+    assert aim(few, few.now, 0, .Some(0), 60.0) == Aim.Row(1, 0)
+    assert aim(few, few.now, 0, .Some(3), 60.0) == Aim.Button(1, 0, 1)
 }
 test "a waiting search asks again, but not under a pressed button or behind settings" {
     let s = found(3)
