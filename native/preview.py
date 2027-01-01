@@ -360,7 +360,7 @@ def main(data):
         note = "" if doc.get("source") == "Files" else GONE
     shown, best, hits = choose(messages, terms, line)
     if terms and messages and not hits:
-        note = note or "The words are in the title or tags, so this is how it starts."
+        note = note or "The words are in the title, folder or tags, so this is how it starts."
     if not whole:
         note = "This conversation is very long. Only its first part was searched here."
     return dict(messages=shown, best=best, hits=hits, note=note)
