@@ -63,7 +63,7 @@ test "lines break after spaces, and inside of words that are too long" {
     assert folded("abcdefgh ij", 3.0) == ["abc", "def", "gh ", "ij"]
     assert folded("    abcdef", 6.0) == ["    ab", "cdef"]
     assert folded("", 9.0) == [""]
-    for room in [1.0, 2.0, 5.0, 11.0] {
+    for room in [1.0f32, 2.0, 5.0, 11.0] {
         let all = ""
         for line in folded("some words of very different lengths", room) { all = "${all}${line}"; assert std.text.trim(line).len().to_f32() <= room }
         assert all == "some words of very different lengths"

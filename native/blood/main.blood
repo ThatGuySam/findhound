@@ -656,9 +656,10 @@ fn test_loading(mut s: State, mut child: std.sys.IoChild) -> bool {
     if s.loading is .Some(_) || s.failed || s.hits.len() == 0 { return false }
     true
 }
-/// Show the first conversation that can be read, and hand it to the first app. Sample data starts nothing.
+/// Show a conversation and hand it to the first app. Sample data starts nothing, and only a few of its
+/// conversations have messages. This word is in one of them.
 fn test_preview(mut s: State, mut child: std.sys.IoChild, finder: str) -> bool needs { std.sys.Process, std.sys.Clock } {
-    search_for(mut s, "conference")
+    search_for(mut s, "printer")
     s.dirty = false
     update(mut s, mut child)
     while s.picked < s.hits.len() && !s.hits[s.picked].readable() { s.picked += 1 }

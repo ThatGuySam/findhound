@@ -46,6 +46,8 @@ fn panels(s: State, mut v: ui.View<Msg>) {
 }
 /// The menu of a right click, which opens where the pointer was.
 fn on_spot(s: State) -> bool { s.menu.from == results_list().child("spot") }
+/// Whether this line opens a submenu.
+fn has_more(items: [findhound.shadcn.MenuItem], item: u64) -> bool { item < items.len() && items[item].kind == .Sub }
 /// The same menu as macOS draws it.
 fn swift_menu(s: State, items: [findhound.shadcn.MenuItem], mut v: ui.View<Msg>) {
     let chosen: Option<u64> = if s.lists is .Choice(row) && row < s.rows.len() { chosen_option(s, row) } else { .None }
@@ -64,16 +66,15 @@ fn swift_menu(s: State, items: [findhound.shadcn.MenuItem], mut v: ui.View<Msg>)
     let inside = s.menu.depth > 0
     let at: Option<u64> = if inside { .Some(s.menu.path[0]) } else { s.menu.at }
     let sub: Option<u64> = if inside { s.menu.at } else { .None }
-    let opens = |item: u64| item < items.len() && items[item].kind == .Sub
     findhound.swift.menu(mut v, s.kit, findhound.swift.theme(s.kit.dark), "menu", of, s.menu.open, out, findhound.swift.Menu { at, sub }, place, Msg.Menu(.Close)) { act =>
         .Menu(match act {
-            .Point(item, list) => if opens(item) { .Sub { level: 0, item, list, keys: false } } else { .Over { level: 0, item, list } }
+            .Point(item, list) => if has_more(items, item) { .Sub { level: 0, item, list, keys: false } } else { .Over { level: 0, item, list } }
             .PointSub(item) => if inside { .Over { level: 1, item, list: of } } else { .Halt }
             .Away => .Off { level: 0, item: at ?? 0 }
-            .Pick(item) => if opens(item) { .Halt } else { .Pick { level: 0, item, list: of } }
+            .Pick(item) => if has_more(items, item) { .Halt } else { .Pick { level: 0, item, list: of } }
             .PickSub(item) => if inside { .Pick { level: 1, item, list: of } } else { .Halt }
-            .Enter(list) => if sub is .Some(item) { .Pick { level: 1, item, list } } else if at is .Some(item) { if opens(item) { .Sub { level: 0, item, list, keys: true } } else { .Pick { level: 0, item, list } } } else { .Halt }
-            .Into(list) => if sub is .None && at is .Some(item) && opens(item) { .Sub { level: 0, item, list, keys: true } } else { .Halt }
+            .Enter(list) => if sub is .Some(item) { .Pick { level: 1, item, list } } else if at is .Some(item) { if has_more(items, item) { .Sub { level: 0, item, list, keys: true } } else { .Pick { level: 0, item, list } } } else { .Halt }
+            .Into(list) => if sub is .None && at is .Some(item) && has_more(items, item) { .Sub { level: 0, item, list, keys: true } } else { .Halt }
             .Back => .Back
             .Step(down) => .Step { down, of }
             .Edge(last) => .Edge { last, of }

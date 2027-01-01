@@ -95,7 +95,7 @@ const ASK: u64 = 200
 const FIRST: u64 = 300
 /// Every app that can start a chat, and which of them stays first.
 fn ask_items(s: State) -> Vec<findhound.shadcn.MenuItem> {
-    let out = [findhound.shadcn.menu_label("New chat with ${s.about.words()}")]
+    let out: Vec<findhound.shadcn.MenuItem> = [findhound.shadcn.menu_label("New chat with ${s.about.words()}")]
     let first: Vec<findhound.shadcn.MenuItem> = []
     for i in 0..s.apps.len() {
         let app = s.apps[i]

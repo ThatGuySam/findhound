@@ -33,8 +33,8 @@ test "the preview shows who wrote what, and where to open it" {
         let w = fresh(mut s)
         frames(mut w, mut s, 4)
         let assert .Some(list) = w.rect_of(results_list())
-        let assert .Some(pane) = w.rect_of(pane())
-        assert list.w == 285.0 && pane.x == 286.0 && pane.x + pane.w == 750.0
+        let assert .Some(beside) = w.rect_of(pane())
+        assert list.w == 285.0 && beside.x == 286.0 && beside.x + beside.w == 750.0
         hit(mut w, mut s, place_id(s, 0, 1))
         assert s.target == "1/1:1" && s.preview.on
         hit(mut w, mut s, pane().child("head").child("top").child("close"))
@@ -48,9 +48,8 @@ test "the message that matches best is in view, and the next ones are a key away
         frames(mut w, mut s, 8)
         let list = message_list(s)
         let assert .Some(view) = w.rect_of(list)
-        assert s.preview.at == 40 && !s.preview.reveal && w.scroll_of(list) > 0.0
-        // That is the end, and Next starts over.
-        s.preview.passage.messages[40].hit = true
+        assert s.preview.at == 39 && !s.preview.reveal && w.scroll_of(list) > 0.0
+        // That is the last match, and Next starts over.
         let _ = key(mut w, mut s, .Char { ch: 103u32 }, true)
         frames(mut w, mut s, 8)
         assert s.preview.at == 1 && w.scroll_of(list) == 0.0

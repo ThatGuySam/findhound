@@ -102,7 +102,7 @@ fn inline(mut out: Rich, text: str, face: Face, link: str) {
             if size <= 3 && (b != '~' || size == 2) && opens(text, at, size) {
                 if emphasis_end(text, at + size, b, size) is .Some(end) {
                     put(mut out, text[from..at], face, link)
-                    inline(mut out, text[at+size..end], if b != '~' && size >= 2 && face == .Plain { .Bold } else { face }, link)
+                    inline(mut out, text[at+size..end].clone(), if b != '~' && size >= 2 && face == .Plain { .Bold } else { face }, link)
                     at = end + size
                     from = at
                     continue
@@ -114,10 +114,10 @@ fn inline(mut out: Rich, text: str, face: Face, link: str) {
         if b == '[' && link.is_empty() {
             if link_at(text, at) is .Some((middle, end)) {
                 put(mut out, text[from..at], face, link)
-                let to = text[middle+2..end]
+                let to = text[middle+2..end].clone()
                 // Text from a chat must not open anything but a website.
                 let web = to.starts_with("https://") || to.starts_with("http://")
-                inline(mut out, text[at+1..middle], face, if web { to } else { "" })
+                inline(mut out, text[at+1..middle].clone(), face, if web { to } else { "" })
                 at = end + 1
                 from = at
                 continue
@@ -352,7 +352,7 @@ pub fn wrap<Msg>(mut v: ui.View<Msg>, text: str, face: Face, size: f32, room: f3
     let found = fold(text, widths(mut v, r, size), room * 0.99 - 2.0)
     let out: Vec<str> = []
     for i in 0..found.len() {
-        if i + 1 == most && found.len() > most { out.push(findhound.look.cut(mut v, text[found[i].from..text.len()], font(face, size), room)); break }
+        if i + 1 == most && found.len() > most { out.push(findhound.look.cut(mut v, text[found[i].from..text.len()].clone(), font(face, size), room)); break }
         out.push(std.text.trim(text[found[i].from..found[i].to]))
     }
     out
@@ -367,9 +367,11 @@ pub fn draw<Msg>(mut v: ui.View<Msg>, r: Rich, lines: [Vec<Span>], size: f32, hi
             for j in 0..lines[i].len() {
                 let span = lines[i][j]
                 let ink = if !span.link.is_empty() { inks.link } else if span.face == .Faint { inks.faint } else { inks.text }
-                let look = v.style(ui.Style { font: font(span.face, size), color: .Some(ink), bg: if span.marked { .Some(inks.mark) } else { .None } })
-                v.text("part${j}", r.text[span.from..span.to], look)
-                if !span.link.is_empty() { v.on_click(open(span.link)) }
+                // Only a box has a background, a text alone does not.
+                v.row("part${j}", ui.Box { w: .Hug, style: v.style(ui.Style { bg: if span.marked { .Some(inks.mark) } else { .None } }) }) { mut v =>
+                    findhound.look.words(mut v, "text", r.text[span.from..span.to], font(span.face, size), ink)
+                    if !span.link.is_empty() { v.on_click(open(span.link)) }
+                }
             }
         }
     }
