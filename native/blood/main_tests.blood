@@ -18,7 +18,7 @@ fn key(mut w: ui.Scene<Msg>, mut s: State, k: ui.KeyIn, cmd: bool = false, opt: 
     s.target = ""
     let sh = ui.FakeShell {}
     // The search field needs a second frame before its window takes shortcuts.
-    for _ in 0..2 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); w.invalidate() }
+    for _ in 0..2 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
     w.input_with(mut s, ui.Input.Key { key: k, mods: ui.Mods { cmd: cmd, opt: opt } }, draw, on)
     s.target.clone()
 }
