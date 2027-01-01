@@ -32,6 +32,7 @@ pub struct Button {
     size: Size,
     icon: Option<&'static Icon>,
     trailing: Option<&'static Icon>,
+    leading: Option<El>,
     children: Vec<El>,
     disabled: bool,
     loading: bool,
@@ -53,6 +54,7 @@ pub fn button(key: impl Into<String>, label: impl Into<String>) -> Button {
         size: Size::Default,
         icon: None,
         trailing: None,
+        leading: None,
         children: vec![],
         disabled: false,
         loading: false,
@@ -105,6 +107,11 @@ impl Button {
     /// Before the label.
     pub fn icon(mut self, i: &'static Icon) -> Self {
         self.icon = Some(i);
+        self
+    }
+    /// Any element in the icon's place, such as an app icon.
+    pub fn leading(mut self, e: El) -> Self {
+        self.leading = Some(e);
         self
     }
     /// After the label.
@@ -179,7 +186,7 @@ impl Button {
             Size::IconLg => (40., 0., 0., 8., 16., text_sm(weight::MEDIUM)),
         };
         let square = matches!(self.size, Size::IconXs | Size::IconSm | Size::Icon | Size::IconLg);
-        let has_icon = self.icon.is_some() || self.trailing.is_some() || self.loading;
+        let has_icon = self.icon.is_some() || self.leading.is_some() || self.trailing.is_some() || self.loading;
         let (fill, over) = match self.variant {
             Variant::Default => (t.primary, t.primary.alpha(0.9)),
             Variant::Destructive if t.dark => (t.destructive.alpha(0.6), t.destructive.alpha(0.9)),
@@ -209,6 +216,8 @@ impl Button {
             e = e.child(paint(spinner::spinner().size(glyph_size).build(t)).a11y_hidden());
         } else if let Some(i) = self.icon {
             e = e.child(paint(glyph(i, glyph_size, ink)));
+        } else if let Some(i) = self.leading.take() {
+            e = e.child(i);
         }
         if !self.label.is_empty() {
             e = e.child(match self.variant {

@@ -128,6 +128,11 @@ impl Rows {
         self.0.extend(all.into_iter().map(|i| Entry::Item(Box::new(i))));
         self
     }
+    /// The rows of both, one after the other.
+    pub fn and(mut self, more: Rows) -> Self {
+        self.0.extend(more.0);
+        self
+    }
     /// A heading. The rows after it form its group.
     pub fn label(mut self, text: impl Into<String>) -> Self {
         self.0.push(Entry::Label(text.into(), false));

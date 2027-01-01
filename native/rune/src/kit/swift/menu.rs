@@ -346,12 +346,14 @@ fn panel<S: 'static>(
     let on_lit = (base.access.clone(), path.clone());
     let on_pick = (base.access.clone(), acts);
     let on_sub = (base.access.clone(), path.clone(), firsts, own.clone());
+    let scroll = rune::ScrollSpec { stick_bottom: false };
     let mut list = head::Menu::new(key)
         .label(label)
         .require_active(true)
         .active_id(lit.as_deref())
         .entries(rows)
-        .container(col().min_w(min_w).max_w(420.).px(5.).py(5.))
+        // In a low window it scrolls.
+        .container(col().min_w(min_w).max_w(420.).px(5.).py(5.).scroll(scroll))
         .render_label(move |h| {
             row().h(22.).pl(inset).pr(9.).center_y().child(text(h).font(HEADING).color(heads).truncate())
         })

@@ -17,6 +17,7 @@ fn main() {
         min_size: Some((560., 320.)),
         // The Mac's own font, and Inter where there is none.
         families: if cfg!(target_os = "macos") { ("system-ui", "ui-monospace") } else { ("Inter", "ui-monospace") },
+        setup: Some(app::setup),
         poll: Some(app::poll),
         on_key: Some(app::on_key),
         ..AppSpec::new(name, (760., 600.), Model::new, app::view)
