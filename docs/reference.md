@@ -6,7 +6,7 @@ the [README](../README.md).
 ## One store per machine
 
 The CLI, Blood, Rune, GPUI and the browser server read one SQLite file,
-`recall.sqlite`. The location does not depend on which checkout the binary
+`findhound.sqlite`. The location does not depend on which checkout the binary
 was built from.
 
 | System | Folder |

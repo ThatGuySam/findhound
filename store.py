@@ -37,6 +37,21 @@ def home():
 ROOT = home()
 
 
+def file():
+    """The store. Keep in step with file() in src/store.rs."""
+    old, new = ROOT / "recall.sqlite", ROOT / "findhound.sqlite"
+    # An app may have the old file open, so it is used as it is and never renamed.
+    return old if old.exists() and not new.exists() else new
+
+
+def schedule():
+    """The background schedule's file. One from before the new name counts until it is
+    stopped, and the next one gets the new name."""
+    agents = Path.home() / "Library/LaunchAgents"
+    old = agents / "lc.sam.recall.index.plist"
+    return old if old.exists() else agents / "lc.sam.findhound.index.plist"
+
+
 def overrides():
     """Optional overrides.json in the store folder. See docs/reference.md."""
     try:
@@ -177,7 +192,7 @@ def prefer(old, new):
 
 def known(source):
     """IDs of this computer's conversations from one app, without creating a store."""
-    path = ROOT / "recall.sqlite"
+    path = file()
     if not path.is_file():
         return set()
     try:
@@ -209,7 +224,7 @@ def identity(row):
 
 def connect():
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path = ROOT / "recall.sqlite"
+    path = file()
     if not path.exists():
         os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
     db = sqlite3.connect(
@@ -662,7 +677,7 @@ def before():
 
 def elsewhere():
     """How many records a scan of this computer would not find again."""
-    path = ROOT / "recall.sqlite"
+    path = file()
     if not path.is_file():
         return 0
     try:
@@ -679,7 +694,7 @@ def set_aside(db):
     """Empty the index, as for a new user, and keep the old one in a file of its own."""
     if aside().exists():
         raise ValueError("An older index is already set aside. Bring it back first.")
-    path = ROOT / "recall.sqlite"
+    path = file()
     # The copy, and the log of everything that is removed after it.
     if shutil.disk_usage(ROOT).free < 3 * path.stat().st_size:
         raise ValueError("There is not enough free space to set the index aside.")
@@ -743,7 +758,7 @@ def bring_back(db):
 def status(db):
     generation = db.execute("SELECT generation FROM state").fetchone()[0]
     total = db.execute("SELECT count(*) FROM catalog").fetchone()[0]
-    print(ROOT / "recall.sqlite")
+    print(file())
     print("version", generation, "·", total, "searchable records")
     for name, synced, error, count, newest in db.execute("""SELECT name, synced, error,
             (SELECT count(*) FROM records WHERE snapshot=name),
