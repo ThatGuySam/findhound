@@ -264,7 +264,8 @@ What is on screen stays put:
 
 - A list changes only when you type, clear the search or press a button. A new
   index, a finished background scan or a newly opened tab waits for the next
-  search. The one exception is placeholders, which turn into results once.
+  search. The exceptions are placeholders, which turn into results once, and in the
+  Swift app the first results in an empty index.
 - Placeholders, their button and results use the same slots, so nothing slides.
 - Results never replace placeholders while the mouse button is down.
 - A press within 200 ms of a change counts for what was there before it. This is
@@ -311,6 +312,12 @@ The lists show only what is on this Mac, last opened first.
   Show reveals the rest, and turning one on keeps it in the list. New
   conversations are added from every app that is on. Apps start on once found.
 
+- **Search index.** Start Over empties the index, so that the app looks as it does
+  for a new user, and reads this Mac's apps again. The old index moves to
+  `before-start-over.sqlite` in the store folder first. Bring Back returns it, along
+  with what was added since from sources it did not know. Settings and the apps' own
+  files stay as they are. In a terminal: `findhound store start-over`, `findhound
+  refresh` and `findhound store bring-back`.
 - **Terminal command.** Only in the packaged app, which holds the command too.
   Install links it in /usr/local/bin and asks for a password if that folder needs
   one. A command from Homebrew or another copy stays as it is.

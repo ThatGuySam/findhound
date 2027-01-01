@@ -95,7 +95,11 @@ struct SettingsView: View {
             }
         case "button":
             LabeledContent(row.label) {
-                if let label = row.options.first { Button(label) { model.set(row, to: "") } }
+                if model.applying == row.id {
+                    ProgressView().controlSize(.small).accessibilityLabel("Working")
+                } else if let label = row.options.first {
+                    Button(label) { model.set(row, to: "") }.disabled(model.applying != nil)
+                }
             }
         default:
             Text(row.label)
