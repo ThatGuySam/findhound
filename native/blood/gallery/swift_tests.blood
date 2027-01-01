@@ -169,3 +169,11 @@ test "a row shows its buttons under the pointer, and they don't pick it" {
     t.click(rows.child("row2"))
     assert t.s.swift_kit.picked == 2
 }
+test "a menu stays open when its header is clicked, and closes with a click outside" {
+    let t = stage("swift_panels")
+    t.click(part("Menus").child("all"))
+    t.click(panel("menu").child("menu").child("item3"))
+    assert t.s.swift_panels.open == .Some(2)
+    t.click(part("Menus").child("recent"))
+    assert t.s.swift_panels.open is .None
+}

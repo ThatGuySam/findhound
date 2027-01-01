@@ -192,7 +192,7 @@ pub fn menu<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, k
 fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wide: f32, open: bool, send: |MenuAct| -> Msg, inner: bool) {
     let t = t.panel()
     let (marks, faces) = lead(items)
-    let card = v.style(panel_style(t, 10.0))
+    let card = v.style(ui.Style { blocks_input: open, ..panel_style(t, 10.0) })
     let lit = v.style(ui.Style { bg: .Some(t.accent), radius: 6.0, corners: .Squircle, overlay: true, blocks_input: false })
     let rule = v.style(ui.Style { bg: .Some(t.line), overlay: true, blocks_input: false })
     v.col("menu", ui.Box { pad: ui.Insets.all(PAD), style: card }) { mut v =>
