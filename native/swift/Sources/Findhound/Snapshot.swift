@@ -25,6 +25,11 @@ import SwiftUI
             if key == "down" { model.move(1) }
             if key == "up" { model.move(-1) }
         }
+        if let row = env["RECALL_PREVIEW"].flatMap(Int.init), model.hits.indices.contains(row) {
+            model.picked = row
+            model.showPicked()
+            for _ in 0..<100 where model.preview?.passage == nil { settle(0.05) }
+        }
         if let row = env["RECALL_HOVER"].flatMap(Int.init) {
             model.hovered = row
             model.pointing = true

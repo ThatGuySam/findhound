@@ -699,6 +699,21 @@ fn run() -> io::Result<()> {
             if n == 2 {
                 doc["missing"] = json!(missing::EXAMPLE);
             }
+            if matches!(n, 1 | 4) {
+                let (ask, answer) = match n {
+                    1 => ("Which places near the park fit **150 people**, and which are free in March?", "Three fit:\n\n- **Library hall**, 180 seats, free on all weekends\n- Old mill, 160 seats, free from March 14\n- Boat house, 150 seats, already booked\n\nThe library hall is the best fit. Ask about a conference rate, because `hall-rates.pdf` only lists weekday prices."),
+                    _ => ("Compare the badge layouts before the conference printer closes", "The second layout reads better from two meters away. The name is **twice as large**, and the company moves below it."),
+                };
+                doc["messages"] = json!([
+                    {"who":"user","text":"Let's plan this step by step."},
+                    {"who":"assistant","text":"Good idea. What is the first question?"},
+                    {"who":"user","text":ask},
+                    {"who":"assistant","text":answer},
+                    {"who":"user","text":"Great, write to them about the conference rate."},
+                    {"who":"assistant","text":"Here is a short draft:\n\n> Hello, we are planning a conference for 150 people."},
+                    {"who":"user","text":"Thanks!"},
+                ]);
+            }
             if n == 5 {
                 doc["open"] = json!("rex:sample/tab");
             }

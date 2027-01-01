@@ -21,6 +21,13 @@ struct FindhoundApp: App {
                 Button("Find") { SearchField.focus() }.keyboardShortcut("f")
                 Button("Recent Searches") { model.showRecent(at: MainView.recent) }.keyboardShortcut("y")
                 Divider()
+                Button(model.preview == nil ? "Show Preview" : "Close Preview") {
+                    if model.preview == nil { model.showPicked() } else { model.closePreview() }
+                }
+                .keyboardShortcut("p")
+                Button("Next Match") { model.preview?.step(1) }.keyboardShortcut("g")
+                Button("Previous Match") { model.preview?.step(-1) }.keyboardShortcut("g", modifiers: [.command, .shift])
+                Divider()
                 Button("Actions") { Footer.openActions(model) }.keyboardShortcut("k")
                 ForEach(0..<4) { i in
                     Button("Run Action \(i + 1)") {

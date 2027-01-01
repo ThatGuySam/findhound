@@ -134,6 +134,18 @@ extension Item.Action {
         }
     }
 
+    /// Only the place, for a button that stands with others like it.
+    func place(for item: Item) -> String {
+        switch label {
+        case "App": app(item)
+        case "Web": site == "the web" ? "Website" : site
+        case "Folder": "Finder"
+        case "Editor": "Editor"
+        case "Go to": "Go to \(item.open ?? "Tab")"
+        default: label
+        }
+    }
+
     private var site: String {
         switch icon {
         case "web-claude": "claude.ai"
