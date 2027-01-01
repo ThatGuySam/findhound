@@ -281,6 +281,11 @@ fn menu_keys(mut v: ui.View<MenuMsg>, m: Menu, items: [MenuItem], level: u64, li
             if m.typed.is_empty() { v.key(.Space, none, .Pick { level, item, list }) }
         }
     }
+    for item in 0..items.len() {
+        // ⌘1 to ⌘9 also work while the menu is open. The sign for Command takes three bytes.
+        let data = std.bytes.of_str(items[item].shortcut)
+        if data.len() == 4 && items[item].shortcut.starts_with("⌘") && data[3] >= 49u8 && data[3] <= 57u8 { v.key(.Char { ch: data[3].to_u32() }, ui.Mods { cmd: true }, .Pick { level, item, list }) }
+    }
     if !m.typed.is_empty() { v.key(.Space, none, .Type { ch: 32u32, of }) }
     for ch in 97u32..123u32 { v.key(.Char { ch }, none, .Type { ch, of }) }
     for ch in 48u32..58u32 { v.key(.Char { ch }, none, .Type { ch, of }) }
