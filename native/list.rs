@@ -226,11 +226,7 @@ impl Layout {
     pub fn new<'a>(items: impl Iterator<Item = (&'a Info, bool)>, grouped: bool) -> Self {
         let items: Vec<_> = items.collect();
         let place = |(i, (_, tall)): (usize, &(&Info, bool))| {
-            if *tall {
-                Entry::Tall(i)
-            } else {
-                Entry::Row(i)
-            }
+            if *tall { Entry::Tall(i) } else { Entry::Row(i) }
         };
         let plain = Self {
             entries: items.iter().enumerate().map(place).collect(),

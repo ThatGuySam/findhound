@@ -298,7 +298,10 @@ impl Search {
         self.layout = if self.loading.is_some() {
             list::Layout::rows(PLACEHOLDERS + 1)
         } else {
-            list::Layout::new(self.hits.iter().map(|h| (&h.info, !h.excerpt.is_empty())), q.trim().is_empty())
+            list::Layout::new(
+                self.hits.iter().map(|h| (&h.info, !h.excerpt.is_empty())),
+                q.trim().is_empty(),
+            )
         };
     }
     fn read_results(&mut self, q: &str) {

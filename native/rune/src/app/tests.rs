@@ -241,6 +241,20 @@ fn placeholders_turn_into_results_in_place() {
     pause(&mut rt, 60);
     assert_eq!(rt.state.edit.text.as_str(), "conference device:this");
     assert!(rt.state.search.loading.is_none());
+    // The result has an excerpt, so it is higher than its placeholder.
+    let top = |r: Option<[f32; 4]>| r.map(|[x, y, w, _]| (x, y, w));
     assert!(row.is_some());
-    assert_eq!(place(&rt, "hit2"), row);
+    assert_eq!(top(place(&rt, "hit2")), top(row));
+
+    // Reading a passage doesn't hold up the window either.
+    pause(&mut rt, 250);
+    tap(&mut rt, "hit2");
+    let waits = |rt: &Runtime<Model>| rt.state.preview.as_ref().unwrap().passage.is_none();
+    assert!(waits(&rt));
+    for _ in 0..50 {
+        if waits(&rt) {
+            pause(&mut rt, 50);
+        }
+    }
+    assert!(!waits(&rt) && !rt.state.prose.is_empty());
 }

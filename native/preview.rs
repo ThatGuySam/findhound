@@ -193,7 +193,10 @@ impl Preview {
     }
     /// Which messages have the words, as indexes.
     pub fn places(&self) -> Vec<usize> {
-        let all = self.passage.iter().flat_map(|p| p.messages.iter().enumerate());
+        let all = self
+            .passage
+            .iter()
+            .flat_map(|p| p.messages.iter().enumerate());
         all.filter(|(_, m)| m.hit).map(|(i, _)| i).collect()
     }
     /// Go to the next message with the words, or the one before.
@@ -252,7 +255,9 @@ impl Preview {
     /// What the line for messages that are left out says.
     pub fn gap(&self, count: usize) -> String {
         let messages = self.passage.iter().flat_map(|p| &p.messages);
-        let document = messages.filter(|m| m.skipped == 0).all(|m| m.who.is_empty());
+        let document = messages
+            .filter(|m| m.skipped == 0)
+            .all(|m| m.who.is_empty());
         let what = if document { "paragraph" } else { "message" };
         format!("{count} {what}{}", if count == 1 { "" } else { "s" })
     }
@@ -261,7 +266,10 @@ impl Preview {
         let info = &self.item.info;
         let when = info.when();
         let parts = [&info.source, &when].into_iter().chain(&info.tags);
-        let parts: Vec<_> = parts.filter(|p| !p.is_empty()).map(String::as_str).collect();
+        let parts: Vec<_> = parts
+            .filter(|p| !p.is_empty())
+            .map(String::as_str)
+            .collect();
         parts.join("  ·  ")
     }
     /// What an action does, for its label, and the short name of the place on its button.
@@ -296,7 +304,9 @@ impl Preview {
 
 /// When a message was written, such as Jan 1, 6:49 PM.
 pub fn when(seconds: i64) -> String {
-    let time = jiff::Timestamp::from_second(seconds).ok().filter(|_| seconds > 0);
+    let time = jiff::Timestamp::from_second(seconds)
+        .ok()
+        .filter(|_| seconds > 0);
     time.map_or(String::new(), |t| {
         let here = t.to_zoned_datetime(jiff::tz::TimeZone::system());
         here.strftime("%b %-d, %-I:%M %p").to_string()
@@ -307,8 +317,10 @@ impl Item {
     /// Whether there is something to read before opening it.
     pub fn readable(&self) -> bool {
         let source = self.info.source.as_str();
-        !matches!(source, "Project" | "Section" | "Site" | "Device" | "Rex" | "Findhound")
-            && self.actions.first().is_some_and(|a| a != "Complete")
+        !matches!(
+            source,
+            "Project" | "Section" | "Site" | "Device" | "Rex" | "Findhound"
+        ) && self.actions.first().is_some_and(|a| a != "Complete")
     }
 }
 
@@ -350,7 +362,13 @@ impl Search {
             at: 0,
             reveal: 0,
             since: Instant::now(),
-            reading: Some(Task::start(command, request.clone(), true, wake, Passage::new)),
+            reading: Some(Task::start(
+                command,
+                request.clone(),
+                true,
+                wake,
+                Passage::new,
+            )),
             editor: file.and_then(opens_in_code),
             goes_to_line: false,
         })
@@ -369,8 +387,16 @@ impl Search {
         let Some(found) = preview.actions.get(action) else {
             return;
         };
-        let line = if found.label == "File" { preview.line() } else { 0 };
-        let at = if line > 0 { format!("@{line}") } else { String::new() };
+        let line = if found.label == "File" {
+            preview.line()
+        } else {
+            0
+        };
+        let at = if line > 0 {
+            format!("@{line}")
+        } else {
+            String::new()
+        };
         let stdin = self.process.stdin.as_mut().unwrap();
         let _ = writeln!(stdin, "\t{}/{}:{action}{at}", preview.number, preview.row);
     }
@@ -427,9 +453,13 @@ fn opens_in_code(file: &str) -> Option<Task<bool>> {
     let mut command = Command::new("/usr/bin/osascript");
     command.args(["-l", "JavaScript", "-e", ASK, file]);
     command.stderr(Stdio::null());
-    Some(Task::start(command, String::new(), true, || (), |id| {
-        id.is_some_and(|id| id.trim() == "com.microsoft.VSCode")
-    }))
+    Some(Task::start(
+        command,
+        String::new(),
+        true,
+        || (),
+        |id| id.is_some_and(|id| id.trim() == "com.microsoft.VSCode"),
+    ))
 }
 
 /// An app that can start a chat with what was found, as native/handoff.py lists it.
@@ -488,10 +518,7 @@ impl ChatApp {
 fn saved_apps() -> PathBuf {
     super::icon_dir().with_file_name("chat-apps.json")
 }
-fn hand_off(
-    request: Value,
-    wake: impl FnOnce() + Send + 'static,
-) -> Task<Option<Vec<ChatApp>>> {
+fn hand_off(request: Value, wake: impl FnOnce() + Send + 'static) -> Task<Option<Vec<ChatApp>>> {
     let mut command = Command::new(finder());
     command.arg("handoff");
     Task::start(command, request.to_string(), false, wake, |text| {
@@ -679,7 +706,11 @@ impl Prose {
             } else {
                 // Skip a whole run of the same sign, so that it isn't taken apart.
                 let same = rest.chars().take_while(|x| *x == c).count();
-                let count = if matches!(c, '*' | '_' | '~' | '`') { same } else { 1 };
+                let count = if matches!(c, '*' | '_' | '~' | '`') {
+                    same
+                } else {
+                    1
+                };
                 i += count * c.len_utf8();
             }
         }
@@ -696,7 +727,8 @@ impl Prose {
             Some(at..at + q.len())
         });
         if let Some(range) = found {
-            self.marks.retain(|m| m.end <= range.start || m.start >= range.end);
+            self.marks
+                .retain(|m| m.end <= range.start || m.start >= range.end);
             self.marks.push(range);
             self.marks.sort_by_key(|m| m.start);
         }
@@ -746,7 +778,9 @@ fn link(text: &str) -> Option<(&str, &str, usize)> {
 /// **bold**, *italic* or ~~struck~~. Returns what is inside, the sign and where it ends.
 fn emphasis(text: &str, before: Option<char>) -> Option<(&str, &'static str, usize)> {
     let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-    let sign = ["**", "__", "~~", "*", "_"].into_iter().find(|s| text.starts_with(s))?;
+    let sign = ["**", "__", "~~", "*", "_"]
+        .into_iter()
+        .find(|s| text.starts_with(s))?;
     let inner = &text[sign.len()..];
     if inner.starts_with(char::is_whitespace) || sign.starts_with('_') && letter(before) {
         return None;
@@ -762,11 +796,17 @@ fn emphasis(text: &str, before: Option<char>) -> Option<(&str, &'static str, usi
             continue;
         }
         if inner[at..].starts_with(&sign[..1]) {
-            let run = inner[at..].bytes().take_while(|b| *b == sign.as_bytes()[0]).count();
+            let run = inner[at..]
+                .bytes()
+                .take_while(|b| *b == sign.as_bytes()[0])
+                .count();
             // In ***both***, the longer sign closes last.
             let fits = run == sign.len() || run >= 3;
             let end = at + run;
-            let open = inner[..at].chars().next_back().is_none_or(char::is_whitespace);
+            let open = inner[..at]
+                .chars()
+                .next_back()
+                .is_none_or(char::is_whitespace);
             let inside = sign.starts_with('_') && letter(inner[end..].chars().next());
             if fits && !open && !inside {
                 let stop = end - sign.len();
@@ -826,7 +866,10 @@ fn prose() {
     assert!(style("Plan").heading && style("Ship").bold && !style("Ship").italic);
     assert!(style("it now").bold && style("it now").italic && !style(", see").bold);
     assert!(style("a*b*").code && style("let x").code && style("▎").faint);
-    assert_eq!(style("docs").link.as_deref(), Some("https://example.com/a_(b)"));
+    assert_eq!(
+        style("docs").link.as_deref(),
+        Some("https://example.com/a_(b)")
+    );
     assert_eq!(style("case_name"), Style::default());
     assert!(p.text.ends_with('x') && p.styles.iter().all(|(r, _)| r.end < p.text.len()));
     let marked: Vec<_> = p.marks.iter().map(|m| &p.text[m.clone()]).collect();
@@ -835,11 +878,23 @@ fn prose() {
 #[test]
 fn prose_marks() {
     let one = |text: &str, term: &str| matches(text, &[term.to_string()]).len();
-    assert_eq!((one("Éclair éclair", "éclair"), one("a cat", "ca"), one("scat", "ca")), (2, 1, 0));
+    assert_eq!(
+        (
+            one("Éclair éclair", "éclair"),
+            one("a cat", "ca"),
+            one("scat", "ca")
+        ),
+        (2, 1, 0)
+    );
     let p = Prose::new("***all*** of **it", &[], "of **it");
-    assert_eq!((p.text.as_str(), p.marks.as_slice()), ("all of **it", &[4..11][..]));
+    assert_eq!(
+        (p.text.as_str(), p.marks.as_slice()),
+        ("all of **it", &[4..11][..])
+    );
     assert!(p.styles[0].1.bold && p.styles[0].1.italic);
-    for odd in ["*", "**", "`", "``a`", "[a", "[a](", "\\", "a\\", "~~", "> ", ">", "_é_", "***", "**é"] {
+    for odd in [
+        "*", "**", "`", "``a`", "[a", "[a](", "\\", "a\\", "~~", "> ", ">", "_é_", "***", "**é",
+    ] {
         Prose::new(odd, &[], "");
     }
 }
@@ -852,7 +907,9 @@ fn preview_and_chat() {
     s.filter("conference");
     // Sooner, a click still counts for the list before.
     std::thread::sleep(super::LATE);
-    let (number, row) = s.click_row(0, false).expect("a chat is read before it opens");
+    let (number, row) = s
+        .click_row(0, false)
+        .expect("a chat is read before it opens");
     let mut p = s.preview(number, row, || ()).unwrap();
     assert!(p.poll() && !p.poll() && p.passage.is_some());
     assert!(!p.actions.is_empty() && p.terms == ["conference"]);
