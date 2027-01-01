@@ -39,6 +39,10 @@ impl Plate {
         self.background = color;
         self
     }
+    pub fn corners(mut self, radius: Corners<Pixels>) -> Self {
+        self.radius = radius;
+        self
+    }
     /// A 1 wide line inside the edge, like CSS with border-box.
     pub fn border(mut self, color: Hsla) -> Self {
         self.border = color;
