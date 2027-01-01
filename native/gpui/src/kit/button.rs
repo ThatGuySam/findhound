@@ -44,6 +44,7 @@ pub struct Button {
     disabled: bool,
     invalid: bool,
     open: bool,
+    quiet: bool,
     corners: Option<Corners<Pixels>>,
     borders: Option<Edges<Pixels>>,
     focus: Option<FocusHandle>,
@@ -64,6 +65,7 @@ pub fn button(id: impl Into<ElementId>) -> Button {
         disabled: false,
         invalid: false,
         open: false,
+        quiet: false,
         corners: None,
         borders: None,
         focus: None,
@@ -110,6 +112,11 @@ impl Button {
     /// It keeps its hover look while the menu it opened is there.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
+        self
+    }
+    /// Gray until the pointer is over it, for icons that should not stand out.
+    pub fn quiet(mut self) -> Self {
+        self.quiet = true;
         self
     }
     /// For joined buttons: the corners that stay round, and the sides with a border.
@@ -275,7 +282,10 @@ impl RenderOnce for Button {
         }
         let t = cx.theme().clone();
         let link = self.variant == ButtonVariant::Link;
-        let skin = skin(&t, self.variant, now.over || self.open, now.down);
+        let mut skin = skin(&t, self.variant, now.over || self.open, now.down);
+        if self.quiet && self.variant == ButtonVariant::Ghost && !now.over && !self.open {
+            skin.text = t.color.muted_foreground;
+        }
         let (height, mut wide, mut tight, gap, mut glyph) = metrics(&t, self.size);
         let square = wide == 0.;
         let mut text = match self.size {
