@@ -25,6 +25,8 @@ pub struct ButtonSpec {
     place: Place = .Alone
     /// Fill the width instead of hugging the label.
     wide: bool = false
+    /// Space after the last part, such as 8 behind a key cap.
+    end: Option<f32> = .None
 }
 /// Where a button is in a row of touching ones.
 @derive(Copy, Eq, Show)
@@ -67,6 +69,10 @@ fn paints(t: Theme, variant: Variant) -> (ui.Color, ui.Color, ui.Color, ui.Color
 }
 /// `label` is what the button says, or what an icon-only button is called.
 pub fn button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ButtonSpec, move msg: Msg) {
+    button_with(mut v, k, t, key, label, spec, move msg) { mut _v => }
+}
+/// A button with more after its label, such as key caps or a badge.
+pub fn button_with<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ButtonSpec, move msg: Msg, tail: |mut ui.View<Msg>| -> ()) {
     let id = v.scope_id().child(key)
     let (height, side, near, gap, icon_size, text_size) = metrics(spec.size)
     let hot = hover(mut v, id, key, spec.open, spec.disabled)
@@ -91,7 +97,7 @@ pub fn button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
         if spec.disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
         v.describe_label(label)
         ring(mut v, k, t, id, radius, spec.invalid)
-        let pad = ui.Insets { left: if spec.icon is .Some(_) { near } else { side }, right: if spec.after is .Some(_) { near } else { side } }
+        let pad = ui.Insets { left: if spec.icon is .Some(_) { near } else { side }, right: spec.end ?? if spec.after is .Some(_) { near } else { side } }
         v.row("face", ui.Box { w, h: .Fill, gap, align: .Center, justify: .Center, pad }) { mut v =>
             v.decorative()
             if spec.icon is .Some(icon) {
@@ -102,6 +108,7 @@ pub fn button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
                 if spec.variant == .Link && hot > 0.0 { underline(mut v, v.measure_text(label, font(text_size, ui.FACE_MEDIUM)), gap, text_size / 2.0 + 3.0, recall.look.mix(back, front, hot)) }
             }
             if spec.after is .Some(icon) { recall.look.lucide(mut v, "after", icon, icon_size, front) }
+            tail(mut v)
         }
     }
 }

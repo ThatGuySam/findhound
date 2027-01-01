@@ -1,4 +1,4 @@
-/// Gallery page: Display.
+/// Gallery page: badges, key caps and other small parts that show something.
 namespace recall.gallery.display
 
 @derive(Eq, Show)
@@ -7,7 +7,76 @@ pub struct State { }
 /// The page itself.
 pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+    let kinds: [recall.shadcn.Variant; 6] = [.Default, .Secondary, .Destructive, .Outline, .Ghost, .Link]
+    let names: [str; 6] = ["Default", "Secondary", "Destructive", "Outline", "Ghost", "Link"]
+    recall.gallery.section(mut v, k, "Badge", "The second row is links") { mut v =>
+        v.col("rows", ui.Box { gap: 8.0 }) { mut v =>
+            v.row("plain", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                for i in 0..6 { recall.shadcn.badge(mut v, k, t, "b${i}", names[i], variant: kinds[i]) }
+                recall.shadcn.badge(mut v, k, t, "verified", "Verified", icon: .Some(.BadgeCheck), fill: .Some(recall.look.rgb(if k.dark { 0x155dfcu32 } else { 0x2b7fffu32 })), ink: .Some(recall.look.rgb(0xffffffu32)))
+                recall.shadcn.badge(mut v, k, t, "n1", "8", number: true)
+                recall.shadcn.badge(mut v, k, t, "n2", "99", number: true, variant: .Destructive)
+                recall.shadcn.badge(mut v, k, t, "n3", "20+", number: true, variant: .Outline)
+            }
+            v.row("links", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                for i in 0..6 { recall.shadcn.badge_link(mut v, k, t, "b${i}", names[i], recall.shadcn.BadgeSpec { variant: kinds[i], after: .Some(.ArrowUpRight) }, .Nothing) }
+            }
+            v.row("parts", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                recall.shadcn.badge(mut v, k, t, "s1", "Syncing", icon: .Some(.LoaderCircle), spin: true)
+                recall.shadcn.badge(mut v, k, t, "s2", "Updating", icon: .Some(.LoaderCircle), spin: true, variant: .Secondary)
+                recall.shadcn.badge(mut v, k, t, "s3", "Processing", icon: .Some(.LoaderCircle), spin: true, variant: .Outline)
+                recall.shadcn.badge(mut v, k, t, "open", "Open in Notes", variant: .Secondary, dot: .Some(recall.look.rgb(0x22c55eu32)), height: 18.0)
+                recall.shadcn.badge(mut v, k, t, "gone", "File missing", variant: .Outline, icon: .Some(.TriangleAlert), ink: .Some(t.destructive), height: 18.0)
+                recall.shadcn.badge(mut v, k, t, "bad", "Invalid", variant: .Outline, invalid: true)
+            }
+        }
+    }
+    recall.gallery.section(mut v, k, "Kbd", "") { mut v =>
+        recall.shadcn.kbd_group(mut v, t, "mac", ["⌘", "⇧", "⌥", "⌃"], recall.shadcn.KbdSpec {})
+        recall.shadcn.kbd_group(mut v, t, "plus", ["Ctrl", "+", "B"], recall.shadcn.KbdSpec {})
+        recall.shadcn.button_with(mut v, k, t, "accept", "Accept", recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm, end: .Some(8.0) }, .Nothing) { mut v => recall.shadcn.kbd(mut v, t, "cap", "⏎", recall.shadcn.KbdSpec {}) }
+        recall.shadcn.button_with(mut v, k, t, "cancel", "Cancel", recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm, end: .Some(8.0) }, .Nothing) { mut v => recall.shadcn.kbd(mut v, t, "cap", "Esc", recall.shadcn.KbdSpec {}) }
+        let tip = t.on(t.foreground)
+        v.row("tip", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 6.0), style: v.style(ui.Style { bg: .Some(t.foreground), radius: recall.shadcn.MD }) }) { mut v =>
+            recall.look.words(mut v, "text", "Print document", recall.shadcn.font(12.0, ui.FACE_REGULAR), t.background)
+            recall.shadcn.kbd_group(mut v, tip, "keys", ["Ctrl", "P"], tip: true)
+        }
+        let field = v.style(recall.shadcn.shadow(.Xs, ui.Style { bg: .Some(t.field()), border_w: 1.0, border: .Some(t.input), radius: recall.shadcn.MD }))
+        v.row("field", ui.Box { w: .Fixed(220.0), h: .Fixed(36.0), gap: 8.0, align: .Center, pad: ui.Insets { left: 12.0, right: 8.0 }, style: field }) { mut v =>
+            recall.look.lucide(mut v, "icon", .Search, 16.0, t.muted_foreground)
+            recall.look.words(mut v, "hint", "Search...", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+            v.space()
+            recall.shadcn.kbd_group(mut v, t, "keys", ["⌘", "K"], recall.shadcn.KbdSpec {})
+        }
+    }
+    recall.gallery.section(mut v, k, "Separator", "") { mut v =>
+        v.col("text", ui.Box { w: .Fixed(320.0), gap: 16.0 }) { mut v =>
+            recall.look.words(mut v, "about", "A small set of parts for native apps.", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+            recall.shadcn.separator(mut v, t, "line")
+            v.row("links", ui.Box { h: .Fixed(20.0), gap: 16.0, align: .Center }) { mut v =>
+                recall.look.words(mut v, "a", "Blog", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+                recall.shadcn.separator(mut v, t, "l1", true)
+                recall.look.words(mut v, "b", "Docs", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+                recall.shadcn.separator(mut v, t, "l2", true)
+                recall.look.words(mut v, "c", "Source", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+            }
+            recall.shadcn.separator_text(mut v, t, "or", "Or continue with")
+        }
+    }
+    recall.gallery.section(mut v, k, "Skeleton", "") { mut v =>
+        recall.shadcn.skeleton(mut v, k, t, "face", .Fixed(48.0), 48.0, 24.0)
+        v.col("lines", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            recall.shadcn.skeleton(mut v, k, t, "l1", .Fixed(250.0), 16.0)
+            recall.shadcn.skeleton(mut v, k, t, "l2", .Fixed(200.0), 16.0)
+        }
+        v.col("card", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
+            recall.shadcn.skeleton(mut v, k, t, "picture", .Fixed(250.0), 125.0, recall.shadcn.XL)
+            v.col("lines", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                recall.shadcn.skeleton(mut v, k, t, "l1", .Fixed(250.0), 16.0)
+                recall.shadcn.skeleton(mut v, k, t, "l2", .Fixed(200.0), 16.0)
+            }
+        }
+    }
 }
 /// Panels that lie above the page.
 pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
