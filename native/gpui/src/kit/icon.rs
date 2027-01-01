@@ -198,6 +198,7 @@ icons! {
     TrendingDown => "trending-down",
     TrendingUp => "trending-up",
     TriangleAlert => "triangle-alert",
+    TriangleAlertFill => "triangle-alert-fill",
     Underline => "underline",
     Undo2 => "undo-2",
     Upload => "upload",
