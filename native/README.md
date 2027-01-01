@@ -122,7 +122,7 @@ build, add these repository secrets:
 
 ## Check search parity
 
-From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid.
+From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid. A client that starts `finder palette --excerpts` gets the whole title instead of a line cut to fit, and two more columns: the words around the match, when the title does not explain it, and their byte ranges.
 
 ## What a result shows
 
@@ -146,8 +146,8 @@ on the line below.
 ## Destination icons
 
 Each action is a button with only an icon: the app it opens, inside a shape that
-says where. Point at a button to see its name. Blood writes the name in the row,
-beside the buttons. In Rune and Blood, Tab reaches the buttons too. Screen
+says where. Point at a button to see its name. In Rune and Blood, Tab reaches the
+buttons too. Screen
 readers get the same name. Go to says whether it shows a Rex tab or a Claude
 session, and Launch says that it only opens the app. The selected row, or the
 footer in Blood, names the actions for Return and Option-Return. Pointing
@@ -174,7 +174,8 @@ the icon for each action, and a test checks that every action has one.
 ## What is open now
 
 Results that are open on this Mac start their second line with where, such as
-Open in Rex. They come first until you type. [live.py](live.py) checks while the
+Open in Rex. The Swift app says Live in Rex. They come first until you type, in the
+order you last wrote in them. [live.py](live.py) checks while the
 palette is in use, at most every two seconds, and nothing is stored. Clearing the
 search after a pause waits for that check, about half a second and at most 1.5.
 Typing does not wait, so the first results after a pause can be missing the marks.
@@ -214,6 +215,25 @@ All three offscreen renders showed readable labels and actions. Live title-bar o
 
 Rune and GPUI also accept `RECALL_QUERY` for a starting search and `RECALL_KEYS`
 for key names to press, such as `down down`.
+
+### Both looks in Blood
+
+Blood has two component kits. [blood/swift](blood/swift) follows the Swift app and
+[blood/shadcn](blood/shadcn) follows shadcn/ui. [look.blood](blood/look.blood) holds
+what they share, such as animation, focus and where a panel opens. Settings switches
+the open window between them. [Two looks](../docs/looks.md) lists the sizes and colors.
+
+A gallery shows every component of a kit. Open it with `RECALL_VIEW=kit ./recall-blood`,
+or add `--headless-render kit.png --frames 20` for a picture without a window.
+These variables work for the gallery and for the app:
+
+| Variable | Does |
+| --- | --- |
+| `RECALL_KIT` | `Swift` or `shadcn`, whatever Settings says |
+| `RECALL_LOOK` | `light` or `dark`, whatever the Mac uses |
+| `RECALL_PAGE` | Gallery page, by the name of its file, such as `menus` |
+| `RECALL_SIZE` | Window size, such as `900x1200` |
+| `RECALL_PLAY` | Steps before the picture, such as `click:600,350 wait:200 type:hello cmd+k` |
 
 
 ## Mac controls and verification

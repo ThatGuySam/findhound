@@ -1,0 +1,123 @@
+/// Input OTP: a code with a box for every digit.
+namespace recall.shadcn
+
+/// The digits so far, and the box that the next one goes to.
+pub struct Code { text: str = "", at: u64 = 0 }
+/// What an Input OTP sends. Hand it to `Code.on`.
+@derive(Eq, Show)
+pub enum CodeEdit { Type(str), Back, Erase, Go(u64), Copy, Paste }
+pub fn Code.on(mut c: Code, mut k: recall.look.Kit, count: u64, move edit: CodeEdit) {
+    match move edit {
+        .Type(text) => {
+            // A box that is full takes the new digit in place of its own.
+            for b in std.bytes.of_str(text) {
+                if b < '0' || b > '9' { continue }
+                let at = if c.at < count { c.at } else { count - 1 }
+                let after = if at + 1 < c.text.len { at + 1 } else { c.text.len }
+                c.text = "${c.text[0..at]}${b - 48}${c.text[after..c.text.len]}"
+                c.at = at + 1
+            }
+        }
+        .Back => {
+            let full = c.at < c.text.len || c.at == count
+            let at = if c.at == count { count - 1 } else { c.at }
+            if full { c.cut(at) } else if at > 0 { c.cut(at - 1); c.at = at - 1 }
+        }
+        .Erase => c.cut(c.at)
+        .Go(at) => { c.at = if at < c.text.len { at } else { c.text.len } }
+        .Copy => { if !c.text.is_empty() { k.clip = .Copy(c.text.clone()) } }
+        .Paste => { k.clip = .Paste }
+    }
+}
+fn Code.cut(mut c: Code, at: u64) {
+    if at >= c.text.len { return }
+    c.text = "${c.text[0..at]}${c.text[at+1..c.text.len]}"
+    c.at = at
+}
+
+@derive(Copy)
+pub struct OtpSpec { disabled: bool = false, invalid: bool = false }
+/// `groups` says how many boxes touch, such as 3 and 3. A minus sign goes between groups.
+pub fn otp<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, c: Code, groups: [u64], spec: OtpSpec, send: |move CodeEdit| -> Msg) {
+    let held = k.held(field_of(v.scope_id().child(key))) && !spec.disabled
+    let count: u64 = 0
+    for n in groups { count += n }
+    // With every box full, the last one stays active.
+    let active = if c.at < count { c.at } else { count - 1 }
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let on = t.inside()
+    v.stack(key, ui.Box { w: .Hug }) { mut v =>
+        v.row("field", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            let first: u64 = 0
+            for g in 0..groups.len {
+                if g > 0 { recall.look.lucide(mut v, "minus${g}", .Minus, 24.0, t.fade(t.foreground, dim)) }
+                v.stack_ix(g, ui.Box { w: .Hug }) { mut v =>
+                    v.row("boxes", ui.Box { w: .Hug }) { mut v =>
+                        for i in 0..groups[g] {
+                            let at = first + i
+                            let lit = held && at == active
+                            let edge = if spec.invalid { t.destructive } else if lit { t.ring } else { t.input }
+                            v.stack_ix(i, ui.Box { w: .Fixed(36.0), h: .Fixed(36.0) }) { mut v =>
+                                joined(mut v, place_of(i, groups[g]), MD, t.fade(t.field(), dim), t.fade(edge, dim), if spec.disabled { .None } else { .Xs })
+                                v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                                    if at < c.text.len { recall.look.words(mut v, "digit", c.text[at..at+1], font(14.0, ui.FACE_REGULAR), on.fade(t.foreground, dim)) }
+                                    else if lit { blinking(mut v, k, on) }
+                                }
+                            }
+                        }
+                    }
+                    // Above the boxes beside it.
+                    if held && active >= first && active < first + groups[g] {
+                        let i = active - first
+                        v.stack("ring", ui.Box { w: .Fixed(0.0), h: .Fixed(0.0), pad: ui.Insets { left: i.to_f32() * 36.0 } }) { mut v =>
+                            recall.look.outline(mut v, "line", ui.Size { w: 36.0, h: 36.0 }, MD, 0.0, 3.0, ring_ink(t, spec.invalid), false, rounding(place_of(i, groups[g]), MD))
+                        }
+                    }
+                }
+                first += groups[g]
+            }
+        }
+        v.describe_label(label)
+        if spec.disabled { v.describe(ui.DISABLED, c.text) } else {
+            v.on_input { move e =>
+                let edit: Option<CodeEdit> = match e.kind {
+                    .Text { text } => .Some(.Type(text.clone()))
+                    .Key { key, .. } => code_key(c, key, e.mods)
+                    .Down { button: .Left, .. } => .Some(.Go(box_at(groups, e.x)))
+                    _ => .None
+                }
+                if edit is .Some(what) { ui.Reply.Send(send(move what)) } else { .Pass }
+            }
+            v.describe(0u8, c.text)
+        }
+    }
+}
+/// Visible for most of a second, then fades out and in again.
+fn blinking<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme) {
+    let at = if k.still { 0.0 } else { recall.look.loop_at(mut v, "blink", 1000.0) }
+    let shown = if at < 0.2 { 1.0 - at / 0.2 } else if at < 0.5 { 0.0 } else if at < 0.7 { (at - 0.5) / 0.2 } else { 1.0 }
+    if k.still { shown = 1.0 }
+    let look = v.style(ui.Style { bg: .Some(t.fade(t.foreground, shown)) })
+    v.rect("caret", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: look })
+}
+fn box_at(groups: [u64], x: f32) -> u64 {
+    let (left, first): (f32, u64) = (0.0, 0)
+    for n in groups {
+        let wide = n.to_f32() * 36.0
+        if x < left + wide { return first + std.f32.max(0.0, std.f32.min((x - left) / 36.0, n.to_f32() - 1.0)).to_u64() }
+        left += wide + 40.0
+        first += n
+    }
+    first
+}
+fn code_key(c: Code, key: ui.KeyIn, mods: ui.Mods) -> Option<CodeEdit> {
+    if key is .Up { return .Some(.Go(0)) }
+    if key is .Down { return .Some(.Go(c.text.len)) }
+    match ui.edit_key(key, mods) {
+        .Move { unit, right, .. } => .Some(.Go(if unit is .Line { if right { c.text.len } else { 0u64 } } else if right { c.at + 1 } else if c.at > 0 { c.at - 1 } else { 0u64 }))
+        .Delete { right, .. } => .Some(if right { .Erase } else { .Back })
+        .Paste => .Some(.Paste)
+        .Copy => .Some(.Copy)
+        _ => .None
+    }
+}

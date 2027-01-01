@@ -13,6 +13,13 @@ test "a line comes apart into badge, source, age and tags" {
     assert row("Open in Rex").source == "Rex"
     assert parse("Title\tCodex") is .None
 }
+test "an excerpt makes a row taller, and both forms of a line are read" {
+    let item = parse("Title\tCodex\tApp\t\t\tkey\t\t,,,,\t\tbefore the match\t11-16") ?? Item { title: "" }
+    assert item.excerpt == "before the match" && item.excerpt_marks == [Mark { from: 11, to: 16 }]
+    let list = lay_out([item.clone(), row("Codex"), item], false)
+    assert list.top_of(1) == INSET + TALL && list.top_of(2) == INSET + TALL + ROW
+    assert list.row_at(INSET + TALL - 1.0) == Option<u64>.Some(0) && list.row_at(INSET + TALL) == Option<u64>.Some(1)
+}
 test "marks outside the title are left out" {
     let item = parse("one two\tDemo\tApp\t\t\tk\t\t,,,,0-3 4-7 5-9 x-2\t") ?? Item { title: "" }
     assert item.marks == [Mark { from: 0, to: 3 }, Mark { from: 4, to: 7 }]

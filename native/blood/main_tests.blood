@@ -65,8 +65,8 @@ test "typing goes back to the search after settings close" {
 fn hit(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
     let sh = ui.FakeShell {}
     s.target = ""
-    // A menu needs a frame to find its control, and one more to open.
-    for _ in 0..3 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
+    // Let whatever opens or closes finish.
+    for i in 1..4 { w.input_with(mut s, ui.Input.Tick { now_ns: w.now_ns + i * 100000000 }, draw, on); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
     let assert .Some(r) = w.rect_of(id)
     w.input_with(mut s, ui.Input.Down { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
     w.input_with(mut s, ui.Input.Up { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
@@ -74,8 +74,11 @@ fn hit(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
 fn both() -> Vec<recall.look.Look> { [.Swift, .Shadcn] }
 /// A line of the open menu.
 fn line_of(s: State, i: u64) -> ui.Id {
-    let panel = ui.key("root").child(if shadcn(s) && s.lists is .Choice(_) { "options" } else { "menu" }).child("place").child("panel")
-    if !shadcn(s) { panel.child("menu").child("item${i}") } else if s.lists is .Choice(_) { panel.child("card").child("items").index(i) } else { panel.child("items").index(i) }
+    let key = if shadcn(s) && s.lists is .Choice(_) { "options" } else { "menu" }
+    let root = ui.key("root").child(key)
+    if !shadcn(s) { return root.child("place").child("panel").child("menu").child("item${i}") }
+    let panel = root.child(key).child("place").child("panel")
+    (if s.lists is .Choice(_) { panel.child("card") } else { panel }).child("items").index(i)
 }
 test "clicking a choice opens its options, and a switch flips" {
     for look in both() {
@@ -128,10 +131,11 @@ test "clicking a result opens it, also on a highlighted word" {
     take(mut s, .Some("one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n"))
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Up)
-    let item = results_list().child("row0").child("item")
+    let item = results_list().child("row0")
     let assert .Some(whole) = w.rect_of(item)
-    let assert .Some(word) = w.rect_of(item.child("text").child("title").child("mark4"))
-    let spots = [(word.x + 2.0, word.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
+    let assert .Some(title) = w.rect_of(item.child("text").child("title"))
+    // Its second word is the highlighted one.
+    let spots = [(title.x + title.w / 2.0, title.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
     for i in 0..spots.len() {
         let (x, y) = spots[i]
         s.target = ""
@@ -148,14 +152,14 @@ test "pointing at a row lights it and its buttons show, without moving anything"
         let sh = ui.FakeShell {}
         for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
         let row = results_list().child("row1")
-        let text = row.child("item").child("text")
+        let text = row.child("text")
         let assert .Some(was) = w.rect_of(text)
-        assert w.rect_of(row.child("actions")) is .None
+        assert w.rect_of(row.child("end").child("action1")) is .None
         w.input_with(mut s, ui.Input.Move { x: was.x + 5.0, y: was.y + 5.0 }, draw, on)
         s.pointing = true
         for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
         let assert .Some(now) = w.rect_of(text)
-        assert w.rect_of(row.child("actions").child("action1")) is .Some(_)
+        assert w.rect_of(row.child("end").child("action1")) is .Some(_)
         assert now.x == was.x && now.y == was.y && s.picked == 0
     }
 }
@@ -171,7 +175,9 @@ test "the menu of actions works with keys, numbers and clicks, and typing goes o
         let _ = key(mut w, mut s, .Down)
         assert s.picked == 1 && key(mut w, mut s, .Enter) == "1/1:1" && !s.menu.open
         let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
-        assert key(mut w, mut s, .Char { ch: 49u32 }, true) == "1/1:0" && !s.menu.open
+        assert s.menu.open
+        assert key(mut w, mut s, .Char { ch: 49u32 }, true) == "1/1:0"
+        assert !s.menu.open
         let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
         hit(mut w, mut s, line_of(s, 1))
         assert s.target == "1/1:1" && !s.menu.open

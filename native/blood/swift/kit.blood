@@ -63,9 +63,6 @@ fn quiet_back<Msg>(mut v: ui.View<Msg>, t: Theme, id: ui.Id, on: bool, overlay: 
     v.rect("back", ui.Box { w: .Fill, h: .Fill, style: back })
     v.decorative()
 }
-/// A picture in a button, row or menu: an SF Symbol by name, or an uploaded image.
-pub enum Face { Symbol(str), Image(ui.ImageId) }
-
 /// A button that shows nothing but its content until the pointer is on it. `name` is for
 /// screen readers, and `open` keeps it lit while its menu is open.
 @inline
@@ -138,7 +135,7 @@ pub fn badge<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, symbol: st
     let back = v.style(ui.Style { bg: .Some(t.fade(ink, 0.15)), radius: 5.0, corners: .Squircle })
     let wide = badge_width(mut v, text)
     v.row(key, ui.Box { w: .Fixed(wide), h: .Fixed(BADGE), gap: 3.0, align: .Center, pad: ui.Insets.xy(5.0, 0.0), style: back }) { mut v =>
-        v.system_symbol("symbol", symbol, 10.0, 8.0, 3u8, .Color { color: front })
+        v.system_symbol("symbol", symbol, 10.0, 9.0, 3u8, .Color { color: front })
         v.decorative()
         recall.look.words(mut v, "text", text, badge_font(), front)
     }

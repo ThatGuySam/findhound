@@ -127,6 +127,7 @@ pub fn window(mut s: State, w: f32, h: f32, move play: recall.look.Play) -> u8 n
     let sh = ui.Window.open(w, h, "Findhound · Components", if s.kit.dark { .Dark } else { .Light }, .Standard {})
     if !sh.is_open() { return 2u8 }
     defer sh.close()
+    recall.gallery.swift_kit.load(mut s.swift_kit, mut sh)
     let scene = ui.Scene.new<Msg>(w, h)
     for i in 0..3 { s.display.faces.push(sh.upload_image(recall.gallery.display.portrait(i), 80, 80)) }
     if s.kit.still { scene.prefer(.Reduced) }
@@ -142,6 +143,7 @@ pub fn window(mut s: State, w: f32, h: f32, move play: recall.look.Play) -> u8 n
         if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
         let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 16u64)
         open = sh.poll_inputs_with(16u64, mut into, mut scene, mut s, ui.OutlineText {}, draw, on)
+        if recall.look.clipboard(mut s.kit, sh.host_handle()) is .Some(text) { scene.input_with(mut s, ui.Input.Commit { text }, draw, on) }
     }
     0u8
 }

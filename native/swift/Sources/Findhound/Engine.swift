@@ -112,7 +112,7 @@ final class Engine: @unchecked Sendable {
         if process != nil { return true }
         let child = Process()
         child.executableURL = Self.finder
-        child.arguments = ["palette", "--retry"]
+        child.arguments = ["palette", "--retry", "--excerpts"]
         let (to, from) = (Pipe(), Pipe())
         child.standardInput = to
         child.standardOutput = from

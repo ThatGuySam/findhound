@@ -99,8 +99,8 @@ test "a dragged slider follows the pointer, also away from the slider" {
     w.input_with(mut s, ui.Input.Down { x: r.x + r.w / 2.0, y: r.y + 8.0 }, recall.gallery.draw, recall.gallery.on)
     w.input_with(mut s, ui.Input.Move { x: r.x + r.w, y: r.y + 200.0 }, recall.gallery.draw, recall.gallery.on)
     show(mut w, mut s)
-    assert s.controls.slides[0] == 100.0 && s.kit.held == volume
+    assert s.controls.slides[0] == 100.0 && s.kit.dragged == volume
     w.input_with(mut s, ui.Input.Up { x: r.x + r.w, y: r.y + 200.0 }, recall.gallery.draw, recall.gallery.on)
     show(mut w, mut s)
-    assert s.kit.held == ui.NO_KEY
+    assert s.kit.dragged == ui.NO_KEY
 }

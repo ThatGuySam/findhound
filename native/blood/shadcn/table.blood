@@ -66,8 +66,8 @@ pub struct TableData {
     /// The column that the filter field looks in, and the field's hint.
     filter: u64
     hint: str
-    /// What a row's menu offers, by its first column.
-    actions: Vec<str>
+    /// What a row's menu offers.
+    actions: Vec<MenuItem>
 }
 pub struct TableColumn {
     title: str
@@ -86,12 +86,8 @@ pub enum TableMsg {
     AllRows
     Previous
     Next
-    /// Open the menu of columns, or of this row.
-    Columns(ui.Id)
-    Menu(u64, ui.Id)
-    Close
-    /// An action of the open row's menu. The caller acts on it.
-    Act(u64)
+    /// The menu of this row, or of the columns.
+    Menu(Option<u64>, MenuMsg)
 }
 const TABLE_PAGE: u64 = 5
 /// Rows and columns are numbers in TableData.
@@ -102,10 +98,9 @@ pub struct TableState {
     hidden: Vec<u64> = []
     picked: Vec<u64> = []
     page: u64 = 0
-    /// The row whose menu is open. None is the menu of columns.
+    /// The row whose menu is open, or was last. None is the menu of columns.
     row: Option<u64> = .None
-    open: ui.Id = ui.NO_KEY
-    last: ui.Id = ui.NO_KEY
+    menu: Menu = Menu {}
 }
 fn has(list: Vec<u64>, x: u64) -> bool {
     for y in list { if y == x { return true } }
@@ -151,7 +146,8 @@ fn TableState.picked_of(s: TableState, rows: Vec<u64>) -> u64 {
     for i in rows { if has(s.picked, i) { n += 1 } }
     n
 }
-pub fn TableState.on<Msg>(mut s: TableState, d: TableData, mut k: recall.look.Kit, move msg: TableMsg, mut cmds: ui.Cmds<Msg>) {
+/// Gives back the action that was chosen for `row`.
+pub fn TableState.on(mut s: TableState, d: TableData, mut k: recall.look.Kit, move msg: TableMsg, mut cmds: ui.Cmds<TableMsg>) -> Option<u64> {
     match move msg {
         .Filter(text) => { s.filter = move text; s.page = 0 }
         .Sort(c) => {
@@ -168,51 +164,34 @@ pub fn TableState.on<Msg>(mut s: TableState, d: TableData, mut k: recall.look.Ki
         }
         .Previous => { if s.page > 0 { s.page -= 1 } }
         .Next => { if (s.page + 1) * TABLE_PAGE < s.matches(d).len() { s.page += 1 } }
-        .Columns(id) => s.show(mut k, .None, id)
-        .Menu(i, id) => s.show(mut k, .Some(i), id)
-        .Close => { cmds.focus(s.open); s.open = ui.NO_KEY }
-        .Act(_) => { cmds.focus(s.open); s.open = ui.NO_KEY }
-    }
-}
-fn TableState.show(mut s: TableState, mut k: recall.look.Kit, row: Option<u64>, id: ui.Id) { k.watch(id); s.row = row; s.open = id; s.last = id }
-
-/// A plain square to tick. The kit's Checkbox belongs here.
-fn tick<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, on: bool, some: bool, move msg: Msg) {
-    let id = v.scope_id().child(key)
-    let lit = on || some
-    let edge = if k.focused(id) { t.ring } else if lit { t.primary } else { t.input }
-    let look = v.style(shadow(.Xs, ui.Style { bg: .Some(if lit { t.primary } else { t.field() }), border_w: 1.0, border: .Some(edge), radius: 4.0 }))
-    v.stack(key, ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), style: look }) { mut v =>
-        v.on_click(move msg)
-        v.describe(if on { ui.CHECKED } else { 0u8 }, "")
-        v.describe_label(label)
-        ring(mut v, k, t, id, 4.0)
-        v.col("mark", ui.Box { pad: ui.Insets.all(1.0) }) { mut v =>
-            if lit { recall.look.lucide(mut v, "icon", if on { .Check } else { .Minus }, 14.0, t.primary_foreground) }
+        .Menu(row, m) => {
+            if m is .Toggle(_) { s.row = row }
+            let c = ui.Cmds.new<MenuMsg>()
+            let chosen = s.menu.on(mut k, s.items(d), m, mut c)
+            recall.look.relay(mut cmds, move c) { move m => .Menu(row, move m) }
+            if row is .Some(_) { return chosen }
+            if chosen is .Some(c) { flip(mut s.hidden, c) }
         }
     }
+    .None
 }
+
 /// The filter, the table and the pages. Put `table_menus` where the page draws its panels.
 pub fn data_table(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: TableData, s: TableState) {
     let all = s.matches(d)
     let rows = page_of(all, s.page)
     v.row("tools", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(0.0, 16.0) }) { mut v =>
-        let id = v.scope_id().child("box").child("filter")
-        let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.field()), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD }))
-        v.stack("box", ui.Box { w: .Fixed(320.0), h: .Fixed(36.0), style: look }) { mut v =>
-            ring(mut v, k, t, id, MD)
-            let text = v.style(ui.Style { bg: .Some(ui.Color.clear()), font: font(14.0, ui.FACE_REGULAR), color: .Some(if s.filter.is_empty() { t.muted_foreground } else { t.foreground }), caret_ink: .Some(t.foreground), pad: ui.Insets.xy(12.0, 0.0) })
-            v.field("filter", d.hint, s.filter, ui.FieldSpec { h: .Fixed(36.0), style: text }, |move text| .Filter(move text))
-        }
+        v.col("box", ui.Box { w: .Fixed(320.0) }) { mut v => input(mut v, k, t, "filter", d.hint, d.hint, s.filter, InputSpec {}, { move text => .Filter(move text) }) }
         let columns = v.scope_id().child("columns")
-        button(mut v, k, t, "columns", "Columns", ButtonSpec { variant: .Outline, after: .Some(.ChevronDown), open: s.open == columns }, .Columns(columns))
+        button(mut v, k, t, "columns", "Columns", ButtonSpec { variant: .Outline, after: .Some(.ChevronDown), open: s.menu.open && s.row is .None }, .Menu(.None, .Toggle(columns)))
+        opener(mut v, s.menu.open, .Menu(.None, .Toggle(columns)))
     }
     v.stack("frame", ui.Box { style: v.style(ui.Style { border_w: 1.0, border: .Some(t.border), radius: MD, clip_children: true }) }) { mut v =>
         v.col("table", ui.Box {}) { mut v =>
             table_head(mut v, t, "head") { mut v =>
                 let picked = s.picked_of(rows)
                 let every = picked > 0 && picked == rows.len()
-                v.row("all", ui.Box { w: .Fixed(32.0), pad: ui.Insets { left: 8.0 } }) { mut v => tick(mut v, k, t, "tick", "Select all", every, picked > 0, .AllRows) }
+                v.row("all", ui.Box { w: .Fixed(32.0), pad: ui.Insets { left: 8.0 } }) { mut v => checkbox(mut v, k, t, "tick", "Select all", "", if every { .On } else if picked > 0 { .Mixed } else { .Off }, MarkSpec { bare: true }, .AllRows) }
                 for c in 0..d.columns.len() {
                     if has(s.hidden, c) { continue }
                     let column = d.columns[c]
@@ -222,8 +201,8 @@ pub fn data_table(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: Tab
             }
             for at in 0..rows.len() {
                 let i = rows[at]
-                table_row(mut v, t, "row${i}", RowSpec { selected: has(s.picked, i), last: at + 1 == rows.len(), hot: s.open != ui.NO_KEY && s.row == .Some(i) }) { mut v, move t =>
-                    v.row("pick", ui.Box { w: .Fixed(32.0), pad: ui.Insets { left: 8.0 } }) { mut v => tick(mut v, k, t, "tick", "Select row", has(s.picked, i), false, .Row(i)) }
+                table_row(mut v, t, "row${i}", RowSpec { selected: has(s.picked, i), last: at + 1 == rows.len(), hot: s.menu.open && s.row == .Some(i) }) { mut v, move t =>
+                    v.row("pick", ui.Box { w: .Fixed(32.0), pad: ui.Insets { left: 8.0 } }) { mut v => checkbox(mut v, k, t, "tick", "Select row", "", if has(s.picked, i) { .On } else { .Off }, MarkSpec { bare: true }, .Row(i)) }
                     for c in 0..d.columns.len() {
                         if has(s.hidden, c) { continue }
                         let column = d.columns[c]
@@ -231,7 +210,8 @@ pub fn data_table(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: Tab
                     }
                     v.row("menu", ui.Box { w: .Fixed(48.0), pad: ui.Insets.all(8.0) }) { mut v =>
                         let id = v.scope_id().child("open")
-                        button(mut v, k, t, "open", "Open menu", ButtonSpec { variant: .Ghost, size: .IconSm, icon: .Some(.Ellipsis), open: s.open == id }, .Menu(i, id))
+                        button(mut v, k, t, "open", "Open menu", ButtonSpec { variant: .Ghost, size: .IconSm, icon: .Some(.Ellipsis), open: s.menu.open && s.row == .Some(i) }, .Menu(.Some(i), .Toggle(id)))
+                        opener(mut v, s.menu.open, .Menu(.Some(i), .Toggle(id)))
                     }
                 }
             }
@@ -253,29 +233,16 @@ fn sort_button(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, column: T
         button(mut v, k, t, "sort", column.title, ButtonSpec { variant: .Ghost, after: .Some(icon) }, .Sort(c))
     }
 }
-/// The menus of a data table. Simple lists, where the kit's Dropdown menu belongs.
-pub fn table_menus(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: TableData, s: TableState) {
-    let on = t.on(t.card)
-    let n = if s.row is .Some(_) { d.actions.len() } else { d.columns.len() }
-    recall.look.float(mut v, k, "menu", s.last, s.open != ui.NO_KEY, recall.look.Place { align: .End, width: 180.0, height: n.to_f32() * 32.0 + 10.0 }, .Some(.Close)) { mut v =>
-        let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: false, bg: .Some(on.background), border_w: 1.0, border: .Some(on.border), radius: MD }))
-        v.col("list", ui.Box { style: look, pad: ui.Insets.all(5.0) }) { mut v =>
-            if s.row is .Some(_) {
-                for i in 0..n { table_menu_line(mut v, k, on, "act${i}", d.actions[i], false, .Act(i)) }
-            } else {
-                for c in 0..n { table_menu_line(mut v, k, on, "column${c}", d.columns[c].title, !has(s.hidden, c), .Column(c)) }
-            }
-        }
+fn TableState.items(s: TableState, d: TableData) -> Vec<MenuItem> {
+    if s.row is .Some(_) { return d.actions.clone() }
+    let out: Vec<MenuItem> = []
+    for c in 0..d.columns.len() {
+        out.push(MenuItem { kind: .Check, label: d.columns[c].title.clone(), id: c, on: !has(s.hidden, c) })
     }
+    out
 }
-fn table_menu_line(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, key: str, text: str, checked: bool, move msg: TableMsg) {
-    let id = v.scope_id().child(key)
-    let lit = v.hover_within(id) || k.focused(id)
-    let look = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if lit { t.accent } else { t.background }), radius: SM })
-    v.row(key, ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: look }) { mut v =>
-        v.on_click(move msg)
-        v.describe(if checked { ui.CHECKED } else { 0u8 }, "")
-        para(mut v, "text", text, 14.0, ui.FACE_REGULAR, 20.0, t.foreground, .Fill, .Left, true)
-        if checked { recall.look.lucide(mut v, "check", .Check, 16.0, t.foreground, 0.0, true) }
-    }
+/// The open menu of a data table.
+pub fn table_menus(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: TableData, s: TableState) {
+    let row = s.row
+    menu(mut v, k, t, "menu", s.menu, s.items(d), MenuSpec { align: .End }) { move m => .Menu(row, move m) }
 }
