@@ -24,14 +24,16 @@ enum Msg {
     RowMenu { row: u64, x: f32, y: f32 }
     Menu(recall.shadcn.MenuMsg)
     Set(u64, u64)
+    Toggled(u64, recall.shadcn.Choice)
+    Choose(u64)
     Press(u64)
     Flip
     Move(bool)
     Shift(bool)
 }
-/// What the open menu lists: the actions of a row, or earlier searches.
+/// What the open menu lists: the actions of a row, earlier searches, or the options of a setting.
 @derive(Eq, Show)
-enum Lists { Row(u64), Recents }
+enum Lists { Row(u64), Recents, Choice(u64) }
 /// One row of the settings page, as native/settings.py wrote it.
 struct Setting { kind: str, id: str, label: str, detail: str, value: str, options: Vec<str>, icons: Vec<str> }
 /// A press this soon after the list changes was aimed at what was there before.
@@ -262,156 +264,6 @@ fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
     if line == "settings" && s.forced { return }
     for row in s.rows { if row.id == "kit" { s.kit.look = recall.look.Look.named(row.value) } }
 }
-fn heading(r: Setting) -> bool { r.kind == "section" || r.kind == "error" }
-fn move_setting(mut s: State, down: bool) {
-    let i = s.setting
-    loop {
-        if (!down && i == 0) || (down && i + 1 >= s.rows.len()) { return }
-        i = if down { i + 1 } else { i - 1 }
-        if !heading(s.rows[i]) { s.setting = i; return }
-    }
-}
-/// Queue a change. The window loop sends it and redraws from the reply.
-fn set(mut s: State, i: u64, value: str) {
-    if i >= s.rows.len() { return }
-    s.setting = i
-    s.target = "set\t${s.rows[i].id}\t${value}"
-}
-/// An option that asks for something else, such as More…
-fn asks(option: str) -> bool { option.ends_with("…") }
-/// Flip a switch, press a button or ask for more choices.
-fn press(mut s: State, i: u64) {
-    if i >= s.rows.len() { return }
-    if s.rows[i].kind == "switch" { set(mut s, i, if s.rows[i].value == "on" { "off" } else { "on" }) }
-    else if s.rows[i].kind == "button" && s.rows[i].options.len() > 0 { set(mut s, i, "") }
-    else if s.rows[i].kind == "choice" && s.rows[i].options.len() > 0 {
-        let last = s.rows[i].options[s.rows[i].options.len()-1].clone()
-        if asks(last) { set(mut s, i, last) }
-    }
-}
-fn draw_setting(s: State, i: u64, mut v: ui.View<Msg>) {
-    let t = ui.Theme.dark()
-    let accent = ui.Color.from_rgb(0x2f6bd6u32, 1.0)
-    let r = s.rows[i]
-    let shade: Option<ui.Color> = if s.keys && i == s.setting { .Some(ui.Color.from_rgb(0x3a3a42u32, 1.0)) } else { .None }
-    let line = v.style(ui.Style { bg: shade, radius: 9.0, corners: .Squircle, pad: ui.Insets { left: 12.0, right: 12.0, top: 7.0, bottom: 7.0 } })
-    if r.kind == "switch" {
-        v.stack("setting${i}", ui.Box { h: .Fixed(40.0) }) { mut v =>
-            let image = setting_icon(s, i, 0)
-            let whole = v.style(ui.Style { bg: .Some(shade ?? ui.Color.clear()), hover_bg: .Some(ui.Color.from_rgb(0x2b2b31u32, 1.0)), radius: 9.0, corners: .Squircle, pad: ui.Insets { left: if image.is_none() { 12.0 } else { 44.0 }, top: 11.0 } })
-            v.button_box("switch", r.label, .Fill, .Fill, whole, .Press(i))
-            v.describe_switch(r.value == "on")
-            v.row("overlay", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 12.0, right: 12.0 } }) { mut v =>
-                v.decorative()
-                if !image.is_none() { v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image) }
-                v.spacer("gap", .Fill, .Hug)
-                let track = v.style(ui.Style { corners: .Capsule, bg: .Some(if r.value == "on" { accent } else { ui.Color.from_rgb(0x52525bu32, 1.0) }) })
-                v.row("track", ui.Box { w: .Fixed(34.0), h: .Fixed(20.0), style: track, align: .Center, justify: if r.value == "on" { ui.Justify.End } else { ui.Justify.Start }, pad: ui.Insets { left: 2.0, right: 2.0 } }) { mut v =>
-                    let knob = v.style(ui.Style { corners: .Capsule, bg: .Some(ui.Color.from_rgb(0xffffffu32, 1.0)) })
-                    v.col("knob", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), style: knob }) { mut _v => }
-                }
-            }
-        }
-        return
-    }
-    let small = ui.Font.sized(12.0, ui.FACE_REGULAR)
-    let plain = v.style(ui.Style { bg: .Some(t.bg), hover_bg: .Some(ui.Color.from_rgb(0x52525bu32, 1.0)), radius: 6.0, corners: .Squircle, font: small, pad: ui.Insets { left: 8.0, right: 8.0, top: 5.0, bottom: 5.0 } })
-    let chosen = v.style(ui.Style { bg: .Some(accent), radius: 6.0, corners: .Squircle, font: small, pad: ui.Insets { left: 8.0, right: 8.0, top: 5.0, bottom: 5.0 } })
-    v.row("setting${i}", ui.Box { min_h: 40.0, gap: 12.0, align: .Center, style: line }) { mut v =>
-        v.text("label", r.label, ui.StyleId.none())
-        // Blood's rows do not wrap, so break the options into lines that fit.
-        let room = v.width() - 36.0 - 24.0 - 12.0 - v.measure_text(r.label, ui.Font.body())
-        v.col("options", ui.Box { gap: 4.0, align: .End }) { mut v =>
-            let j: u64 = 0
-            while j < r.options.len() {
-                let start = j
-                let used: f32 = 0.0
-                while j < r.options.len() {
-                    used += v.measure_text(r.options[j], small) + if setting_icon(s, i, j).is_none() { 20.0 } else { 48.0 }
-                    if used > room && j > start { break }
-                    j += 1
-                }
-                let end = j
-                v.row("line${start}", ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
-                    for k in start..end {
-                        let on = r.kind == "choice" && r.options[k] == r.value
-                        let look = if on { chosen } else { plain }
-                        let image = setting_icon(s, i, k)
-                        if r.kind != "choice" {
-                            v.button_styled("option${k}", r.options[k], look, .Press(i))
-                        } else {
-                            v.row("option${k}", ui.Box { w: .Hug, h: .Fixed(26.0), gap: 4.0, align: .Center, style: look }) { mut v =>
-                                v.on_click(.Set(i, k))
-                                v.describe_label(r.options[k])
-                                if !image.is_none() {
-                                    v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image)
-                                    v.decorative()
-                                }
-                                v.text("label", r.options[k], ui.StyleId.none())
-                            }
-                        }
-                        if r.kind == "choice" { v.describe_radio(on) }
-                    }
-                }
-            }
-        }
-    }
-}
-fn draw_settings(s: State, mut v: ui.View<Msg>) {
-    let t = ui.Theme.dark()
-    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets { left: 18.0, right: 18.0, top: 36.0, bottom: 16.0 } })
-    let title = v.style(ui.Style { font: ui.Font.sized(17.0, ui.FACE_MEDIUM) })
-    let small = ui.Font.sized(12.0, ui.FACE_REGULAR)
-    let muted = v.style(ui.Style { color: .Some(t.muted), font: small })
-    let alert = v.style(ui.Style { color: .Some(ui.Color.from_rgb(0xff9a8fu32, 1.0)), font: small })
-    let card = v.style(ui.Style { bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
-    v.key(.Escape, ui.Mods {}, .Done)
-    v.key(.Char { ch: 44u32 }, ui.Mods { cmd: true }, .Done)
-    v.key(.Up, ui.Mods {}, .Move(false))
-    v.key(.Down, ui.Mods {}, .Move(true))
-    v.key(.Left, ui.Mods {}, .Shift(false))
-    v.key(.Right, ui.Mods {}, .Shift(true))
-    if s.keys {
-        // Otherwise Space and Return belong to the control that Tab or a click focused.
-        v.key(.Space, ui.Mods {}, .Flip)
-        v.key(.Enter, ui.Mods {}, .Flip)
-    }
-    v.col("settings-page", ui.Box { h: .Fill, style: root }) { mut v =>
-        v.row("header", ui.Box { h: .Fixed(48.0), align: .Center, pad: ui.Insets { left: 12.0, right: 4.0 } }) { mut v =>
-            v.text("title", "Settings", title)
-            v.describe_heading()
-            v.spacer("gap", .Fill, .Hug)
-            v.button("done", "Done", .Done)
-        }
-        if s.rows.len() == 0 {
-            v.row("unread", ui.Box { pad: ui.Insets { left: 12.0 } }) { mut v =>
-                v.text("text", "Settings could not be read. Your choices are unchanged.", ui.StyleId.none())
-            }
-        }
-        v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
-            let i: u64 = 0
-            while i < s.rows.len() {
-                let start = i
-                if heading(s.rows[i]) {
-                    let r = s.rows[i]
-                    let error = r.kind == "error"
-                    let ink = if error { alert } else { muted }
-                    v.col("heading${i}", ui.Box { gap: 2.0, pad: ui.Insets { left: 12.0, right: 12.0, top: if error { 8.0 } else { 14.0 }, bottom: 6.0 } }) { mut v =>
-                        v.text("label", r.label, ink)
-                        if !r.detail.is_empty() { v.text("detail", r.detail, ink) }
-                    }
-                    i += 1
-                    continue
-                }
-                while i < s.rows.len() && !heading(s.rows[i]) { i += 1 }
-                let end = i
-                v.col("group${start}", ui.Box { style: card }) { mut v =>
-                    for j in start..end { draw_setting(s, j, mut v) }
-                }
-            }
-        }
-    }
-}
 fn page() -> ui.Id { ui.key("root").child("page") }
 fn search_field() -> ui.Id { page().child("header").child("search") }
 fn results_list() -> ui.Id { page().child("results") }
@@ -425,20 +277,6 @@ fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     // The first row brings its heading along.
     let to = if s.picked == 0 { 0.0 } else if top < now { top } else if top + recall.item.ROW > now + view.height { top + recall.item.ROW - view.height } else { now }
     if to != now && scene.eph.scroll_by(results_list(), to - now, view.most, scene.now_ns) { scene.invalidate() }
-}
-/// Scroll just far enough to show the whole current settings row.
-fn follow_setting(mut scene: ui.Scene<Msg>, mut s: State) {
-    if !s.follow_setting || !s.settings { return }
-    let i = s.setting
-    let start = i
-    while start > 0 && !heading(s.rows[start-1]) { start = start - 1 }
-    let list = ui.key("root").child("settings-page").child("rows")
-    let .Some(row) = scene.rect_of(list.child("group${start}").child("setting${i}")) else { return }
-    let .Some(view) = scene.rect_of(list) else { return }
-    let .Some(range) = scene.scroll_range_of(list) else { s.follow_setting = false; return }
-    s.follow_setting = false
-    let by = if row.y < view.y { row.y - view.y } else if row.y + row.h > view.y + view.h { row.y + row.h - view.y - view.h } else { 0.0 }
-    if by != 0.0 && scene.eph.scroll_by(list, by, range.most, scene.now_ns) { scene.invalidate() }
 }
 /// Queue an action of a row in one of the lists. The palette keeps the last few of them too.
 fn choose(mut s: State, number: u64, hits: Vec<recall.item.Item>, row: u64, action: u64) {
@@ -534,24 +372,36 @@ fn menu_items(s: State) -> Vec<recall.shadcn.MenuItem> {
             out.push(recall.shadcn.menu_label(if s.recents.len() == 0 { "No recent searches" } else { "Recent searches" }))
             for i in 0..s.recents.len() { out.push(recall.shadcn.MenuItem { label: s.recents[i].0.clone(), id: i }) }
         }
+        .Choice(row) => {
+            if row >= s.rows.len() { return out }
+            let options = s.rows[row].options
+            for i in 0..options.len() {
+                if i > 0 && asks(options[i]) && !asks(options[i-1]) { out.push(recall.shadcn.menu_line()) }
+                out.push(recall.shadcn.MenuItem { label: options[i].clone(), id: i })
+            }
+        }
     }
     out
 }
-fn turn(mut m: recall.shadcn.Menu, mut k: recall.look.Kit, items: [recall.shadcn.MenuItem], msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+fn turn(mut m: recall.shadcn.Menu, mut k: recall.look.Kit, items: [recall.shadcn.MenuItem], chosen: Option<u64>, msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
     let c = ui.Cmds.new<recall.shadcn.MenuMsg>()
-    let chosen = m.on(mut k, items, msg, mut c)
+    let out = if chosen is .Some(_) { m.choose(mut k, items, chosen, msg, mut c) } else { m.on(mut k, items, msg, mut c) }
     recall.look.relay(mut cmds, move c) { move m => .Menu(move m) }
-    chosen
+    out
 }
 fn menu(mut s: State, msg: recall.shadcn.MenuMsg, mut cmds: ui.Cmds<Msg>) {
     let items = menu_items(s)
     // Typing goes on in the search box, whatever the menu opened from.
-    if s.menu.open { s.menu.back = search_field() }
-    let chosen = turn(mut s.menu, mut s.kit, items, msg, mut cmds)
+    if s.menu.open && !(s.lists is .Choice(_)) { s.menu.back = search_field() }
+    let was = s.menu.open
+    let chosen = turn(mut s.menu, mut s.kit, items, if s.lists is .Choice(row) { chosen_option(s, row) } else { .None }, msg, mut cmds)
+    // The search box would keep the arrow keys and letters to itself.
+    if s.menu.open && !was { cmds.focus(ui.NO_KEY) }
     let .Some(i) = chosen else { return }
     match s.lists {
         .Row(row) => run(mut s, row, i)
         .Recents => { let query = s.recents[i].1.clone(); search_for(mut s, move query) }
+        .Choice(row) => set_option(mut s, row, i)
     }
 }
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
@@ -592,12 +442,20 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
             s.settings = false
             cmds.focus(search_field())
         }
-        .Set(i, k) => {
+        .Set(i, k) => { s.keys = false; set_option(mut s, i, k) }
+        .Toggled(i, choice) => {
             s.keys = false
-            if i < s.rows.len() && k < s.rows[i].options.len() { let value = s.rows[i].options[k].clone(); set(mut s, i, value) }
+            match choice { .Pick(k) => set_option(mut s, i, k), .Go(k, id) => { set_option(mut s, i, k); cmds.focus(id) } }
+        }
+        .Choose(i) => {
+            s.keys = false
+            choose_from(mut s, i, mut cmds)
         }
         .Press(i) => { s.keys = false; press(mut s, i) }
-        .Flip => { let i = s.setting; press(mut s, i) }
+        .Flip => {
+            let i = s.setting
+            if i < s.rows.len() && s.rows[i].kind == "choice" { choose_from(mut s, i, mut cmds) } else { press(mut s, i) }
+        }
         .Move(down) => { s.keys = true; move_setting(mut s, down); s.follow_setting = true }
         .Shift(right) => {
             s.keys = true
