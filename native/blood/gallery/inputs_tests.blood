@@ -1,0 +1,157 @@
+namespace findhound.gallery.inputs
+
+/// The page in a window of its own, drawn and pressed without a screen.
+struct Bench { w: ui.Scene<findhound.gallery.Msg>, s: findhound.gallery.State }
+fn bench() -> Bench {
+    let b = Bench { w: ui.Scene.new<findhound.gallery.Msg>(1000.0, 2500.0), s: findhound.gallery.State { page: 1, kit: findhound.look.Kit { look: .Shadcn } } }
+    b.show()
+    b
+}
+fn Bench.show(mut b: Bench) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        findhound.look.follow(mut b.w, mut b.s.kit)
+        b.w.invalidate()
+        let _ = b.w.step_with(b.s, mut sh, ui.OutlineText {}, findhound.gallery.draw)
+    }
+}
+fn Bench.send(mut b: Bench, input: ui.Input) {
+    b.w.input_with(mut b.s, input, findhound.gallery.draw, findhound.gallery.on)
+    b.show()
+}
+fn Bench.key(mut b: Bench, key: ui.KeyIn, mods: ui.Mods = ui.Mods {}) { b.send(ui.Input.Key { key, mods }) }
+fn Bench.type(mut b: Bench, text: str) { b.send(ui.Input.Commit { text: text.clone() }) }
+/// Clicks a place in the control, counted from its left top corner.
+fn Bench.click(mut b: Bench, id: ui.Id, x: f32, y: f32) {
+    let r = b.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    b.send(ui.Input.Move { x: r.x + x, y: r.y + y })
+    b.send(ui.Input.Down { x: r.x + x, y: r.y + y })
+    b.send(ui.Input.Up { x: r.x + x, y: r.y + y })
+}
+fn body(title: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(title).child("body") }
+fn part(name: str) -> ui.Id { body("Field").child("row").child("form").child("fields").child(name).child("input") }
+
+test "a form that is not right shows its errors and goes to the first wrong field" {
+    let b = bench()
+    let submit = body("Field").child("row").child("form").child("fields").child("buttons").child("submit")
+    b.click(submit, 10.0, 10.0)
+    assert b.s.inputs.tried && !b.s.inputs.sent
+    assert b.w.focused() == findhound.shadcn.field_of(part("name"))
+    b.type("Rabbit")
+    b.key(.Enter)
+    assert b.w.focused() == findhound.shadcn.field_of(part("email"))
+    b.type("rabbit@example.com")
+    b.key(.Enter)
+    assert b.s.inputs.sent && b.s.inputs.text(.Name) == "Rabbit"
+}
+test "notes that are too long keep the form from being sent" {
+    let b = bench()
+    b.click(part("name"), 20.0, 10.0)
+    b.type("Rabbit")
+    b.key(.Tab)
+    b.type("rabbit@example.com")
+    b.key(.Tab)
+    b.type(std.text.repeat("a", 101))
+    b.click(part("name"), 20.0, 10.0)
+    b.key(.Enter)
+    assert !b.s.inputs.sent && b.w.focused() == findhound.shadcn.field_of(part("notes"))
+}
+test "a code takes only digits, and a full box takes the next one" {
+    let b = bench()
+    let code = body("Input OTP").child("row").child("pairs")
+    b.click(code, 5.0, 10.0)
+    b.type("1a2-3")
+    assert b.s.inputs.codes[1].text == "123"
+    b.type("4567")
+    assert b.s.inputs.codes[1].text == "1237"
+    b.key(.Backspace)
+    b.key(.Backspace)
+    assert b.s.inputs.codes[1].text == "12" && b.s.inputs.codes[1].at == 2
+    b.key(.Left)
+    b.key(.Left)
+    b.type("9")
+    assert b.s.inputs.codes[1].text == "92"
+}
+test "a code that is off takes no focus" {
+    let b = bench()
+    let code = body("Input OTP").child("row").child("off")
+    b.click(code, 5.0, 10.0)
+    b.type("9")
+    assert b.s.inputs.codes[2].text == "4821"
+}
+test "a click beside the text of an input group goes to its text, which gets the ring" {
+    let b = bench()
+    let group = body("Input group").child("columns").child("sheet").child("search")
+    b.click(group, 20.0, 18.0)
+    assert b.w.focused() == text_in(body("Input group").child("columns").child("sheet"), "search")
+    assert b.s.kit.within(group) is .Some(_)
+    b.type("fox")
+    assert b.s.inputs.text(.Search) == "fox"
+}
+test "a textarea breaks lines, moves between them, and undoes a word at once" {
+    let b = bench()
+    let area = body("Textarea").child("row").child("empty")
+    let assert .Some(low) = b.w.rect_of(area)
+    b.click(area, 20.0, 20.0)
+    for c in ["o", "n", "e"] { b.type(c) }
+    b.key(.Enter)
+    for c in ["t", "w", "o"] { b.type(c) }
+    assert b.s.inputs.areas[0].text == "one\ntwo"
+    b.key(.Up)
+    b.type("X")
+    assert b.s.inputs.areas[0].text == "oneX\ntwo"
+    b.key(.Char('z'), ui.Mods { cmd: true })
+    b.key(.Char('z'), ui.Mods { cmd: true })
+    assert b.s.inputs.areas[0].text == "one\n"
+    b.key(.Char('z'), ui.Mods { cmd: true, shift: true })
+    assert b.s.inputs.areas[0].text == "one\ntwo"
+    b.type(std.text.repeat("many words ", 20))
+    let assert .Some(high) = b.w.rect_of(area)
+    assert high.h > low.h && high.w == low.w
+}
+test "selected text in a textarea is replaced, also over two lines" {
+    let b = bench()
+    b.click(body("Textarea").child("row").child("filled"), 20.0, 20.0)
+    b.key(.Char('a'), ui.Mods { cmd: true })
+    b.type("é")
+    b.key(.Backspace)
+    assert b.s.inputs.areas[1].text == "" && b.s.inputs.areas[1].caret == 0
+}
+test "a native select opens, moves with the arrows, and gives focus back" {
+    let b = bench()
+    let fruit = body("Input").child("rows").child("three").child("fruit")
+    b.click(fruit, 10.0, 10.0)
+    assert b.s.inputs.open
+    b.key(.Down)
+    b.key(.Down)
+    b.key(.Enter)
+    assert !b.s.inputs.open && b.s.inputs.fruit == 2 && b.w.focused() == fruit
+    b.click(fruit, 10.0, 10.0)
+    b.key(.Escape)
+    assert !b.s.inputs.open && b.s.inputs.fruit == 2
+}
+test "Tab goes from text to text, past the icons and words beside it" {
+    let b = bench()
+    let sheet = body("Input group").child("columns").child("sheet")
+    b.click(sheet.child("search"), 60.0, 18.0)
+    b.send(ui.Input.Move { x: 1.0, y: 1.0 })
+    b.key(.Tab)
+    assert b.w.focused() == text_in(sheet, "site")
+    b.key(.Tab, ui.Mods { shift: true })
+    assert b.w.focused() == text_in(sheet, "search")
+    // A click beside the text keeps the focus where it is.
+    b.click(sheet.child("search"), 20.0, 18.0)
+    assert b.w.focused() == text_in(sheet, "search")
+}
+test "copied and pasted text goes through the kit" {
+    let k = findhound.look.Kit {}
+    let c = findhound.shadcn.Code { text: "12", at: 2 }
+    c.on(mut k, 4, .Copy)
+    assert k.clip == findhound.look.Clip.Copy("12")
+    let d = findhound.shadcn.Draft.new("one")
+    d.on(mut k, .Pick { anchor: 0, caret: 2, goal: -1.0, dragging: false })
+    d.on(mut k, .Cut)
+    assert k.clip == findhound.look.Clip.Copy("on") && d.text == "e"
+    d.on(mut k, .Paste)
+    assert k.clip == findhound.look.Clip.Paste
+}

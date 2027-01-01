@@ -1,0 +1,173 @@
+namespace findhound.gallery.dialogs
+
+test "a tooltip waits, the next one comes at once, and a press hides it" {
+    let t = findhound.gallery.menus.Stage.new("dialogs")
+    let tips = part("Tooltip")
+    t.point(tips.child("tip0"))
+    t.rest(200)
+    assert t.s.kit.tip.id == ui.NO_KEY
+    t.rest(100)
+    assert t.s.kit.tip.id == tips.child("tip0")
+    t.point(tips.child("tip1"))
+    assert t.s.kit.tip.id == tips.child("tip1")
+    t.click(tips.child("tip1"))
+    t.rest(600)
+    assert t.s.kit.tip.id == ui.NO_KEY
+}
+fn float_card(key: str) -> ui.Id { ui.key("root").child("page").child(key).child("place").child("panel").child("card") }
+
+test "a popover takes the focus, keeps Tab inside and gives the focus back" {
+    let t = findhound.gallery.menus.Stage.new("dialogs")
+    let open = part("Popover and hover card").child("pop1")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    let parts = float_card("pop").child("parts")
+    let first = t.scene.focused()
+    assert first != open && t.scene.focus_visible()
+    t.press(.Tab)
+    assert t.scene.focused() == parts.child("buttons").child("save")
+    t.press(.Tab)
+    t.press(.Tab)
+    assert t.scene.focused() == first
+    t.press(.Escape)
+    assert !t.s.dialogs.pop.open && t.scene.focused() == open
+    t.rest(300)
+    t.click(open)
+    t.rest(300)
+    assert t.s.dialogs.pop.open
+    assert t.scene.focused() == first
+    assert !t.scene.focus_visible()
+    t.scene.input_with(mut t.s, ui.Input.Down { x: 890.0, y: 890.0 }, findhound.gallery.draw, findhound.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Up { x: 890.0, y: 890.0 }, findhound.gallery.draw, findhound.gallery.on)
+    assert !t.s.dialogs.pop.open
+}
+test "a hover card waits, and stays while the pointer is on it" {
+    let t = findhound.gallery.menus.Stage.new("dialogs")
+    t.point(part("Popover and hover card").child("card"))
+    t.rest(600)
+    assert !t.s.dialogs.hover.open
+    t.rest(500)
+    assert t.s.dialogs.hover.open
+    t.point(float_card("hover"))
+    t.rest(900)
+    assert t.s.dialogs.hover.open
+    t.scene.input_with(mut t.s, ui.Input.Move { x: 890.0, y: 890.0 }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(200)
+    assert t.s.dialogs.hover.open
+    t.rest(300)
+    assert !t.s.dialogs.hover.open
+}
+fn cover_panel(i: u64) -> ui.Id { ui.key("root").child("page").child("cover${i}").child("middle").child("panel") }
+/// A press in the corner, which no panel covers.
+fn press_outside(mut t: findhound.gallery.menus.Stage) {
+    t.scene.input_with(mut t.s, ui.Input.Down { x: 890.0, y: 890.0 }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(0)
+    t.scene.input_with(mut t.s, ui.Input.Up { x: 890.0, y: 890.0 }, findhound.gallery.draw, findhound.gallery.on)
+    t.rest(300)
+}
+
+test "a dialog keeps Tab inside, and Escape, the x and a click outside close it" {
+    let t = findhound.gallery.menus.Stage.new("dialogs")
+    let open = part("Dialog and alert dialog").child("cover0")
+    t.click(open)
+    t.rest(300)
+    let first = t.scene.focused()
+    assert first != open && first != ui.NO_KEY
+    for _ in 0..4 { t.press(.Tab) }
+    assert t.scene.focused() == first
+    t.press(.Escape)
+    assert !t.s.dialogs.cover.open && t.scene.focused() == open
+    t.rest(300)
+    t.click(open)
+    t.rest(300)
+    t.click(cover_panel(0).child("corner").child("close"))
+    assert !t.s.dialogs.cover.open
+    t.rest(300)
+    t.click(open)
+    t.rest(300)
+    t.click(cover_panel(0).child("content").child("header"))
+    assert t.s.dialogs.cover.open
+    press_outside(mut t)
+    assert !t.s.dialogs.cover.open && t.scene.focused() == open
+}
+test "an alert dialog has to be answered" {
+    let t = findhound.gallery.menus.Stage.new("dialogs")
+    let open = part("Dialog and alert dialog").child("cover2")
+    t.click(open)
+    t.rest(300)
+    let cancel = cover_panel(2).child("content").child("footer").child("cancel")
+    assert t.scene.focused() == cancel
+    press_outside(mut t)
+    assert t.s.dialogs.cover.open
+    t.press(.Tab)
+    assert t.scene.focused() == cancel
+    t.press(.Enter)
+    assert !t.s.dialogs.cover.open && t.scene.focused() == open
+}
+test "a sheet from the top or bottom ends at the window's edge" {
+    for i in [7u64, 8u64] {
+        let t = findhound.gallery.menus.Stage.new("dialogs")
+        t.click(part("Sheet").child("cover${i}"))
+        for _ in 0..4 { t.rest(300) }
+        let assert .Some(r) = t.s.kit.anchor(t.s.dialogs.cover.from.child("panel"))
+        assert r.h > 100.0 && r.h < 400.0
+        assert if i == 7 { r.y == 0.0 } else { std.f32.abs(r.y + r.h - 900.0) < 1.0 }
+        t.press(.Escape)
+        assert !t.s.dialogs.cover.open
+    }
+}
+/// Time passes in small steps, as on a screen.
+fn pass(mut t: findhound.gallery.menus.Stage, ms: u64) { for _ in 0..ms / 300 { t.rest(300) } }
+fn toast(id: u64) -> ui.Id { ui.key("root").child("page").child("toasts").index(id).child("toast") }
+
+test "a toast leaves after 4 seconds, but not while the pointer is on one" {
+    let t = findhound.gallery.menus.Stage.new("dialogs")
+    t.click(part("Toast").child("toast0"))
+    pass(mut t, 3600)
+    assert t.s.dialogs.toasts.list.len() == 1
+    pass(mut t, 2100)
+    assert t.s.dialogs.toasts.list.len() == 0
+    t.click(part("Toast").child("toast0"))
+    t.click(part("Toast").child("toast1"))
+    pass(mut t, 900)
+    t.point(toast(3).child("edge"))
+    pass(mut t, 6000)
+    assert t.s.dialogs.toasts.open && t.s.dialogs.toasts.list.len() == 2
+    // The page below can still be used.
+    t.click(part("Dialog and alert dialog").child("cover0"))
+    assert t.s.dialogs.cover.open
+    pass(mut t, 6000)
+    assert !t.s.dialogs.toasts.open && t.s.dialogs.toasts.list.len() == 0
+}
+test "a toast's buttons work, and one that is loading stays until it is done" {
+    let t = findhound.gallery.menus.Stage.new("dialogs")
+    t.click(part("Toast").child("toast6"))
+    pass(mut t, 900)
+    t.click(toast(1).child("edge").child("card").child("room").child("content").child("action"))
+    pass(mut t, 900)
+    assert t.s.dialogs.undone && t.s.dialogs.toasts.list.len() == 0
+    t.click(part("Toast").child("toast7"))
+    pass(mut t, 900)
+    t.click(toast(2).child("close"))
+    pass(mut t, 900)
+    assert t.s.dialogs.toasts.list.len() == 0
+    t.click(part("Toast").child("toast5"))
+    pass(mut t, 1500)
+    assert t.s.dialogs.toasts.list[0].note.kind == .Loading
+    pass(mut t, 1500)
+    assert t.s.dialogs.toasts.list[0].note.kind == .Success
+    pass(mut t, 4800)
+    assert t.s.dialogs.toasts.list.len() == 0
+}
+test "a toast that comes right after the last one left stays as long" {
+    let s = findhound.shadcn.Toasts {}
+    let k = findhound.look.Kit {}
+    let cmds: ui.Cmds<findhound.shadcn.ToastMsg> = ui.Cmds.new()
+    let id = s.show(mut k, note(0), mut cmds)
+    let _ = s.on(.Drop(id), mut cmds)
+    let _ = s.show(mut k, note(0), mut cmds)
+    // The two that bring them in, and only one tick.
+    assert cmds.len() == 3
+}

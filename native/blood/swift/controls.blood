@@ -1,0 +1,438 @@
+/// The macOS controls that the Swift app uses, as macOS 15 draws them in the window in front.
+/// Anything that is off has each of its colors at 0.5.
+namespace findhound.swift
+
+@derive(Copy, Eq, Show)
+pub enum Size { Small, Regular, Large }
+fn white() -> ui.Color { findhound.look.rgb(0xffffffu32) }
+/// One of these two, in light and dark.
+fn Theme.pick(t: Theme, light: u32, dark: u32) -> ui.Color { findhound.look.rgb(if t.dark { dark } else { light }) }
+fn dim(off: bool) -> f32 { if off { 0.5 } else { 1.0 } }
+/// The raised surface of buttons.
+fn raised(t: Theme, off: bool, radius: f32) -> ui.Style {
+    ui.Style {
+        bg: .Some(t.fade(t.pick(0xffffff, 0x5e5e5e), dim(off))), radius, corners: .Squircle
+        border_w: 0.5, border: .Some(t.fade(t.pick(0xd0d0d0, 0x6c6c6c), dim(off)))
+        shadow_blur: 1.5, shadow_dy: 0.5, shadow_alpha: findhound.look.black(if off { 0.06 } else { 0.14 })
+    }
+}
+/// The surface of whatever is on, or is the default.
+fn colored(t: Theme, radius: f32) -> ui.Style {
+    let (top, end) = (t.pick(0x2790ff, 0x177ae4), t.pick(0x017bff, 0x146ecd))
+    ui.Style { gradient: .Some(ui.Gradient { from: top, to: end, vertical: true }), bg: .Some(end), radius, corners: .Squircle }
+}
+/// Darkens a control while it is pressed, or lightens it in the dark. Goes on top of its surface.
+fn shade<Msg>(mut v: ui.View<Msg>, t: Theme, radius: f32, overlay: bool = false) {
+    let ink = if t.dark { ui.Color.from_rgb(0xffffffu32, 0.02) } else { ui.Color.from_rgb(0x000000u32, findhound.look.black(0.08)) }
+    v.rect("shade", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.clear()), pressed_bg: .Some(ink), inherit_hover: true, radius, corners: .Squircle, overlay, blocks_input: false }) })
+    v.decorative()
+}
+/// The focus ring of a part that stands for its whole control, such as the box of a checkbox.
+fn ring_on<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, w: f32, h: f32, radius: f32) {
+    if k.focused(id) { findhound.look.outline(mut v, "ring", ui.Size { w, h }, radius, 0.0, 3.0, findhound.look.over(t.window, t.accent, 0.5)) }
+}
+fn body_font() -> ui.Font { ui.Font.sized(13.0, ui.FACE_REGULAR) }
+
+// Push button
+
+@derive(Copy)
+pub struct ButtonSpec {
+    size: Size = .Regular
+    /// The one that Return presses.
+    main: bool = false
+    /// Deletes something.
+    danger: bool = false
+    off: bool = false
+    /// 0 is as wide as the label needs.
+    width: f32 = 0.0
+    /// In a panel above the window.
+    overlay: bool = false
+}
+@inline
+pub fn button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, spec: ButtonSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let (high, radius) = button_size(spec.size)
+    v.stack(key, ui.Box { w: .Fixed(button_width(mut v, label, spec)), h: .Fixed(high) }) { mut v =>
+        if spec.off { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        v.describe_label(label)
+        button_face(mut v, t, label, spec)
+        ring(mut v, k, t, id, radius, spec.overlay)
+    }
+}
+/// The height and corners.
+fn button_size(size: Size) -> (f32, f32) { match size { .Small => (16.0, 4.0), .Regular => (20.0, 5.0), .Large => (28.0, 6.0) } }
+fn button_font(size: Size) -> ui.Font { ui.Font.sized(if size is .Small { 11.0 } else { 13.0 }, ui.FACE_REGULAR) }
+pub fn button_width<Msg>(mut v: ui.View<Msg>, label: str, spec: ButtonSpec) -> f32 {
+    if spec.width > 0.0 { return spec.width }
+    std.f32.ceil(v.measure_text(label, button_font(spec.size))) + (if spec.size is .Small { 12.0 } else { 16.0 })
+}
+fn button_face<Msg>(mut v: ui.View<Msg>, t: Theme, label: str, spec: ButtonSpec) {
+    let (_, radius) = button_size(spec.size)
+    let main = spec.main && !spec.off
+    let ink = if main { white() } else if spec.danger { t.red } else { t.primary }
+    let look = if main { colored(t, radius) } else { raised(t, spec.off, radius) }
+    v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center, style: v.style(ui.Style { overlay: spec.overlay, blocks_input: false, ..look }) }) { mut v =>
+        v.decorative()
+        findhound.look.words(mut v, "label", label, button_font(spec.size), t.fade(ink, dim(spec.off)))
+    }
+    if !spec.off { shade(mut v, t, radius, spec.overlay) }
+}
+
+// Switch, checkbox and radio
+
+/// Small is the one in settings.
+@inline
+pub fn switch<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, on: bool, size: Size, off: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let (w, h) = switch_size(size)
+    let at = findhound.look.glide(mut v, "${key}.on", on, 200.0, .Ease)
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        if off { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        v.describe_switch(on)
+        v.describe_label(label)
+        switch_face(mut v, t, w, h, at, off)
+        ring(mut v, k, t, id, h / 2.0)
+    }
+}
+fn switch_size(size: Size) -> (f32, f32) { match size { .Small => (26.0, 15.0), .Regular => (32.0, 18.0), .Large => (38.0, 22.0) } }
+fn switch_face<Msg>(mut v: ui.View<Msg>, t: Theme, w: f32, h: f32, at: f32, off: bool) {
+    let back = t.pick(0xdddddd, 0x3e3e3e)
+    let top = t.fade(findhound.look.mix(back, t.pick(0x0075f5, 0x146dcd), at), dim(off))
+    let end = t.fade(findhound.look.mix(back, t.pick(0x258eff, 0x1779e2), at), dim(off))
+    let rim = t.fade(findhound.look.mix(t.pick(0xd3d3d3, 0x5a5a5a), t.pick(0x0b7cf8, 0x3b88dc), at), dim(off))
+    let track = v.style(ui.Style { gradient: .Some(ui.Gradient { from: top, to: end, vertical: true }), bg: .Some(end), corners: .Capsule })
+    let edge = v.style(ui.Style { border_w: 0.5, border: .Some(rim), corners: .Capsule })
+    let knob = v.style(ui.Style { bg: .Some(t.fade(t.pick(0xffffff, 0xc9c9c9), dim(off))), corners: .Capsule, shadow_blur: 2.0, shadow_dy: 0.5, shadow_alpha: findhound.look.black(if off { 0.1 } else { 0.2 }) })
+    v.rect("track", ui.Box { w: .Fill, h: .Fill, style: track })
+    v.decorative()
+    v.rect("edge", ui.Box { w: .Fill, h: .Fill, style: edge })
+    v.decorative()
+    v.row("way", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 1.0 + (w - h) * at } }) { mut v =>
+        v.decorative()
+        v.rect("thumb", ui.Box { w: .Fixed(h - 2.0), h: .Fixed(h - 2.0), style: knob })
+    }
+}
+@derive(Copy, Eq, Show)
+pub enum Check { No, Yes, Mixed }
+/// The box or circle of a checkbox or radio button.
+fn tick_back<Msg>(mut v: ui.View<Msg>, t: Theme, on: bool, off: bool, radius: f32) {
+    let lit = on && !off
+    let empty = ui.Style {
+        gradient: .Some(ui.Gradient { from: t.fade(t.pick(0xf6f6f6, 0x494949), dim(off)), to: t.fade(t.pick(0xffffff, 0x666666), dim(off)), vertical: true })
+        bg: .Some(t.fade(t.pick(0xffffff, 0x5a5a5a), dim(off))), radius, corners: .Squircle
+    }
+    v.rect("fill", ui.Box { w: .Fill, h: .Fill, style: v.style(if lit { colored(t, radius) } else { empty }) })
+    v.decorative()
+    if !lit {
+        v.rect("edge", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { border_w: 0.5, border: .Some(t.fade(t.pick(0xc4c4c4, 0x6c6c6c), dim(off))), radius, corners: .Squircle }) })
+        v.decorative()
+    }
+}
+@inline
+pub fn checkbox<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, on: Check, off: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(16.0), gap: 5.0, align: .Center }) { mut v =>
+        if !off { v.on_click(move msg) }
+        v.describe((if off { ui.DISABLED } else { 0u8 }) | (if on is .Yes { ui.CHECKED } else { 0u8 }), if on is .Mixed { "Mixed" } else { "" })
+        v.describe_label(label)
+        tick(mut v, k, t, id, on, off)
+        findhound.look.words(mut v, "label", label, body_font(), t.fade(t.primary, dim(off)))
+        v.decorative()
+    }
+}
+fn tick<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, on: Check, off: bool) {
+    let ink = if off { t.tertiary } else { white() }
+    v.stack("box", ui.Box.fixed(14.0, 14.0)) { mut v =>
+        v.decorative()
+        tick_back(mut v, t, !(on is .No), off, 3.5)
+        v.row("mark", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            if on is .Yes { v.system_symbol("check", "checkmark", 12.0, 10.0, 3u8, .Color { color: ink }) }
+            if on is .Mixed { v.rect("bar", ui.Box { w: .Fixed(8.0), h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(ink), corners: .Capsule }) }) }
+        }
+        if !off { shade(mut v, t, 3.5) }
+        ring_on(mut v, k, t, id, 14.0, 14.0, 3.5)
+    }
+}
+/// Binds the arrow keys of a group whose controls are named i0, i1 and so on.
+fn travel<Msg>(mut v: ui.View<Msg>, group: ui.Id, at: u64, n: u64, send: |u64, ui.Id| -> Msg) {
+    let (next, last) = ((at + 1) % n, (at + n - 1) % n)
+    v.on_key(.Right, ui.Mods {}, send(next, group.child("i${next}")))
+    v.on_key(.Down, ui.Mods {}, send(next, group.child("i${next}")))
+    v.on_key(.Left, ui.Mods {}, send(last, group.child("i${last}")))
+    v.on_key(.Up, ui.Mods {}, send(last, group.child("i${last}")))
+}
+/// One of several, below each other. `send` gets the number of the new one, and the control that
+/// then needs the focus. That is `ui.NO_KEY` after a click.
+pub fn radio<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, name: str, labels: [str], at: u64, off: bool, send: |u64, ui.Id| -> Msg) {
+    let ink = if off { t.tertiary } else { white() }
+    v.col(key, ui.Box { w: .Hug, gap: 4.0 }) { mut v =>
+        v.describe_label(name)
+        let group = v.scope_id()
+        for i in 0..labels.len() {
+            v.row("i${i}", ui.Box { w: .Hug, h: .Fixed(16.0), gap: 5.0, align: .Center }) { mut v =>
+                v.describe_radio(i == at)
+                v.describe_label(labels[i])
+                if off { v.describe(ui.DISABLED, "") } else {
+                    v.on_click(send(i, ui.NO_KEY))
+                    travel(mut v, group, i, labels.len(), send)
+                }
+                v.stack("circle", ui.Box.fixed(14.0, 14.0)) { mut v =>
+                    v.decorative()
+                    tick_back(mut v, t, i == at, off, 7.0)
+                    if i == at { v.row("mark", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => v.rect("dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: v.style(ui.Style { bg: .Some(ink), corners: .Capsule }) }) } }
+                    if !off { shade(mut v, t, 7.0) }
+                    ring_on(mut v, k, t, group.child("i${i}"), 14.0, 14.0, 7.0)
+                }
+                findhound.look.words(mut v, "label", labels[i], body_font(), t.fade(t.primary, dim(off)))
+                v.decorative()
+            }
+        }
+    }
+}
+/// One of several, next to each other. `send` is like that of `radio`.
+pub fn segmented<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, name: str, labels: [str], at: u64, off: bool, send: |u64, ui.Id| -> Msg) {
+    let wide: f32 = 0.0
+    for label in labels { wide = std.f32.max(wide, std.f32.ceil(v.measure_text(label, body_font())) + 20.0) }
+    let track = v.style(ui.Style { bg: .Some(t.fade(t.pick(0xe9e9e9, 0x333333), dim(off))), border_w: 0.5, border: .Some(t.fade(t.pick(0xdedede, 0x505050), dim(off))), radius: 6.0, corners: .Squircle })
+    let lit = v.style(ui.Style { bg: .Some(t.fade(t.pick(0xffffff, 0x666666), dim(off))), ..raised(t, off, 5.0) })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(22.0), align: .Center, pad: ui.Insets.xy(1.0, 0.0), style: track }) { mut v =>
+        v.describe_label(name)
+        let group = v.scope_id()
+        for i in 0..labels.len() {
+            if i > 0 {
+                let line = if i == at || i == at + 1 { ui.Color.clear() } else { t.fade(t.pick(0xd1d1d1, 0x2b2b2b), dim(off)) }
+                v.rect("line${i}", ui.Box { w: .Fixed(1.0), h: .Fixed(11.0), style: v.style(ui.Style { bg: .Some(line) }) })
+                v.decorative()
+            }
+            v.stack("i${i}", ui.Box { w: .Fixed(wide), h: .Fixed(20.0), style: if i == at { lit } else { ui.StyleId.none() } }) { mut v =>
+                v.describe_radio(i == at)
+                v.describe_label(labels[i])
+                if off { v.describe(ui.DISABLED, "") } else {
+                    v.on_click(send(i, ui.NO_KEY))
+                    travel(mut v, group, i, labels.len(), send)
+                    shade(mut v, t, 5.0)
+                }
+                v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    v.decorative()
+                    findhound.look.words(mut v, "label", labels[i], body_font(), t.fade(t.primary, dim(off)))
+                }
+                ring(mut v, k, t, group.child("i${i}"), 5.0)
+            }
+        }
+    }
+}
+
+// Pop-up button
+
+@derive(Copy)
+pub struct PickerSpec {
+    /// 0 is as wide as the value needs. Ignored when `plain`.
+    width: f32 = 0.0
+    /// Without a surface until the pointer is on it, as in settings.
+    plain: bool = false
+    off: bool = false
+    image: ui.ImageId = ui.ImageId.none()
+}
+/// Shows the chosen value and opens a menu with the others, which goes at `picker_place`.
+/// `on` has to watch the control and start the menu with `Menu { at: .Some(chosen) }`.
+@inline
+pub fn picker<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, value: str, spec: PickerSpec, open: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let lit = !spec.plain || open || v.hover_within(id)
+    let width: ui.Sizing = if spec.width > 0.0 && !spec.plain { .Fixed(spec.width) } else { .Hug }
+    v.stack(key, ui.Box { w: width, h: .Fixed(20.0), style: if lit { v.style(raised(t, spec.off, 5.0)) } else { ui.StyleId.none() } }) { mut v =>
+        v.describe_label(label)
+        v.describe(if spec.off { ui.DISABLED } else { 0u8 }, value)
+        if !spec.off {
+            v.on_click(msg.clone())
+            v.on_key(.Down, ui.Mods {}, msg.clone())
+            v.on_key(.Up, ui.Mods {}, move msg)
+        }
+        picker_face(mut v, t, value, spec, width)
+        ring(mut v, k, t, id, 5.0)
+    }
+}
+fn picker_face<Msg>(mut v: ui.View<Msg>, t: Theme, value: str, spec: PickerSpec, width: ui.Sizing) {
+    v.row("face", ui.Box { w: width, h: .Fill, align: .Center, pad: ui.Insets { left: 8.0, right: 2.0 } }) { mut v =>
+        v.decorative()
+        if !spec.image.is_none() {
+            v.image("image", ui.Size { w: 18.0, h: 18.0 }, spec.image)
+            v.spacer("after", .Fixed(4.0), .Hug)
+        }
+        findhound.look.words(mut v, "value", value, body_font(), t.fade(t.primary, dim(spec.off)))
+        v.spacer("gap", if width is .Fixed { .. } { .Fill } else { .Fixed(if spec.plain { 3.5 } else { 10.0 }) }, .Hug)
+        let cap = if spec.off { ui.Style {} } else if !spec.plain { colored(t, 4.0) } else { ui.Style { bg: .Some(t.pick(0xe6e6e6, 0x414141)), border_w: 0.5, border: .Some(t.pick(0xdcdcdc, 0x4a4a4a)), radius: 4.0, corners: .Squircle } }
+        v.row("cap", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), align: .Center, justify: .Center, style: v.style(cap) }) { mut v =>
+            v.system_symbol("arrows", "chevron.up.chevron.down", 14.0, 10.0, 2u8, .Color { color: if spec.off { t.tertiary } else if spec.plain { t.primary } else { white() } })
+        }
+    }
+    if !spec.off { shade(mut v, t, 5.0) }
+}
+/// Puts a menu over its picker, with the chosen item on top of the value.
+pub fn picker_place(k: findhound.look.Kit, from: ui.Id, items: [Item], at: u64) -> findhound.look.Place {
+    let wide: f32 = if k.anchor(from) is .Some(r) { r.w } else { 0.0 }
+    let down = PAD + 2.0
+    for i in 0..at { down += if items[i].kind is .Line { RULE } else { ITEM } }
+    let (marks, _) = lead(items)
+    // The value starts 8 from the picker's edge.
+    let left = PAD + marks - 8.0
+    findhound.look.Place { side: .Right, width: wide + left, height: 0.0, gap: 0.0 - wide - left, shift: 0.0 - down }
+}
+
+// Text
+
+/// The search field at the top of the window. It has no edge. Keys that it should pass on, such
+/// as the arrows, go right after it with `v.on_key`.
+pub fn search_field<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, hint: str, value: str, send: |move str| -> Msg) {
+    field(mut v, t, key, hint, value, 18.0, 30.0, send)
+}
+fn field<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, hint: str, value: str, size: f32, high: f32, send: |move str| -> Msg) {
+    // Blood draws the hint in the color of the text.
+    let look = v.style(ui.Style { bg: .Some(t.window), color: .Some(if value.is_empty() { t.tertiary } else { t.primary }), caret_ink: .Some(t.accent), pad: ui.Insets.xy(0.0, 0.0) })
+    v.field(key, hint, value, ui.FieldSpec { h: .Fixed(high), font: .Some(ui.Font.sized(size, ui.FACE_REGULAR)), style: look }, send)
+}
+pub fn text_field<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, hint: str, value: str, width: f32, off: bool, send: |move str| -> Msg) {
+    let on = t.on(t.fade(t.pick(0xffffff, 0x3c3c3c), dim(off)))
+    let face = v.style(ui.Style { bg: .Some(on.window), border_w: 0.5, border: .Some(t.fade(t.pick(0xd1d1d1, 0x5a5a5a), dim(off))), radius: 5.0, corners: .Squircle })
+    let low = v.style(ui.Style { bg: .Some(t.fade(t.pick(0x8e8e8e, 0x888888), dim(off))) })
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(22.0), style: face }) { mut v =>
+        v.col("low", ui.Box { h: .Fill, justify: .End, pad: ui.Insets.xy(4.0, 0.0) }) { mut v => v.rect("line", ui.Box { h: .Fixed(0.5), style: low }) }
+        v.decorative()
+        v.row("in", ui.Box { h: .Fill, align: .Center, pad: ui.Insets.xy(8.0, 1.0) }) { mut v =>
+            if off {
+                findhound.look.words(mut v, "text", if value.is_empty() { hint } else { value }, body_font(), on.tertiary)
+                v.describe(ui.DISABLED, hint)
+            } else { field(mut v, on, "text", hint, value, 13.0, 19.0, send) }
+        }
+        ring_on(mut v, k, t, v.scope_id().child("in").child("text"), width, 22.0, 5.0)
+    }
+}
+
+// Slider, progress and spinner
+
+@derive(Copy)
+pub struct SliderSpec {
+    min: f32 = 0.0
+    max: f32 = 100.0
+    width: f32 = 160.0
+    /// Stops at this many places, with a line at each. 0 stops anywhere.
+    stops: u64 = 0
+    off: bool = false
+}
+pub fn slider<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, value: f32, spec: SliderSpec, send: |f32| -> Msg) {
+    let id = v.scope_id().child(key)
+    let (span, off) = (spec.max - spec.min, spec.off)
+    let parts: f32 = if spec.stops > 1 { (spec.stops - 1).to_f32() } else { 0.0 }
+    let at = std.f32.clamp((value - spec.min) / span, 0.0, 1.0)
+    let thumb: f32 = if parts > 0.0 { 8.0 } else { 20.0 }
+    let way = spec.width - thumb
+    let by = if parts > 0.0 { span / parts } else { span / 20.0 }
+    v.stack(key, ui.Box { w: .Fixed(spec.width), h: .Fixed(20.0) }) { mut v =>
+        v.describe_label(label)
+        v.describe_range(value, spec.min, spec.max, true, true)
+        if off { v.describe(ui.DISABLED, "") } else {
+            v.on_drag { ev =>
+                if ev.kind is .Cancel { return .None }
+                let to = std.f32.clamp((ev.x - ev.rect.x - thumb / 2.0) / way, 0.0, 1.0)
+                if parts > 0.0 { to = std.f32.round(to * parts) / parts }
+                let new = spec.min + to * span
+                if new == value { .None } else { .Some(send(new)) }
+            }
+            let (less, more) = (std.f32.max(spec.min, value - by), std.f32.min(spec.max, value + by))
+            v.on_key(.Right, ui.Mods {}, send(more))
+            v.on_key(.Up, ui.Mods {}, send(more))
+            v.on_key(.Left, ui.Mods {}, send(less))
+            v.on_key(.Down, ui.Mods {}, send(less))
+            v.on_key(.Home, ui.Mods {}, send(spec.min))
+            v.on_key(.End, ui.Mods {}, send(spec.max))
+        }
+        v.col("track", ui.Box { h: .Fill, justify: .Center }) { mut v =>
+            v.decorative()
+            bar(mut v, t, spec.width, 4.0, if parts > 0.0 || off { 0.0 } else { thumb / 2.0 + way * at }, off)
+        }
+        if parts > 0.0 {
+            let line = v.style(ui.Style { bg: .Some(t.fade(t.pick(0xc8c8c8, 0xffffff), dim(off))), corners: .Capsule })
+            v.row("stops", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(3.0, 0.0) }) { mut v =>
+                v.decorative()
+                for i in 0..spec.stops { v.rect("s${i}", ui.Box { w: .Fixed(2.0), h: .Fixed(8.0), style: line }) }
+            }
+        }
+        let knob = v.style(ui.Style { bg: .Some(white()), corners: .Capsule, border_w: if t.dark { 0.0 } else { 0.5 }, border: .Some(t.pick(0xe2e2e2, 0xffffff)), shadow_blur: 3.0, shadow_dy: 1.0, shadow_alpha: findhound.look.black(if off { 0.08 } else { 0.2 }) })
+        v.row("way", ui.Box { h: .Fill, pad: ui.Insets { left: way * at } }) { mut v =>
+            v.decorative()
+            v.stack("thumb", ui.Box { w: .Fixed(thumb), h: .Fixed(20.0), style: knob }) { mut v => ring_on(mut v, k, t, id, thumb, 20.0, 10.0) }
+        }
+    }
+}
+/// A round-ended bar that is filled up to here.
+fn bar<Msg>(mut v: ui.View<Msg>, t: Theme, wide: f32, high: f32, to: f32, off: bool) {
+    let back = v.style(ui.Style { bg: .Some(t.fade(t.pick(0xe6e6e6, 0x3e3e3e), dim(off))), radius: high / 2.0, clip_children: true })
+    let fill = v.style(ui.Style { bg: .Some(t.pick(0x0a82ff, 0x1769e6)), radius: high / 2.0 })
+    v.row("bar", ui.Box { w: .Fixed(wide), h: .Fixed(high), style: back }) { mut v => if to > 0.0 { v.rect("fill", ui.Box { w: .Fixed(to), h: .Fixed(high), style: fill }) } }
+}
+/// How much is done, from 0 to 1.
+pub fn progress<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, label: str, value: f32, width: f32) {
+    let at = std.f32.clamp(findhound.look.move_to(mut v, "${key}.at", value, 200.0, .Ease), 0.0, 1.0)
+    v.col(key, ui.Box { w: .Fixed(width), h: .Fixed(6.0) }) { mut v =>
+        v.describe_label(label)
+        v.describe_range(value, 0.0, 1.0)
+        bar(mut v, t, width, 6.0, width * at, false)
+    }
+}
+/// The spokes that turn while something takes time. Small is 16 and Large is 32.
+pub fn spinner<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, size: Size) {
+    let wide: f32 = match size { .Small => 16.0, .Regular => 20.0, .Large => 32.0 }
+    let head = if k.still { 0u64 } else { (findhound.look.loop_at(mut v, "${key}.turn", 800.0) * 8.0).to_u64() }
+    v.canvas_static(key, ui.Size { w: wide, h: wide }) { mut c =>
+        let half = wide / 2.0
+        for i in 0..8 {
+            // The darkest spoke leads, and those behind it fade.
+            let age = ((head + 8 - i) % 8).to_f32() / 7.0
+            let ink = t.fade(t.pick(0x000000, 0xffffff), 0.56 - 0.48 * age)
+            let angle = i.to_f32() * 0.7853982 - 1.5707964
+            let (x, y) = (std.f32.cos(angle), std.f32.sin(angle))
+            let (near, far) = (half * 0.5, half * 0.875)
+            c.line(ui.canvas.Pt.new(half + x * near, half + y * near), ui.canvas.Pt.new(half + x * far, half + y * far), ui.canvas.StrokeStyle { width: half * 0.25, ink, caps: 1u32 })
+        }
+    }
+    v.describe_label(label)
+}
+
+// Settings
+
+/// For the controls in a box of settings.
+pub fn Theme.group(t: Theme) -> Theme { t.on(t.pick(0xf2f2f2, 0x2b2b2b)) }
+/// A box of settings with a title above it and a note below. Either can be empty. Fill it with
+/// `setting`, and give the controls in there the theme `t.group()`. With `bad` the note says what failed.
+@inline
+pub fn group<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, note: str, bad: bool, body: |mut ui.View<Msg>| -> ()) {
+    let look = v.style(ui.Style { bg: .Some(t.group().window), border_w: 0.5, border: .Some(t.pick(0xe0e0e0, 0x454545)), radius: 6.0, corners: .Squircle })
+    v.col(key, ui.Box { h: .Hug }) { mut v =>
+        if !title.is_empty() {
+            v.row("head", ui.Box { h: .Hug, pad: ui.Insets { left: 10.0, bottom: 10.0 } }) { mut v =>
+                findhound.look.words(mut v, "title", title, ui.Font.sized(13.0, ui.FACE_BOLD), t.primary)
+                v.describe_heading()
+            }
+        }
+        v.col("box", ui.Box { h: .Hug, style: look }) { mut v => body(mut v) }
+        if !note.is_empty() {
+            v.col("foot", ui.Box { h: .Hug, pad: ui.Insets { top: 11.0 } }) { mut v => findhound.look.words(mut v, "note", note, body_font(), if bad { t.red } else { t.secondary }) }
+        }
+    }
+}
+/// A line in such a box: what it is called, and its control at the right. There is a separator
+/// above all but the first. `lit` marks the line that the arrow keys are on. `image` is an app's icon without room at its sides, or none.
+@inline
+pub fn setting<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, label: str, first: bool, lit: bool, image: ui.ImageId, body: |mut ui.View<Msg>| -> ()) {
+    let line = v.style(ui.Style { bg: .Some(t.pick(0xe7e7e7, 0x353535)) })
+    let back = v.style(ui.Style { bg: if lit { .Some(t.group().picked) } else { .None }, radius: 6.0, corners: .Squircle })
+    v.col(key, ui.Box { h: .Hug, pad: ui.Insets.xy(10.0, 0.0), style: back }) { mut v =>
+        if !first { v.rect("line", ui.Box { h: .Fixed(1.0), style: line }); v.decorative() }
+        v.row("row", ui.Box { h: .Fixed(if image.is_none() { 36.0 } else { 40.0 }), gap: 8.0, align: .Center }) { mut v =>
+            if !image.is_none() { v.image("image", ui.Size { w: 20.0, h: 20.0 }, image); v.decorative() }
+            findhound.look.words(mut v, "label", label, body_font(), t.primary)
+            v.spacer("gap", .Fill, .Hug)
+            body(mut v)
+        }
+    }
+}

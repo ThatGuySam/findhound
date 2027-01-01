@@ -1,0 +1,71 @@
+/// Tabs. The caller draws what the chosen tab shows.
+namespace findhound.shadcn
+
+pub struct Tab { label: str, icon: Option<findhound.lucide.Icon> = .None, disabled: bool = false }
+@derive(Copy)
+pub struct TabsSpec {
+    /// Marks the chosen tab with a line instead of a raised background.
+    line: bool = false
+    vertical: bool = false
+}
+/// `at` is the chosen tab. Arrow keys choose as they move.
+pub fn tabs<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, items: [Tab], at: u64, spec: TabsSpec, pick: |Choice| -> Msg) {
+    let group = v.scope_id().child(key)
+    let n = items.len()
+    let off: u64 = 0
+    let widths: Vec<f32> = []
+    let widest: f32 = 0.0
+    for i in 0..n {
+        if items[i].disabled { off |= 1u64 << i }
+        let icon: f32 = if items[i].icon is .Some(_) { 22.0 } else { 0.0 }
+        let w = std.f32.ceil(v.measure_text(items[i].label, font(14.0, ui.FACE_MEDIUM)) + icon) + 18.0
+        widest = std.f32.max(widest, w)
+        widths.push(w)
+    }
+    let here = if spec.line { t } else { t.on(t.accent) }
+    let list = ui.Box {
+        w: .Hug, h: if spec.vertical { .Hug } else { .Fixed(36.0) }, align: .Center, gap: if spec.line { 4.0 } else { 0.0 }, pad: ui.Insets.all(3.0)
+        style: v.style(if spec.line { ui.Style {} } else { ui.Style { bg: .Some(t.accent), radius: LG } })
+    }
+    pile(mut v, key, spec.vertical, list) { mut v =>
+        for i in 0..n {
+            tab(mut v, k, here, group.child("i${i}"), "i${i}", items[i], i == at, spec, if spec.vertical { widest } else { widths[i] })
+            if items[i].disabled { v.describe(ui.DISABLED, "") } else { v.on_click(pick(.Pick(i))) }
+            v.describe(ui.SELECTABLE | (if i == at { ui.SELECTED } else { 0u8 }), "")
+            travel(mut v, group, i, n, off, if spec.vertical { .Down } else { .Across }, pick)
+        }
+    }
+}
+fn tab<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, key: str, item: Tab, on: bool, spec: TabsSpec, w: f32) {
+    let lit = findhound.look.glide(mut v, "${key}.on", on, 150.0, .Standard)
+    let hot = hover(mut v, id, key, on, item.disabled)
+    let dim: f32 = if item.disabled { 0.5 } else { 1.0 }
+    let h: f32 = if spec.vertical { 30.0 } else { 29.0 }
+    let raised = if t.dark { t.field() } else { theme(false).background }
+    let fill = if spec.line { t.background } else { findhound.look.mix(t.background, raised, lit) }
+    // The chosen tab has a border in dark mode only, and the focused one always has.
+    let edge = if k.focused(id) { t.ring } else { findhound.look.mix(fill, findhound.look.over(fill, findhound.look.rgb(0xffffffu32), 0.15), lit) }
+    let look = ui.Style { radius: MD, bg: if spec.line || lit <= 0.0 { .None } else { .Some(fill) }, border_w: if k.focused(id) || (t.dark && !spec.line && lit > 0.0) { 1.0 } else { 0.0 }, border: .Some(edge) }
+    let raise = shadow(if spec.line { .None } else { .Sm }, look)
+    let rest = if t.dark { t.muted_foreground } else { t.fade(t.foreground, 0.6) }
+    let ink = findhound.look.over(fill, findhound.look.mix(rest, t.foreground, hot), dim)
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { shadow_alpha: raise.shadow_alpha * lit, ..raise }) }) { mut v =>
+        v.describe_label(item.label)
+        ring(mut v, k, t, id, MD)
+        if k.focused(id) { findhound.look.outline(mut v, "edge", ui.Size { w, h }, MD, 0.0, 1.0, t.ring) }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, gap: 6.0, align: .Center, justify: if spec.vertical { .Start } else { .Center }, pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
+            v.decorative()
+            if item.icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 16.0, ink) }
+            findhound.look.words(mut v, "label", item.label, font(14.0, ui.FACE_MEDIUM), ink)
+        }
+        if spec.line && lit > 0.0 {
+            // 2 thick and just outside the tab: 5 below its edge, or 4 to the right.
+            let bar = ui.canvas.StrokeStyle { width: 2.0, ink: t.fade(t.foreground, lit) }
+            v.canvas_static("line", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+                if spec.vertical { c.line(ui.canvas.Pt.new(w + 2.0, 1.0), ui.canvas.Pt.new(w + 2.0, h - 1.0), bar) }
+                else { c.line(ui.canvas.Pt.new(1.0, h + 3.0), ui.canvas.Pt.new(w - 1.0, h + 3.0), bar) }
+            }
+            v.decorative()
+        }
+    }
+}

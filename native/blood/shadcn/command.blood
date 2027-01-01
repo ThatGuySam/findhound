@@ -1,0 +1,420 @@
+/// Command and Combobox: lists that get shorter while you type. Their items are `MenuItem`s of the
+/// kinds Item, Label and Separator. A Label is the heading of the items after it.
+namespace findhound.shadcn
+
+// Finding
+
+priv struct Found { label: Option<u64> = .None, best: u64 = 4, rows: Vec<(u64, u64)> = [] }
+/// How well a label fits what was typed, where 0 is best: it starts with it, a later word does, it
+/// is somewhere in it, or its letters are, in this order.
+fn rank(label: str, want: str) -> Option<u64> {
+    let text = std.text.ascii_lower_str(label)
+    if text.starts_with(want) { return .Some(0) }
+    if text.contains(" ${want}") { return .Some(1) }
+    if text.contains(want) { return .Some(2) }
+    let letters = std.bytes.of_str(want)
+    let at: u64 = 0
+    for b in std.bytes.of_str(text) { if at < letters.len() && b == letters[at] { at += 1 } }
+    if at == letters.len() { .Some(3) } else { .None }
+}
+/// The places of the items that fit, with the headings of their groups. `ranked` puts the best
+/// ones first and also takes loose letters.
+pub fn found(items: [MenuItem], text: str, ranked: bool) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let want = std.text.ascii_lower_str(std.text.trim(text))
+    if want.is_empty() {
+        for i in 0..items.len() { out.push(i) }
+        return out
+    }
+    let groups: Vec<Found> = [Found {}]
+    for i in 0..items.len() {
+        match items[i].kind {
+            .Label => groups.push(Found { label: .Some(i) })
+            .Separator => groups.push(Found {})
+            _ => {
+                let .Some(score) = rank(items[i].label, want) else { continue }
+                if !ranked { if score == 3 { continue }; score = 0 }
+                let last = groups.len() - 1
+                groups[last].rows.push((i, score))
+                if score < groups[last].best { groups[last].best = score }
+            }
+        }
+    }
+    for best in 0u64..4u64 {
+        for g in groups {
+            if g.best != best { continue }
+            if g.label is .Some(i) { out.push(i) }
+            for score in best..4u64 { for (i, s) in g.rows { if s == score { out.push(i) } } }
+        }
+    }
+    out
+}
+/// The next usable row after `at`, or the first without one.
+fn row_after(items: [MenuItem], rows: [u64], at: Option<u64>, down: bool, wrap: bool) -> Option<u64> {
+    let first: Option<u64> = .None
+    let last: Option<u64> = .None
+    let passed = false
+    for n in 0..rows.len() {
+        let i = if down { rows[n] } else { rows[rows.len() - 1 - n] }
+        if !items[i].usable() { continue }
+        if passed { return .Some(i) }
+        if first is .None { first = .Some(i) }
+        last = .Some(i)
+        if at == .Some(i) { passed = true }
+    }
+    if passed && !wrap { last } else { first }
+}
+fn shows(rows: [u64], at: Option<u64>) -> bool {
+    for i in rows { if at == .Some(i) { return true } }
+    false
+}
+
+// Command
+
+/// What was typed, and the highlighted item. The caller keeps one.
+pub struct Command { text: str = "", at: Option<u64> = .None }
+/// `of` is the Command's own id.
+@derive(Eq, Show)
+pub enum CommandMsg {
+    Type { text: str, of: ui.Id }
+    Step { down: bool, of: ui.Id }
+    Edge { last: bool, of: ui.Id }
+    Over(u64)
+    Pick { item: u64, of: ui.Id }
+}
+pub struct CommandSpec {
+    /// With its border. 0 is as wide as there is room.
+    width: f32 = 0.0
+    hint: str = "Type a command or search..."
+    empty: str = "No results found."
+    /// A border and a shadow of its own. Off inside of a popover.
+    framed: bool = true
+    /// How high the list can get.
+    high: f32 = 300.0
+}
+/// The part that takes the keys, for `cmds.focus`.
+pub fn command_field(of: ui.Id) -> ui.Id { field_of(of.child("top").child("search")) }
+/// One item is always highlighted, also after the caller changed the items.
+fn Command.lit(c: Command, items: [MenuItem], rows: [u64]) -> Option<u64> {
+    if shows(rows, c.at) && c.at is .Some(i) { if items[i].usable() { return c.at } }
+    row_after(items, rows, .None, true, false)
+}
+/// Call from `on`. Gives back the id of the chosen item.
+pub fn Command.on<Msg>(mut c: Command, mut k: findhound.look.Kit, items: [MenuItem], move msg: CommandMsg, mut cmds: ui.Cmds<Msg>) -> Option<u64> {
+    match move msg {
+        .Type { text, of } => {
+            c.text = move text
+            c.at = .None
+            k.roll(of, -100000.0)
+        }
+        .Step { down, of } => { let rows = found(items, c.text, true); c.go(mut k, items, row_after(items, rows, c.lit(items, rows), down, false), of) }
+        .Edge { last, of } => c.go(mut k, items, row_after(items, found(items, c.text, true), .None, !last, false), of)
+        .Over(item) => { c.at = .Some(item) }
+        .Pick { item, of } => {
+            cmds.focus(command_field(of))
+            if item < items.len() && items[item].usable() { c.at = .Some(item); return .Some(items[item].id) }
+        }
+    }
+    .None
+}
+fn Command.go(mut c: Command, mut k: findhound.look.Kit, items: [MenuItem], to: Option<u64>, of: ui.Id) {
+    c.at = to
+    // Shows the heading above the first one too.
+    if to == row_after(items, found(items, c.text, true), .None, true, false) { k.roll(of, -100000.0) } else if to is .Some(i) { k.reveal(of, i) }
+}
+pub fn command<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, c: Command, items: [MenuItem], spec: CommandSpec, send: |move CommandMsg| -> Msg) {
+    let t = t.on(t.card)
+    let w = if spec.width > 0.0 { ui.Sizing.Fixed(spec.width) } else { ui.Sizing.Fill }
+    let plain = ui.Style { bg: .Some(t.background), radius: MD }
+    let look = if spec.framed { shadow(.Md, ui.Style { border_w: 1.0, border: .Some(t.border), radius: LG, ..plain }) } else { plain }
+    let of = v.scope_id().child(key)
+    v.col(key, ui.Box { w, pad: ui.Insets.all(if spec.framed { 1.0 } else { 0.0 }), style: v.style(look) }) { mut v => command_parts(mut v, k, t, of, c, items, spec, false, send) }
+}
+/// A Command that covers the window. Draw it at the end of the window's root.
+pub fn command_dialog<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Panel, c: Command, items: [MenuItem], spec: CommandSpec, move close: Msg, send: |move CommandMsg| -> Msg) {
+    dialog(mut v, k, t, key, p, "Command Palette", DialogSpec { pad: 0.0, gap: 0.0 }, move close) { mut v =>
+        let inside = t.on(t.card)
+        let of = v.scope_id().child("command")
+        v.col("command", ui.Box { style: v.style(ui.Style { bg: .Some(inside.background), radius: LG - 1.0 }) }) { mut v => command_parts(mut v, k, inside, of, c, items, spec, true, send) }
+    }
+}
+/// `big` is for a dialog.
+fn command_parts<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, of: ui.Id, c: Command, items: [MenuItem], spec: CommandSpec, big: bool, send: |move CommandMsg| -> Msg) {
+    let rows = found(items, c.text, true)
+    let lit = c.lit(items, rows)
+    let keys: Vec<(ui.KeyIn, Msg)> = [(.Down, send(.Step { down: true, of })), (.Up, send(.Step { down: false, of })), (.Home, send(.Edge { last: false, of })), (.End, send(.Edge { last: true, of }))]
+    if lit is .Some(item) { keys.push((.Enter, send(.Pick { item, of }))) }
+    let high: f32 = if big { 48.0 } else { 36.0 }
+    v.row("top", ui.Box { h: .Fixed(high), gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        findhound.look.lucide(mut v, "icon", .Search, if big { 20.0 } else { 16.0 }, t.fade(t.foreground, 0.5))
+        input_with(mut v, k, t, "search", "Search", spec.hint, c.text, InputSpec { bare: true, height: high, left: 0.0, right: 0.0 }, { move text => send(.Type { text: move text, of }) }) { mut v =>
+            for (key, msg) in keys { v.on_key(key, ui.Mods {}, msg.clone()) }
+        }
+    }
+    v.rect("line", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(t.border) }) })
+    if rows.len() == 0 {
+        v.row("empty", ui.Box { h: .Fixed(68.0), align: .Center, justify: .Center }) { mut v => findhound.look.words(mut v, "text", spec.empty, font(14.0, ui.FACE_REGULAR), t.foreground) }
+        return
+    }
+    let item_high: f32 = if big { 44.0 } else { 32.0 }
+    let side: f32 = if big { 8.0 } else { 4.0 }
+    let total: f32 = 8.0
+    for n in 0..rows.len() { total += match items[rows[n]].kind { .Separator => 9.0, .Label => 28.0 + group_gap(items, rows, n), _ => item_high } }
+    let link = v.style(ui.Style { focus_for: of, blocks_input: false })
+    v.scroll("items", ui.Box { h: .Fixed(std.f32.min(total, spec.high)), pad: ui.Insets.xy(side, 4.0), style: link }) { mut v =>
+        for n in 0..rows.len() {
+            let i = rows[n]
+            match items[i].kind {
+                .Separator => menu_rule(mut v, t, i, 2000.0, false)
+                .Label => {
+                    let gap = group_gap(items, rows, n)
+                    v.row_ix(i, ui.Box { h: .Fixed(28.0 + gap), align: .Center, pad: ui.Insets { left: 8.0, top: gap } }) { mut v => findhound.look.words(mut v, "label", items[i].label, font(12.0, ui.FACE_MEDIUM), t.muted_foreground) }
+                }
+                _ => {
+                    let here = lit == .Some(i)
+                    command_row(mut v, t, items[i], i, here, item_high, if big { 20.0 } else { 16.0 }, send(.Pick { item: i, of }))
+                    if items[i].usable() && !here { v.on_input_masked(ui.InputMask.of(.Move)) { move e => if e.kind is .Move { ui.Reply.Send(send(.Over(i))) } else { .Pass } } }
+                }
+            }
+        }
+    }
+}
+/// Two groups without a separator between them have some space there.
+fn group_gap(items: [MenuItem], rows: [u64], n: u64) -> f32 { if n > 0 && items[rows[n-1]].kind != .Separator { 8.0 } else { 0.0 } }
+fn command_row<Msg>(mut v: ui.View<Msg>, t: Theme, i: MenuItem, ix: u64, lit: bool, high: f32, icon: f32, move press: Msg) {
+    let dim: f32 = if i.disabled { 0.5 } else { 1.0 }
+    let back = if lit { t.accent } else { t.background }
+    let quiet = findhound.look.over(back, t.muted_foreground, dim)
+    let look = v.style(ui.Style { bg: .Some(back), radius: SM })
+    v.row_ix(ix, ui.Box { h: .Fixed(high), gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: look }) { mut v =>
+        if !i.disabled { v.on_click(move press) }
+        v.describe_label(i.label)
+        v.describe(if i.disabled { ui.DISABLED } else if lit { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, i.shortcut)
+        if !i.image.is_none() { lead(mut v, .None, i.image, quiet, dim, false) } else if i.icon is .Some(name) { findhound.look.lucide(mut v, "icon", name, icon, quiet) }
+        findhound.look.words(mut v, "label", i.label, font(14.0, ui.FACE_REGULAR), findhound.look.over(back, if lit { t.accent_foreground } else { t.foreground }, dim))
+        v.space()
+        if !i.shortcut.is_empty() { findhound.look.words(mut v, "keys", i.shortcut, shortcut_font(), quiet) }
+        if i.on { findhound.look.lucide(mut v, "check", .Check, icon, quiet) }
+    }
+}
+
+// Combobox
+
+/// The caller keeps one for each. `chosen` has the ids of the chosen items, at most one without `many`.
+pub struct Combobox {
+    open: bool = false
+    from: ui.Id = ui.NO_KEY
+    chosen: Vec<u64> = []
+    many: bool = false
+    /// A search. Without one the field shows what is chosen.
+    text: str = ""
+    at: Option<u64> = .None
+}
+/// `of` is the Combobox's own id.
+@derive(Eq, Show)
+pub enum ComboMsg {
+    Type { text: str, of: ui.Id }
+    Open(ui.Id)
+    Toggle(ui.Id)
+    Step { down: bool, of: ui.Id }
+    Over(u64)
+    Off(u64)
+    /// Choose an item, or with `many` also take it back.
+    Pick { item: u64, of: ui.Id }
+    /// The x of a chip, which has this item's id.
+    Drop { id: u64, of: ui.Id }
+    Clear(ui.Id)
+    /// Keep the focus, after a press between the items.
+    Hold(ui.Id)
+    /// The text lost focus. A moment later it is clear whether it came back.
+    Left(ui.Id)
+    Gone(ui.Id)
+    Close
+}
+@derive(Copy)
+pub struct ComboSpec {
+    /// Shows an x in place of the arrow while something is chosen.
+    clear: bool = false
+    disabled: bool = false
+    invalid: bool = false
+}
+/// The part that takes the keys, for `cmds.focus`.
+pub fn combobox_field(of: ui.Id) -> ui.Id { field_of(of.child("parts").child("text")) }
+/// Call from `on`. What is chosen is in `chosen` then.
+pub fn Combobox.on(mut c: Combobox, mut k: findhound.look.Kit, items: [MenuItem], move msg: ComboMsg, mut cmds: ui.Cmds<ComboMsg>) {
+    match move msg {
+        .Type { text, of } => {
+            if !c.open { c.show(mut k, items, of) }
+            if text.is_empty() && !c.many { c.chosen = [] }
+            c.text = move text
+            c.at = .None
+            k.roll(of, -100000.0)
+        }
+        .Open(of) => { if !c.open { c.show(mut k, items, of) }; cmds.focus(combobox_field(of)) }
+        .Toggle(of) => { if c.open { c.close() } else { c.show(mut k, items, of) }; cmds.focus(combobox_field(of)) }
+        .Step { down, of } => {
+            if !c.open { c.show(mut k, items, of); if c.at is .Some(_) { return } }
+            c.at = row_after(items, found(items, c.text, false), c.at, down, true)
+            if c.at is .Some(i) { k.reveal(of, i) }
+        }
+        .Over(item) => { c.at = .Some(item) }
+        .Off(item) => { if c.at == .Some(item) { c.at = .None } }
+        .Pick { item, of } => {
+            cmds.focus(combobox_field(of))
+            if item >= items.len() || !items[item].usable() { return }
+            let id = items[item].id
+            if !c.many { c.chosen = [id]; c.close(); return }
+            if c.chosen.contains(id) { c.drop(id) } else { c.chosen.push(id) }
+            c.text = ""
+            c.at = .Some(item)
+        }
+        .Drop { id, of } => { c.drop(id); cmds.focus(combobox_field(of)) }
+        .Clear(of) => { c.chosen = []; c.close(); cmds.focus(combobox_field(of)) }
+        .Hold(of) => cmds.focus(combobox_field(of))
+        .Left(of) => { if c.open { cmds.after(std.time.millis(30), .Gone(of)) } }
+        .Gone(of) => { if c.from == of && !k.held(combobox_field(of)) { c.close() } }
+        .Close => c.close()
+    }
+}
+fn Combobox.show(mut c: Combobox, mut k: findhound.look.Kit, items: [MenuItem], of: ui.Id) {
+    k.watch(of)
+    c.open = true
+    c.from = of
+    c.at = .None
+    for i in 0..items.len() { if !c.many && c.chosen.contains(items[i].id) && items[i].usable() { c.at = .Some(i); k.reveal(of, i) } }
+}
+fn Combobox.close(mut c: Combobox) { c.open = false; c.text = ""; c.at = .None }
+fn Combobox.drop(mut c: Combobox, id: u64) {
+    let left: Vec<u64> = []
+    for x in c.chosen { if x != id { left.push(x) } }
+    c.chosen = move left
+}
+fn label_of(items: [MenuItem], id: u64) -> str { chosen_label(items, .Some(id)) }
+/// Draw `combobox_list` at the end of the window's root too.
+pub fn combobox<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, hint: str, c: Combobox, items: [MenuItem], spec: ComboSpec, send: |move ComboMsg| -> Msg) {
+    let of = v.scope_id().child(key)
+    let inside = t.inside()
+    input_group(mut v, k, t, key, label, false, InputSpec { disabled: spec.disabled, invalid: spec.invalid }) { mut v =>
+        let text = if c.open && !c.text.is_empty() || c.chosen.len() == 0 { c.text.clone() } else { label_of(items, c.chosen[0]) }
+        combobox_text(mut v, k, inside, of, label, hint, text, c, items, InputSpec { bare: true, height: 34.0, left: 12.0, right: 8.0, disabled: spec.disabled }, send)
+        let wipe = spec.clear && c.chosen.len() > 0
+        let at = v.scope_id().child("more")
+        let hot = hover(mut v, at, "more", false, spec.disabled)
+        let back = inside.fade(t.accent, hot)
+        v.row("more", ui.Box { w: .Fixed(24.0), h: .Fixed(24.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: if hot > 0.0 { .Some(back) } else { .None }, radius: 5.0 }) }) { mut v =>
+            findhound.look.lucide(mut v, "icon", if wipe { .X } else { .ChevronDown }, 16.0, inside.fade(t.muted_foreground, if spec.disabled { 0.5 } else { 1.0 }))
+        }
+        v.describe_label(if wipe { "Clear" } else { "Show the list" })
+        v.decorative()
+        if !spec.disabled { press(mut v, send(if wipe { .Clear(of) } else { .Toggle(of) })) }
+        v.spacer("end", .Fixed(4.8), .Fixed(1.0))
+    }
+}
+/// Comes when the button goes down, so before the text notices that it lost focus.
+fn press<Msg>(mut v: ui.View<Msg>, move msg: Msg) {
+    v.on_input_masked(ui.InputMask.of(.Down)) { move e => if e.kind is .Down { button: .Left, .. } { ui.Reply.Send(move msg) } else { .Pass } }
+}
+fn combobox_text<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, of: ui.Id, label: str, hint: str, text: str, c: Combobox, items: [MenuItem], spec: InputSpec, send: |move ComboMsg| -> Msg) {
+    let keys: Vec<(ui.KeyIn, Msg)> = [(.Down, send(.Step { down: true, of })), (.Up, send(.Step { down: false, of }))]
+    if c.open {
+        keys.push((.Escape, send(.Close)))
+        if shows(found(items, c.text, false), c.at) && c.at is .Some(item) { keys.push((.Enter, send(.Pick { item, of }))) }
+    }
+    if c.many && c.text.is_empty() && c.chosen.len() > 0 { keys.push((.Backspace, send(.Drop { id: c.chosen[c.chosen.len() - 1], of }))) }
+    let (opens, left) = (send(.Open(of)), send(.Left(of)))
+    input_with(mut v, k, t, "text", label, hint, text, spec, { move text => send(.Type { text: move text, of }) }) { mut v =>
+        v.describe(if c.open { ui.EXPANDED } else { 0u8 }, text)
+        for (key, msg) in keys { v.on_key(key, ui.Mods {}, msg.clone()) }
+        let open = c.open
+        v.on_input_masked(ui.InputMask.of(.Down).with(.Blur)) { move e =>
+            match e.kind { .Down { button: .Left, .. } => if open { .Pass } else { .Send(opens.clone()) }, .Blur => .Send(left.clone()), _ => .Pass }
+        }
+    }
+}
+/// A Combobox with `many`, which shows what is chosen as chips. It gets higher when they don't fit
+/// in one line of `width`.
+pub fn combobox_chips<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, hint: str, width: f32, c: Combobox, items: [MenuItem], spec: ComboSpec, send: |move ComboMsg| -> Msg) {
+    let of = v.scope_id().child(key)
+    let inside = t.inside()
+    let side: f32 = if c.chosen.len() > 0 { 6.0 } else { 10.0 }
+    let room = width - 2.0 - 2.0 * side
+    // Where each chip goes, as Blood doesn't break rows.
+    let spots: Vec<(f32, u64)> = []
+    let (x, line): (f32, u64) = (0.0, 0)
+    for id in c.chosen {
+        let w = chip_width(mut v, label_of(items, id))
+        if x > 0.0 && x + w > room { x = 0.0; line += 1 }
+        spots.push((w, line))
+        x += w + 6.0
+    }
+    if x > 0.0 && x + 64.0 > room { x = 0.0; line += 1 }
+    let high = 14.0 + 22.0 * (line + 1).to_f32() + 6.0 * line.to_f32()
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(high) }) { mut v =>
+        v.describe_label(label)
+        shell(mut v, k, t, of, InputSpec { disabled: spec.disabled, invalid: spec.invalid })
+        v.col("chips", ui.Box { h: .Fill, gap: 6.0, pad: ui.Insets.xy(side + 1.0, 7.0) }) { mut v =>
+            for at in 0..line + 1 {
+                v.row_ix(at, ui.Box { h: .Fixed(22.0), gap: 6.0, align: .Center }) { mut v =>
+                    for n in 0..spots.len() { if spots[n].1 == at { combo_chip(mut v, inside, c.chosen[n], label_of(items, c.chosen[n]), spots[n].0, spec.disabled, send(.Drop { id: c.chosen[n], of })) } }
+                }
+            }
+        }
+        v.col("parts", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { left: side + 1.0 + x, right: side + 1.0, bottom: 7.0 } }) { mut v =>
+            combobox_text(mut v, k, inside, of, label, if c.chosen.len() == 0 { hint } else { "" }, c.text, c, items, InputSpec { bare: true, height: 22.0, left: 0.0, right: 0.0, disabled: spec.disabled }, send)
+        }
+    }
+}
+fn chip_width<Msg>(mut v: ui.View<Msg>, text: str) -> f32 { std.f32.ceil(findhound.look.width(mut v, text, font(12.0, ui.FACE_MEDIUM))) + 30.0 }
+fn combo_chip<Msg>(mut v: ui.View<Msg>, t: Theme, id: u64, text: str, width: f32, disabled: bool, move drop: Msg) {
+    let back = t.accent
+    let dim: f32 = if disabled { 0.5 } else { 1.0 }
+    v.row("chip${id}", ui.Box { w: .Fixed(width), h: .Fixed(22.0), align: .Center, pad: ui.Insets { left: 6.0 }, style: v.style(ui.Style { bg: .Some(t.fade(back, dim)), radius: SM }) }) { mut v =>
+        findhound.look.words(mut v, "text", text, font(12.0, ui.FACE_MEDIUM), findhound.look.over(back, t.foreground, dim))
+        v.space()
+        let hot = hover(mut v, v.scope_id().child("drop"), "drop", false, disabled)
+        v.row("drop", ui.Box { w: .Fixed(24.0), h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            findhound.look.lucide(mut v, "icon", .X, 12.0, findhound.look.over(back, t.foreground, (0.5 + 0.5 * hot) * dim))
+        }
+        v.describe_label("Remove ${text}")
+        v.decorative()
+        if !disabled { press(mut v, move drop) }
+    }
+}
+/// The list. It leaves the focus in the text, and what is around it can still be clicked.
+pub fn combobox_list<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, c: Combobox, items: [MenuItem], empty: str, send: |move ComboMsg| -> Msg) {
+    let t = t.on(t.card)
+    let rows = found(items, c.text, false)
+    let of = c.from
+    let at = k.anchor(of) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let total: f32 = if rows.len() == 0 { 36.0 } else { 8.0 }
+    for i in rows { total += choice_height(items[i]) }
+    let height = std.f32.min(total, std.f32.min(384.0, std.f32.max(at.y, v.height() - at.y - at.h) - 16.0)) + 2.0
+    // Its edge lies around it, so the box is 1 larger on each side.
+    let width = at.w + 2.0
+    findhound.look.float(mut v, k, key, of, c.open, findhound.look.Place { width, height, gap: 5.0, shift: -1.0, ms: 100.0, out: 100.0 }, .None) { mut v =>
+        let look = v.style(shadow(.Md, ui.Style { overlay: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.fade(t.foreground, 0.1)), radius: MD }))
+        v.col("card", ui.Box { h: .Fixed(height), pad: ui.Insets.all(1.0), style: look }) { mut v =>
+            if rows.len() == 0 {
+                v.row("empty", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => findhound.look.words(mut v, "text", empty, font(14.0, ui.FACE_REGULAR), t.muted_foreground) }
+                return
+            }
+            let link = v.style(ui.Style { focus_for: of, overlay: true, blocks_input: false })
+            v.scroll("items", ui.Box { h: .Fill, pad: ui.Insets.all(4.0), style: link }) { mut v =>
+                for i in rows {
+                    if items[i].kind == .Separator { menu_rule(mut v, t, i, width, true); continue }
+                    choice(mut v, t, items[i], i, c.at == .Some(i), items[i].kind == .Item && c.chosen.contains(items[i].id), true, .None)
+                    if !c.open || !items[i].usable() { continue }
+                    v.on_input_masked(ui.InputMask.of(.Down).with(.Move).with(.Leave)) { move e =>
+                        match e.kind {
+                            .Down { button: .Left, .. } => .Send(send(.Pick { item: i, of }))
+                            .Move => if c.at == .Some(i) { .Pass } else { .Send(send(.Over(i))) }
+                            .Leave => .Send(send(.Off(i)))
+                            _ => .Pass
+                        }
+                    }
+                }
+            }
+        }
+        if c.open { press(mut v, send(.Hold(of))); v.decorative() }
+    }
+}

@@ -24,7 +24,8 @@ pub const EMPTY: &str = "Nothing is indexed yet. Run: findhound refresh\n\
 /// Keep in step with home() in store.py.
 pub fn home() -> PathBuf {
     let set = |key: &str| env::var_os(key).filter(|v| !v.is_empty());
-    if let Some(path) = set("RECALL_HOME") {
+    // A schedule from before the new name still passes the second one.
+    if let Some(path) = set("FINDHOUND_HOME").or_else(|| set("RECALL_HOME")) {
         return path.into();
     }
     let user = PathBuf::from(set("HOME").unwrap_or_default());
@@ -43,6 +44,34 @@ pub fn home() -> PathBuf {
     }
 }
 
+/// Where store.py keeps the old index after someone starts over.
+pub fn aside() -> PathBuf {
+    home().join("before-start-over.sqlite")
+}
+
+/// Someone started over and nothing has been read since.
+pub fn starting_over() -> bool {
+    let empty = || {
+        let db = Connection::open_with_flags(file(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.query_row("SELECT NOT EXISTS(SELECT 1 FROM records)", [], |r| r.get(0))
+    };
+    aside().exists() && empty().unwrap_or(false)
+}
+
+/// The store. Keep in step with file() in store.py.
+pub fn file() -> PathBuf {
+    let (old, new) = (
+        home().join("recall.sqlite"),
+        home().join("findhound.sqlite"),
+    );
+    // An app may have the old file open, so it is used as it is and never renamed.
+    if old.exists() && !new.exists() {
+        old
+    } else {
+        new
+    }
+}
+
 /// Contents/Resources when this program runs inside the packaged app.
 pub fn packaged() -> Option<PathBuf> {
     let exe = env::current_exe().ok()?.canonicalize().ok()?;
@@ -55,8 +84,10 @@ pub fn packaged() -> Option<PathBuf> {
 
 /// The folder with the helper scripts: the packaged app's copy or the checkout.
 pub fn root() -> PathBuf {
-    // private.sh sets RECALL_CHECKOUT, to leave its own folder out of the download.
-    let checkout = option_env!("RECALL_CHECKOUT").unwrap_or(env!("CARGO_MANIFEST_DIR"));
+    // private.sh sets FINDHOUND_CHECKOUT, to leave its own folder out of the download.
+    let checkout = option_env!("FINDHOUND_CHECKOUT")
+        .or(option_env!("RECALL_CHECKOUT"))
+        .unwrap_or(env!("CARGO_MANIFEST_DIR"));
     packaged().map_or(checkout.into(), |r| r.join("app"))
 }
 
@@ -88,7 +119,7 @@ pub fn aliases() -> Vec<(String, String)> {
 }
 
 pub fn open() -> rusqlite::Result<Connection> {
-    let path = home().join("recall.sqlite");
+    let path = file();
     let mut db = Connection::open_with_flags(
         &path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -96,11 +127,12 @@ pub fn open() -> rusqlite::Result<Connection> {
     db.busy_timeout(Duration::from_secs(30))?;
     // An agent's sandbox may not write here, and SQLite then can't make the two files it
     // shares with other readers. Without a log beside it the store is complete by itself.
-    let log = path.with_file_name("recall.sqlite-wal");
+    let mut log = path.clone().into_os_string();
+    log.push("-wal");
     if db
         .query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))
         .is_err()
-        && !log.exists()
+        && !Path::new(&log).exists()
     {
         let mut uri = String::from("file:");
         for b in path.as_os_str().as_encoded_bytes() {
@@ -508,7 +540,7 @@ fn read_all(db: &Connection, threads: usize) -> rusqlite::Result<(i64, Index)> {
 pub fn newest() -> Option<Index> {
     let db = open().ok()?;
     let lost = lost(&db);
-    let places = super::PLACES.map(|p| format!("'{p}'")).join(",");
+    let places = super::PLACES.map(|p| format!("'{p}'")).join(",") + ",'Files'";
     let copied = away("r.snapshot");
     // Copies of one conversation merge as they do in the catalog view in store.py.
     let sql = format!(
@@ -726,7 +758,7 @@ impl Live {
             let some = || (!index.is_empty()).then(|| docs().into_iter().flatten().collect());
             catch_unwind(AssertUnwindSafe(some))
         };
-        if env::var("RECALL_SAVED").as_deref() != Ok("0") {
+        if env::var("FINDHOUND_SAVED").as_deref() != Ok("0") {
             if let Some(saved) = Saved::open(&db).filter(Saved::intact) {
                 if let Ok(found) = hits(&Catalog::Saved(Arc::new(saved))) {
                     return Ok(found);
@@ -743,7 +775,7 @@ impl Live {
         let target = live.clone();
         thread::spawn(move || {
             // Comparisons and people with too little disk space can go without the file.
-            let save = env::var("RECALL_SAVED").as_deref() != Ok("0");
+            let save = env::var("FINDHOUND_SAVED").as_deref() != Ok("0");
             let load = || {
                 let db = ready()?;
                 let saved = if save { Saved::open(&db) } else { None };
@@ -758,7 +790,7 @@ impl Live {
                     None => (target.read(&db)?, None, target.get().is_empty()),
                 };
                 // The packaged app scans when it opens, so it may start with nothing.
-                if empty && packaged().is_none() {
+                if empty && packaged().is_none() && !starting_over() {
                     return Err(io::Error::other(EMPTY));
                 }
                 Ok((db, version, saved))

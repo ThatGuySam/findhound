@@ -6,14 +6,14 @@ the [README](../README.md).
 ## One store per machine
 
 The CLI, Blood, Rune, GPUI and the browser server read one SQLite file,
-`recall.sqlite`. The location does not depend on which checkout the binary
+`findhound.sqlite`. The location does not depend on which checkout the binary
 was built from.
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/Findhound`, or `Recall/local` there if you have it from before the new name |
-| Linux | `~/.local/share/findhound`, or `recall` there if you have it from before the new name. `XDG_DATA_HOME` moves both |
-| Any, for tests | The folder in `RECALL_HOME` |
+| macOS | `~/Library/Application Support/Findhound` |
+| Linux | `~/.local/share/findhound`. `XDG_DATA_HOME` moves both |
+| Any, for tests | The folder in `FINDHOUND_HOME` |
 
 [store.py](../store.py) does all the writing and [src/store.rs](../src/store.rs) all
 the reading. Preferences, search history, embeddings, approved keys and
@@ -33,7 +33,7 @@ stay in the checkout.
   would take longer than the search. Until then, results can be wrong. It takes about as much room as the
   store and holds the same private text, readable only by you. `findhound index`
   writes it now, `findhound same` checks that it gives the same results, and
-  `RECALL_SAVED=0` does without it. See [src/saved.rs](../src/saved.rs).
+  `FINDHOUND_SAVED=0` does without it. See [src/saved.rs](../src/saved.rs).
 - **A failed scan does not remove anything.** Every source is replaced in one
   transaction, and only after its scan finishes. If a scan stops, comes back
   empty or cannot read a file or folder, the last good records stay. See
@@ -177,6 +177,11 @@ does not record it. Only files that a chat created have tags.
 | Claude exports | Rendered Markdown with a Project line only | None | None | None |
 
 Claude data exports list projects without saying which chats belong to them.
+
+Chats that a schedule or another agent started carry the label `automatic`. They have no
+date, so a search finds them but they stay out of the newest chats, which go by the last
+thing you wrote. `-label:automatic` leaves them out of a search.
+
 T3's own tags become labels. Rows passed to `sources.py --import` may include a
 `tags` object with the same keys. Tags are a snapshot, so refresh after changing
 a status. The rules live in [tags.py](../tags.py) and [src/tags.rs](../src/tags.rs).
@@ -315,7 +320,7 @@ your setup.
 | `places` | Folders of apps that moved, set by Choose folder or `findhound config locate` |
 | `archive` | A folder of ChatGPT and Claude exports to read on each refresh |
 | `queue` | A folder of cloud task launch receipts |
-| `vector_index` | Name of your Vectorize index. The default is `recall-v1` |
+| `vector_index` | Name of your Vectorize index. The default is `findhound-v1` |
 
 ## Tests
 

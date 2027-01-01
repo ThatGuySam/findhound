@@ -1,0 +1,57 @@
+namespace findhound.item
+
+fn row(details: str, actions: str = "App\tWeb\t", icons: str = ",,,,") -> Item {
+    parse("Title\t${details}\t${actions}\tkey\t\t${icons}\t") ?? Item { title: "unread" }
+}
+test "a line comes apart into badge, source, age and tags" {
+    let open = row("Open in Rex  ·  Codex  ·  2d  ·  venue-website")
+    assert open.open == "Rex" && open.source == "Codex" && open.age == "2d" && open.details() == "Codex  ·  venue-website"
+    let gone = row("Codex  ·  File missing  ·  5d")
+    assert gone.source == "Codex" && gone.age == "5d" && gone.tags.len() == 0
+    let plain = row("Project  ·  12 conversations")
+    assert plain.age == "" && plain.details() == "Project  ·  12 conversations"
+    assert row("Open in Rex").source == "Rex"
+    assert parse("Title\tCodex") is .None
+}
+test "an excerpt makes a row taller, and both forms of a line are read" {
+    let item = parse("Title\tCodex\tApp\t\t\tkey\t\t,,,,\t\tbefore the match\t11-16") ?? Item { title: "" }
+    assert item.excerpt == "before the match" && item.excerpt_marks == [Mark { from: 11, to: 16 }]
+    let list = lay_out([item.clone(), row("Codex"), item], false)
+    assert list.top_of(1) == INSET + TALL && list.top_of(2) == INSET + TALL + ROW
+    assert list.row_at(INSET + TALL - 1.0) == Option<u64>.Some(0) && list.row_at(INSET + TALL) == Option<u64>.Some(1)
+}
+test "marks outside the title are left out" {
+    let item = parse("one two\tDemo\tApp\t\t\tk\t\t,,,,0-3 4-7 5-9 x-2\t") ?? Item { title: "" }
+    assert item.marks == [Mark { from: 0, to: 3 }, Mark { from: 4, to: 7 }]
+}
+test "actions say what they do" {
+    let item = row("Open in Rex  ·  Claude Cloud  ·  today", "Go to\tApp\tTerminal", "go-codex,app-claude,cli-claude,,,Go to its open tab in Rex,App,Terminal,")
+    assert item.says(0) == "Go to its open tab in Rex" && item.short(0) == "Go to Rex"
+    assert item.says(1) == "Open in Claude" && item.says(2) == "Resume in the terminal" && item.short(2) == "Terminal"
+    assert row("Device", "Terminal\t\t").says(0) == "Connect in the terminal"
+}
+test "ages read as words" {
+    assert when("today") == "Today" && when("1d") == "1 day ago" && when("3mo") == "3 months ago" && when("2y") == "2 years ago"
+}
+test "headings follow the dates, and only the top can be Open now" {
+    let hits: Vec<Item> = [row("Findhound  ·  Codex"), row("Open in Rex  ·  Codex  ·  3d"), row("Codex  ·  today"), row("Open in Rex  ·  Codex  ·  2d"), row("Codex  ·  7d"), row("Codex  ·  8d"), row("Codex  ·  2mo"), row("Codex")]
+    let list = lay_out(hits, true)
+    let names: Vec<str> = []
+    for entry in list.entries { if entry is .Header(name) { names.push(name.clone()) } }
+    assert names == ["Needs you", "Open now", "Today", "Past week", "Past month", "Older", "Other"]
+    assert !lay_out(hits, false).grouped()
+    // Out of order, the headings would repeat.
+    assert !lay_out([row("Codex  ·  today"), row("Codex  ·  2d"), row("Codex  ·  today")], true).grouped()
+}
+test "rows are found by where they are, headings included" {
+    let list = lay_out([row("Codex  ·  today"), row("Codex  ·  yesterday")], true)
+    assert list.row_at(INSET + 1.0) is .None && list.row_at(INSET + HEADER) == Option<u64>.Some(0)
+    assert list.top_of(1) == INSET + 2.0 * HEADER + ROW && list.row_at(list.top_of(1)) == Option<u64>.Some(1)
+    assert list.row_at(list.top_of(1) + ROW) is .None
+}
+test "the count leaves out shortcuts and says when the list is full" {
+    let hits: Vec<Item> = [row("Project", "Complete\t\t"), row("Codex")]
+    assert count(hits, false) == "1 result"
+    for _ in 0..79 { hits.push(row("Codex")) }
+    assert count(hits, true) == "Newest 80" && count(hits, false) == "Best 80" && count([], true) == ""
+}

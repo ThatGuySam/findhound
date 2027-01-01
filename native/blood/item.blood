@@ -1,0 +1,229 @@
+/// One result and the list it is in: what the palette wrote, the words on screen, the headings
+/// and where each row is. Item.swift and native/list.rs hold the same rules.
+namespace findhound.item
+
+pub struct Action {
+    label: str
+    icon: str
+    /// The palette explains the cases that need it, such as which tab Go to means.
+    hint: str
+}
+/// Bytes of a text that matched the search.
+@derive(Copy, Eq, Show)
+pub struct Mark { from: u64, to: u64 }
+pub struct Item {
+    title: str
+    marks: Vec<Mark> = []
+    /// The words around the match, when the title alone does not explain it.
+    excerpt: str = ""
+    excerpt_marks: Vec<Mark> = []
+    source: str = ""
+    /// Where it is open now, such as Rex.
+    open: str = ""
+    age: str = ""
+    /// Project, repository, status and other tags.
+    tags: Vec<str> = []
+    actions: Vec<Action> = []
+    key: str = ""
+    /// Why nothing can open this conversation. Empty when it can be opened.
+    missing: str = ""
+}
+fn at(list: Vec<str>, i: u64) -> str { if i < list.len() { list[i].clone() } else { "" } }
+fn number(text: str) -> Option<u64> {
+    try { .Some(std.text.parse_u64(text)?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+}
+fn ranges(list: str, text: str) -> Vec<Mark> {
+    let out: Vec<Mark> = []
+    for mark in std.text.split(list, " ") {
+        let ends = std.text.split(mark, "-")
+        if ends.len() != 2 { continue }
+        let .Some(from) = number(ends[0]) else { continue }
+        let .Some(to) = number(ends[1]) else { continue }
+        if from < to && to <= text.len() { out.push(Mark { from, to }) }
+    }
+    out
+}
+/// None when the line does not have the columns this version knows. A finder from before
+/// December 31 leaves out the last two.
+pub fn parse(line: str) -> Option<Item> {
+    let v = std.text.split(line, "\t")
+    if v.len() != 9 && v.len() != 11 { return .None }
+    let item = Item { title: v[0].clone(), key: v[5].clone(), missing: v[8].clone() }
+    // Four icon names, then the matched ranges, such as 3-7 12-15, then four hints.
+    let extra = std.text.split(v[7], ",")
+    item.marks = ranges(at(extra, 4), item.title)
+    if v.len() == 11 {
+        item.excerpt = v[9].clone()
+        item.excerpt_marks = ranges(v[10], item.excerpt)
+    }
+    let columns: [u64; 4] = [2, 3, 4, 6]
+    for i in 0..4 {
+        let label = v[columns[i]].clone()
+        if !label.is_empty() { item.actions.push(Action { label, icon: at(extra, i), hint: at(extra, 5 + i) }) }
+    }
+    let parts = std.text.split(v[1], "  ·  ")
+    let i: u64 = 0
+    if parts[0].starts_with("Open in ") {
+        item.open = parts[0][8..parts[0].len()].clone()
+        i = 1
+        if parts.len() == 1 { item.source = item.open.clone() }
+    }
+    if i < parts.len() { item.source = parts[i].clone(); i += 1 }
+    if at(parts, i) == "File missing" { i += 1 }
+    if is_age(at(parts, i)) { item.age = parts[i].clone(); i += 1 }
+    for j in i..parts.len() { item.tags.push(parts[j].clone()) }
+    .Some(item)
+}
+/// The digits at the start of an age such as 12d, 3mo or 1y, and the unit after them.
+fn split_age(text: str) -> (str, str) {
+    let data = std.bytes.of_str(text)
+    let n: u64 = 0
+    while n < data.len() && data[n] >= '0' && data[n] <= '9' { n += 1 }
+    (text[0..n].clone(), text[n..text.len()].clone())
+}
+fn is_age(text: str) -> bool {
+    let (digits, unit) = split_age(text)
+    text == "today" || text == "yesterday" || !digits.is_empty() && (unit == "d" || unit == "mo" || unit == "y")
+}
+/// When it is from, in words.
+pub fn when(age: str) -> str {
+    if age == "today" { return "Today" }
+    if age == "yesterday" { return "Yesterday" }
+    let (digits, unit) = split_age(age)
+    let name = if unit == "d" { "day" } else if unit == "mo" { "month" } else if unit == "y" { "year" } else { return age.clone() }
+    if digits == "1" { "1 ${name} ago" } else { "${digits} ${name}s ago" }
+}
+/// The heading this belongs under before anything is typed.
+pub fn Item.group(item: Item, leading: bool) -> str {
+    if leading && item.source == "Findhound" { return "Needs you" }
+    // Open results lead, except in the list a window opens with. There the date counts.
+    if leading && !item.open.is_empty() { return "Open now" }
+    if item.age == "today" { return "Today" }
+    if item.age == "yesterday" { return "Yesterday" }
+    if item.age.is_empty() { return "Other" }
+    let (digits, unit) = split_age(item.age)
+    if unit != "d" { return "Older" }
+    if (number(digits) ?? 999) <= 7 { "Past week" } else { "Past month" }
+}
+/// The line below the title, after the badges.
+pub fn Item.details(item: Item) -> str {
+    let out = item.source.clone()
+    for tag in item.tags { out = "${out}  ·  ${tag}" }
+    out
+}
+fn app(item: Item, action: Action) -> str {
+    match action.icon {
+        "app-claude" => "Claude"
+        "app-codex" => "Codex"
+        "app-chatgpt" => "ChatGPT"
+        _ => item.source.clone()
+    }
+}
+/// What an action does, in words that make sense without the icon.
+pub fn Item.says(item: Item, i: u64) -> str {
+    let action = item.actions[i]
+    if !action.hint.is_empty() && action.hint != action.label { return action.hint.clone() }
+    match action.label {
+        "App" => "Open in ${app(item, action)}"
+        "Web" => match action.icon {
+            "web-claude" => "Open on claude.ai"
+            "web-chatgpt" | "web-codex" => "Open on chatgpt.com"
+            _ => "Open on the web"
+        }
+        "Terminal" => if item.source == "Device" { "Connect in the terminal" } else { "Resume in the terminal" }
+        "File" => "Open the file"
+        "Folder" => "Show in Finder"
+        "Editor" => "Open in the editor"
+        "Details" => "Show what happened"
+        _ => action.label.clone()
+    }
+}
+/// A short form for the bar at the bottom.
+pub fn Item.short(item: Item, i: u64) -> str {
+    let action = item.actions[i]
+    match action.label {
+        "App" => "Open in ${app(item, action)}"
+        "Web" => "Open on Web"
+        "File" => "Open File"
+        "Folder" => "Show in Finder"
+        "Go to" => "Go to ${if item.open.is_empty() { "Tab" } else { item.open }}"
+        _ => action.label.clone()
+    }
+}
+fn completes(item: Item) -> bool { item.actions.len() > 0 && item.actions[0].label == "Complete" }
+/// How many results there are, in words. Shortcuts that lead the list are not results.
+pub fn count(hits: Vec<Item>, blank: bool) -> str {
+    let skip: u64 = 0
+    while skip < hits.len() && completes(hits[skip]) { skip += 1 }
+    let n = hits.len() - skip
+    if hits.len() == 0 { "" } else if n >= 80 { if blank { "Newest 80" } else { "Best 80" } } else if n == 1 { "1 result" } else { "${n} results" }
+}
+
+/// Height of a row and of a heading, and the space around the list.
+pub const ROW: f32 = 50.0
+/// A row that also shows an excerpt.
+pub const TALL: f32 = 68.0
+pub const HEADER: f32 = 30.0
+pub const INSET: f32 = 8.0
+/// Placeholder rows while a search waits. The button takes the slot after them.
+pub const PLACEHOLDERS: u64 = 6
+
+@derive(Eq, Show)
+pub enum Entry { Header(str), Row(u64), Tall(u64) }
+fn Entry.height(e: Entry) -> f32 { match e { .Header(_) => HEADER, .Row(_) => ROW, .Tall(_) => TALL } }
+/// Which result this is, unless it is a heading.
+pub fn Entry.row(e: Entry) -> Option<u64> { match e { .Header(_) => .None, .Row(i) | .Tall(i) => .Some(i) } }
+/// Where each heading and row is. The list draws with these heights, so a press can be matched
+/// to a list that is no longer on screen.
+pub struct Layout { entries: Vec<Entry> = [] }
+/// Rows without headings.
+fn plain(hits: Vec<Item>) -> Layout {
+    let out = Layout {}
+    for i in 0..hits.len() { out.entries.push(hits[i].entry(i)) }
+    out
+}
+pub fn Item.height(item: Item) -> f32 { item.entry(0).height() }
+fn Item.entry(item: Item, i: u64) -> Entry { if item.excerpt.is_empty() { .Row(i) } else { .Tall(i) } }
+/// Rows that are all the same, for the placeholders.
+pub fn slots(n: u64) -> Layout {
+    let out = Layout {}
+    for i in 0..n { out.entries.push(.Row(i)) }
+    out
+}
+/// Headings only help while the groups are in order. A ranked search has none.
+pub fn lay_out(hits: Vec<Item>, grouped: bool) -> Layout {
+    if !grouped { return plain(hits) }
+    let out = Layout {}
+    let seen: Vec<str> = []
+    let leading = true
+    for i in 0..hits.len() {
+        let group = hits[i].group(leading)
+        if seen.len() == 0 || group != seen[seen.len()-1] {
+            for name in seen { if name == group { return plain(hits) } }
+            if group != "Needs you" && group != "Open now" { leading = false }
+            seen.push(group.clone())
+            out.entries.push(.Header(group))
+        }
+        out.entries.push(hits[i].entry(i))
+    }
+    out
+}
+pub fn Layout.grouped(l: Layout) -> bool { l.entries.len() > 0 && l.entries[0] is .Header(_) }
+/// The row at this distance from the top of the content.
+pub fn Layout.row_at(l: Layout, y: f32) -> Option<u64> {
+    let top = INSET
+    for entry in l.entries {
+        if y >= top && y < top + entry.height() { return entry.row() }
+        top += entry.height()
+    }
+    .None
+}
+/// How far the top of a row is from the top of the content.
+pub fn Layout.top_of(l: Layout, row: u64) -> f32 {
+    let top = INSET
+    for entry in l.entries {
+        if entry.row() == .Some(row) { return top }
+        top += entry.height()
+    }
+    top
+}

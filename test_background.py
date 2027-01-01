@@ -16,10 +16,10 @@ import store
 class Background(unittest.TestCase):
     def test_schedule_survives_a_homebrew_upgrade(self):
         self.assertEqual(
-            bg.lasting("/opt/homebrew/Cellar/recall/0.1.0/libexec/x.py"),
-            "/opt/homebrew/opt/recall/libexec/x.py",
+            bg.lasting("/opt/homebrew/Cellar/findhound/0.1.0/libexec/x.py"),
+            "/opt/homebrew/opt/findhound/libexec/x.py",
         )
-        self.assertEqual(bg.lasting("/tmp/recall/x.py"), "/tmp/recall/x.py")
+        self.assertEqual(bg.lasting("/tmp/findhound/x.py"), "/tmp/findhound/x.py")
 
     def test_batch(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -95,6 +95,34 @@ class Background(unittest.TestCase):
         self.assertEqual(rows("t3")["thread1"], "prompt 1")
         bg.tick("antigravity", 2)
         self.assertEqual(rows("antigravity"), {"chat1": "a preview"})
+
+    def test_chats_get_new_dates_in_batches(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(store, "ROOT", home / "store"))
+        self.enterContext(patch.object(sources, "HOME", home))
+        self.enterContext(patch.object(sources, "DB", home / ".codex"))
+        folder = home / ".claude/projects/demo"
+        folder.mkdir(parents=True)
+        for n in (1, 2):
+            line = dict(type="user", message=dict(content=f"chat {n}"))
+            path = folder / f"chat{n}.jsonl"
+            path.write_text(json.dumps(line))
+            os.utime(path, (1_700_000_000 + n, 1_700_000_000 + n))
+        with patch.object(bg, "READER", bg.READER - 1):
+            with patch.object(store, "DATES", store.DATES - 1):
+                bg.tick("claude-code", 5)
+
+        def dates():
+            with store.opened() as db:
+                rows = store.rows(db, "depth:claude-code")
+                return sorted(r["updated"] - 1_700_000_000 for r in rows)
+
+        self.assertEqual(dates(), [1, 2])
+        with patch.object(sources, "past", lambda when: (when or 1000) - 1000):
+            bg.tick("claude-code", 1)
+            self.assertEqual(dates(), [-998, 1])
+            bg.tick("claude-code", 1)
+            self.assertEqual(dates(), [-999, -998])
 
     def test_auto_adds_only_what_changed_since_the_last_refresh(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))

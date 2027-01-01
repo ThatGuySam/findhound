@@ -1,0 +1,96 @@
+/// Sliders and progress bars.
+namespace findhound.shadcn
+
+@derive(Copy)
+pub struct SliderSpec {
+    min: f32 = 0.0
+    max: f32 = 100.0
+    step: f32 = 1.0
+    length: f32 = 240.0
+    /// The smallest value is at the bottom.
+    vertical: bool = false
+    disabled: bool = false
+}
+/// A slider with one thumb for each of `values`, of which there can be one or two. `send` gets
+/// the number of the thumb and its new value. Two thumbs don't pass each other.
+///
+/// Every thumb owns the part of the track that is closest to it. So a press anywhere moves the
+/// nearer one, and nothing has to remember which thumb is held.
+pub fn slider<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, values: [f32], spec: SliderSpec, send: |u64, f32| -> Msg) {
+    let n = values.len()
+    let range = ui.kit.SliderSpec { min: spec.min, max: spec.max, step: spec.step }
+    let long = spec.length
+    let a = ui.kit.slider_ratio(values[0], range)
+    let b = ui.kit.slider_ratio(values[n-1], range)
+    // Thumbs stay inside the track, so they move over its length without their own.
+    let way = long - 16.0
+    let border = if n == 1 { long } else { way * (a + b) / 2.0 + 8.0 }
+    let dim: f32 = if spec.disabled { 0.5 } else { 1.0 }
+    let ends = if spec.vertical { ui.Box { w: .Fixed(16.0), h: .Fixed(long) } } else { ui.Box { w: .Fixed(long), h: .Fixed(16.0) } }
+    v.stack(key, ends) { mut v =>
+        let from = if n == 1 { 0.0 } else { a }
+        bar(mut v, "track", long, 6.0, t.fade(t.accent, dim), t.fade(t.primary, dim), from, b, spec.vertical)
+        for i in 0..n {
+            let id = v.scope_id().child("zone${i}").child("t")
+            let low = if i == 0 { spec.min } else { values[0] }
+            let high = if i + 1 == n { spec.max } else { values[1] }
+            let start: f32 = if i == 0 { 0.0 } else { border }
+            let size = if i == 0 { border } else { long - border }
+            let value = values[i]
+            pile(mut v, "zone${i}", spec.vertical, ui.Box { w: .Hug, h: .Hug, pad: if spec.vertical { ui.Insets { top: long - start - size } } else { ui.Insets { left: start } } }) { mut v =>
+                v.stack("t", if spec.vertical { ui.Box { w: .Fixed(16.0), h: .Fixed(size) } } else { ui.Box { w: .Fixed(size), h: .Fixed(16.0) } }) { mut v =>
+                    v.describe_label(if n == 1 { label.clone() } else if i == 0 { "${label}, from" } else { "${label}, to" })
+                    v.describe_range(value, low, high, true, true)
+                    if spec.disabled { v.describe(ui.DISABLED, "") } else {
+                        v.on_drag { ev =>
+                            if ev.kind is .Cancel { return .None }
+                            // The thumb's part of the track is as it was when the drag began.
+                            let at = if spec.vertical { (ev.rect.y + ev.rect.h - ev.y + start) / long } else { (ev.x - ev.rect.x + start) / long }
+                            let to = std.f32.clamp(ui.kit.slider_from_ratio(at, range), low, high)
+                            if to == value { .None } else { .Some(send(i, to)) }
+                        }
+                        let steps: [(ui.KeyIn, i64); 6] = [(.Right, 1), (.Up, 1), (.Left, -1), (.Down, -1), (.PageUp, 10), (.PageDown, -10)]
+                        for (key, by) in steps {
+                            v.on_key(key, ui.Mods {}, send(i, std.f32.clamp(ui.kit.slider_step_by(value, by, range), low, high)))
+                            if by == 1 || by == -1 { v.on_key(key, ui.Mods { shift: true }, send(i, std.f32.clamp(ui.kit.slider_step_by(value, by * 10, range), low, high))) }
+                        }
+                        v.on_key(.Home, ui.Mods {}, send(i, low))
+                        v.on_key(.End, ui.Mods {}, send(i, high))
+                    }
+                }
+            }
+            let lit = findhound.look.glide(mut v, "lit${i}", !spec.disabled && (v.hover_within(id) || k.dragged == id || k.focused(id)), 150.0, .Standard)
+            let at = way * ui.kit.slider_ratio(value, range)
+            pile(mut v, "way${i}", spec.vertical, ui.Box { w: .Hug, h: .Hug, pad: if spec.vertical { ui.Insets { top: way - at } } else { ui.Insets { left: at } } }) { mut v =>
+                v.decorative()
+                let thumb = shadow(if spec.disabled { .None } else { .Sm }, ui.Style { bg: .Some(findhound.look.rgb(0xffffffu32)), border_w: 1.0, border: .Some(t.fade(t.primary, dim)), radius: 8.0 })
+                v.stack("thumb", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), style: v.style(thumb) }) { mut v =>
+                    if lit > 0.01 { findhound.look.outline(mut v, "ring", ui.Size { w: 16.0, h: 16.0 }, 8.0, 0.0, 4.0 * lit, t.fade(t.ring, 0.5)) }
+                }
+            }
+        }
+    }
+}
+/// A round-ended bar, filled from one part of its length to another.
+fn bar<Msg>(mut v: ui.View<Msg>, key: str, long: f32, thick: f32, back: ui.Color, ink: ui.Color, from: f32, to: f32, vertical: bool) {
+    let track = v.style(ui.Style { bg: .Some(back), radius: thick / 2.0, clip_children: true })
+    let fill = v.style(ui.Style { bg: .Some(ink) })
+    let size = long * (to - from)
+    v.row(key, ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.decorative()
+        v.stack("track", if vertical { ui.Box { w: .Fixed(thick), h: .Fixed(long), style: track } } else { ui.Box { w: .Fixed(long), h: .Fixed(thick), style: track } }) { mut v =>
+            v.col("way", ui.Box { w: .Fill, h: .Fill, pad: if vertical { ui.Insets { top: long * (1.0 - to) } } else { ui.Insets { left: long * from } } }) { mut v =>
+                v.rect("fill", if vertical { ui.Box { w: .Fill, h: .Fixed(size), style: fill } } else { ui.Box { w: .Fixed(size), h: .Fill, style: fill } })
+            }
+        }
+    }
+}
+/// How much is done, from 0 to 100. The bar moves to a new value.
+pub fn progress<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, label: str, value: f32, length: f32) {
+    let at = std.f32.clamp(findhound.look.move_to(mut v, "${key}.at", value, 150.0, .Standard) / 100.0, 0.0, 1.0)
+    v.stack(key, ui.Box { w: .Fixed(length), h: .Fixed(8.0) }) { mut v =>
+        v.describe_label(label)
+        v.describe_range(value, 0.0, 100.0)
+        bar(mut v, "bar", length, 8.0, t.fade(t.primary, 0.2), t.primary, 0.0, at, false)
+    }
+}

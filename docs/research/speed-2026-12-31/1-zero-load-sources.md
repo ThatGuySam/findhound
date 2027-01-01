@@ -90,4 +90,4 @@ Q1 file layout, Q2 fault cost and cache, Q3 alternatives, Q4 safety, Q5 consiste
 | 82 | code | read | [rust std unix fs (master, not pinned)](https://github.com/rust-lang/rust/blob/master/library/std/src/sys/fs/unix.rs) | Q4 | sync_all and sync_data use F_FULLFSYNC on Apple |
 | 83 | code | read | [tgrep reader.rs](https://github.com/microsoft/tgrep/blob/c29abaed8b4db560db7642f06156e996034defff/tgrep-core/src/reader.rs) | Q1,Q4 | Maps two files, but decodes all file names at open |
 
-Recall's own files, read but not counted: src/store.rs, src/main.rs, src/palette.rs, src/live.rs, src/missing.rs, store.py (schema and change).
+Findhound's own files, read but not counted: src/store.rs, src/main.rs, src/palette.rs, src/live.rs, src/missing.rs, store.py (schema and change).

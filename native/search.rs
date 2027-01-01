@@ -3,6 +3,8 @@ use std::{
     process::{Child, ChildStdout, Command, Stdio},
     time::{Duration, Instant},
 };
+#[path = "list.rs"]
+pub mod list;
 /// A press this soon after the list changes was aimed at what was there before.
 /// Nobody can see a new row, move to it and press in this time.
 const LATE: Duration = Duration::from_millis(200);
@@ -22,8 +24,11 @@ pub struct Item {
     pub names: Vec<String>,
     /// Why nothing can open this conversation. Empty when it can be opened.
     pub missing: String,
+    /// The details, taken apart.
+    pub info: list::Info,
     key: String,
 }
+#[derive(Clone, Default)]
 pub struct Setting {
     pub kind: String,
     pub id: String,
@@ -65,6 +70,8 @@ struct Shown {
     top: usize,
     hits: Vec<Item>,
     loading: Option<Loading>,
+    layout: list::Layout,
+    offset: f32,
 }
 /// What a press was aimed at.
 #[derive(Debug, PartialEq)]
@@ -101,6 +108,12 @@ pub struct Search {
     pub setting: usize,
     /// Highlight the current settings row once arrow keys are in use.
     pub keys: bool,
+    /// Where the rows and headings are, for a client that scrolls the whole list. It
+    /// keeps offset, the distance scrolled, up to date.
+    pub layout: list::Layout,
+    pub offset: f32,
+    /// Where in the list area the mouse button went down, from its top.
+    pressed_y: Option<f32>,
 }
 /// Behind matched words. The usual text colour stays readable on it, selected or not.
 pub const MARK: u32 = 0x7a5600;
@@ -140,13 +153,17 @@ impl Drop for Search {
         let _ = self.process.wait();
     }
 }
+#[allow(dead_code)]
 impl Search {
     pub fn load() -> Self {
         // The packaged app has the finder beside it. Development builds use the checkout.
         let beside = std::env::current_exe().map(|p| p.with_file_name("finder"));
         let path = beside.ok().filter(|p| p.is_file()).unwrap_or_else(|| {
-            std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
-                .join("Library/Application Support/Recall/target/release/finder")
+            let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+            let new = home.join("findhound/target/release/finder");
+            // Where the checkout was before the new name.
+            let old = home.join("Library/Application Support/Recall/target/release/finder");
+            if old.is_file() && !new.is_file() { old } else { new }
         });
         let mut process = Command::new(path)
             .args(["palette", "--retry"])
@@ -173,13 +190,16 @@ impl Search {
             settings: None,
             setting: 0,
             keys: false,
+            layout: Default::default(),
+            offset: 0.,
+            pressed_y: None,
         };
         // Start in a given state, for offscreen renders. See demo/record.py.
-        s.filter(&std::env::var("RECALL_QUERY").unwrap_or_default());
-        if std::env::var("RECALL_VIEW").as_deref() == Ok("settings") {
+        s.filter(&std::env::var("FINDHOUND_QUERY").unwrap_or_default());
+        if std::env::var("FINDHOUND_VIEW").as_deref() == Ok("settings") {
             s.open_settings();
         }
-        for key in std::env::var("RECALL_KEYS")
+        for key in std::env::var("FINDHOUND_KEYS")
             .unwrap_or_default()
             .split_whitespace()
         {
@@ -202,6 +222,8 @@ impl Search {
             top,
             hits: std::mem::take(&mut self.hits),
             loading: self.loading,
+            layout: std::mem::take(&mut self.layout),
+            offset: self.offset,
         };
         // Before the first reply there was no list.
         if old.number > 0 {
@@ -229,6 +251,8 @@ impl Search {
             top: 0,
             hits: vec![],
             loading: self.loading,
+            layout: self.layout.clone(),
+            offset: self.offset,
         };
         let query = self.query.clone();
         self.ask(&query);
@@ -243,6 +267,15 @@ impl Search {
         }
     }
     fn ask(&mut self, q: &str) {
+        self.read_results(q);
+        self.offset = 0.;
+        self.layout = if self.loading.is_some() {
+            list::Layout::rows(PLACEHOLDERS + 1)
+        } else {
+            list::Layout::new(self.hits.iter().map(|h| &h.info), q.trim().is_empty())
+        };
+    }
+    fn read_results(&mut self, q: &str) {
         self.query = q.into();
         self.pos = 0;
         self.hits.clear();
@@ -296,6 +329,7 @@ impl Search {
                 icons: drawn,
                 names,
                 missing: v[8].into(),
+                info: list::Info::new(v[1], !v[8].is_empty()),
                 key: v[5].into(),
             });
         }
@@ -303,7 +337,10 @@ impl Search {
     }
     pub fn can_complete(&self) -> bool {
         self.loading.is_none()
-            && self.hits.get(self.pos).and_then(|item| item.actions.first())
+            && self
+                .hits
+                .get(self.pos)
+                .and_then(|item| item.actions.first())
                 .is_some_and(|a| a == "Complete")
     }
 
@@ -320,12 +357,44 @@ impl Search {
             .min(self.hits.len().saturating_sub(8));
         start..(start + 8).min(self.hits.len())
     }
-    fn ask_settings(&mut self, line: &str) {
+    /// Move by this many rows and stop at the ends, as the page keys do.
+    pub fn page(&mut self, d: isize) {
+        let last = self.hits.len().saturating_sub(1);
+        self.pos = self.pos.saturating_add_signed(d).min(last);
+    }
+    /// The look to draw, Swift or shadcn. Ask before the first window. See docs/looks.md.
+    pub fn kit(&mut self) -> String {
+        self.exchange("kit").trim().into()
+    }
+    /// Earlier searches, newest first: the name to show and the search itself.
+    pub fn recents(&mut self) -> Vec<(String, String)> {
+        let text = self.exchange("recents");
+        let rows = text.lines().filter_map(|l| l.split_once('\t'));
+        rows.map(|(name, q)| (name.into(), q.into())).collect()
+    }
+    /// The number of results in words, for the bar at the bottom.
+    pub fn count(&self) -> String {
+        if self.loading.is_some() || self.failed || self.hits.is_empty() {
+            return String::new();
+        }
+        let completes = |h: &&Item| h.actions.first().is_some_and(|a| a == "Complete");
+        match self.hits.len() - self.hits.iter().take_while(completes).count() {
+            80.. if self.query.is_empty() => "Newest 80".into(),
+            80.. => "Best 80".into(),
+            1 => "1 result".into(),
+            n => format!("{n} results"),
+        }
+    }
+    /// Send a line and wait for its reply. Empty when the finder is gone.
+    fn exchange(&mut self, line: &str) -> String {
         let mut data = vec![];
         let ok = writeln!(self.process.stdin.as_mut().unwrap(), "\t{line}").is_ok()
             && self.reply.read_until(0, &mut data).is_ok()
             && data.pop() == Some(0);
-        let text = String::from_utf8_lossy(if ok { &data } else { &[] });
+        String::from_utf8_lossy(if ok { &data } else { &[] }).into_owned()
+    }
+    fn ask_settings(&mut self, line: &str) {
+        let text = self.exchange(line);
         let rows = text.lines().filter_map(|line| {
             let v: Vec<_> = line.split('\t').map(String::from).collect();
             let options: Vec<_> = v
@@ -436,19 +505,13 @@ impl Search {
     }
     /// Ask the palette for a search, then run it.
     fn search_reply(&mut self, line: &str) {
-        let mut data = vec![];
-        if writeln!(self.process.stdin.as_mut().unwrap(), "\t{line}").is_ok()
-            && self.reply.read_until(0, &mut data).is_ok()
-            && data.pop() == Some(0)
-        {
-            let q = String::from_utf8_lossy(&data);
-            if !q.trim().is_empty() {
-                self.filter(q.trim())
-            }
+        let q = self.exchange(line);
+        if !q.trim().is_empty() {
+            self.filter(q.trim())
         }
     }
     pub fn probe() -> bool {
-        if std::env::var_os("RECALL_PROBE").is_none() {
+        if std::env::var_os("FINDHOUND_PROBE").is_none() {
             return false;
         }
         let mut s = Self::load();
@@ -476,6 +539,19 @@ impl Search {
             self.released = now;
         }
     }
+    /// The mouse button went down in a list that scrolls, this far below its top edge.
+    pub fn press_at(&mut self, y: f32) {
+        self.press_changed(true);
+        self.pressed_y = Some(y);
+    }
+    /// Run an action of a row in the list that was current when a menu opened.
+    pub fn open(&mut self, number: usize, row: usize, action: usize) {
+        self.run(number, row, action)
+    }
+    /// Which list is on screen. It goes up with every reply.
+    pub fn number(&self) -> usize {
+        self.number
+    }
     /// Return runs the first action of the picked row, or another one. It always means
     /// the latest search, so it waits if the results are not there yet.
     pub fn enter(&mut self, action: usize) {
@@ -494,7 +570,8 @@ impl Search {
         let pressed = self.pressed.take().filter(|_| !stale);
         let at = pressed.unwrap_or_else(Instant::now);
         self.held = false;
-        match self.aim(at, row, button) {
+        let y = self.pressed_y.take().filter(|_| pressed.is_some());
+        match self.aim(at, y, row, button) {
             Aim::Open {
                 number,
                 row,
@@ -511,16 +588,13 @@ impl Search {
     pub fn click_this_device(&mut self) {
         self.click(PLACEHOLDERS, None)
     }
-    fn aim(&self, at: Instant, row: usize, button: Option<usize>) -> Aim {
+    fn aim(&self, at: Instant, y: Option<f32>, row: usize, button: Option<usize>) -> Aim {
+        // A list that scrolls knows where every row was.
+        if let Some(y) = y {
+            return self.aim_at(at, y, row, button);
+        }
         let slot = row - self.visible().start.min(row);
-        let settled = |since: Instant| at.saturating_duration_since(since) >= LATE;
-        // The latest list that had been there long enough, or else the oldest one.
-        let past = if settled(self.since) {
-            None
-        } else {
-            let found = self.past.iter().rev().find(|s| settled(s.since));
-            found.or(self.past.first())
-        };
+        let past = self.seen(at);
         let (number, top, hits, loading) = match past {
             Some(s) => (s.number, s.top, &s.hits, s.loading),
             None => (self.number, self.visible().start, &self.hits, self.loading),
@@ -548,6 +622,47 @@ impl Search {
             action,
         }
     }
+    /// The list that a press at this time was for, if it is no longer on screen.
+    fn seen(&self, at: Instant) -> Option<&Shown> {
+        let settled = |since: Instant| at.saturating_duration_since(since) >= LATE;
+        if settled(self.since) {
+            return None;
+        }
+        // The latest list that had been there long enough, or else the oldest one.
+        let found = self.past.iter().rev().find(|s| settled(s.since));
+        found.or(self.past.first())
+    }
+    fn aim_at(&self, at: Instant, y: f32, row: usize, button: Option<usize>) -> Aim {
+        let shown = self.hits.get(row);
+        let (number, row, hits, loading) = match self.seen(at) {
+            Some(s) => match s.layout.row_at(y + s.offset) {
+                Some(row) => (s.number, row, &s.hits, s.loading),
+                None => return Aim::Nothing,
+            },
+            None => (self.number, row, &self.hits, self.loading),
+        };
+        if let Some(loading) = loading {
+            let button = row == PLACEHOLDERS && loading.others;
+            return if button {
+                Aim::ThisDevice
+            } else {
+                Aim::Nothing
+            };
+        }
+        let Some(item) = hits.get(row) else {
+            return Aim::Nothing;
+        };
+        // Buttons line up on the right, so count from there.
+        let action = button.map_or(0, |b| {
+            let count = shown.map_or(b + 1, |s| s.actions.len());
+            (item.actions.len() + b).saturating_sub(count)
+        });
+        Aim::Open {
+            number,
+            row,
+            action,
+        }
+    }
     fn run(&mut self, number: usize, row: usize, action: usize) {
         let past = self.past.iter().find(|s| s.number == number);
         let hits = past.map_or(&self.hits, |s| &s.hits);
@@ -558,7 +673,11 @@ impl Search {
             0
         };
         // Show all lists what belongs to a project, section or device.
-        if item.actions.get(action).is_some_and(|a| a == "Show all" || a == "Complete") {
+        if item
+            .actions
+            .get(action)
+            .is_some_and(|a| a == "Show all" || a == "Complete")
+        {
             return self.search_reply(&format!("show:{number}/{row}"));
         }
         let stdin = self.process.stdin.as_mut().unwrap();
@@ -579,6 +698,7 @@ fn check() {
     }
     assert!(!s.failed);
     assert!(!s.hits.is_empty());
+    assert!(["Swift", "shadcn"].contains(&s.kit().as_str()));
     s.shift(-1);
     assert_eq!(s.pos + 1, s.hits.len());
     s.filter("zzzzzzabsent8438581");
@@ -587,8 +707,8 @@ fn check() {
 #[test]
 fn settings() {
     // Demo mode answers from fixed sample rows and saves nothing.
-    if std::env::var("RECALL_DEMO").as_deref() != Ok("1")
-        || std::env::var_os("RECALL_SLOW").is_some()
+    if std::env::var("FINDHOUND_DEMO").as_deref() != Ok("1")
+        || std::env::var_os("FINDHOUND_SLOW").is_some()
     {
         return;
     }
@@ -624,8 +744,8 @@ fn settings() {
 }
 #[test]
 fn late_clicks() {
-    if std::env::var("RECALL_DEMO").as_deref() != Ok("1")
-        || std::env::var_os("RECALL_SLOW").is_some()
+    if std::env::var("FINDHOUND_DEMO").as_deref() != Ok("1")
+        || std::env::var_os("FINDHOUND_SLOW").is_some()
     {
         return;
     }
@@ -639,26 +759,33 @@ fn late_clicks() {
     let first = s.number;
     let start = s.since;
     // Nothing came before the first list.
-    assert_eq!(s.aim(start, 1, None), open(first, 1, 0));
+    assert_eq!(s.aim(start, None, 1, None), open(first, 1, 0));
     std::thread::sleep(LATE);
     s.filter("conference");
     let (now, second) = (s.since, s.number);
     assert_eq!(second, first + 1);
     // Just after the change, the press was aimed at the first list. Later it was not.
-    assert_eq!(s.aim(now + ms(50), 1, None), open(first, 1, 0));
-    assert_eq!(s.aim(now + ms(250), 1, None), open(second, 1, 0));
+    assert_eq!(s.aim(now + ms(50), None, 1, None), open(first, 1, 0));
+    assert_eq!(s.aim(now + ms(250), None, 1, None), open(second, 1, 0));
     // The same button from the right, or the row itself where there was no button.
     let (old, new) = (s.past.last().unwrap().hits.clone(), s.hits.clone());
     for (row, item) in new.iter().enumerate() {
         for button in 0..item.actions.len() {
             let right = item.actions.len() - button;
             let was = old[row].actions.len().saturating_sub(right);
-            assert_eq!(s.aim(now, row, Some(button)), open(first, row, was));
+            assert_eq!(s.aim(now, None, row, Some(button)), open(first, row, was));
         }
     }
+    // In a list that scrolls, the place of the press decides, headings included.
+    let old = s.past.last().unwrap().layout.clone();
+    assert!(old.grouped() && !s.layout.grouped());
+    let y = list::INSET + list::HEADER + 1.;
+    assert_eq!(s.aim(now, Some(y), 0, None), open(first, 0, 0));
+    assert_eq!(s.aim(now, Some(list::INSET + 1.), 0, None), Aim::Nothing);
+    assert_eq!(s.aim(now + ms(250), Some(y), 0, None), open(second, 0, 0));
     // Typing fast does not bring back a list that nobody had time to see.
     s.filter("conf");
-    assert_eq!(s.aim(s.since + ms(20), 0, None), open(first, 0, 0));
+    assert_eq!(s.aim(s.since + ms(20), None, 0, None), open(first, 0, 0));
     // Placeholders open nothing, and their button keeps working for a moment.
     std::thread::sleep(LATE);
     s.past.push(Shown {
@@ -667,15 +794,17 @@ fn late_clicks() {
         top: 0,
         hits: vec![],
         loading: Some(Loading { others: true }),
+        layout: list::Layout::rows(PLACEHOLDERS + 1),
+        offset: 0.,
     });
     s.since = Instant::now();
-    assert_eq!(s.aim(s.since, 0, None), Aim::Nothing);
-    assert_eq!(s.aim(s.since, PLACEHOLDERS, Some(0)), Aim::ThisDevice);
+    assert_eq!(s.aim(s.since, None, 0, None), Aim::Nothing);
+    assert_eq!(s.aim(s.since, None, PLACEHOLDERS, Some(0)), Aim::ThisDevice);
 }
 #[test]
 fn waiting_for_other_computers() {
-    // Run with RECALL_DEMO=1 RECALL_SLOW=400, which loads the sample data in two steps.
-    if std::env::var_os("RECALL_SLOW").is_none() {
+    // Run with FINDHOUND_DEMO=1 FINDHOUND_SLOW=400, which loads the sample data in two steps.
+    if std::env::var_os("FINDHOUND_SLOW").is_none() {
         return;
     }
     let mut s = Search::load();

@@ -42,7 +42,7 @@ impl Open {
     pub fn refresh(&self, wait: bool) {
         // Sample data and result comparisons leave out what is really open.
         let off = |key: &str, value: &str| env::var(key).as_deref() == Ok(value);
-        if !cfg!(target_os = "macos") || off("RECALL_LIVE", "0") || off("RECALL_DEMO", "1") {
+        if !cfg!(target_os = "macos") || off("FINDHOUND_LIVE", "0") || off("FINDHOUND_DEMO", "1") {
             return;
         }
         let mut state = self.0 .0.lock().unwrap();
@@ -89,7 +89,7 @@ impl Open {
             }
             // The first one wins when a conversation is open in two places.
             if let Entry::Vacant(slot) = targets.entry((source, uid)) {
-                slot.insert(get("open"));
+                slot.insert((get("open"), item["said"].as_i64().unwrap_or(0)));
                 let mut doc = item.clone();
                 doc["key"] = json!(format!("open:{source}:{uid}"));
                 tabs.add(doc);
@@ -129,11 +129,19 @@ impl Open {
         if query.trim().is_empty() {
             // Before typing, show what is open first.
             for hit in &mut hits {
-                hit.0 = if hit.3["source"] == super::missing::NOTICE {
-                    2 // Something Findhound needs from the person.
-                } else {
-                    let id = (get(&hit.3, "source"), get(&hit.3, "uid"));
-                    usize::from(targets.contains_key(&(id.0.as_str(), id.1.as_str())))
+                if hit.3["source"] == super::missing::NOTICE {
+                    hit.0 = 2; // Something Findhound needs from the person.
+                    continue;
+                }
+                let id = (get(&hit.3, "source"), get(&hit.3, "uid"));
+                let open = targets.get(&(id.0.as_str(), id.1.as_str()));
+                hit.0 = usize::from(open.is_some());
+                // The chat its user wrote in last comes first. A tab that shows no chat
+                // has no such time.
+                hit.1 = match open {
+                    Some(_) if id.0 == "Rex" => 0,
+                    Some((_, said)) => hit.1.max(*said),
+                    None => hit.1,
                 };
             }
         }
@@ -142,8 +150,9 @@ impl Open {
         hits.into_iter()
             .map(|(_, _, _, mut doc)| {
                 let id = (get(&doc, "source"), get(&doc, "uid"));
-                if let Some(target) = targets.get(&(id.0.as_str(), id.1.as_str())) {
+                if let Some((target, said)) = targets.get(&(id.0.as_str(), id.1.as_str())) {
                     doc["open"] = json!(target);
+                    doc["updated"] = json!(doc["updated"].as_i64().unwrap_or(0).max(*said));
                 }
                 doc
             })
@@ -181,5 +190,15 @@ fn open_items_merge_with_conversations() {
     assert_eq!(ids("tab name"), ["a"]);
     assert_eq!(ids("garden"), ["b"]);
     assert_eq!(ids("").last().unwrap(), "b"); // The newest record, but not open.
+    let open = Open::fixed(vec![
+        json!({"source":"Rex","uid":"w","title":"Server","open":"rex:2","text":"","updated":99}),
+        json!({"source":"Codex","uid":"a","title":"Tab","open":"rex:1","text":"","updated":99}),
+        json!({"source":"Codex","uid":"b","title":"Tab","open":"rex:3","text":"","updated":99,"said":4}),
+        json!({"source":"Codex","uid":"new","title":"New","open":"rex:4","text":"","said":7,"updated":1}),
+    ]);
+    // By when the user last wrote, as far as anyone knows. Opening a tab is not writing.
+    let order: Vec<_> = open.search(&index, "", 8);
+    let order: Vec<_> = order.iter().map(|d| d["uid"].as_str().unwrap()).collect();
+    assert_eq!(order, ["b", "new", "a", "w"]);
     assert_eq!(ids("").len(), 4);
 }

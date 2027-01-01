@@ -70,24 +70,24 @@ Two optional commands do send data, and only after you approve the content:
 [assisted import](docs/reference.md#one-off-assisted-import) and
 [cloud vectors](docs/reference.md#search-by-meaning).
 
-## Try it in your terminal
+## Install
 
-This is the quickest way in, and it doesn't need Xcode. A one-line Homebrew
-install is on its way. Until then, build the command yourself, which takes a few
-minutes. With [Homebrew](https://brew.sh) installed:
+You need [Homebrew](https://brew.sh) and a Mac with Apple silicon and macOS 15 or
+later. This installs the app and the `findhound` command together:
 
 ```sh
-brew install rust python
-git clone https://github.com/ThatGuySam/findhound ~/findhound
-cd ~/findhound
-cargo build --locked --release
-mkdir -p ~/.local/bin
-ln -s ~/findhound/target/release/finder ~/.local/bin/findhound
-export PATH="$HOME/.local/bin:$PATH"
+brew install thatguysam/tap/findhound
+findhound app
 ```
 
-Add the last line to `~/.zshrc` to keep the command in new terminals, and keep the
-`~/findhound` folder, because the command uses it. Then try it:
+`findhound app` puts Findhound in your Applications folder and opens it. The app
+reads your conversations the first time it opens. The first time you use Terminal,
+macOS asks to let Findhound control your terminal app. Findhound isn't signed by
+Apple yet, and macOS may ask again after an upgrade.
+
+On an Intel or older Mac, [build the command yourself](#build-it-yourself).
+
+## Use it in your terminal
 
 ```sh
 findhound refresh
@@ -128,63 +128,24 @@ instructions.
 
 What an agent reads this way goes to the company behind that agent.
 
-### Remove the command
-
-Run `findhound config background stop` and `findhound store`, which shows the
-folder that holds the index. Then delete that folder, `~/findhound` and
-`~/.local/bin/findhound`.
-
-## Install the Mac app
-
-The app isn't ready to download yet, so you build it yourself. You need Xcode,
-[Rust](https://rustup.rs) 1.100 or later and Python 3.12 or later from
-[Homebrew](https://brew.sh). The apps look for Findhound in this folder,
-which still has the app's first name, so clone it there.
-
-```sh
-git clone https://github.com/ThatGuySam/findhound "$HOME/Library/Application Support/Recall"
-cd "$HOME/Library/Application Support/Recall"
-cargo build --locked --release
-./refresh
-```
-
-`./refresh` builds the index, the same one the `findhound` command uses.
-
-Then build the app. This compiles its interface library, so the first time is
-slow.
-
-```sh
-cd native
-./build-macos.sh Rune
-./install Rune
-```
-
-Open **Findhound Rune** from the Applications folder in your home folder. The first
-time you use Terminal, macOS asks to let Findhound control your terminal app.
-
-Rune is the one to start with. GPUI and Blood are the same app built with two
-other interface libraries, for comparison. Use their names in place of Rune to
-try them.
-
-### Command line from this copy
-
-If you don't have the `findhound` command yet, link the one you just built:
-
-```sh
-mkdir -p ~/.local/bin
-ln -s "$HOME/Library/Application Support/Recall/target/release/finder" ~/.local/bin/findhound
-```
-
-Make sure `~/.local/bin` is on your PATH.
-
-### Stay up to date
+## Stay up to date
 
 Findhound adds new conversations by itself while an app is open, a few seconds
 after it starts and then every 15 minutes. Settings can turn that off for each
-AI app. Run `findhound refresh` to update files, projects and sites too. To update Findhound
-itself, run `git pull` in its folder and repeat the build steps.
+AI app. Run `findhound refresh` to update files, projects and sites too.
 
-### ChatGPT and Claude history
+To update Findhound itself:
+
+```sh
+brew upgrade findhound
+findhound app
+findhound refresh
+```
+
+`findhound app` replaces the copy in Applications and opens it. The refresh keeps searches
+fast.
+
+## ChatGPT and Claude history
 
 These come from the data exports that both services offer. Download one, then
 add it:
@@ -194,14 +155,52 @@ findhound config add chatgpt personal ~/Downloads/chatgpt.zip
 findhound config add claude personal ~/Downloads/claude/conversations.json
 ```
 
-### Remove the app
+## Remove it
+
+Quit the app and run `findhound store`, which shows the folder that holds the index.
+Then run:
 
 ```sh
 findhound config background stop
-rm -r "$HOME/Library/Application Support/Recall" "$HOME/Applications/Findhound Rune.app" ~/.local/bin/findhound
+brew uninstall findhound
 ```
 
-This also deletes the index. Your conversations stay in their own apps.
+Move Findhound from Applications to the Trash, and delete the index folder. Your
+conversations stay in their own apps.
+
+## Build it yourself
+
+The command needs Rust 1.100 or later and Python 3.12 or later:
+
+```sh
+brew install rust python
+git clone https://github.com/ThatGuySam/findhound ~/findhound
+cd ~/findhound
+cargo build --locked --release
+mkdir -p ~/.local/bin
+ln -s ~/findhound/target/release/finder ~/.local/bin/findhound
+export PATH="$HOME/.local/bin:$PATH"
+findhound refresh
+```
+
+Add the `export` line to `~/.zshrc` to keep the command in new terminals, and keep
+the `~/findhound` folder, because the command and the app use it. To update, run
+`git pull` there and build again.
+
+The app also needs Xcode. Its first build is slow:
+
+```sh
+cd ~/findhound/native
+./build-macos.sh Swift
+./install Swift
+```
+
+Open **Findhound Swift** from the Applications folder in your home folder.
+Rune, GPUI and Blood are the same app built with three other interface libraries.
+Use their names in place of Swift to try them.
+
+To remove this version, run `findhound config background stop`, then delete the
+index folder, `~/findhound`, `~/.local/bin/findhound` and the app.
 
 ## Try it without your own data
 

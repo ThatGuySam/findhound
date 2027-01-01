@@ -6,11 +6,11 @@ import SwiftUI
 struct SearchField: NSViewRepresentable {
     @Binding var text: String
     let model: Model
+    @Environment(\.look) private var look
 
     func makeNSView(context: Context) -> NSTextField {
         let field = Field()
-        field.placeholderString = "Search conversations, projects and files"
-        field.font = .systemFont(ofSize: 18, weight: .regular)
+        dress(field)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -26,7 +26,18 @@ struct SearchField: NSViewRepresentable {
         return field
     }
 
+    private func dress(_ field: NSTextField) {
+        let font = NSFont.systemFont(ofSize: look.shad ? 16 : 18, weight: .regular)
+        if field.font == font && field.placeholderAttributedString != nil { return }
+        let hint = look.shad ? NSColor(Shad.onMuted) : .placeholderTextColor
+        field.font = font
+        field.textColor = look.shad ? NSColor(Shad.foreground) : .labelColor
+        field.placeholderAttributedString = NSAttributedString(
+            string: "Search conversations, projects and files", attributes: [.font: font, .foregroundColor: hint])
+    }
+
     func updateNSView(_ field: NSTextField, context: Context) {
+        dress(field)
         guard field.stringValue != text else { return }
         field.stringValue = text
         field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
@@ -62,6 +73,11 @@ struct SearchField: NSViewRepresentable {
             MainActor.assumeIsolated { handle(key) }
         }
 
+        @MainActor private var atEnd: Bool {
+            guard let editor = Field.current?.currentEditor() else { return false }
+            return editor.selectedRange == NSRange(location: (editor.string as NSString).length, length: 0)
+        }
+
         @MainActor private func handle(_ key: Selector) -> Bool {
             let model = parent.model
             switch key {
@@ -73,10 +89,12 @@ struct SearchField: NSViewRepresentable {
             case #selector(NSResponder.moveToEndOfDocument(_:)): model.page(1000)
             case #selector(NSResponder.insertTab(_:)) where model.canComplete: model.enter(0)
             case #selector(NSResponder.insertNewline(_:)): model.enter(0)
+            // At the end of the words there is nothing to move over.
+            case #selector(NSResponder.moveRight(_:)) where atEnd && model.preview == nil: model.showPicked()
             // Option-Return.
             case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): model.enter(1)
             case #selector(NSResponder.cancelOperation(_:)):
-                if model.query.isEmpty { NSApp.hide(nil) } else { model.query = "" }
+                if model.preview != nil { model.closePreview() } else if model.query.isEmpty { NSApp.hide(nil) } else { model.query = "" }
             default: return false
             }
             return true

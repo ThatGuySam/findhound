@@ -1,0 +1,220 @@
+/// What an agent shows of its work: blocks of code, and a trace of its steps.
+namespace findhound.shadcn
+
+// Code block
+
+@derive(Copy, Eq, Show)
+pub enum LineKind { Plain, Lit, Added, Removed }
+pub struct CodeLine { text: str, kind: LineKind = .Plain }
+/// One line for each of the text.
+pub fn code_lines(text: str) -> Vec<CodeLine> {
+    let out: Vec<CodeLine> = []
+    for line in std.text.split(text, "\n") { out.push(CodeLine { text: line.clone() }) }
+    out
+}
+/// Lines of a diff, which start with +, - or a space.
+pub fn diff_lines(text: str) -> Vec<CodeLine> {
+    let out: Vec<CodeLine> = []
+    for line in std.text.split(text, "\n") {
+        let kind: LineKind = if line.starts_with("+") { .Added } else if line.starts_with("-") { .Removed } else { .Plain }
+        out.push(CodeLine { text: if line.is_empty() { "" } else { line[1..line.len()].clone() }, kind })
+    }
+    out
+}
+pub struct CodeSpec {
+    /// Without a title, the buttons lie over the code and show under the pointer.
+    title: str = ""
+    icon: Option<findhound.lucide.Icon> = .None
+    width: f32
+    /// Scrolls when the code is higher than this. 0 is as high as it gets.
+    most: f32 = 0.0
+    small: bool = false
+    destructive: bool = false
+    /// Long lines continue on the next one instead of scrolling.
+    wrap: bool = false
+    /// Numbers the lines, from this one.
+    first: Option<u64> = .None
+    /// There is a row of `foot` below the code.
+    footer: bool = false
+}
+@derive(Copy, Eq, Show)
+pub enum CodeMsg { Scroll(ScrollState), Copy, Copied(u64) }
+/// `copied` shows a check in place of the copy icon for 2 seconds. `copies` tells a later click from an earlier one.
+@derive(Copy)
+pub struct CodeState { scroll: ScrollState = ScrollState {}, copied: bool = false, copies: u64 = 0 }
+pub fn CodeState.on(mut s: CodeState, mut k: findhound.look.Kit, lines: [CodeLine], msg: CodeMsg, mut cmds: ui.Cmds<CodeMsg>) {
+    match msg {
+        .Scroll(to) => { s.scroll = to }
+        .Copy => {
+            let all = ""
+            for i in 0..lines.len { all = if i == 0 { lines[i].text.clone() } else { "${all}\n${lines[i].text}" } }
+            k.clip = .Copy(all)
+            s.copied = true
+            s.copies += 1
+            cmds.after(std.time.seconds(2), .Copied(s.copies))
+        }
+        .Copied(of) => { if of == s.copies { s.copied = false } }
+    }
+}
+fn ScrollState.after(s: ScrollState, spec: ScrollSpec, msg: ScrollMsg) -> ScrollState {
+    let to = s
+    to.on(spec, msg)
+    to
+}
+/// A row of code on screen: its line, the bytes of it, and whether it is the line's first.
+@derive(Copy)
+struct CodeRow { line: u64, from: u64, to: u64, first: bool }
+/// `actions` draws buttons before the copy button, `foot` a row below the code.
+pub fn code_block<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, lines: [CodeLine], spec: CodeSpec, s: CodeState, send: |CodeMsg| -> Msg, actions: |mut ui.View<Msg>, Theme| -> (), foot: |mut ui.View<Msg>, Theme| -> ()) {
+    let id = v.scope_id().child(key)
+    let on = if spec.destructive { t } else { t.inside() }
+    let (size, high, side): (f32, f32, f32) = if spec.small { (12.0, 19.5, 12.0) } else { (14.0, 22.75, 16.0) }
+    let face = ui.Font { line_height: high, ..ui.Font.sized(size, ui.FACE_MONO) }
+    let titled = !spec.title.is_empty()
+    // The border is part of the box, as in CSS.
+    let width = spec.width - 2.0
+    let gutter: f32 = if spec.first is .Some(_) { 36.0 } else { 0.0 }
+    let room = width - 2.0 * side - gutter
+    let rows: Vec<CodeRow> = []
+    let widest: f32 = 0.0
+    for i in 0..lines.len {
+        if spec.wrap {
+            let first = true
+            for r in text_lines(mut v, lines[i].text, face, room) { rows.push(CodeRow { line: i, from: r.from, to: r.to, first }); first = false }
+        } else {
+            widest = std.f32.max(widest, v.measure_text(lines[i].text, face))
+            rows.push(CodeRow { line: i, from: 0, to: lines[i].text.len, first: true })
+        }
+    }
+    let above: f32 = if !titled { side } else if spec.small { 6.0 } else { 8.0 }
+    let below: f32 = if spec.footer { 8.0 } else { side }
+    let content = ui.Size { w: std.f32.max(width, widest + gutter + 2.0 * side), h: rows.len().to_f32() * high + above + below }
+    let view = ScrollSpec { size: ui.Size { w: width, h: if spec.most > 0.0 { std.f32.min(spec.most, content.h) } else { content.h } }, content, ring: false }
+    let edge = if spec.destructive { t.fade(t.destructive, if t.dark { 0.4 } else { 0.3 }) } else { t.input }
+    let ink = if spec.destructive { t.destructive } else { t.foreground }
+    v.stack(key, ui.Box { w: .Fixed(spec.width), h: .Hug, style: v.style(ui.Style { bg: .Some(on.background), border_w: 1.0, border: .Some(edge), radius: LG }) }) { mut v =>
+        // The code gets the focus, but the ring goes around all of the block.
+        if k.focused(id.child("parts").child("code")) && k.within(id) is .Some(a) { ring(mut v, k, t, k.focus, LG, false, false, .Some(a.size)) }
+        v.col("parts", ui.Box { w: .Fixed(spec.width), pad: ui.Insets.all(1.0) }) { mut v =>
+            if titled { code_title(mut v, spec, side, width, ink) }
+            scroll_area(mut v, k, on, "code", if titled { spec.title } else { "Code" }, view, s.scroll, { m => send(.Scroll(s.scroll.after(view, m))) }) { mut v =>
+                v.col("lines", ui.Box { pad: ui.Insets { top: above } }) { mut v => for i in 0..rows.len() { code_row(mut v, on, i, lines[rows[i].line], rows[i], spec, face, side, ink) } }
+            }
+            if spec.footer { v.row("foot", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: side, right: side, bottom: side } }) { mut v => foot(mut v, on) } }
+        }
+        let show = if titled { 1.0 } else { findhound.look.glide(mut v, "actions.show", v.hover_within(id) || k.within(id) is .Some(_), 150.0, .Standard) }
+        if show > 0.01 {
+            let gap: f32 = if titled { side - 6.0 } else if spec.small { 8.0 } else { 12.0 }
+            v.row("over", ui.Box { justify: .End, gap: 4.0, pad: ui.Insets { top: if titled { side - 4.0 } else { gap } + 1.0, right: gap + 1.0 }, style: v.style(ui.Style { opacity: show }) }) { mut v =>
+                actions(mut v, on)
+                copy_button(mut v, k, on, s.copied, !titled, send(.Copy))
+            }
+        }
+    }
+}
+fn code_title<Msg>(mut v: ui.View<Msg>, spec: CodeSpec, side: f32, width: f32, ink: ui.Color) {
+    let (size, icon): (f32, f32) = if spec.small { (12.0, 14.0) } else { (14.0, 16.0) }
+    let face = font(size, ui.FACE_MEDIUM)
+    let used = if spec.icon is .Some(_) { icon + 6.0 } else { 0.0 }
+    // Room for three buttons at the end.
+    let shown = findhound.look.cut(mut v, spec.title, face, width - 2.0 * side - used - 84.0)
+    v.row("title", ui.Box { h: .Hug, gap: 6.0, align: .Center, pad: ui.Insets { left: side, top: side, right: side } }) { mut v =>
+        if spec.icon is .Some(what) { findhound.look.lucide(mut v, "icon", what, icon, ink) }
+        findhound.look.words(mut v, "text", shown, face, ink)
+    }
+}
+fn code_row<Msg>(mut v: ui.View<Msg>, t: Theme, i: u64, line: CodeLine, r: CodeRow, spec: CodeSpec, face: ui.Font, side: f32, ink: ui.Color) {
+    let (fill, mark): (Option<ui.Color>, str) = match line.kind {
+        .Plain => (.None, "")
+        .Lit => (.Some(t.accent), "")
+        .Added => (.Some(t.accent), "+")
+        .Removed => (.Some(t.fade(t.destructive, 0.1)), "−")
+    }
+    let quiet = t.muted_foreground
+    v.stack_ix(i, ui.Box { h: .Fixed(face.line_height), style: v.style(ui.Style { bg: fill }) }) { mut v =>
+        if r.first && !mark.is_empty() {
+            v.row("mark", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 4.0 } }) { mut v => findhound.look.words(mut v, "text", mark, face, if line.kind == .Removed { t.destructive } else { quiet }) }
+        }
+        v.row("parts", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets { left: side } }) { mut v =>
+            if spec.first is .Some(first) {
+                v.row("number", ui.Box { w: .Fixed(24.0), justify: .End }) { mut v => if r.first { findhound.look.words(mut v, "text", "${first + r.line}", face, quiet) } }
+            }
+            clipped(mut v, "text", line.text[r.from..r.to], face, ink)
+        }
+    }
+}
+fn copy_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, copied: bool, floats: bool, move msg: Msg) {
+    let look = if floats { ui.Style { bg: .Some(t.background), radius: MD } } else { ui.Style {} }
+    v.stack("copy", ui.Box { w: .Fixed(24.0), h: .Fixed(24.0), style: v.style(look) }) { mut v =>
+        if floats { findhound.look.outline(mut v, "edge", ui.Size { w: 24.0, h: 24.0 }, MD, 0.0, 1.0, t.fade(t.foreground, 0.1)) }
+        button(mut v, k, t, "button", if copied { "Copied" } else { "Copy" }, ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(if copied { .Check } else { .Copy }) }, move msg)
+    }
+}
+
+// Trace
+
+@derive(Copy, Eq, Show)
+pub enum TraceStatus { Done, Running, Failed, Waiting }
+pub struct TraceSpec {
+    status: TraceStatus = .Done
+    /// A running step without an icon of its own shows a spinner.
+    icon: Option<findhound.lucide.Icon> = .None
+    /// Quieter words after the title, such as how long it took.
+    detail: str = ""
+    /// An icon after the title, such as for a link.
+    after: Option<findhound.lucide.Icon> = .None
+    /// A title that is wider than this ends in ….
+    room: f32 = 360.0
+}
+/// Steps below each other.
+@inline
+pub fn trace<Msg>(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { gap: 8.0 }) { mut v => body(mut v) }
+}
+/// One step. With `msg` it is a link.
+pub fn trace_line<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, title: str, spec: TraceSpec, move msg: Option<Msg>) {
+    step_line(mut v, k, t, key, title, spec, .None, move msg)
+}
+/// A step that opens. `send` gets an id, and whoever handles it has to call `k.watch` with that
+/// before it opens or closes the step.
+@inline
+pub fn trace_fold<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, title: str, spec: TraceSpec, open: bool, send: |ui.Id| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+    let id = v.scope_id().child(key).child("content")
+    v.col(key, ui.Box {}) { mut v =>
+        step_line(mut v, k, t, "line", title, spec, .Some(open), .Some(send(id.child("body"))))
+        collapsible(mut v, k, "content", open) { mut v =>
+            v.row("inner", ui.Box { pad: ui.Insets { left: 7.0, top: 8.0, bottom: 4.0 } }) { mut v =>
+                v.stack("line", ui.Box { h: .Hug }) { mut v =>
+                    v.rect("edge", ui.Box { w: .Fixed(1.0), h: .Fill, style: v.style(ui.Style { bg: .Some(t.border) }) })
+                    v.col("parts", ui.Box { gap: 8.0, pad: ui.Insets { left: 17.0, right: 4.0 } }) { mut v => body(mut v) }
+                }
+            }
+        }
+    }
+}
+/// Plain words in an open step.
+pub fn trace_text<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) { para(mut v, key, text, 14.0, ui.FACE_REGULAR, 22.75, t.muted_foreground) }
+fn step_line<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, title: str, spec: TraceSpec, open: Option<bool>, move msg: Option<Msg>) {
+    let id = v.scope_id().child(key)
+    let hot = if msg is .Some(_) { hover(mut v, id, key) } else { 0.0 }
+    let turn = findhound.look.glide(mut v, "${key}.turn", open == .Some(true), 150.0, .Standard)
+    let rest = if spec.status == .Waiting { t.fade(t.muted_foreground, 0.6) } else { t.muted_foreground }
+    let ink = if spec.status == .Failed { t.destructive } else { findhound.look.mix(rest, t.foreground, hot) }
+    v.stack(key, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        if msg is .Some(m) { v.on_click(move m); v.describe_label(title) }
+        if open is .Some(is) { v.describe(if is { ui.EXPANDED } else { 0u8 }, "") }
+        ring(mut v, k, t, id, MD)
+        v.row("parts", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            if spec.icon is .Some(icon) { findhound.look.lucide(mut v, "icon", icon, 16.0, ink) } else if spec.status == .Running { spinner(mut v, k, "icon", 16.0, ink) }
+            // What follows the title is only 4 away from it.
+            v.row("title", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                let face = font(14.0, ui.FACE_REGULAR)
+                let shown = findhound.look.cut(mut v, title, face, spec.room)
+                if spec.status == .Running { shimmer(mut v, k, Theme { foreground: ink, ..t }, shown, face) } else { findhound.look.words(mut v, "text", shown, face, ink) }
+                if !spec.detail.is_empty() { v.row("detail", ui.Box { w: .Hug, pad: ui.Insets { left: 4.0 } }) { mut v => findhound.look.words(mut v, "text", spec.detail, face, t.fade(t.muted_foreground, 0.7)) } }
+                if spec.after is .Some(icon) { findhound.look.lucide(mut v, "after", icon, 16.0, ink) }
+                if open is .Some(_) { findhound.look.lucide(mut v, "chevron", .ChevronRight, 16.0, ink, 90.0 * turn) }
+            }
+        }
+    }
+}

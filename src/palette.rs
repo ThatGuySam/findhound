@@ -50,6 +50,8 @@ fn loading(others: bool) -> String {
 
 /// Where the Claude app shows one of its Claude Code sessions. See native/live.py.
 const CLAUDE: &str = "claude://claude.ai/epitaxy/";
+/// Makes the Claude app take over a session that it does not list, then shows it.
+const ADOPT: &str = "claude://resume?session=";
 
 /// The second line of a result: where it is from, how old it is and its tags.
 pub(super) fn detail(doc: &Value) -> String {
@@ -67,14 +69,6 @@ pub(super) fn detail(doc: &Value) -> String {
         _ => "".into(),
     };
     let source = clean(get("source"));
-    if doc["rule"].is_string() {
-        return format!(
-            "{} · {} · {}",
-            source,
-            clean(get("host")),
-            clean(get("date"))
-        );
-    }
     let mut detail = match source.as_str() {
         "Projects" | "Sections" | "Sites" | "Devices" => source.trim_end_matches('s').to_owned(),
         _ => source,
@@ -94,6 +88,7 @@ pub(super) fn detail(doc: &Value) -> String {
     for part in [
         missing::label(doc).into(),
         date,
+        clean(get("rule")),
         clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
     ] {
         if !part.is_empty() {
@@ -104,18 +99,35 @@ pub(super) fn detail(doc: &Value) -> String {
     detail
 }
 
-fn row(doc: &Value, query: &str) -> String {
-    let get = |k: &str| doc[k].as_str().unwrap_or("");
-    // Byte ranges of the matched words. They follow the icons, where older clients skip them.
-    let (mut display, mut marks) = (String::new(), vec![]);
-    for (part, matched) in preview::line(doc, query) {
-        let start = display.len();
-        display.push_str(&part);
+/// Text and the byte ranges of its matched words, such as 3-7 12-15.
+fn marked(pieces: preview::Pieces) -> (String, String) {
+    let (mut text, mut marks) = (String::new(), vec![]);
+    for (part, matched) in pieces {
+        let start = text.len();
+        text.push_str(&part);
         if matched {
-            marks.push(format!("{start}-{}", display.len()));
+            marks.push(format!("{start}-{}", text.len()));
         }
     }
-    let marks = marks.join(" ");
+    (text, marks.join(" "))
+}
+
+/// A row for clients that show the whole title and the matching words on lines of their
+/// own. Two columns follow the usual ones: those words and what matched in them.
+fn tall(doc: &Value, query: &str) -> String {
+    let (title, excerpt) = preview::both(doc, query);
+    let (excerpt, marks) = marked(excerpt);
+    let usual = columns(doc, marked(title));
+    format!("{}\t{excerpt}\t{marks}\n", usual.trim_end_matches('\n'))
+}
+
+fn row(doc: &Value, query: &str) -> String {
+    columns(doc, marked(preview::line(doc, query)))
+}
+
+/// The marks follow the icons, where older clients skip them.
+fn columns(doc: &Value, (display, marks): (String, String)) -> String {
+    let get = |k: &str| doc[k].as_str().unwrap_or("");
     let links = actions(doc);
     let label = |i: usize| links.get(i).map(|x| x.0).unwrap_or("");
     let icons: String = (0..4)
@@ -205,6 +217,7 @@ fn hint(doc: &Value, label: &str, value: &str) -> String {
     let source = doc["source"].as_str().unwrap_or("");
     let in_tab = doc["open"].as_str().is_some_and(|v| v.starts_with("rex:"));
     match label {
+        "App" if value.starts_with(ADOPT) => "Open in Claude (adds it to the app)".into(),
         "Go to" if value.starts_with(CLAUDE) => "Go to this session in Claude".into(),
         "Go to" => "Go to its open tab in Rex".into(),
         // Rex would only open the same session twice, so actions.py shows the tab.
@@ -255,8 +268,12 @@ pub(super) fn actions(doc: &Value) -> Vec<(&'static str, &str)> {
     if let Some(v) = get("Codex").filter(|s| s.starts_with("codex://threads/")) {
         links.push(("App", v))
     }
-    if let Some(v) = get("Claude app").filter(|s| s.starts_with(CLAUDE)) {
-        if doc["open"].as_str() != Some(v) {
+    let here = |s: &&str| s.starts_with(CLAUDE) || (s.starts_with(ADOPT) && doc["away"] != true);
+    if let Some(v) = get("Claude app").filter(here) {
+        if doc["open"]
+            .as_str()
+            .is_none_or(|open| !open.starts_with(CLAUDE))
+        {
             links.push(("App", v))
         }
     }
@@ -372,8 +389,8 @@ fn history() -> Vec<String> {
 
 /// The look all native apps share. native/settings.py lists and saves the choices.
 fn kit() -> &'static str {
-    let sample = std::env::var("RECALL_DEMO").as_deref() == Ok("1");
-    let chosen = std::env::var("RECALL_KIT").ok().or_else(|| {
+    let sample = std::env::var("FINDHOUND_DEMO").as_deref() == Ok("1");
+    let chosen = std::env::var("FINDHOUND_KIT").ok().or_else(|| {
         let saved = if sample { Value::Null } else { preferences() };
         saved["kit"].as_str().map(String::from)
     });
@@ -384,6 +401,50 @@ fn kit() -> &'static str {
     }
 }
 
+/// What an app needs to show a result before anyone opens it, as one line of JSON. The
+/// app passes it on to `finder preview`, which reads the conversation. That can take a
+/// second, and searches must not wait for it.
+fn preview(doc: &Value, query: &str) -> Value {
+    let about = tags::parse(query).0;
+    let words = about.to_lowercase();
+    let terms: Vec<_> = super::words(&words).take(16).collect();
+    let source = doc["source"].as_str().unwrap_or("");
+    let actions: Vec<_> = actions(doc)
+        .into_iter()
+        .map(|(label, value)| {
+            serde_json::json!({"label": label, "icon": icon(source, label, value), "hint": hint(doc, label, value)})
+        })
+        .collect();
+    serde_json::json!({"doc": doc, "about": about, "terms": terms, "actions": actions, "limits": limits(doc)})
+}
+
+/// Why a Claude Code chat can't be opened in the Claude app or on its website.
+fn limits(doc: &Value) -> Vec<&'static str> {
+    let mut out = vec![];
+    if doc["source"] == "Claude Code" && missing::reason(doc).is_empty() {
+        let has = |label: &str| actions(doc).iter().any(|a| a.0 == label);
+        if doc["away"] == true {
+            return vec!["This chat is on another computer."];
+        }
+        let in_app = doc["open"].as_str().is_some_and(|v| v.starts_with(CLAUDE));
+        if !has("App") && !in_app {
+            out.push("The Claude app has not been used on this computer.");
+        }
+        if actions(doc).iter().any(|a| a.1.starts_with(ADOPT)) {
+            // The app writes to the same transcript and does not check who else does.
+            out.push(if doc["open"].is_string() {
+                "The Claude app adds this chat to its list. Continue it in one place at a time."
+            } else {
+                "The Claude app adds this chat to its list. It does not make a copy."
+            });
+        }
+        if !has("Web") {
+            out.push("Not on claude.ai, because Remote Control was not on.");
+        }
+    }
+    out
+}
+
 /// A row without actions, in the format of row().
 const FIRST: &str = "Reading your conversations for the first time\t\
     Type again in a moment to search them\t\t\t\t\t\t,,,,\t\n";
@@ -392,12 +453,16 @@ const FIRST: &str = "Reading your conversations for the first time\t\
 /// conversations when it opens. Returns the scan.
 fn catch_up() -> io::Result<Option<std::process::Child>> {
     use std::process::{Command, Stdio};
-    let Some(resources) = store::packaged() else {
-        return Ok(None);
-    };
-    if std::env::var_os("RECALL_DEMO").is_some() {
+    if std::env::var_os("FINDHOUND_DEMO").is_some() {
         return Ok(None);
     }
+    let Some(resources) = store::packaged() else {
+        return if store::starting_over() {
+            read_again().map(Some)
+        } else {
+            Ok(None)
+        };
+    };
     // The reply to the app goes to standard output, so helpers must not write there.
     let quiet = |mut c: Command| {
         c.stdin(Stdio::null())
@@ -413,15 +478,23 @@ fn catch_up() -> io::Result<Option<std::process::Child>> {
     if let (Ok(mut child), false) = (quiet(draw), drawn) {
         let _ = child.wait();
     }
-    let mut scan = Command::new(std::env::current_exe()?);
-    scan.arg("refresh");
-    quiet(scan).map(Some)
+    read_again().map(Some)
+}
+
+fn read_again() -> io::Result<std::process::Child> {
+    use std::process::{Command, Stdio};
+    Command::new(std::env::current_exe()?)
+        .arg("refresh")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
 }
 
 /// Add new conversations while an app is open. The reload in store.rs picks them up.
 fn keep_current() {
     let set = |key: &str| std::env::var_os(key).is_some();
-    if set("RECALL_DEMO") || set("RECALL_PROBE") {
+    if set("FINDHOUND_DEMO") || set("FINDHOUND_PROBE") {
         return;
     }
     std::thread::spawn(|| {
@@ -452,9 +525,11 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let mut copies: Option<bool> = None;
     let mut blinked = false;
     // Clients that show placeholders say so. Others get their reply once it is complete.
-    let retries = std::env::args().any(|a| a == "--retry");
+    let asked = |flag: &str| std::env::args().any(|a| a == flag);
+    let retries = asked("--retry");
+    let print = if asked("--excerpts") { tall } else { row };
     // Tests and comparisons need the full results from the start.
-    let whole = ["RECALL_WAIT", "RECALL_PROBE", "RECALL_TEST"]
+    let whole = ["FINDHOUND_WAIT", "FINDHOUND_PROBE", "FINDHOUND_TEST"]
         .iter()
         .any(|key| std::env::var_os(key).is_some());
     if whole {
@@ -473,6 +548,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         if let Some(control) = query.strip_prefix('\t') {
             // Settings rows come from native/settings.py. An empty reply means it failed.
             if control == "settings" || control.starts_with("set\t") {
+                let aside = store::aside().exists();
                 let r = Command::new(store::python())
                     .arg("native/settings.py")
                     .args(control.split('\t').skip(1))
@@ -480,6 +556,19 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 if r.status.success() {
                     out.write_all(&r.stdout)?;
                 }
+                if !aside && store::aside().exists() {
+                    scan = Some(read_again()?);
+                    scanned = Instant::now();
+                    newest = None;
+                }
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            // Whether the scan that this process started still adds conversations.
+            if control == "reading" {
+                let going = matches!(scan.as_mut().map(|s| s.try_wait()), Some(Ok(None)));
+                writeln!(out, "{}", if going { "1" } else { "" })?;
                 out.write_all(&[0])?;
                 out.flush()?;
                 continue;
@@ -545,12 +634,22 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 out.flush()?;
                 continue;
             }
+            if let Some(i) = control.strip_prefix("preview:") {
+                if let Some((list, doc)) = seen(&sent, i) {
+                    writeln!(out, "{}", preview(doc, &list.query))?;
+                }
+                out.write_all(&[0])?;
+                out.flush()?;
+                continue;
+            }
+            // An action can name the line to open a file at, as in 3/0:2@120.
             let picked = control.split_once(':').and_then(|(row, action)| {
+                let (action, line) = action.split_once('@').unwrap_or((action, ""));
                 let (list, doc) = seen(&sent, row)?;
                 let (label, value) = *actions(doc).get(action.parse::<usize>().ok()?)?;
-                Some((list, doc, label, value))
+                Some((list, doc, label, value, line.parse::<u32>().unwrap_or(0)))
             });
-            if let Some((list, doc, label, value)) = picked {
+            if let Some((list, doc, label, value, line)) = picked {
                 let mut child = adapter
                     .arg("open")
                     .stdin(Stdio::piped())
@@ -558,7 +657,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                     .spawn()?;
                 let _ = serde_json::to_writer(
                     child.stdin.take().unwrap(),
-                    &serde_json::json!([doc["source"], label, value, list.query, doc["uid"]]),
+                    &serde_json::json!([doc["source"], label, value, list.query, doc["uid"], line]),
                 );
                 jobs.push(child);
             }
@@ -571,7 +670,13 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         let docs = loop {
             if let Some(filter) = super::review::filter(&query) {
                 match super::review::hits(filter) {
-                    Ok(reviews) => break reviews,
+                    Ok(mut reviews) => {
+                        live.wait(Ready::All, Duration::from_secs(5));
+                        if let Some(index) = live.ready(Ready::All) {
+                            super::review::name(&mut reviews, &index);
+                        }
+                        break reviews;
+                    }
                     Err(e) => {
                         eprintln!("{e}");
                         break vec![];
@@ -620,7 +725,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
         combined.extend(docs);
         let docs = combined;
         for m in &docs {
-            out.write_all(row(m, &query).as_bytes())?;
+            out.write_all(print(m, &query).as_bytes())?;
         }
         // The first scan can take a while, and an empty list would look broken.
         if live.ready(wanted).is_some_and(|index| index.is_empty()) {
@@ -629,7 +734,8 @@ pub(super) fn run(live: Live) -> io::Result<()> {
             }
             // The index follows the finished scan within about a second.
             if scan.is_some() && scanned.elapsed() < Duration::from_secs(2) {
-                out.write_all(FIRST.as_bytes())?;
+                let more = if asked("--excerpts") { "\t\t\n" } else { "\n" };
+                write!(out, "{}{more}", FIRST.trim_end_matches('\n'))?;
             }
         }
         number += 1;
@@ -776,6 +882,39 @@ fn recent_searches_show_names() {
     assert!(twins.iter().any(|(_, q)| *q == id(2) || *q == id(3)));
     // A name that would not find the conversation keeps searching by ID.
     assert_eq!(show(&[id(5)]), [pair("status:done calendar", &id(5))]);
+}
+
+#[test]
+fn a_preview_says_where_a_chat_can_not_open() {
+    let m = serde_json::json!({"source":"Claude Code","uid":"123456","title":"Plan","links":{"Claude app":"claude://resume?session=123456","File":"file:///x"}});
+    let shown = preview(&m, "Site project:a plan");
+    assert_eq!(shown["terms"], serde_json::json!(["site", "plan"]));
+    assert_eq!(shown["actions"][0]["icon"], "app-claude");
+    // What the Claude app does with it, and why the website is missing.
+    assert_eq!(shown["limits"].as_array().unwrap().len(), 2);
+    let m = serde_json::json!({"source":"Codex","uid":"123456","links":{}});
+    assert!(limits(&m).is_empty());
+}
+
+#[test]
+fn tall_rows_add_the_excerpt() {
+    let m = serde_json::json!({"source":"Codex","uid":"x","title":"Plan the spring conference","text":"Ask Anna first"});
+    let line = tall(&m, "anna");
+    let columns: Vec<_> = line.trim_end_matches('\n').split('\t').collect();
+    assert_eq!(columns[0], "Plan the spring conference");
+    assert_eq!(columns[9..], ["Ask Anna first", "4-8"]);
+    assert_eq!(columns.len(), row(&m, "anna").split('\t').count() + 2);
+    assert!(tall(&m, "").ends_with("\t\t\t\n"));
+}
+
+#[test]
+fn the_claude_app_can_take_over_a_session() {
+    let mut m = serde_json::json!({"source":"Claude Code","uid":"123456","links":{"Claude app":"claude://resume?session=123456"}});
+    assert_eq!(actions(&m)[0].0, "App");
+    assert!(row(&m, "").contains("Open in Claude (adds it to the app)"));
+    // The transcript is on another computer, where this link would not reach.
+    m["away"] = true.into();
+    assert_eq!(actions(&m)[0].0, "Terminal");
 }
 
 #[test]

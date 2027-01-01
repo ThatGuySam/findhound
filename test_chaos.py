@@ -50,7 +50,7 @@ class World:
         self.env = {
             "PATH": os.environ["PATH"],
             "HOME": str(home),
-            "RECALL_HOME": str(home / "recall"),
+            "FINDHOUND_HOME": str(home / "store"),
             "FINDER_ROOTS": "",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
@@ -117,7 +117,7 @@ class World:
         self.log = scan.stderr + saved.stderr + more.stderr
 
     def found(self):
-        with closing(sqlite3.connect(self.home / "recall/recall.sqlite")) as db:
+        with closing(sqlite3.connect(self.home / "store/findhound.sqlite")) as db:
             text = {
                 word
                 for (title, body) in db.execute("SELECT title,text FROM catalog")
@@ -136,7 +136,7 @@ class World:
         return {
             str(p.relative_to(self.home)): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in self.home.rglob("*")
-            if p.is_file() and "recall" not in p.relative_to(self.home).parts
+            if p.is_file() and "store" not in p.relative_to(self.home).parts
         }
 
 

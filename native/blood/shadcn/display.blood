@@ -1,0 +1,303 @@
+/// Small parts that show something: badges, key caps, separators and placeholders.
+namespace findhound.shadcn
+
+/// Text with lines as high as on the web. Blood puts most of the extra height above the text
+/// and the web puts half of it there, so half is added here as padding.
+pub fn lines<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, line: f32, face: u8, ink: ui.Color) {
+    // How high the system font is without extra height.
+    let extra = line - size * 1.193
+    let roomy = extra > 0.0
+    let pad = ui.Insets.xy(0.0, if roomy { extra / 2.0 } else { 0.0 })
+    v.text(key, text, v.style(ui.Style { font: ui.Font { line_height: line, trim_line_height: roomy, ..font(size, face) }, color: .Some(ink), pad }))
+}
+
+// Badge
+
+@derive(Copy)
+pub struct BadgeSpec {
+    variant: Variant = .Default
+    icon: Option<findhound.lucide.Icon> = .None
+    after: Option<findhound.lucide.Icon> = .None
+    /// Turns the icon.
+    spin: bool = false
+    /// A dot before the text, 6 wide.
+    dot: Option<ui.Color> = .None
+    /// A count: 20 high, at least as wide, with digits of one width.
+    number: bool = false
+    height: f32 = 22.0
+    invalid: bool = false
+    /// Replace the variant's colors.
+    fill: Option<ui.Color> = .None
+    ink: Option<ui.Color> = .None
+}
+pub fn badge<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, text: str, spec: BadgeSpec) {
+    let id = v.scope_id().child(key)
+    chip(mut v, k, t, id, key, text, spec, false)
+}
+/// A badge to click. It reacts to the pointer at once, without a transition.
+pub fn badge_link<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, text: str, spec: BadgeSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = v.hover_within(id)
+    chip(mut v, k, t, id, key, text, spec, hot)
+    v.on_click(move msg)
+    v.describe_label(text)
+}
+fn chip<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, id: ui.Id, key: str, text: str, spec: BadgeSpec, hot: bool) {
+    let white = findhound.look.rgb(0xffffffu32)
+    let (fill, ink): (Option<ui.Color>, ui.Color) = match spec.variant {
+        .Default => (.Some(if hot { t.fade(t.primary, 0.9) } else { t.primary }), t.primary_foreground)
+        .Secondary => (.Some(if hot { t.fade(t.accent, 0.9) } else { t.accent }), t.accent_foreground)
+        .Destructive => (.Some(if hot { t.fade(t.destructive, 0.9) } else if t.dark { t.fade(t.destructive, 0.6) } else { t.destructive }), white)
+        .Outline | .Ghost => if hot { (.Some(t.accent), t.accent_foreground) } else { (.None, t.foreground) }
+        .Link => (.None, t.primary)
+    }
+    fill = if spec.fill is .Some(_) { spec.fill } else { fill }
+    ink = spec.ink ?? ink
+    let focused = k.focused(id)
+    let style = v.style(ui.Style {
+        bg: fill, radius: 99.0, border_w: if spec.variant == .Outline || focused || spec.invalid { 1.0 } else { 0.0 }
+        border: .Some(if spec.invalid { t.destructive } else if focused { t.ring } else { t.border })
+    })
+    let face = if spec.number { ui.FACE_TABULAR_MONO } else { ui.FACE_MEDIUM }
+    let side: f32 = if spec.number { 5.0 } else { 9.0 }
+    let height: f32 = if spec.number { 20.0 } else { spec.height }
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed(height), min_w: height, style }) { mut v =>
+        ring(mut v, k, t, id, 99.0, spec.invalid || spec.variant == .Destructive)
+        v.row("face", ui.Box { w: .Hug, h: .Fill, min_w: height, gap: 4.0, align: .Center, justify: .Center, pad: ui.Insets.xy(side, 0.0) }) { mut v =>
+            if spec.dot is .Some(c) {
+                v.rect("dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: v.style(ui.Style { bg: .Some(c), radius: 3.0 }) })
+                v.decorative()
+            }
+            if spec.icon is .Some(icon) {
+                if spec.spin { spinner(mut v, k, "icon", 12.0, ink) } else { findhound.look.lucide(mut v, "icon", icon, 12.0, ink) }
+            }
+            findhound.look.words(mut v, "text", text, font(12.0, face), ink)
+            if spec.variant == .Link && hot { underline(mut v, v.measure_text(text, font(12.0, face)), 4.0, 8.0, ink) }
+            if spec.after is .Some(icon) { findhound.look.lucide(mut v, "after", icon, 12.0, ink) }
+        }
+    }
+}
+
+// Kbd
+
+@derive(Copy)
+pub struct KbdSpec {
+    /// Inside a tooltip, whose color `t` has to be on.
+    tip: bool = false
+    overlay: bool = false
+}
+/// A key as it is printed on the keyboard.
+pub fn kbd<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, spec: KbdSpec) {
+    // A tooltip has the colors of the other mode, so its text is the window's background.
+    let page = theme(t.dark).background
+    let fill = if spec.tip { t.fade(page, if t.dark { 0.1 } else { 0.2 }) } else { t.accent }
+    let style = v.style(ui.Style { bg: .Some(fill), radius: SM, overlay: spec.overlay, blocks_input: false })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), min_w: 20.0, align: .Center, justify: .Center, pad: ui.Insets.xy(4.0, 0.0), style }) { mut v =>
+        findhound.look.words(mut v, "key", text, font(12.0, ui.FACE_MEDIUM), if spec.tip { page } else { t.muted_foreground })
+    }
+}
+/// The keys of a shortcut, 4 apart. A "+" stands between keys without a cap.
+pub fn kbd_group<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, keys: [str], spec: KbdSpec) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), gap: 4.0, align: .Center }) { mut v =>
+        for i in 0..keys.len() {
+            if keys[i] == "+" { findhound.look.words(mut v, "k${i}", "+", font(14.0, ui.FACE_REGULAR), if spec.tip { theme(t.dark).background } else { t.muted_foreground }) }
+            else { kbd(mut v, t, "k${i}", keys[i], spec) }
+        }
+    }
+}
+
+// Separator
+
+/// A line across the whole width, or the whole height when `vertical`.
+pub fn separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, vertical: bool = false) {
+    let style = v.style(ui.Style { bg: .Some(t.border) })
+    v.rect(key, ui.Box { w: if vertical { .Fixed(1.0) } else { .Fill }, h: if vertical { .Fill } else { .Fixed(1.0) }, style })
+    v.decorative()
+}
+/// A line with words in its middle, as between two ways to sign in.
+pub fn separator_text<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) {
+    v.row(key, ui.Box { h: .Fixed(20.0), gap: 8.0, align: .Center }) { mut v =>
+        separator(mut v, t, "before")
+        findhound.look.words(mut v, "text", text, font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+        separator(mut v, t, "after")
+    }
+}
+
+// Skeleton
+
+/// A placeholder that pulses while something loads. All of them pulse together.
+pub fn skeleton<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, w: ui.Sizing, h: f32, radius: f32 = 8.0) {
+    let low = if k.still { 0.0 } else { findhound.look.wave(findhound.look.loop_at(mut v, "${key}.pulse", 2000.0)) }
+    v.rect(key, ui.Box { w, h: .Fixed(h), style: v.style(ui.Style { bg: .Some(t.fade(t.accent, 1.0 - 0.5 * low)), radius }) })
+    v.decorative()
+}
+
+// Avatar
+
+@derive(Copy, Eq, Show)
+pub enum AvatarSize { Sm, Default, Lg }
+@derive(Copy)
+pub struct AvatarSpec {
+    size: AvatarSize = .Default
+    /// Shown instead of the letters, once there is one.
+    image: ui.ImageId = ui.ImageId.none()
+    /// Round unless this is set.
+    radius: Option<f32> = .None
+    /// A small circle at the bottom right, in this color. Its icon doesn't fit the small size.
+    badge: Option<ui.Color> = .None
+    badge_icon: Option<findhound.lucide.Icon> = .None
+    /// A gap around it, in the color behind it, as in a group.
+    ring: bool = false
+}
+fn avatar_side(size: AvatarSize) -> f32 { match size { .Sm => 24.0, .Default => 32.0, .Lg => 40.0 } }
+/// A person's picture, or `letters` on a quiet background.
+pub fn avatar<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, name: str, letters: str, spec: AvatarSpec) {
+    avatar_shape(mut v, t, key, spec) { mut v, _side =>
+        findhound.look.words(mut v, "letters", letters, font(if spec.size == .Sm { 12.0 } else { 14.0 }, ui.FACE_REGULAR), t.muted_foreground)
+    }
+    v.describe_image(name)
+}
+@inline
+fn avatar_shape<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, spec: AvatarSpec, body: |mut ui.View<Msg>, f32| -> ()) {
+    let side = avatar_side(spec.size)
+    let radius = spec.radius ?? side / 2.0
+    let whole = ui.Size { w: side, h: side }
+    v.stack(key, ui.Box { w: .Fixed(side), h: .Fixed(side) }) { mut v =>
+        if spec.ring { findhound.look.outline(mut v, "gap", whole, radius, 0.0, 2.0, t.background) }
+        v.row("face", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(t.accent), radius, clip_children: true }) }) { mut v =>
+            if spec.image.is_none() { body(mut v, side) } else { v.image("image", whole, spec.image) }
+        }
+        if spec.badge is .Some(fill) {
+            let dot: f32 = match spec.size { .Sm => 8.0, .Default => 10.0, .Lg => 12.0 }
+            v.col("corner", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: side - dot, top: side - dot } }) { mut v =>
+                v.decorative()
+                v.stack("badge", ui.Box { w: .Fixed(dot), h: .Fixed(dot), style: v.style(ui.Style { bg: .Some(fill), radius: dot / 2.0 }) }) { mut v =>
+                    findhound.look.outline(mut v, "gap", ui.Size { w: dot, h: dot }, dot / 2.0, 0.0, 2.0, t.background)
+                    if spec.badge_icon is .Some(icon) && spec.size != .Sm {
+                        v.row("middle", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => findhound.look.lucide(mut v, "icon", icon, 8.0, t.primary_foreground) }
+                    }
+                }
+            }
+        }
+    }
+}
+pub struct Person { name: str, letters: str, image: ui.ImageId = ui.ImageId.none() }
+/// Avatars that overlap by 8. `more` comes last, such as "+3".
+pub fn avatar_group<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, people: [Person], more: str, size: AvatarSize = .Default) {
+    let step = avatar_side(size) - 8.0
+    let n = people.len()
+    v.stack(key, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        for i in 0..n {
+            v.row("p${i}", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: step * i.to_f32() } }) { mut v =>
+                avatar(mut v, t, "face", people[i].name, people[i].letters, AvatarSpec { size, image: people[i].image, ring: true })
+            }
+        }
+        if !more.is_empty() {
+            v.row("more", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: step * n.to_f32() } }) { mut v => avatar(mut v, t, "face", more, more, AvatarSpec { size, ring: true }) }
+        }
+    }
+}
+
+// Alert
+
+@derive(Copy)
+pub struct AlertSpec { destructive: bool = false, icon: Option<findhound.lucide.Icon> = .None }
+/// A message in the page. `text` can be empty and can have several lines. `action` draws what
+/// is at its right, such as a button.
+@inline
+pub fn alert<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, text: str, spec: AlertSpec, action: |mut ui.View<Msg>| -> ()) {
+    let here = t.on(t.card)
+    let ink = if spec.destructive { t.destructive } else { t.foreground }
+    let quiet = if spec.destructive { here.fade(t.destructive, 0.9) } else { t.muted_foreground }
+    // Its border is the one of the page, drawn over the card.
+    let style = v.style(ui.Style { bg: .Some(t.card), border_w: 1.0, border: .Some(here.border), radius: LG })
+    v.row(key, ui.Box { h: .Hug, gap: 12.0, pad: ui.Insets.xy(17.0, 13.0), style }) { mut v =>
+        if spec.icon is .Some(icon) {
+            v.col("sign", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { top: 2.0 } }) { mut v => findhound.look.lucide(mut v, "icon", icon, 16.0, ink) }
+        }
+        v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
+            lines(mut v, "title", title, 14.0, 20.0, ui.FACE_MEDIUM, ink)
+            if !text.is_empty() { lines(mut v, "detail", text, 14.0, 20.0, ui.FACE_REGULAR, quiet) }
+        }
+        action(mut v)
+    }
+    v.describe_live_polite()
+}
+
+// Typography
+
+/// The text styles of an article. Blood has no italics and no extra bold, so quotes stand
+/// upright and the largest heading is bold.
+@derive(Copy, Eq, Show)
+pub enum Prose { H1, H2, H3, H4, P, Lead, Large, Small, Muted }
+pub fn prose<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, kind: Prose, text: str) {
+    let (size, line, face, ink): (f32, f32, u8, ui.Color) = match kind {
+        .H1 => (36.0, 40.0, ui.FACE_BOLD, t.foreground)
+        .H2 => (30.0, 36.0, ui.FACE_SEMIBOLD, t.foreground)
+        .H3 => (24.0, 32.0, ui.FACE_SEMIBOLD, t.foreground)
+        .H4 => (20.0, 28.0, ui.FACE_SEMIBOLD, t.foreground)
+        .P => (16.0, 28.0, ui.FACE_REGULAR, t.foreground)
+        .Lead => (20.0, 28.0, ui.FACE_REGULAR, t.muted_foreground)
+        .Large => (18.0, 28.0, ui.FACE_SEMIBOLD, t.foreground)
+        .Small => (14.0, 14.0, ui.FACE_MEDIUM, t.foreground)
+        .Muted => (14.0, 20.0, ui.FACE_REGULAR, t.muted_foreground)
+    }
+    if kind == .H2 {
+        v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+            lines(mut v, "text", text, size, line, face, ink)
+            v.describe_heading()
+            separator(mut v, t, "line")
+        }
+        return
+    }
+    lines(mut v, key, text, size, line, face, ink)
+    if kind == .H1 || kind == .H3 || kind == .H4 { v.describe_heading() }
+}
+pub fn quote<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) {
+    // The line beside it is as high as the text, which only the text knows.
+    v.stack(key, ui.Box { h: .Hug }) { mut v =>
+        v.col("pad", ui.Box { pad: ui.Insets { left: 26.0 } }) { mut v => lines(mut v, "text", text, 16.0, 24.0, ui.FACE_REGULAR, t.foreground) }
+        v.rect("line", ui.Box { w: .Fixed(2.0), h: .Fill, style: v.style(ui.Style { bg: .Some(t.border) }) })
+        v.decorative()
+    }
+}
+pub fn bullets<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, items: [str]) {
+    v.col(key, ui.Box { gap: 8.0, pad: ui.Insets { left: 24.0 } }) { mut v =>
+        for i in 0..items.len() {
+            v.stack("i${i}", ui.Box { h: .Hug }) { mut v =>
+                v.canvas_static("dot", ui.Size { w: 0.0, h: 0.0 }) { mut c => c.line(ui.canvas.Pt.new(-13.0, 12.5), ui.canvas.Pt.new(-12.99, 12.5), ui.canvas.StrokeStyle { width: 5.0, ink: t.foreground, caps: 1u32 }) }
+                v.decorative()
+                lines(mut v, "text", items[i], 16.0, 24.0, ui.FACE_REGULAR, t.foreground)
+            }
+        }
+    }
+}
+/// Code inside a line of text.
+pub fn code<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) {
+    v.row(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets.xy(4.8, 3.2), style: v.style(ui.Style { bg: .Some(t.accent), radius: 4.0 }) }) { mut v =>
+        findhound.look.words(mut v, "text", text, font(14.0, ui.FACE_MONO), t.foreground)
+    }
+}
+/// A table as in an article, with lines between all cells. The first row is the head.
+pub fn prose_table<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, rows: [[str; 2]]) {
+    v.col(key, ui.Box { pad: ui.Insets.all(1.0), gap: 1.0, style: v.style(ui.Style { bg: .Some(t.border) }) }) { mut v =>
+        for r in 0..rows.len() {
+            v.row("r${r}", ui.Box { gap: 1.0 }) { mut v =>
+                for c in 0..2 {
+                    let fill = if r > 0 && r % 2 == 0 { t.accent } else { t.background }
+                    v.row("c${c}", ui.Box { h: .Fixed(40.0), align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: v.style(ui.Style { bg: .Some(fill) }) }) { mut v =>
+                        findhound.look.words(mut v, "text", rows[r][c], font(16.0, if r == 0 { ui.FACE_BOLD } else { ui.FACE_REGULAR }), t.foreground)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Aspect ratio
+
+/// A box that keeps its shape, such as 16.0 / 9.0. What is inside gets cut off at its corners.
+@inline
+pub fn aspect_ratio<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, width: f32, ratio: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(width / ratio), style: v.style(ui.Style { bg: .Some(t.accent), radius: LG, clip_children: true }) }) { mut v => body(mut v) }
+}

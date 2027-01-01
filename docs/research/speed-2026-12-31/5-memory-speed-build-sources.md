@@ -92,9 +92,9 @@ Q1 physical floor. Q2 best real indexers. Q3 lowercase, tokenise, cores. Q4 post
 | 84 | code | read | [SQLite vdbeapi.c](https://github.com/sqlite/sqlite/blob/59a3e7b62630/src/vdbeapi.c) | Q5 | Each column read takes the connection mutex and a bounds check |
 | 85 | code | read | [dumac main.rs](https://github.com/healeycodes/dumac/blob/1ffbe3c38d10/src/main.rs) | Q7 | getattrlistbulk with a 128 KB buffer, one folder per rayon task |
 | 86 | code | read | [ripgrep walk.rs](https://github.com/BurntSushi/ripgrep/blob/496a9db8afad/crates/ignore/src/walk.rs) | Q7 | Work-stealing, depth first, 12 threads at most |
-| 87 | code | read | [Recall main.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/main.rs) | Q4 | A String or HashMap probe per token, 8-byte positions, two forms of the text |
-| 88 | code | read | [Recall store.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/store.rs) | Q5 | Copies every column to a String, then into a JSON Value |
-| 89 | code | read | [Recall preview.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/preview.rs) | Q4 | tidy() walks every body one char at a time, for text that only shown rows need |
-| 90 | code | read | [Recall missing.rs](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/src/missing.rs) | Q5 | Checks a file for each eligible Codex thread and lists all Claude Code folders at every load |
-| 91 | code | read | [Recall store.py](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/store.py) | Q5 | The catalog view. Plan checked on an empty copy |
-| 92 | code | read | [Recall sources.py](https://github.com/ThatGuySam/sams-thread-search/blob/7010e61/sources.py) | Q7 | One Python thread, every transcript line scanned, two hashes possible per record |
+| 87 | code | read | [Findhound main.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/main.rs) | Q4 | A String or HashMap probe per token, 8-byte positions, two forms of the text |
+| 88 | code | read | [Findhound store.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/store.rs) | Q5 | Copies every column to a String, then into a JSON Value |
+| 89 | code | read | [Findhound preview.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/preview.rs) | Q4 | tidy() walks every body one char at a time, for text that only shown rows need |
+| 90 | code | read | [Findhound missing.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/missing.rs) | Q5 | Checks a file for each eligible Codex thread and lists all Claude Code folders at every load |
+| 91 | code | read | [Findhound store.py](https://github.com/ThatGuySam/findhound/blob/7010e61/store.py) | Q5 | The catalog view. Plan checked on an empty copy |
+| 92 | code | read | [Findhound sources.py](https://github.com/ThatGuySam/findhound/blob/7010e61/sources.py) | Q7 | One Python thread, every transcript line scanned, two hashes possible per record |

@@ -1,0 +1,187 @@
+/// Gallery page: cards, items, empty states and tables.
+namespace findhound.gallery.data
+
+@derive(Eq, Show)
+pub enum Msg { Press, Table(findhound.shadcn.TableMsg) }
+pub struct State { presses: u64 = 0, table: findhound.shadcn.TableState = findhound.shadcn.TableState {} }
+/// The page itself.
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    findhound.gallery.section(mut v, k, "Card", "Pressed ${s.presses} times") { mut v => cards(mut v, k, t) }
+    findhound.gallery.section(mut v, k, "Item", "Default, outline, muted, links and sizes") { mut v => items(mut v, k, t) }
+    findhound.gallery.section(mut v, k, "Item group, and items with a header and footer", "") { mut v => groups(mut v, k, t) }
+    findhound.gallery.section(mut v, k, "Empty", "Plain, outline and background") { mut v => empties(mut v, k, t) }
+    findhound.gallery.section(mut v, k, "Table", "The first row is selected") { mut v => table(mut v, t) }
+    findhound.gallery.section(mut v, k, "Data table", "Sort, filter, select, hide columns and turn pages") { mut v =>
+        v.col("table", ui.Box { w: .Fixed(700.0) }) { mut v =>
+            v.scope("data", |move m: findhound.shadcn.TableMsg| -> Msg { .Table(move m) }) { mut v => findhound.shadcn.data_table(mut v, k, t, payments(), s.table) }
+        }
+    }
+}
+fn table(mut v: ui.View<Msg>, t: findhound.shadcn.Theme) {
+    let rows: [[str; 4]; 5] = [
+        ["INV001", "Paid", "Credit card", "$250.00"]
+        ["INV002", "Pending", "PayPal", "$150.00"]
+        ["INV003", "Unpaid", "Bank transfer", "$350.00"]
+        ["INV004", "Paid", "Credit card", "$450.00"]
+        ["INV005", "Paid", "PayPal", "$550.00"]
+    ]
+    let first = findhound.shadcn.CellSpec { w: .Fixed(100.0), strong: true }
+    let right = findhound.shadcn.CellSpec { right: true }
+    v.col("table", ui.Box { w: .Fixed(560.0) }) { mut v =>
+        findhound.shadcn.table_head(mut v, t, "head") { mut v =>
+            findhound.shadcn.table_cell(mut v, t, "a", "Invoice", first)
+            findhound.shadcn.table_cell(mut v, t, "b", "Status", findhound.shadcn.CellSpec { strong: true })
+            findhound.shadcn.table_cell(mut v, t, "c", "Method", findhound.shadcn.CellSpec { strong: true })
+            findhound.shadcn.table_cell(mut v, t, "d", "Amount", findhound.shadcn.CellSpec { right: true, strong: true })
+        }
+        for i in 0..5 {
+            findhound.shadcn.table_row(mut v, t, rows[i][0], findhound.shadcn.RowSpec { selected: i == 0, last: i == 4 }) { mut v, move t =>
+                findhound.shadcn.table_cell(mut v, t, "a", rows[i][0], first)
+                findhound.shadcn.table_cell(mut v, t, "b", rows[i][1], findhound.shadcn.CellSpec {})
+                findhound.shadcn.table_cell(mut v, t, "c", rows[i][2], findhound.shadcn.CellSpec {})
+                findhound.shadcn.table_cell(mut v, t, "d", rows[i][3], right)
+            }
+        }
+        findhound.shadcn.table_footer(mut v, t, "footer") { mut v, move t =>
+            findhound.shadcn.table_cell(mut v, t, "total", "Total", findhound.shadcn.CellSpec { strong: true })
+            findhound.shadcn.table_cell(mut v, t, "sum", "$1,750.00", findhound.shadcn.CellSpec { right: true, strong: true })
+        }
+        findhound.shadcn.table_caption(mut v, t, "A list of recent invoices.")
+    }
+}
+/// Made-up payments.
+fn payments() -> findhound.shadcn.TableData {
+    let rows: [[str; 3]; 12] = [
+        ["Success", "ken99@example.com", "$316.00"], ["Success", "abe45@example.com", "$242.00"], ["Processing", "monserrat44@example.com", "$837.00"]
+        ["Success", "silas22@example.com", "$874.00"], ["Failed", "carmella@example.com", "$721.00"], ["Pending", "priya7@example.com", "$59.00"]
+        ["Success", "tomas@example.com", "$1,204.00"], ["Processing", "lena81@example.com", "$98.00"], ["Failed", "oduya@example.com", "$460.00"]
+        ["Success", "wren12@example.com", "$33.00"], ["Pending", "bashir@example.com", "$505.00"], ["Success", "yuki30@example.com", "$612.00"]
+    ]
+    let out: Vec<Vec<str>> = []
+    for row in rows { out.push([row[0].clone(), row[1].clone(), row[2].clone()]) }
+    findhound.shadcn.TableData {
+        columns: [
+            findhound.shadcn.TableColumn { title: "Status", w: .Fixed(140.0) }
+            findhound.shadcn.TableColumn { title: "Email", sorts: true }
+            findhound.shadcn.TableColumn { title: "Amount", w: .Fixed(140.0), sorts: true, number: true }
+        ]
+        rows: move out, filter: 1, hint: "Filter emails..."
+        actions: [
+            findhound.shadcn.menu_label("Actions")
+            findhound.shadcn.MenuItem { label: "Copy payment ID", id: 1 }
+            findhound.shadcn.menu_line()
+            findhound.shadcn.MenuItem { label: "View customer", id: 2 }
+            findhound.shadcn.MenuItem { label: "View payment details", id: 3 }
+        ]
+    }
+}
+fn cards(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme) {
+    findhound.shadcn.card(mut v, t, "plain", .Fixed(300.0)) { mut v, move t =>
+        findhound.shadcn.card_header(mut v, t, "Index", "Findhound reads new threads every few minutes.", false) { mut v =>
+            findhound.shadcn.button(mut v, k, t, "pause", "Pause", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press)
+        }
+        findhound.shadcn.card_content(mut v) { mut v => findhound.look.words(mut v, "count", "12,480 results from 4 apps", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground) }
+        findhound.shadcn.card_footer(mut v, t, false) { mut v =>
+            findhound.shadcn.button(mut v, k, t, "go", "Search now", findhound.shadcn.ButtonSpec { wide: true }, .Press)
+        }
+    }
+    findhound.shadcn.card(mut v, t, "lines", .Fixed(300.0)) { mut v, move t =>
+        findhound.shadcn.card_header(mut v, t, "With borders", "A line below the header and above the footer.", true) { mut _v => }
+        findhound.shadcn.card_content(mut v) { mut v => findhound.look.words(mut v, "text", "Content lies between the lines.", findhound.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground) }
+        findhound.shadcn.card_footer(mut v, t, true) { mut v =>
+            findhound.shadcn.button(mut v, k, t, "save", "Save", findhound.shadcn.ButtonSpec { size: .Sm }, .Press)
+            findhound.shadcn.button(mut v, k, t, "cancel", "Cancel", findhound.shadcn.ButtonSpec { variant: .Ghost, size: .Sm }, .Press)
+        }
+    }
+}
+fn open(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme) {
+    findhound.shadcn.button(mut v, k, t, "open", "Open", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press)
+}
+fn items(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme) {
+    v.col("kinds", ui.Box { w: .Fixed(390.0), gap: 12.0 }) { mut v =>
+        findhound.shadcn.item(mut v, k, t, "default", "", findhound.shadcn.ItemSpec {}, .None) { mut v, move t =>
+            findhound.shadcn.item_content(mut v, t, "Default", "No border and no background."); open(mut v, k, t)
+        }
+        findhound.shadcn.item(mut v, k, t, "outline", "", findhound.shadcn.ItemSpec { variant: .Outline }, .None) { mut v, move t =>
+            findhound.shadcn.item_icon(mut v, t, .TriangleAlert)
+            findhound.shadcn.item_content(mut v, t, "Security alert", "New sign-in from a device that was not seen before."); open(mut v, k, t)
+        }
+        findhound.shadcn.item(mut v, k, t, "muted", "", findhound.shadcn.ItemSpec { variant: .Muted }, .None) { mut v, move t =>
+            findhound.shadcn.item_content(mut v, t, "Muted", "Quieter, for less important things."); open(mut v, k, t)
+        }
+    }
+    v.col("links", ui.Box { w: .Fixed(340.0), gap: 12.0 }) { mut v =>
+        findhound.shadcn.item(mut v, k, t, "docs", "Read the guide", findhound.shadcn.ItemSpec {}, .Some(.Press)) { mut v, move t =>
+            findhound.shadcn.item_content(mut v, t, "Read the guide", "Lights up under the pointer.")
+            findhound.look.lucide(mut v, "go", .ChevronRight, 16.0, t.foreground)
+        }
+        findhound.shadcn.item(mut v, k, t, "hot", "Pointed at", findhound.shadcn.ItemSpec { variant: .Outline, hot: true }, .Some(.Press)) { mut v, move t =>
+            findhound.shadcn.item_content(mut v, t, "Pointed at", "Opens in the browser.")
+            findhound.look.lucide(mut v, "go", .ExternalLink, 16.0, t.foreground)
+        }
+        findhound.shadcn.item(mut v, k, t, "small", "Your profile is verified.", findhound.shadcn.ItemSpec { variant: .Outline, small: true }, .Some(.Press)) { mut v, move t =>
+            findhound.look.lucide(mut v, "badge", .BadgeCheck, 20.0, t.foreground)
+            findhound.shadcn.item_content(mut v, t, "Your profile is verified.", "")
+            findhound.look.lucide(mut v, "go", .ChevronRight, 16.0, t.foreground)
+        }
+    }
+}
+/// A made-up picture: two colors running into each other.
+fn picture(mut v: ui.View<Msg>, w: ui.Sizing, h: f32, from: u32, to: u32) {
+    let look = v.style(ui.Style { gradient: .Some(ui.Gradient { from: findhound.look.rgb(from), to: findhound.look.rgb(to), vertical: true }), radius: findhound.shadcn.SM })
+    v.rect("picture", ui.Box { w, h: .Fixed(h), style: look })
+    v.decorative()
+}
+fn groups(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme) {
+    let inks: [u32; 3] = [0x8ec5ffu32, 0xffb86au32, 0x7bf1a8u32]
+    let deep: [u32; 3] = [0x1447e6u32, 0xca3500u32, 0x008236u32]
+    v.col("group", ui.Box { w: .Fixed(300.0) }) { mut v =>
+        let names: [str; 3] = ["maple", "juniper", "willow"]
+        for i in 0..3 {
+            findhound.shadcn.item(mut v, k, t, names[i], "", findhound.shadcn.ItemSpec {}, .None) { mut v, move t =>
+                findhound.shadcn.item_media(mut v) { mut v => picture(mut v, .Fixed(40.0), 40.0, inks[i], deep[i]) }
+                findhound.shadcn.item_content(mut v, t, names[i], "${names[i]}@example.com")
+                findhound.shadcn.button(mut v, k, t, "add", "Add ${names[i]}", findhound.shadcn.ButtonSpec { variant: .Ghost, size: .Icon, icon: .Some(.Plus) }, .Press)
+            }
+            if i < 2 { findhound.shadcn.item_separator(mut v, t, "line${i}") }
+        }
+    }
+    for i in 0..2 {
+        findhound.shadcn.item(mut v, k, t, "tall${i}", "", findhound.shadcn.ItemSpec { variant: .Outline, tall: true, w: .Fixed(210.0) }, .None) { mut v, move t =>
+            picture(mut v, .Fill, 110.0, inks[i], deep[i])
+            findhound.shadcn.item_content(mut v, t, if i == 0 { "Everyday" } else { "Deep" }, "A header picture, words and a footer.")
+            v.row("footer", ui.Box { justify: .SpaceBetween, align: .Center }) { mut v =>
+                findhound.look.words(mut v, "left", "3 files", findhound.shadcn.font(12.0, ui.FACE_REGULAR), t.muted_foreground)
+                findhound.look.words(mut v, "right", "Today", findhound.shadcn.font(12.0, ui.FACE_REGULAR), t.muted_foreground)
+            }
+        }
+    }
+}
+fn empties(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme) {
+    let size = ui.Size { w: 255.0, h: 300.0 }
+    findhound.shadcn.empty(mut v, t, "plain", "No projects yet", "Create your first project to get started.", findhound.shadcn.EmptySpec { icon: .Some(.Folder), size, pad: 24.0 }) { mut v =>
+        findhound.shadcn.button(mut v, k, t, "new", "Create project", findhound.shadcn.ButtonSpec {}, .Press)
+        findhound.shadcn.button(mut v, k, t, "more", "Learn more", findhound.shadcn.ButtonSpec { variant: .Link, size: .Sm, after: .Some(.ArrowUpRight), ink: .Some(t.muted_foreground) }, .Press)
+    }
+    findhound.shadcn.empty(mut v, t, "outline", "No files", "Upload files to open them anywhere.", findhound.shadcn.EmptySpec { icon: .Some(.Upload), variant: .Outline, size, pad: 24.0 }) { mut v =>
+        findhound.shadcn.button(mut v, k, t, "upload", "Upload files", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, .Press)
+    }
+    findhound.shadcn.empty(mut v, t, "background", "No notifications", "You are all caught up. New ones appear here.", findhound.shadcn.EmptySpec { icon: .Some(.Bell), variant: .Background, size, pad: 24.0 }) { mut v =>
+        findhound.shadcn.button(mut v, k, t, "refresh", "Refresh", findhound.shadcn.ButtonSpec { variant: .Outline, size: .Sm, icon: .Some(.RefreshCw) }, .Press)
+    }
+}
+/// Panels that lie above the page.
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    v.scope("data", |move m: findhound.shadcn.TableMsg| -> Msg { .Table(move m) }) { mut v => findhound.shadcn.table_menus(mut v, k, findhound.shadcn.theme(k.dark), payments(), s.table) }
+}
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Press => { s.presses += 1 }
+        .Table(m) => {
+            let c = ui.Cmds.new<findhound.shadcn.TableMsg>()
+            let _ = s.table.on(payments(), mut k, move m, mut c)
+            findhound.look.relay(mut cmds, move c) { move m => .Table(move m) }
+        }
+    }
+}

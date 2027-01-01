@@ -1,0 +1,224 @@
+/// Dialogs, alert dialogs, sheets and drawers, which cover the whole window.
+namespace findhound.shadcn
+
+/// A popover, dialog, sheet or drawer that is open or closed, and the control it opened from.
+pub struct Panel { open: bool = false, from: ui.Id = ui.NO_KEY }
+/// Call from `on` when its control is pressed. Something without a control, such as a shortcut,
+/// passes `ui.NO_KEY`.
+pub fn Panel.toggle<Msg>(mut p: Panel, mut k: findhound.look.Kit, from: ui.Id, mut cmds: ui.Cmds<Msg>) {
+    if p.open { p.close(mut k, mut cmds); return }
+    k.watch(from)
+    k.measure(from.child("panel"))
+    k.enter(from)
+    p.open = true
+    p.from = from
+}
+pub fn Panel.close<Msg>(mut p: Panel, mut k: findhound.look.Kit, mut cmds: ui.Cmds<Msg>) {
+    p.open = false
+    k.give_back(p.from, mut cmds)
+}
+/// Darkens the window behind a panel. Blood keeps the pointer and Tab out of what it covers.
+/// Without `leave` a click on it does nothing.
+@inline
+fn cover<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, p: Panel, close: Msg, leave: bool, body: |mut ui.View<Msg>| -> ()) {
+    let shade = findhound.look.glide(mut v, "${key}.shade", p.open, 150.0, .Ease)
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: p.open }) }) { mut v =>
+        v.rect("behind", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(findhound.look.rgb(0u32).with_alpha(findhound.look.black(0.5 * shade))) }) })
+        if p.open && leave { v.on_click(close.clone()) }
+        v.decorative()
+        if p.open { v.key(.Escape, ui.Mods {}, close.clone()) }
+        body(mut v)
+    }
+}
+/// The small x in a corner.
+fn close_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, inset: f32, move msg: Msg) {
+    v.row("corner", ui.Box { w: .Fill, h: .Hug, justify: .End, pad: ui.Insets { top: inset, right: inset } }) { mut v =>
+        let id = v.scope_id().child("close")
+        let hot = hover(mut v, id, "close")
+        v.stack("close", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0) }) { mut v =>
+            v.on_click(move msg)
+            v.describe_label("Close")
+            if k.focused(id) { findhound.look.outline(mut v, "ring", ui.Size { w: 16.0, h: 16.0 }, XS, 2.0, 2.0, t.ring, true) }
+            findhound.look.lucide(mut v, "icon", .X, 16.0, t.fade(t.foreground, 0.7 + 0.3 * hot), 0.0, true)
+        }
+    }
+}
+
+// Dialog
+
+@derive(Copy)
+pub struct DialogSpec {
+    width: f32 = 512.0
+    pad: f32 = 24.0
+    gap: f32 = 16.0
+    /// The x in the corner.
+    x: bool = true
+}
+/// Draw it at the end of the window's root. Escape, the x and a click outside send `close`. `name`
+/// is what a screen reader calls it, mostly its title.
+pub fn dialog<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Panel, name: str, spec: DialogSpec, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let shown = findhound.look.glide(mut v, "${key}.open", p.open, 200.0, .Ease)
+    if !p.open && shown < 0.01 { return }
+    cover(mut v, key, p, close, true) { mut v =>
+        dialog_box(mut v, t, name, shown, spec.width) { mut v =>
+            v.col("content", ui.Box { gap: spec.gap, pad: ui.Insets.all(spec.pad + 1.0) }) { mut v => body(mut v) }
+            if spec.x { close_button(mut v, k, t, 17.0, close.clone()) }
+        }
+    }
+}
+/// A box in the middle of the window, which grows and fades in.
+@inline
+fn dialog_box<Msg>(mut v: ui.View<Msg>, t: Theme, name: str, shown: f32, widest: f32, body: |mut ui.View<Msg>| -> ()) {
+    let width = std.f32.min(widest, v.width() - 32.0)
+    v.col("middle", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        let look = v.style(shadow(.Lg, ui.Style {
+            overlay: true, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: LG
+            opacity: shown, group_opacity: shown < 1.0, scale: 0.95 + 0.05 * shown
+        }))
+        v.stack("panel", ui.Box { w: .Fixed(width), h: .Hug, style: look }) { mut v =>
+            v.describe_dialog()
+            v.describe_label(name)
+            body(mut v)
+        }
+    }
+}
+pub fn dialog_header<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str) {
+    v.col("header", ui.Box { gap: 8.0 }) { mut v =>
+        lines(mut v, "title", title, 18.0, 18.0, ui.FACE_SEMIBOLD, t.foreground)
+        if !description.is_empty() { lines(mut v, "description", description, 14.0, 20.0, ui.FACE_REGULAR, t.muted_foreground) }
+    }
+}
+/// Buttons at the right.
+pub fn dialog_footer<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.row("footer", ui.Box { gap: 8.0, justify: .End }) { mut v => body(mut v) }
+}
+
+// Alert dialog
+
+@derive(Copy)
+pub struct AlertDialogSpec {
+    small: bool = false
+    icon: Option<findhound.lucide.Icon> = .None
+    /// How the button that does it looks.
+    action: Variant = .Default
+}
+/// A question that has to be answered, so only its buttons and Escape close it.
+pub fn alert_dialog<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Panel, title: str, description: str, cancel: str, action: str, spec: AlertDialogSpec, move close: Msg, move act: Msg) {
+    let shown = findhound.look.glide(mut v, "${key}.open", p.open, 200.0, .Ease)
+    if !p.open && shown < 0.01 { return }
+    let no = close.clone()
+    cover(mut v, key, p, close, false) { mut v =>
+        dialog_box(mut v, t, title, shown, if spec.small { 320.0 } else { 512.0 }) { mut v => alert_content(mut v, k, t, title, description, cancel, action, spec, no.clone(), act.clone()) }
+    }
+}
+fn alert_content<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, title: str, description: str, cancel: str, action: str, spec: AlertDialogSpec, move close: Msg, move act: Msg) {
+    let small = spec.small
+    v.col("content", ui.Box { gap: 16.0, pad: ui.Insets.all(25.0) }) { mut v =>
+        if small {
+            v.col("header", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                if spec.icon is .Some(icon) {
+                    alert_media(mut v, t, icon)
+                    v.spacer("below", .Fixed(1.0), .Fixed(2.0))
+                }
+                alert_words(mut v, t, title, description, .Center)
+            }
+        } else {
+            v.row("header", ui.Box { gap: 24.0 }) { mut v =>
+                if spec.icon is .Some(icon) { alert_media(mut v, t, icon) }
+                v.col("words", ui.Box { gap: 6.0 }) { mut v => alert_words(mut v, t, title, description, .Left) }
+            }
+        }
+        v.row("footer", ui.Box { gap: 8.0, justify: .End }) { mut v =>
+            button(mut v, k, t, "cancel", cancel, ButtonSpec { variant: .Outline, wide: small }, move close)
+            button(mut v, k, t, "action", action, ButtonSpec { variant: spec.action, wide: small }, move act)
+        }
+    }
+}
+fn alert_media<Msg>(mut v: ui.View<Msg>, t: Theme, icon: findhound.lucide.Icon) {
+    v.row("media", ui.Box { w: .Fixed(64.0), h: .Fixed(64.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(t.accent), radius: MD }) }) { mut v =>
+        findhound.look.lucide(mut v, "icon", icon, 32.0, t.foreground, 0.0, true)
+    }
+}
+fn alert_words<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str, align: ui.TextAlign) {
+    v.text("title", title, v.style(ui.Style { font: font(18.0, ui.FACE_SEMIBOLD), color: .Some(t.foreground), text_align: .Some(align) }))
+    v.text("description", description, v.style(ui.Style { font: font(14.0, ui.FACE_REGULAR), color: .Some(t.muted_foreground), text_align: .Some(align) }))
+}
+
+// Sheet and drawer
+
+@derive(Copy)
+pub struct SheetSpec {
+    /// The edge it comes from: `.Above` is the top and `.Below` the bottom.
+    side: findhound.look.Side = .Right
+    /// How wide it is at the left or right. At the top or bottom it is as high as it needs to be.
+    width: f32 = 384.0
+    x: bool = true
+    /// Round inner corners, a handle at the bottom, and a quicker start.
+    drawer: bool = false
+}
+/// Draw it at the end of the window's root. Escape, the x and a click outside send `close`.
+pub fn sheet<Msg: std.Clone>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, p: Panel, name: str, spec: SheetSpec, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let beside = spec.side == .Left || spec.side == .Right
+    let link = p.from.child("panel")
+    let size = k.anchor(link)
+    // At the top and bottom its height has to be known to slide it, so it is drawn out of sight first.
+    let ready = beside || size is .Some(_)
+    let ms: f32 = if p.open || spec.drawer { 500.0 } else { 300.0 }
+    // The spring swings a little past its end, which would leave a gap at the window's edge.
+    let shown = std.f32.clamp(findhound.look.glide(mut v, "${key}.open", p.open && ready, ms, if spec.drawer { .Out } else { .InOut }), 0.0, 1.0)
+    if !p.open && shown < 0.001 { return }
+    let (vw, vh) = (v.width(), v.height())
+    let (w, h): (f32, f32) = if beside { (std.f32.min(spec.width, vw * 0.75), vh) } else { (vw, if size is .Some(r) { r.h } else { vh }) }
+    cover(mut v, key, p, close, true) { mut v =>
+        let pad = match spec.side { .Right => ui.Insets { left: vw - w * shown }, .Below => ui.Insets { top: vh - h * shown }, _ => ui.Insets { top: if ready { 0.0 } else { vh } } }
+        // A box that is too small would squeeze it, so its height is set while it moves.
+        let moving = spec.side == .Above && ready && shown < 1.0
+        let high: ui.Sizing = if beside { .Fill } else if moving { .Fixed(h) } else { .Hug }
+        v.col("place", ui.Box { w: .Fill, h: .Fill, pad }) { mut v =>
+            // Lined up with the end of a box that is too small, it sticks out of the window.
+            match spec.side {
+                .Left => v.col("room", ui.Box { w: .Fixed(w * shown), h: .Fill, align: .End }) { mut v => sheet_box(mut v, k, t, name, spec, w, high, link, close.clone(), body) }
+                .Above => v.row("room", ui.Box { w: .Fixed(w), h: if moving { .Fixed(h * shown) } else { .Hug }, align: .End }) { mut v => sheet_box(mut v, k, t, name, spec, w, high, link, close.clone(), body) }
+                _ => sheet_box(mut v, k, t, name, spec, w, high, link, close.clone(), body)
+            }
+        }
+    }
+}
+fn sheet_box<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, name: str, spec: SheetSpec, w: f32, h: ui.Sizing, link: ui.Id, move close: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let r: f32 = if spec.drawer { LG } else { 0.0 }
+    let radii = match spec.side {
+        .Right => ui.CornerRadii.new(r, 0.0, 0.0, r)
+        .Left => ui.CornerRadii.new(0.0, r, r, 0.0)
+        .Above => ui.CornerRadii.new(0.0, 0.0, r, r)
+        .Below => ui.CornerRadii.new(r, r, 0.0, 0.0)
+    }
+    // Blood has borders on all sides or none, so this one is the edge of a box behind.
+    let edge = match spec.side { .Right => ui.Insets { left: 1.0 }, .Left => ui.Insets { right: 1.0 }, .Above => ui.Insets { bottom: 1.0 }, .Below => ui.Insets { top: 1.0 } }
+    let back = v.style(shadow(.Lg, ui.Style { overlay: true, bg: .Some(t.border), radii: .Some(radii), focus_for: link }))
+    v.stack("panel", ui.Box { w: .Fixed(w), h, pad: edge, style: back }) { mut v =>
+        v.describe_dialog()
+        v.describe_label(name)
+        v.col("content", ui.Box { h, gap: if spec.drawer { 0.0 } else { 16.0 }, style: v.style(ui.Style { overlay: true, bg: .Some(t.background), radii: .Some(radii) }) }) { mut v =>
+            if spec.drawer && spec.side == .Below {
+                v.row("handle", ui.Box { h: .Fixed(24.0), align: .End, justify: .Center }) { mut v =>
+                    v.rect("bar", ui.Box { w: .Fixed(100.0), h: .Fixed(8.0), style: v.style(ui.Style { bg: .Some(t.accent), radius: 4.0 }) })
+                    v.decorative()
+                }
+            }
+            body(mut v)
+        }
+        if spec.x { close_button(mut v, k, t, 16.0, move close) }
+    }
+}
+/// `center` is for drawers at the top and bottom.
+pub fn sheet_header<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str, center: bool = false) {
+    let align: ui.TextAlign = if center { .Center } else { .Left }
+    v.col("header", ui.Box { gap: 6.0, align: if center { .Center } else { .Start }, pad: ui.Insets.all(16.0) }) { mut v =>
+        v.text("title", title, v.style(ui.Style { font: font(16.0, ui.FACE_SEMIBOLD), color: .Some(t.foreground), text_align: .Some(align) }))
+        v.text("description", description, v.style(ui.Style { font: font(14.0, ui.FACE_REGULAR), color: .Some(t.muted_foreground), text_align: .Some(align) }))
+    }
+}
+/// Stays at the bottom when the sheet is higher than what is in it. Put `v.space()` before it then.
+pub fn sheet_footer<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col("footer", ui.Box { gap: 8.0, pad: ui.Insets.all(16.0) }) { mut v => body(mut v) }
+}

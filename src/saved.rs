@@ -43,7 +43,7 @@ fn stamp() -> io::Result<Value> {
         include_str!("tags.rs"),
     ];
     let code = code.map(|text| fast::hash(text.as_bytes()));
-    let store = fs::metadata(store::home().join("recall.sqlite"))?;
+    let store = fs::metadata(store::file())?;
     Ok(json!({
         "code": format!("{code:x?}"),
         "aliases": store::aliases(),
@@ -100,7 +100,7 @@ pub fn write(db: &Connection) -> io::Result<bool> {
     }
     let made = || {
         let out = private("tmp")?;
-        let store = store::home().join("recall.sqlite");
+        let store = store::file();
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let threads = cores.div_ceil(2).min(THREADS);
         let seen = Seen::new(&store::user());

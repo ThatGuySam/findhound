@@ -1,0 +1,108 @@
+/// A row or column of slides that moves one at a time.
+namespace findhound.shadcn
+
+@derive(Copy)
+pub struct CarouselSpec {
+    /// What is seen of the slides. The buttons lie outside of it, 48 more at both ends.
+    width: f32 = 320.0
+    height: f32 = 320.0
+    vertical: bool = false
+    /// How many slides are in view, and the space between them.
+    shown: u64 = 1
+    gap: f32 = 16.0
+}
+pub struct Carousel {
+    /// The first slide in view.
+    at: u64 = 0
+    /// How far the pointer has pulled the slides, while it does.
+    pull: Option<f32> = .None
+}
+@derive(Copy, Eq, Show)
+pub enum CarouselMsg { Previous, Next, First, Last, Pull(f32), Drop }
+
+/// From the start of one slide to the start of the next.
+fn CarouselSpec.pitch(s: CarouselSpec) -> f32 { ((if s.vertical { s.height } else { s.width }) + s.gap) / s.shown.to_f32() }
+fn CarouselSpec.last(s: CarouselSpec, count: u64) -> u64 { count.saturating_sub(s.shown) }
+
+pub fn Carousel.on(mut s: Carousel, count: u64, spec: CarouselSpec, msg: CarouselMsg) {
+    let last = spec.last(count)
+    match msg {
+        .Previous => { s.at = s.at.saturating_sub(1) }
+        .Next => { s.at = std.num.min(s.at + 1, last) }
+        .First => { s.at = 0 }
+        .Last => { s.at = last }
+        .Pull(by) => { s.pull = .Some(by) }
+        .Drop => {
+            let moved = 0.0 - (s.pull ?? 0.0) / spec.pitch()
+            s.pull = .None
+            // A short pull is enough for the next slide. A long one goes to the closest.
+            let steps = std.f32.round(moved)
+            if steps == 0.0 && moved.abs() > 0.15 { steps = std.f32.signum(moved) }
+            s.at = std.f32.clamp(s.at.to_f32() + steps, 0.0, last.to_f32()).to_u64()
+        }
+    }
+}
+/// `slide` draws each slide, into a box of the right size.
+pub fn carousel<Msg: std.Storable>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, count: u64, spec: CarouselSpec, s: Carousel, send: |CarouselMsg| -> Msg, slide: |mut ui.View<Msg>, u64| -> ()) {
+    let box = ui.Box { w: .Hug, h: .Hug, gap: 16.0, align: .Center }
+    let parts = if spec.vertical { v.open_col(key, box) } else { v.open_row(key, box) }
+    defer v.end(move parts)
+    let last = spec.last(count)
+    let pitch = spec.pitch()
+    round_button(mut v, k, t, "previous", "Previous slide", .ArrowLeft, spec.vertical, s.at == 0, send(.Previous))
+    carousel_keys(mut v) { m => send(m) }
+    // Past the ends it follows the pointer only half as far.
+    let free = s.at.to_f32() * pitch - (s.pull ?? 0.0)
+    let inside = std.f32.clamp(free, 0.0, last.to_f32() * pitch)
+    // A spring this short is where the pointer is, and the slide goes on from there after.
+    let at = findhound.look.move_to(mut v, "at", (free + inside) / 2.0, if s.pull is .Some(_) { 1.0 } else { 450.0 }, .Out)
+    let id = v.scope_id().child("window")
+    v.stack("window", ui.Box { w: .Fixed(spec.width), h: .Fixed(spec.height) }) { mut v =>
+        v.describe_label(label)
+        v.describe(0u8, "Slide ${s.at + 1} of ${count}")
+        v.on_drag { ev =>
+            match ev.kind {
+                .Start => .None
+                .Move => .Some(send(.Pull(if spec.vertical { ev.y - ev.start_y } else { ev.x - ev.start_x })))
+                .End | .Cancel => .Some(send(.Drop))
+            }
+        }
+        carousel_keys(mut v) { m => send(m) }
+        v.stack("view", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            // The slides end where this box ends, so a smaller box moves them out at its start.
+            let long = pitch * count.to_f32() - spec.gap - at
+            let box = ui.Box { w: .Fill, h: .Fill, gap: spec.gap, justify: .End }
+            let track = if spec.vertical { v.open_col("track", ui.Box { h: .Fixed(long), ..box }) } else { v.open_row("track", ui.Box { w: .Fixed(long), ..box }) }
+            defer v.end(move track)
+            let size = ui.Sizing.Fixed(pitch - spec.gap)
+            for i in 0..count {
+                v.stack("slide${i}", if spec.vertical { ui.Box { h: size } } else { ui.Box { w: size, h: .Fill } }) { mut v => slide(mut v, i) }
+            }
+        }
+        ring(mut v, k, t, id, MD)
+    }
+    round_button(mut v, k, t, "next", "Next slide", .ArrowRight, spec.vertical, s.at >= last, send(.Next))
+    carousel_keys(mut v) { m => send(m) }
+}
+/// The arrow keys work on the slides and on both buttons.
+fn carousel_keys<Msg>(mut v: ui.View<Msg>, send: |CarouselMsg| -> Msg) {
+    let keys: [(ui.KeyIn, CarouselMsg); 6] = [(.Left, .Previous), (.Up, .Previous), (.Right, .Next), (.Down, .Next), (.Home, .First), (.End, .Last)]
+    for (key, msg) in keys { v.on_key(key, ui.Mods {}, send(msg)) }
+}
+/// The outline button, 32 wide and round. `turn` turns its icon to point up or down.
+fn round_button<Msg>(mut v: ui.View<Msg>, k: findhound.look.Kit, t: Theme, key: str, label: str, icon: findhound.lucide.Icon, turn: bool, disabled: bool, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key, false, disabled)
+    let (fill, fill_hot, ink, ink_hot) = paints(t, .Outline)
+    let dim: f32 = if disabled { 0.5 } else { 1.0 }
+    let back = t.fade(findhound.look.mix(fill, fill_hot, hot), dim)
+    let look = ui.Style { bg: .Some(back), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.fade(t.input, dim) }), radius: 16.0 }
+    v.stack(key, ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: v.style(shadow(if disabled { .None } else { .Xs }, look)) }) { mut v =>
+        if disabled { v.describe(ui.DISABLED, "") } else { v.on_click(move msg) }
+        v.describe_label(label)
+        ring(mut v, k, t, id, 16.0)
+        v.row("face", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            findhound.look.lucide(mut v, "icon", icon, 16.0, findhound.look.over(back, findhound.look.mix(ink, ink_hot, hot), dim), if turn { 90.0 } else { 0.0 })
+        }
+    }
+}

@@ -12,19 +12,19 @@ import time
 root = Path(__file__).resolve().parent.parent
 cli = root / "target/release/finder"
 queries = ["", "a", "an", "calendar", "café", "zzzzzzabsent8438581"]
-queries.extend(os.environ.get("RECALL_CASES", "").splitlines())
-target = os.environ.get("RECALL_TARGET")
+queries.extend(os.environ.get("FINDHOUND_CASES", "").splitlines())
+target = os.environ.get("FINDHOUND_TARGET")
 apps = {
-    "Rune": "rune/target/debug/recall-rune",
-    "GPUI": "gpui/target/debug/recall-gpui",
-    "Blood": "recall-blood",
+    "Rune": "rune/target/debug/findhound-rune",
+    "GPUI": "gpui/target/debug/findhound-gpui",
+    "Blood": "findhound-blood",
     "Swift": "swift/.build/release/Findhound",
 }
 rounds = 10
 # Open tabs are only in the palette and can change between runs.
-os.environ["RECALL_LIVE"] = "0"
+os.environ["FINDHOUND_LIVE"] = "0"
 # Compare full results, not the rows a window opens with.
-os.environ["RECALL_WAIT"] = "1"
+os.environ["FINDHOUND_WAIT"] = "1"
 payload = ("\n".join(queries) + "\n") * rounds
 start = time.perf_counter()
 with subprocess.Popen(
@@ -89,14 +89,14 @@ with subprocess.Popen([cli, "gui", str(port)], stdout=subprocess.PIPE) as server
         server.terminate()
 for label, path in apps.items():
     app = root / "native" / path
-    if os.getenv("RECALL_INSTALLED"):
+    if os.getenv("FINDHOUND_INSTALLED"):
         app = Path.home() / f"Applications/Findhound {label}.app/Contents/MacOS/Findhound"
     start = time.perf_counter()
     run = subprocess.run(
         [app],
         input=payload,
         text=True,
-        env={**os.environ, "RECALL_PROBE": payload},
+        env={**os.environ, "FINDHOUND_PROBE": payload},
         capture_output=True,
         timeout=40,
         check=True,

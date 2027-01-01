@@ -19,7 +19,7 @@ One choice, shared by all apps on a Mac.
 | Saved as | `kit` in preferences.json, by [settings.py](../native/settings.py) |
 | Read at start | Send `\tkit\n` to `finder palette`. The reply is the value, a newline and NUL. Ask before drawing the first window |
 | Change it | `\tset\tkit\tshadcn\n`, like any setting. The reply holds all rows. Apply the `kit` row's value at once, without a restart |
-| For pictures and tests | `RECALL_KIT=shadcn` overrides what is saved |
+| For pictures and tests | `FINDHOUND_KIT=shadcn` overrides what is saved |
 
 An app that is already open does not follow a change made in another app until its
 settings open or it starts again. Unknown values mean `Swift`.
@@ -48,7 +48,7 @@ What each part shows:
   only count at the top. An open result further down goes by its date. If the groups
   are not in order, show none.
 - **Row.** The icon of the app the result comes from. A project, section, site, device
-  or file gets a symbol on a tile. Details start with a badge for Open in … or File
+  or file gets a symbol on a tile. Details start with a badge for Live in … (the palette calls it Open in …) or File
   missing, then source and tags joined by `  ·  `.
 - **End of a row.** The date, as Today, Yesterday or 3 days ago. The selected row and
   the row under the pointer show their buttons there instead. Under the Today
@@ -101,7 +101,7 @@ at 15%.
 
 | Component | Shape and states |
 | --- | --- |
-| Row | Radius 10, no border |
+| Row | Radius 10, no border. 50 high, or 68 when words around the match stand between title and details, 12 regular |
 | Icon button | 30 × 28, radius 7, 2 apart. Clear, then control on hover, pressed while down |
 | Bottom bar button | 28 high, 6 at the sides, radius 7, same states |
 | Key cap | At least 20 × 20, radius 5, control background. One cap per key |
@@ -110,7 +110,8 @@ at 15%.
 | Placeholder | control color. The square has radius 6.5, bars are 9 and 7 high with round ends, 7 apart |
 | Mark | Radius 3.5, sticks out 1.5 at the sides and 0.5 above and below |
 | Empty and failed | Large symbol, title 17 bold, one line of text, then a button if there is something to do |
-| Menus, tooltips, settings | Standard macOS controls. Where a toolkit has none, draw them like macOS: menu radius 6 to 10, 24 high items, accent color behind the item under the pointer |
+| Button label | 24 high, 8 at the sides, radius 7, 11.5 medium, thick material, 1 wide border in primary × 12%, 4 under the button and inside the window |
+| Menus, settings | Standard macOS controls. Where a toolkit has none, draw them like macOS: menu radius 6 to 10, 24 high items, accent color behind the item under the pointer |
 
 All corners are continuous (superellipse), like macOS draws them.
 
@@ -118,7 +119,7 @@ All corners are continuous (superellipse), like macOS draws them.
 | --- | --- |
 | Button hover | 160 ms, `cubic-bezier(0.23, 1, 0.32, 1)` |
 | Placeholders | Opacity 1 to 0.45 and back, 700 ms each way, ease in and out |
-| Tooltip | After 250 ms |
+| Button label | After 300 ms, at once when moving on to the next button. Fades in 160 ms, 2 lower to its place |
 
 Rows change color at once, in both directions. So do pressed buttons.
 
@@ -129,6 +130,10 @@ at commit `00d00f6a`, MIT licensed, with `rem` and Tailwind steps turned into po
 [neutral theme](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/themes.ts),
 turned from oklch into sRGB. The shadcn website itself uses a slightly
 different theme, so a screenshot of it won't match exactly.
+
+shadcn has several styles. At this commit new projects start with rhea, the docs preview
+nova and the website itself uses New York. This look is New York, the classic one. Keep
+colors, corners and heights in tokens, so another style stays a small change.
 
 ### Colors
 
@@ -211,7 +216,7 @@ The list itself is a Command, whose items change color at once.
 | Row | Command item: radius sm, selected accent, under the pointer accent/50% |
 | Title and details | 14 medium in foreground, 12 regular in muted-foreground |
 | Tile | Item media, icon variant: radius sm, 1 px border, muted, icon 16 |
-| Open badge | Badge secondary with a 6 wide dot in `#22c55e`. 18 high here |
+| Open badge | Badge secondary with the app's one-color mark, 11, or a 6 wide dot, in `#22c55e`. 18 high here. On the selected row its background is the row buttons' hover |
 | File missing badge | Badge outline, text in destructive, icon `triangle-alert` 12 |
 | Mark | primary/15% in light and /25% in dark, radius 4. shadcn has none, so this keeps to its neutral colors |
 | Row buttons | Button ghost, icon-sm: 32 × 32, 2 apart. On the selected row the hover is `#0a0a0a/8%` or `#ffffff/10%`, because accent would not show on accent |
@@ -219,6 +224,7 @@ The list itself is a Command, whose items change color at once.
 | Key caps | Kbd: 20 high, at least 20 wide, 4 at the sides, radius sm, muted, 12 medium, muted-foreground. Kbd group: 4 apart |
 | ⌘K, ⌘Y, right click | Dropdown menu, with the number keys as shortcuts and a label on top |
 | Tooltips | Tooltip with its arrow, after 250 ms, at once when moving on to the next button |
+| Preview (Swift app only) | Behind a border line. Title 14 semibold, details 12 muted-foreground. Places to open it: Button outline, sm, with the app's icon. Close and next match: ghost, icon-sm. The best match has accent/50% behind it and a 3 wide bar in primary |
 | Placeholders | Skeleton: accent. The square has radius md, bars are 12 and 10 high with radius md |
 | Search this device only | Button outline, sm |
 | Empty and failed | Empty: icon on a 40 × 40 muted tile with radius lg, title 18 medium, text 14 muted-foreground, 8 apart, button 24 below |
@@ -231,7 +237,7 @@ The list itself is a Command, whose items change color at once.
 ### Components
 
 Build the ones above first. Then the rest, so the kit is complete enough to build the
-next screen with. Draw them on one page that opens with `RECALL_VIEW=kit`,
+next screen with. Draw them on one page that opens with `FINDHOUND_VIEW=kit`,
 so each can be compared with the shadcn site.
 
 | Component | Values |
@@ -271,5 +277,41 @@ so each can be compared with the shadcn site.
 | Toast (Sonner) | popover, border, radius lg. Slides in at the bottom right, stacks, and leaves after 4 s unless pointed at |
 | Kbd, Empty, Command | As above |
 
-Charts, calendars, carousels, chat messages, sidebars, navigation menus, code inputs
-and forms are left out, because nothing in a launcher needs them.
+### The rest of the catalog
+
+Findhound does not use these yet. They belong to the kit all the same. Build them after
+the components above.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| chart-1 to chart-5 | `#d4d4d4` `#737373` `#525252` `#404040` `#262626` | same |
+| sidebar | `#fafafa` | `#171717` |
+| sidebar-foreground | `#0a0a0a` | `#fafafa` |
+| sidebar-primary | `#171717` | `#1447e6` |
+| sidebar-primary-foreground | `#fafafa` | `#fafafa` |
+| sidebar-accent | `#f5f5f5` | `#262626` |
+| sidebar-accent-foreground | `#171717` | `#fafafa` |
+| sidebar-border | `#e5e5e5` | `#ffffff/10%` |
+| sidebar-ring | `#a1a1a1` | `#737373` |
+
+| Component | Values |
+| --- | --- |
+| Calendar | 12 inside, cells 32 × 32, weeks 8 apart. Month centered in a 32 high row, 14 medium, with ghost icon buttons at both ends. Weekdays 12.8, muted-foreground. Days are ghost buttons, regular. Today: accent, radius md. Chosen: primary with primary-foreground. A range has primary ends, an accent middle without corners, and round outer corners. Days of other months muted-foreground, disabled days at 50% |
+| Date picker | Outline button with `calendar` and the date, which opens a Popover with a Calendar and no padding |
+| Chart | 16:9. Text 12. Grid lines border/50%, axis text muted-foreground, series chart-1 to chart-5. Tooltip: background, border/50%, radius lg, 10 and 6 inside, shadow `0 20 25 -5` and `0 8 10 -6` at 10%, at least 128 wide, lines 6 apart, values in medium monospace digits, 10 square with radius 2 as the marker. Legend: 16 between items, 8 square with radius 2. Kinds: area, bar, line, pie, radar, radial |
+| Carousel | One slide fills the width, 16 between slides. Round 32 outline buttons with `arrow-left` and `arrow-right`, 48 outside each edge, disabled at the ends. Arrow keys and dragging move it |
+| Combobox | An Input group with `chevron-down` that filters while typing. The list is popover, radius md, foreground/10% outline, shadow md, at most 384 high, 100 ms. Items like Select. Group label 12 muted-foreground. Empty text 14 muted-foreground. Chosen values can be chips: 22 high, radius sm, muted, 12 medium, with a small `x` at 50% |
+| Command dialog | A Command inside a Dialog without padding. Input 48 high, items 12 above and below |
+| Input OTP | Joined boxes of 36 × 36, 14, border input, shadow xs, outer corners md. The active one has the focus ring and a 1 × 16 foreground caret that blinks once a second. A `minus` separates groups |
+| Native select | Like Input, with `chevron-down` at 50%, 14 from the right. sm is 32 high |
+| Form | A Field with its label, control, description and message. A wrong value turns label and message destructive and marks the control invalid |
+| Menubar | 36 high, 4 inside and between, border, radius md, background, shadow xs. Triggers 14 medium, 8 and 4 inside, radius sm, accent when open. Menus at least 192 wide. With one open, moving to the next trigger opens that one |
+| Navigation menu | Triggers 36 high, 16 at the sides, 14 medium, radius md, accent on hover, accent/50% when open, with a 12 `chevron-down` that turns in 300 ms. One panel 6 below, popover, border, radius md, shadow sm, scales from 90%. Content slides 208 sideways towards the new trigger while it fades. Links 8 inside, radius sm |
+| Sidebar | 256 wide, 48 as icons, sidebar color, border on the inner edge. Opens and closes in 200 ms, linear, with ⌘B or its trigger. Groups 8 inside, label 32 high, 12 medium, sidebar-foreground/70%. Items 32 high (sm 28, lg 48), 8 inside, 4 apart, radius md, 14, icon 16, sidebar-accent on hover and medium text when active. Sub-items 28 high behind a 1 px line. Badge 20 high, 12 medium. Variants: sidebar, floating (radius lg, border, shadow sm), inset (content radius xl, 8 around) |
+| Resizable | 1 px border line, which can be grabbed 4 wide. Optional handle 12 × 16, radius xs, border, with `grip-vertical` 10 |
+| Message | Row with an 8 gap, 14. Avatar at least 32, at the bottom. Own messages on the right. Header and footer 12 medium, muted-foreground, 12 at the sides. Parts 10 apart |
+| Bubble | At most 80% wide, radius xl, 12 and 8 inside, 14 with line height 1.625. Variants default, secondary, muted, tinted, outline, ghost and destructive. Tinted is `#e8e8e8`, in dark `#2e2e2e`. Reactions: a muted capsule that overlaps the edge by a quarter, with a 3 wide ring in card |
+| Message scroller | Messages 32 apart. Follows new text while it is at the end. A round button 16 from the bottom goes to the end. It appears in 200 ms with `cubic-bezier(0.23, 1, 0.32, 1)` and leaves in 400 ms with `cubic-bezier(0.7, 0, 0.84, 0)`, from 95% and its own height lower |
+| Marker | 14 muted-foreground with a 16 icon, 8 apart. The separator variant has a border line on both sides, the border variant one below |
+| Attachment | card, border, radius xl, 14, 10 and 8 inside, at least 160 wide. Tile 40 with radius lg in muted. Name medium, details 12 muted-foreground. sm has a 32 tile and xs a 28 one. Not chosen yet: dashed border. Uploading: a shimmer runs over the name. Failed: border destructive/30%, tile destructive/10% |
+| Aspect ratio, Direction | A box that keeps its proportions, and right-to-left layout. Use what the toolkit has |

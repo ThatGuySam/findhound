@@ -16,14 +16,15 @@ from urllib.parse import unquote, urlsplit
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP))
 import locate
+import store
 
 try:
     from native import live
 except ImportError:  # Run as a script, the folder on the path is this one.
     import live
 
-# The finder binary passes the shared data folder. See home() in store.py.
-ROOT = Path(os.environ.get("RECALL_HOME") or APP / "local")
+# The data folder that every client shares.
+ROOT = store.ROOT
 PREFS = ROOT / "preferences.json"
 # Terminals that can run a command when asked from outside, with their bundle IDs.
 # Keep in step with icons.swift.
@@ -103,6 +104,8 @@ end run"""
 ALERT = """on run argv
     display alert (item 1 of argv) message (item 2 of argv)
 end run"""
+# Makes the Claude app take over a session it does not list. See claude_links in sources.py.
+ADOPT = "claude://resume?session="
 DETAILS = "This conversation can't be opened"
 APPS = {
     "ChatGPT": "ChatGPT",
@@ -227,7 +230,7 @@ def warp(line):
 
     Warp has no other way to run a command from outside. The file is replaced each time.
     """
-    path = Path.home() / ".warp/tab_configs/recall.toml"
+    path = Path.home() / ".warp/tab_configs/findhound.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     # Warp fills in {{names}}, and a folder can hold those characters too.
     if "{{" in line:
@@ -237,7 +240,7 @@ def warp(line):
         'name = "Findhound"\n\n[[panes]]\nid = "main"\ntype = "terminal"\n'
         f"commands = [{text}]\n"
     )
-    return "warp://tab_config/recall"
+    return "warp://tab_config/findhound"
 
 
 def installed(name):
@@ -354,6 +357,12 @@ def command(source, label, value, p):
     if label == "App" and value.startswith(live.CLAUDE):
         check_claude(value)
         return ["/usr/bin/open", value]
+    if label == "App" and value.startswith(ADOPT):
+        uid = value.removeprefix(ADOPT)
+        if not re.fullmatch(live.UUID, uid):
+            raise ValueError("Invalid session link")
+        claude_session(uid)  # Raises when the transcript is gone.
+        return ["/usr/bin/open", value]
     if (
         label == "App"
         and source == "Claude Cloud"
@@ -386,9 +395,13 @@ def main():
         print(dialog("Recent searches", labels) if labels else "")
     else:
         # Finders built before December 31 do not send the ID.
-        source, label, value, query, *uid = json.load(sys.stdin)
-        cmd = destination(source, label, value, uid[0] if uid else "", prefs())
-        if not os.getenv("RECALL_DRY_RUN"):
+        source, label, value, query, *more = json.load(sys.stdin)
+        uid, line = [*more, "", 0][:2]
+        if label == "File" and line:
+            # The app asks for a line only when VS Code opens this kind of file.
+            label, value = "Editor", f"vscode://file{urlsplit(value).path}:{line}"
+        cmd = destination(source, label, value, uid, prefs())
+        if not os.getenv("FINDHOUND_DRY_RUN"):
             subprocess.run(
                 cmd,
                 input=value.encode() if label.startswith("Copy ") else b"",
@@ -420,7 +433,7 @@ if __name__ == "__main__":
         main()
     except (ValueError, OSError, subprocess.CalledProcessError, KeyError) as err:
         print(reason(err), file=sys.stderr)
-        if not os.getenv("RECALL_DRY_RUN"):
+        if not os.getenv("FINDHOUND_DRY_RUN"):
             subprocess.run(
                 [
                     "/usr/bin/osascript",

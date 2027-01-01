@@ -165,6 +165,11 @@ def read_json(path):
     return data if isinstance(data, dict) else {}
 
 
+# The label of chats that a schedule or another agent started. Nobody wrote in them, so
+# they have no date: a search finds them, and they stay out of the newest chats.
+AUTOMATIC = "automatic"
+
+
 def codex_tags(db):
     """Look up tags by thread ID. Older databases lack some columns and tables."""
     has = columns(db, "threads")
@@ -190,10 +195,17 @@ def codex_tags(db):
             "is_pinned",
             "project_id",
             "thread_section_id",
+            "thread_source",
+            "source",
         )
         picked = ",".join(c if c in has else "NULL" for c in wanted)
         row = db.execute(f"SELECT {picked} FROM threads WHERE id=?", (uid,)).fetchone()
-        cwd, remote, archived, pinned, project, section = row
+        cwd, remote, archived, pinned, project, section, started, source = row
+        # `codex exec` is the command that scripts use. Nobody can type there.
+        machine = started in ("automation", "subagent", "guardian_review") or (
+            source == "exec"
+            or (not started and str(source or "").startswith('{"subagent"'))
+        )
         name = projects.get(project)
         if not name:
             entry = local.get((assigned.get(uid) or {}).get("projectId")) or {}
@@ -208,6 +220,7 @@ def codex_tags(db):
             status=t.status(archived=archived, pinned=pinned)
             if "archived" in has
             else None,
+            label=AUTOMATIC if machine else None,
         )
 
     return lookup
@@ -234,6 +247,7 @@ def claude_desktop():
         claude_desktop.root = HOME
         folder = HOME / "Library/Application Support/Claude"
         claude_desktop.rows = {}
+        claude_desktop.used = folder.is_dir()
         # The app has renamed this folder before, so the records decide.
         for path in folder.glob("*sessions*/*/*/local_*.json"):
             row = read_json(path)
@@ -244,6 +258,7 @@ def claude_desktop():
 
 
 claude_desktop.root = None
+claude_desktop.used = False
 
 
 def session_id(path):
@@ -259,14 +274,43 @@ def claude_status(uid, tags):
     return {**tags, **t.make(status=status)}
 
 
-def claude_links(uid):
-    """Link to this session in the Claude desktop app, if the app lists it."""
+def claude_remote():
+    """Website IDs of sessions running with Remote Control, by CLI session ID."""
+    if claude_remote.root != HOME:
+        claude_remote.root = HOME
+        rows = map(read_json, (HOME / ".claude/sessions").glob("*.json"))
+        claude_remote.rows = {
+            row["sessionId"]: row["bridgeSessionId"]
+            for row in rows
+            if row.get("sessionId") and row.get("bridgeSessionId")
+        }
+    return claude_remote.rows
+
+
+claude_remote.root = None
+UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def claude_links(uid, remote=""):
+    """Links to this session in the Claude app and on claude.ai.
+
+    The website only knows sessions that were connected with Remote Control. Anthropic
+    does not document the app's links.
+    """
     row = claude_desktop().get(uid) or {}
+    links = {}
     name = str(row.get("sessionId") or "")
-    if row.get("isArchived") or not re.fullmatch(r"local_[0-9a-f-]{36}", name):
-        return {}
-    # The app's own route for its sessions. Anthropic does not document it.
-    return {"Claude app": "claude://claude.ai/epitaxy/" + name}
+    if not row.get("isArchived") and re.fullmatch(r"local_[0-9a-f-]{36}", name):
+        links["Claude app"] = "claude://claude.ai/epitaxy/" + name
+    elif claude_desktop.used and UUID.fullmatch(uid):
+        # Adds a terminal session to the app's own list, or takes it out of the archive.
+        links["Claude app"] = "claude://resume?session=" + uid
+    known = [*(row.get("bridgeSessionIds") or []), claude_remote().get(uid), remote]
+    for name in known:
+        if match := re.fullmatch(r"(?:session|cse)_(\w+)", str(name or "")):
+            links["Claude web"] = "https://claude.ai/code/session_" + match[1]
+            break
+    return links
 
 
 def claude_tags(uid, cwd, linked):
@@ -395,21 +439,23 @@ def chat_files():
 
 
 def codex_messages(db, uid, path, limit):
-    """A thread's user messages, newest first.
+    """A thread's user messages with their times, newest first.
 
     After someone goes back to an earlier message, Codex saves the new version under
     the ID at the end of its file name. The old ID still holds the undone messages.
     """
     version = session_id(Path(path)) if path else uid
+    has = columns(db, "thread_items")
+    sent = "created_at_ms" if "created_at_ms" in has else "NULL"
     for key in dict.fromkeys((version, uid)):
         rows = db.execute(
-            """SELECT item_json FROM thread_items WHERE thread_id=?
+            f"""SELECT item_json,{sent} FROM thread_items WHERE thread_id=?
                 AND item_type='userMessage' ORDER BY rollout_ordinal DESC LIMIT ?""",
             (key, limit),
         ).fetchall()
         if rows:
             break
-    for (raw,) in rows:
+    for raw, when in rows:
         try:
             content = json.loads(raw).get("content")
         except (ValueError, TypeError, AttributeError):
@@ -417,7 +463,7 @@ def codex_messages(db, uid, path, limit):
         for item in content if isinstance(content, list) else [content]:
             text = locate.text(item)
             if text and not text.startswith(("<", "# AGENTS.md")):
-                yield text
+                yield text, when
 
 
 def codex_threads(db):
@@ -499,14 +545,25 @@ def codex_made(state, history):
 
 
 def codex_prompts(history, uid, path, limit, file=None):
-    """User messages from the index, or from the session file when it has none."""
+    """User messages, and when the last one was sent, or 0 if that is not known.
+
+    They come from the index, or from the session file when it has none.
+    """
     found = list(codex_messages(history, uid, path, limit)) if history else []
     if not found and file:
         try:
-            found = read_transcript(file, "Codex")["prompts"][::-1][:limit]
+            read = read_transcript(file, "Codex")
+            return read["prompts"][::-1][:limit], read["said"]
         except FAILURES:
             pass
-    return found
+    return [text for text, _ in found], max(
+        (past(when) for _, when in found), default=0
+    )
+
+
+def codex_when(tags, said, updated):
+    """When the user last wrote. Automations and subagents have no such time."""
+    return 0 if tags.get("label") == AUTOMATIC else said or updated
 
 
 # Reading many large session files takes long, so one refresh stops after this many
@@ -527,7 +584,7 @@ def codex():
         for uid, title, name, when, path, cwd in codex_threads(state):
             file = locate.rollout(path, DB)
             start = time.monotonic()
-            prompts = codex_prompts(
+            prompts, said = codex_prompts(
                 history, uid, path, 24, file if spent < FILE_SECONDS else None
             )
             if history is None or not prompts:
@@ -539,10 +596,10 @@ def codex():
                 "Codex",
                 uid,
                 name or title,
-                when,
+                codex_when(about := tags(uid), said, when),
                 f"{cwd or ''} {title or ''} " + " ".join(p[:1200] for p in prompts),
                 file,
-                tags=tags(uid),
+                tags=about,
                 bare=not prompts,
             )
         unreadable(blank, total, spent < FILE_SECONDS)
@@ -558,6 +615,34 @@ class Unreadable(locate.NewFormat):
     """Everything was scanned, but without the text. The records are still useful."""
 
 
+def last_said(path):
+    """When the user last wrote in a Claude Code chat, judging by the end of its file.
+
+    Returns 0 when that part holds nothing from the user.
+    """
+    return said_at_end(path, 1_000_000) or said_at_end(path, 24_000_000)
+
+
+def said_at_end(path, size):
+    when = 0
+    try:
+        with path.open("rb") as stream:
+            stream.seek(max(0, path.stat().st_size - size))
+            for line in stream:
+                if b'"user"' not in line and b'"queued_command"' not in line[:400]:
+                    continue
+                try:
+                    entry = json.loads(line)
+                    text = message(entry, "Claude Code", dict(linked=[], cwd=""))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+                if text and by_user(entry, text):
+                    when = max(when, past(entry.get("timestamp")))
+    except OSError:
+        pass
+    return when
+
+
 def read_transcript(p, source):
     """What one session file holds, read line by line. Odd lines are skipped."""
     with ExitStack() as stack:
@@ -569,6 +654,7 @@ def read_transcript(p, source):
         else:
             stream = stack.enter_context(p.open("rb"))
         found = dict(uid=session_id(p), prompts=[], linked=[], cwd="", remote="")
+        found.update(web="", title="", named="", said=0, timed=False)
         when = int(p.stat().st_mtime)
         found["deployed"] = set()
         for line in stream:
@@ -580,21 +666,56 @@ def read_transcript(p, source):
                 if source == "Codex":
                     if b"session_meta" not in line:
                         continue
-                elif b'"pr-link"' not in line[:200]:
+                elif not any(mark in line[:200] for mark in CLAUDE_LINES):
                     continue
             try:
                 entry = json.loads(line)
                 value = message(entry, source, found)
             except (ValueError, TypeError, AttributeError):
                 continue
-            if value and not value.startswith(("<", "# AGENTS.md")):
+            if not value:
+                continue
+            if not value.startswith(("<", "# AGENTS.md")):
                 found["prompts"].append(value)
+            when = past(entry.get("timestamp"))
+            found["timed"] = found["timed"] or bool(when)
+            if by_user(entry, value):
+                found["said"] = max(found["said"], when)
         if p.suffix == ".zst" and proc.wait():
             raise OSError("Invalid zstd stream")
     return found
 
 
 USER_LINES = (b'"user"', b"user_message", b"UserMessage", b"userMessage")
+CLAUDE_LINES = (
+    b'"pr-link"',
+    b'"bridge-session"',
+    b'"queued_command"',
+    b'"custom-title"',
+    b'"ai-title"',
+)
+# Commands the user typed. They are not prompts, but they are something the user did.
+TYPED = ("<command-name>", "<command-message>", "<bash-input>")
+
+
+def by_user(entry, text):
+    """Whether a person sent this message, and not a schedule, a task or an agent."""
+    if entry.get("isSidechain") or entry.get("isCompactSummary"):
+        return False
+    if text.startswith("<scheduled-task"):
+        return False
+    origin = entry.get("origin")
+    if origin:  # Newer versions of Claude Code say who wrote it.
+        return (origin.get("kind") if isinstance(origin, dict) else origin) == "human"
+    if str(entry.get("entrypoint")).startswith("sdk-"):
+        return False  # A script started it, and nobody can type there.
+    return not text.startswith(("<", "# AGENTS.md")) or text.startswith(TYPED)
+
+
+def parent(path):
+    """The session that started this subagent, or nothing for a session of its own."""
+    parts = path.parts
+    return parts[parts.index("subagents") - 1] if "subagents" in parts[1:] else ""
 
 
 def message(entry, source, found):
@@ -618,6 +739,19 @@ def message(entry, source, found):
         return ""
     if entry.get("type") == "pr-link":
         found["linked"].append(entry.get("prRepository"))
+    # The last title counts, and one the user chose beats one Claude made up.
+    if entry.get("type") == "custom-title":
+        found["named"] = entry.get("customTitle") or ""
+    if entry.get("type") == "ai-title":
+        found["title"] = entry.get("aiTitle") or ""
+    if entry.get("type") == "bridge-session":
+        found["web"] = entry.get("bridgeSessionId") or found["web"]
+    # What someone types while Claude works is kept apart until Claude gets to it.
+    queued = entry.get("attachment")
+    if isinstance(queued, dict) and queued.get("type") == "queued_command":
+        if queued.get("commandMode") == "prompt":
+            return locate.text(queued.get("prompt"))
+        return ""
     # Sessions can change folder. The first one is where the work started.
     found["cwd"] = found["cwd"] or entry.get("cwd") or ""
     if entry.get("type") != "user" or entry.get("isMeta"):
@@ -641,18 +775,32 @@ def transcript(p, source):
         if source == "Codex"
         else claude_tags(uid, cwd, found["linked"])
     )
-    when = int(p.stat().st_mtime)
+    changed = int(p.stat().st_mtime)
     for url in found["deployed"]:
         places.site(
             url,
-            when,
+            changed,
             text=prompts[:1],
             tags={k: v for k, v in tags.items() if k in ("project", "repo")},
         )
     if prompts:
-        links = claude_links(uid) if source == "Claude Code" else {}
+        # A chat is as recent as the last thing its user did there. Agents and scheduled
+        # work go on writing to the file.
+        when, links, title = found["said"], {}, prompts[0]
+        if not found["timed"]:
+            when = changed
+        if source == "Claude Code":
+            main = parent(p)
+            links = claude_links(main or uid, found["web"])
+            if main:
+                when = 0
+            else:
+                row = claude_desktop().get(uid) or {}
+                title = found["named"] or row.get("title") or found["title"] or title
+        if not when:
+            tags = {**tags, "label": AUTOMATIC}
         text = " ".join(prompts[::-1])
-        emit(source, uid, prompts[0], when, text, p, tags=tags, links=links)
+        emit(source, uid, title, when, text, p, tags=tags, links=links)
     return bool(prompts)
 
 
@@ -755,8 +903,14 @@ def cloud():
         )
 
 
+def temporary(folder):
+    return folder.startswith(
+        ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
+    )
+
+
 def antigravity_rows():
-    """Yield (id, title, updated, preview, tags)."""
+    """Yield (id, title, changed, preview, tags, said). Said is when the user last wrote."""
     projects = {}
     for path in (HOME / ".gemini/config/projects").glob("*.json"):
         row = read_json(path)
@@ -766,6 +920,8 @@ def antigravity_rows():
         folder = next((u for u in uris if u.startswith("file://")), "")
         places.project(row.get("name"), "Antigravity", unquote(urlsplit(folder).path))
     trouble, worked = None, False
+    # The app and its command each list the same chats, and one can lack the user's time.
+    rows, spoke = [], {}
     for path in locate.databases("antigravity", HOME):
         try:
             with locate.reading(path) as db:
@@ -774,9 +930,14 @@ def antigravity_rows():
                     raise locate.NewFormat("no conversation_summaries table")
                 extra = ",".join(
                     c if c in has else "NULL"
-                    for c in ("preview", "project_id", "workspace_uris")
+                    for c in (
+                        "preview",
+                        "project_id",
+                        "workspace_uris",
+                        "last_user_input_time",
+                    )
                 )
-                for uid, title, when, preview, project, uris in db.execute(
+                for uid, title, when, preview, project, uris, said in db.execute(
                     f"SELECT conversation_id,title,last_modified_time,{extra} FROM conversation_summaries"
                 ):
                     try:
@@ -789,15 +950,22 @@ def antigravity_rows():
                         for u in folders
                         if isinstance(u, str) and u.startswith("file://")
                     ]
+                    # Its command works in a folder that is thrown away when a script runs it.
+                    script = bool(folders) and all(map(temporary, folders))
                     tags = t.make(
-                        project=projects.get(project), repo=map(t.repo, folders)
+                        project=projects.get(project),
+                        repo=map(t.repo, folders),
+                        label=AUTOMATIC if script else None,
                     )
-                    yield uid, title, when, preview, tags
+                    rows.append((uid, title, when, preview, tags, script))
+                    spoke[uid] = max(spoke.get(uid, 0), past(said))
             worked = True
         except (OSError, sqlite3.Error, locate.NewFormat) as err:
             trouble = err
     if trouble and not worked:
         raise trouble
+    for uid, title, when, preview, tags, script in rows:
+        yield uid, title, when, preview, tags, 0 if script else spoke[uid] or when
 
 
 def antigravity_files():
@@ -811,8 +979,8 @@ def antigravity_files():
 
 
 def antigravity():
-    for uid, title, when, preview, tags in antigravity_rows():
-        emit("Antigravity", uid, title, when, preview, tags=tags, bare=not preview)
+    for uid, title, _, preview, tags, said in antigravity_rows():
+        emit("Antigravity", uid, title, said, preview, tags=tags, bare=not preview)
     for uid in antigravity_files():
         if ("Antigravity", uid) not in seen:
             mark(failed=uid)
@@ -835,7 +1003,7 @@ def t3_replaced(db):
 def t3_rows(db, replaced=frozenset()):
     """Yield (id, title, updated, prompts, project, fields) from either layout.
 
-    Calling prompts reads them, newest first.
+    Calling prompts reads them with their times, newest first.
     """
     v2 = T3_V2
     projects = {}
@@ -858,7 +1026,7 @@ def t3_rows(db, replaced=frozenset()):
             f"SELECT thread_id,title,updated_at,project_id,archived_at,payload_json FROM {v2}threads WHERE deleted_at IS NULL"
         ):
             prompts = lambda uid=uid: db.execute(
-                f"SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.text') END FROM {v2}messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
+                f"SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.text') END,created_at FROM {v2}messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
                 (uid,),
             )
             try:
@@ -886,11 +1054,19 @@ def t3_rows(db, replaced=frozenset()):
             if uid in replaced:
                 continue
             prompts = lambda uid=uid: db.execute(
-                "SELECT text FROM projection_thread_messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
+                "SELECT text,created_at FROM projection_thread_messages WHERE thread_id=? AND role='user' ORDER BY created_at DESC LIMIT 20",
                 (uid,),
             )
             fields = dict(zip(names, values)) if "archived_at" in old else {}
             yield uid, title, when, prompts, projects.get(project), fields
+
+
+def spoken(prompts, updated):
+    """When the user last wrote, from rows of text and time, or else the last change.
+
+    An agent can work on for hours, which is not something the user did.
+    """
+    return max((past(row[1]) for row in prompts), default=0) or updated
 
 
 def newest(rows):
@@ -959,16 +1135,17 @@ def t3():
         blank = total = 0
         for uid, title, when, prompts, project, fields in threads:
             try:
-                body = " ".join((x[0] or "")[:800] for x in prompts())
+                found = prompts().fetchall()
             except sqlite3.Error:
-                body = ""  # The title still helps. Old text is kept.
+                found = []  # The title still helps. Old text is kept.
+            body = " ".join((x[0] or "")[:800] for x in found)
             total += 1
             blank += not body
             emit(
                 "T3",
                 uid,
                 title,
-                when,
+                spoken(found, when),
                 body,
                 tags=t3_tags(project, fields),
                 bare=not body,

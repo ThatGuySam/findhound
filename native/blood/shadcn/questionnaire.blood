@@ -1,0 +1,160 @@
+/// Questions that an agent asks, one at a time.
+namespace findhound.shadcn
+
+pub struct QuestionChoice { label: str, note: str = "" }
+pub struct Question {
+    title: str
+    note: str = ""
+    choices: Vec<QuestionChoice>
+    /// More than one answer can be picked.
+    many: bool = false
+    /// Can't be skipped.
+    needed: bool = false
+    /// The hint of a field for another answer. Without one there is no field.
+    other: str = ""
+}
+/// The picked choices as one bit each, and what is in the field. The text only counts while `uses_other`.
+pub struct QuestionAnswer { picked: u64 = 0, other: str = "", uses_other: bool = false }
+fn QuestionAnswer.given(a: QuestionAnswer) -> bool { a.picked != 0 || a.uses_other }
+pub struct QuestionState {
+    at: u64 = 0
+    answers: Vec<QuestionAnswer>
+    /// The question was passed without an answer.
+    invalid: bool = false
+}
+@derive(Eq, Show)
+pub enum QuestionMsg {
+    /// A choice was clicked, or its letter typed. The id is the choice's own.
+    Pick(u64, ui.Id)
+    /// An arrow key leads to this one, or to the field when it is past the last choice.
+    Go(u64, ui.Id)
+    Other(str)
+    /// To another question. The id is the questionnaire's own.
+    Back(ui.Id)
+    Skip(ui.Id)
+    Next(ui.Id)
+}
+pub fn QuestionState.new(questions: [Question]) -> QuestionState {
+    let answers: Vec<QuestionAnswer> = []
+    for _ in 0..questions.len { answers.push(QuestionAnswer {}) }
+    QuestionState { answers }
+}
+/// True when the last question was answered or skipped.
+pub fn QuestionState.on(mut s: QuestionState, questions: [Question], move msg: QuestionMsg, mut cmds: ui.Cmds<QuestionMsg>) -> bool {
+    let many = questions[s.at].many
+    let last = s.at + 1 == questions.len
+    match move msg {
+        .Pick(i, id) => { cmds.focus(id); s.pick(many, i) }
+        .Go(i, id) => {
+            cmds.focus(if i == questions[s.at].choices.len() { field_of(id) } else { id })
+            // One of several is picked as the arrows reach it, as with radio buttons.
+            if !many && i < questions[s.at].choices.len() { s.pick(false, i) }
+        }
+        .Other(text) => {
+            let filled = !std.text.trim(text).is_empty()
+            s.answers[s.at].uses_other = filled
+            if filled && !many { s.answers[s.at].picked = 0 }
+            s.answers[s.at].other = move text
+            s.invalid = false
+        }
+        .Back(id) => { if s.at > 0 { s.turn(questions, s.at - 1, id, mut cmds) } }
+        .Skip(id) => {
+            s.answers[s.at] = QuestionAnswer {}
+            s.invalid = false
+            if last { return true }
+            s.turn(questions, s.at + 1, id, mut cmds)
+        }
+        .Next(id) => {
+            s.invalid = !s.answers[s.at].given()
+            if s.invalid { return false }
+            if last { return true }
+            s.turn(questions, s.at + 1, id, mut cmds)
+        }
+    }
+    false
+}
+/// Shows a question, with the focus on its picked choice or else its first.
+fn QuestionState.turn(mut s: QuestionState, questions: [Question], to: u64, id: ui.Id, mut cmds: ui.Cmds<QuestionMsg>) {
+    s.at = to
+    s.invalid = false
+    let first: u64 = 0
+    for i in 0..questions[to].choices.len() { if s.answers[to].picked >> i & 1 == 1 { first = i; break } }
+    cmds.focus(id.child("q${to}").child("choices").child("i${first}"))
+}
+fn QuestionState.pick(mut s: QuestionState, many: bool, i: u64) {
+    let bit = 1u64 << i
+    if many { s.answers[s.at].picked ^= bit } else { s.answers[s.at].picked = bit; s.answers[s.at].uses_other = false }
+    s.invalid = false
+}
+/// `submit` is what the last button says. Letters pick an answer while one of them has focus.
+pub fn questionnaire(mut v: ui.View<QuestionMsg>, k: findhound.look.Kit, t: Theme, key: str, questions: [Question], s: QuestionState, submit: str) {
+    let id = v.scope_id().child(key)
+    v.col(key, ui.Box { gap: 24.0 }) { mut v =>
+        findhound.look.words(mut v, "progress", "Question ${s.at + 1} of ${questions.len}", font(12.0, ui.FACE_MEDIUM), t.muted_foreground)
+        // A key of its own, so that nothing of the last question glides into this one.
+        question(mut v, k, t, id, "q${s.at}", questions[s.at], s.answers[s.at], s.invalid)
+        v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            if s.at > 0 { button(mut v, k, t, "back", "Previous", ButtonSpec { variant: .Outline }, .Back(id)) }
+            v.spacer("space", .Fill, .Fixed(36.0))
+            if !questions[s.at].needed { button(mut v, k, t, "skip", "Skip", ButtonSpec { variant: .Outline }, .Skip(id)) }
+            button(mut v, k, t, "next", if s.at + 1 == questions.len { submit } else { "Next" }, ButtonSpec {}, .Next(id))
+        }
+    }
+}
+fn question(mut v: ui.View<QuestionMsg>, k: findhound.look.Kit, t: Theme, whole: ui.Id, key: str, q: Question, a: QuestionAnswer, invalid: bool) {
+    let n = q.choices.len()
+    // The field comes after the last choice.
+    let stops_of = if q.other.is_empty() { n } else { n + 1 }
+    v.col(key, ui.Box { gap: 20.0 }) { mut v =>
+        para(mut v, "title", q.title, 16.0, ui.FACE_SEMIBOLD, 24.0, t.foreground)
+        v.describe_heading()
+        if !q.note.is_empty() { para(mut v, "note", q.note, 14.0, ui.FACE_REGULAR, 20.0, t.muted_foreground) }
+        v.col("choices", ui.Box { gap: 12.0 }) { mut v =>
+            let group = v.scope_id()
+            for i in 0..n {
+                question_choice(mut v, k, t, i, q.choices[i], q.many, (a.picked >> i) & 1 == 1, invalid)
+                travel(mut v, group, i, stops_of, 0, .Down) { c => if c is .Go(to, id) { .Go(to, id) } else { .Next(whole) } }
+                v.on_key(.Enter, ui.Mods {}, if (a.picked >> i) & 1 == 1 { .Next(whole) } else { .Pick(i, group.child("i${i}")) })
+                for j in 0..n { v.on_key(.Char { ch: 97u32 + j.to_u32() }, ui.Mods {}, .Pick(j, group.child("i${j}"))) }
+            }
+            if !q.other.is_empty() {
+                let spec = InputSpec { left: 10.0, right: 10.0, invalid }
+                input_with(mut v, k, t, "i${n}", q.other, q.other, a.other, spec, { move text => .Other(move text) }) { mut v =>
+                    v.on_key(.Enter, ui.Mods {}, .Next(whole))
+                    // While it is empty, the arrows lead on.
+                    if a.other.is_empty() { travel(mut v, group, n, stops_of, 0, .Down) { c => if c is .Go(to, id) { .Go(to, id) } else { .Next(whole) } } }
+                }
+            }
+        }
+        if invalid { findhound.look.words(mut v, "error", if q.needed { "Choose an answer to continue." } else { "Choose an answer or skip this question." }, font(14.0, ui.FACE_REGULAR), t.destructive) }
+    }
+}
+fn question_choice(mut v: ui.View<QuestionMsg>, k: findhound.look.Kit, t: Theme, i: u64, c: QuestionChoice, many: bool, on: bool, invalid: bool) {
+    let key = "i${i}"
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key)
+    let white = findhound.look.rgb(0xffffffu32)
+    let rest = if t.dark { t.fade(white, 0.03) } else { t.background }
+    let fill = if on { t.accent } else { findhound.look.mix(rest, t.fade(t.accent, 0.5), hot) }
+    let edge = if k.focused(id) { t.ring } else if invalid { t.destructive } else if on { t.fade(t.primary, 0.4) } else { t.input }
+    let here = t.on(fill)
+    v.stack(key, ui.Box { h: .Hug, min_h: 44.0, style: v.style(shadow(.Xs, ui.Style { bg: .Some(fill), border_w: 1.0, border: .Some(edge), radius: MD })) }) { mut v =>
+        v.on_click(.Pick(i, id))
+        v.describe_label(c.label)
+        if many { v.describe(if on { ui.CHECKED } else { 0u8 }, "") } else { v.describe_radio(on) }
+        ring(mut v, k, t, id, MD)
+        v.row("parts", ui.Box { gap: 12.0, pad: ui.Insets.xy(17.0, 15.0) }) { mut v =>
+            v.col("box", ui.Box { w: .Hug, pad: ui.Insets { top: 2.0 } }) { mut v => mark(mut v, k, here, ui.NO_KEY, if on { .On } else { .Off }, !many, MarkSpec {}) }
+            v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+                para(mut v, "label", c.label, 14.0, if c.note.is_empty() { ui.FACE_REGULAR } else { ui.FACE_MEDIUM }, 19.25, t.foreground)
+                if !c.note.is_empty() { para(mut v, "note", c.note, 14.0, ui.FACE_REGULAR, 19.25, t.muted_foreground) }
+            }
+            v.col("key", ui.Box { w: .Hug, h: .Fixed(20.0), pad: ui.Insets { top: 2.0 } }) { mut v =>
+                v.row("cap", ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), align: .Center, justify: .Center, style: v.style(shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.input), radius: MD })) }) { mut v =>
+                    findhound.look.words(mut v, "letter", LETTERS[i..i+1], ui.Font.sized(10.0, ui.FACE_MONO), t.muted_foreground)
+                }
+            }
+        }
+    }
+}
+const LETTERS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"

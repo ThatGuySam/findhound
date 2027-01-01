@@ -56,8 +56,31 @@ final class Model {
 
     var settings: [Setting] = []
     var settingsFailed = false
+    /// The setting that is being applied, for those that take a while.
+    private(set) var applying: String?
+    /// The list changes soon without a new search, because the index was replaced.
+    @ObservationIgnored private var expecting: TimeInterval = 0
     @ObservationIgnored let icons = Icons()
+    @ObservationIgnored let labels = Labels()
+    /// What floats above the window in the shadcn look.
+    @ObservationIgnored let popups = Popups()
+    /// Set in Settings and shared with the other apps.
+    private(set) var look = Look()
+    /// What is shown next to the list. See Preview.swift.
+    var preview: Preview?
+    @ObservationIgnored var reading: Process?
+    @ObservationIgnored var following: Task<Void, Never>?
     private(set) var iconsLoaded = 0
+    /// Where a new chat can start, in the order to show them. See Handoff.swift.
+    var chatApps = SavedApps.load() {
+        didSet { if chatApps != oldValue { SavedApps.save(chatApps) } }
+    }
+    /// The app that is being opened with a new chat.
+    var starting: String?
+    /// More conversations are still being added to a new index.
+    var filling = false
+    /// What the pointed at button would hand over.
+    var reaching: Background?
 
     @ObservationIgnored var offset: CGFloat = 0
     @ObservationIgnored var listFrame = CGRect.zero
@@ -75,16 +98,24 @@ final class Model {
 
     init(query: String = "") {
         self.query = query
+        if let kit = engine.ask("kit", within: 0.5) { look = Self.look(kit) }
         asking = true
         // The palette reads the newest items in a few milliseconds, so the window can
         // open with them in place.
         engine.search(query, within: 0.25) { reply in
             MainActor.assumeIsolated { self.receive(reply, for: query) }
         }
+        loadChatApps()
+    }
+
+    private static func look(_ kit: String) -> Look {
+        Look(shad: kit.trimmingCharacters(in: .whitespacesAndNewlines) == "shadcn")
     }
 
     var hits: [Item] { now.hits }
     var phase: Phase { now.phase }
+    /// Nothing is there yet, because the index is being filled for the first time.
+    var firstRead: Bool { hits.count == 1 && hits[0].isFirstRead }
     var current: Item? { hits.indices.contains(picked) ? hits[picked] : nil }
     var showsHover: Bool { pointing }
 
@@ -134,6 +165,15 @@ final class Model {
                 return askAgain()
             }
         }
+        let reading = next.hits.count == 1 && next.hits[0].isFirstRead
+        if reading || Self.clock < expecting { lookAgain() }
+        // Nothing new, so leave the list and what is picked in it alone.
+        if asked == shownQuery, now.phase == .results, next.phase == .results, reply?.run == run,
+            next.hits == now.hits, firstRead || Self.clock < expecting
+        {
+            now.number = next.number
+            return
+        }
         if let reply, reply.run != run {
             past = []
             run = reply.run
@@ -150,11 +190,13 @@ final class Model {
         } else {
             next.layout = Layout(next.hits, grouped: blank)
         }
+        if firstRead && !reading && !next.hits.isEmpty { fill() }
         shownQuery = asked
         now = next
         picked = 0
         offset = 0
         toTop += 1
+        follow()
         if case .loading = next.phase {
             askAgain()
         } else if let action = queued {
@@ -170,6 +212,34 @@ final class Model {
                 guard case .loading = self.now.phase, !self.asking, self.wanted == nil else { return }
                 self.wanted = self.query
                 self.pump()
+            }
+        }
+    }
+
+    /// The first results show up by themselves, as does an index that was put back.
+    private func lookAgain() {
+        looking?.cancel()
+        looking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled, !self.asking, self.wanted == nil else { return }
+            self.wanted = self.query
+            self.pump()
+        }
+    }
+    @ObservationIgnored private var looking: Task<Void, Never>?
+
+    /// The first results are there, and the rest follow for a minute or two.
+    private func fill() {
+        filling = true
+        engine.ask("reading") { reply in
+            let going = reply?.hasPrefix("1") == true
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if going { return DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { self.fill() } } }
+                    self.filling = false
+                    // Show the rest, unless someone is already using the list.
+                    if self.picked == 0, self.offset < 1, self.preview == nil { self.search() }
+                }
             }
         }
     }
@@ -190,7 +260,9 @@ final class Model {
     private func pick(_ row: Int) {
         picked = row
         pointing = false
+        labels.leave()
         reveal += 1
+        follow()
     }
 
     /// Return always means the latest search, so it waits if the results are not there yet.
@@ -220,10 +292,25 @@ final class Model {
     func click(row: Int, button: Int? = nil) {
         let aim = aim(takePress(), row: row, button: button)
         switch aim {
-        case .open(let number, let row, let action): open(number: number, row: row, action: action)
+        case .open(let number, let row, let action):
+            let list = past.last { $0.number == number } ?? now
+            // A click shows what it is about. A second one opens it, as Return does.
+            if button == nil, list.hits.indices.contains(row), list.hits[row].readable,
+                Self.clicks < 2
+            {
+                if number == now.number { picked = row }
+                return show(number: number, row: row, item: list.hits[row])
+            }
+            open(number: number, row: row, action: action)
         case .thisDevice: thisDevice()
         case .nothing: break
         }
+    }
+
+    /// Only mouse events have a count. Asking any other kind, such as a key, throws.
+    private static var clicks: Int {
+        guard let event = NSApp?.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return 1 }
+        return event.clickCount
     }
 
     /// A click on Search this device only.
@@ -305,7 +392,23 @@ final class Model {
 
     /// Apply a change. The reply holds the settings as they now stand.
     func set(_ setting: Setting, to value: String) {
+        let rebuilds = ["start-now", "bring-back"].contains(setting.name)
+        if rebuilds {
+            guard applying == nil else { return }
+            applying = setting.id
+        }
         settle("set\t\(setting.id)\t\(value)")
+        // The palette follows the store within a second or two.
+        if rebuilds {
+            preview = nil
+            expecting = .infinity
+            engine.ask("kit") { _ in
+                DispatchQueue.main.async {
+                    self.expecting = Self.clock + 6
+                    self.search()
+                }
+            }
+        }
     }
 
     private func settle(_ line: String) {
@@ -313,8 +416,10 @@ final class Model {
             let rows = (reply ?? "").split(separator: "\n").compactMap(Setting.init(line:))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    self.applying = nil
                     self.settingsFailed = rows.isEmpty
                     if !rows.isEmpty { self.settings = rows }
+                    if let kit = rows.first(where: { $0.name == "kit" }) { self.look = Self.look(kit.value) }
                     // Opening settings, or adding a browser there, can draw new icons.
                     self.icons.load("apps")
                     self.iconsLoaded += 1

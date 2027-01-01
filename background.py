@@ -17,13 +17,12 @@ import locate
 import sources as s
 import store
 
-LABEL = "lc.sam.recall.index"
-PLIST = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
+PLIST = store.schedule()
 NO_CACHE = "PYTHONDONTWRITEBYTECODE"
 KINDS = ("codex", "claude-code", "opencode", "t3", "antigravity")
 # Raise this when a reader learns a new format, so files that seemed empty to the
 # older reader are read again.
-READER = 2
+READER = 3
 LIMIT = 2000
 # Settings of the apps that move their data. A scheduled job doesn't get them from
 # the shell, so they are saved when the schedule is turned on.
@@ -63,7 +62,8 @@ def codex():
             def load():
                 parts = [cwd or "", title or ""]
                 file = locate.rollout(path, s.DB)
-                prompts = s.codex_prompts(messages, uid, path, 160, file)
+                prompts, said = s.codex_prompts(messages, uid, path, 160, file)
+                about = tags(uid)
                 for text in prompts:
                     parts.append(text[:2500])
                     if sum(map(len, parts)) >= 32000:
@@ -73,10 +73,10 @@ def codex():
                     "Codex",
                     uid,
                     name or title,
-                    updated,
+                    s.codex_when(about, said, updated),
                     " ".join(parts),
                     file,
-                    tags=tags(uid),
+                    tags=about,
                     bare=not prompts,
                 )
 
@@ -109,31 +109,35 @@ def claude():
 
 
 def opencode_rows(db):
-    """Yield (id, title, updated in ms, folder, prompts) from either layout.
+    """Yield (id, title, updated in ms, folder, parent, query for prompts) from either layout.
 
     OpenCode 2 writes to new tables and leaves the old ones as they were.
     """
     new, old = locate.columns(db, "session_v2"), locate.columns(db, "session")
     if not new and not old:
         raise locate.NewFormat("no OpenCode session table")
+    main = lambda has: "parent_id" if "parent_id" in has else "NULL"
     done = set()
     if new:
+        sent = locate.columns(db, "session_message")
+        sent = "time_created" if "time_created" in sent else "NULL"
         done = {uid for (uid,) in db.execute("SELECT id FROM session_v2")}
-        for uid, title, when, cwd in db.execute(
-            "SELECT id,title,time_updated,directory FROM session_v2 WHERE time_archived IS NULL ORDER BY time_updated DESC"
+        for uid, title, when, cwd, main_id in db.execute(
+            f"SELECT id,title,time_updated,directory,{main(new)} FROM session_v2 WHERE time_archived IS NULL ORDER BY time_updated DESC"
         ):
             yield (
                 uid,
                 title,
                 when,
                 cwd,
-                """SELECT CASE WHEN json_valid(data) THEN json_extract(data,'$.text') END
-                FROM session_message WHERE session_id=? AND type='user'
+                main_id,
+                f"""SELECT CASE WHEN json_valid(data) THEN json_extract(data,'$.text') END,
+                {sent} FROM session_message WHERE session_id=? AND type='user'
                 ORDER BY seq DESC LIMIT 64""",
             )
     if old:
-        for uid, title, when, cwd in db.execute(
-            "SELECT id,title,time_updated,directory FROM session WHERE time_archived IS NULL ORDER BY time_updated DESC"
+        for uid, title, when, cwd, main_id in db.execute(
+            f"SELECT id,title,time_updated,directory,{main(old)} FROM session WHERE time_archived IS NULL ORDER BY time_updated DESC"
         ):
             if uid not in done:
                 yield (
@@ -141,7 +145,8 @@ def opencode_rows(db):
                     title,
                     when,
                     cwd,
-                    """SELECT json_extract(p.data,'$.text') FROM part p JOIN message m ON m.id=p.message_id
+                    main_id,
+                    """SELECT json_extract(p.data,'$.text'),p.time_created FROM part p JOIN message m ON m.id=p.message_id
                     WHERE p.session_id=? AND json_valid(p.data) AND json_valid(m.data)
                     AND json_extract(m.data,'$.role')='user' AND json_extract(p.data,'$.type')='text'
                     ORDER BY p.time_created DESC LIMIT 64""",
@@ -156,25 +161,25 @@ def opencode():
     for path in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
         try:
             with locate.reading(path) as db:
-                for uid, title, when, cwd, query in opencode_rows(db):
+                for uid, title, when, cwd, main_id, query in opencode_rows(db):
 
                     def tags(_=None):
                         return s.t.make(
                             project=s.t.folder(cwd),
                             repo=s.t.repo(cwd),
                             status=s.t.status(),
+                            label=s.AUTOMATIC if main_id else None,
                         )
 
                     def load():
-                        body = " ".join(
-                            (v or "")[:1500] for (v,) in db.execute(query, (uid,))
-                        )
+                        found = db.execute(query, (uid,)).fetchall()
+                        body = " ".join((row[0] or "")[:1500] for row in found)
                         return capture(
                             s.emit,
                             "OpenCode",
                             uid,
                             title,
-                            when,
+                            0 if main_id else s.spoken(found, when),
                             body,
                             tags=tags(),
                             bare=not body,
@@ -198,9 +203,17 @@ def t3():
                 return s.t3_tags(project, fields)
 
             def load():
-                body = " ".join((text or "")[:1500] for (text,) in prompts())
+                found = prompts().fetchall()
+                body = " ".join((row[0] or "")[:1500] for row in found)
                 return capture(
-                    s.emit, "T3", uid, title, when, body, tags=tags(), bare=not body
+                    s.emit,
+                    "T3",
+                    uid,
+                    title,
+                    s.spoken(found, when),
+                    body,
+                    tags=tags(),
+                    bare=not body,
                 )
 
             yield uid, when, load, tags
@@ -211,7 +224,7 @@ def t3():
 def antigravity():
     if not locate.databases("antigravity", s.HOME):
         raise locate.Moved("No Antigravity history on this computer")
-    for uid, title, when, preview, tags in s.newest(s.antigravity_rows()):
+    for uid, title, when, preview, tags, said in s.newest(s.antigravity_rows()):
 
         def load():
             return capture(
@@ -219,7 +232,7 @@ def antigravity():
                 "Antigravity",
                 uid,
                 title,
-                when,
+                said,
                 preview,
                 tags=tags,
                 bare=not preview,
@@ -310,6 +323,8 @@ def update(db, kind, batch, since=0):
     fresh = empty.pop("", None) != READER
     if fresh:
         empty = {}
+        # Read again in batches, like something new. Their dates follow an older rule.
+        old = {origin: {**row, "version": None} for origin, row in old.items()}
     before = dict(empty)
     new = {}
     count = blank = failed = 0
@@ -321,10 +336,11 @@ def update(db, kind, batch, since=0):
         "t3": t3,
         "antigravity": antigravity,
     }[kind]():
-        if since and s.stamp(version) < since:
+        row = old.get(origin)
+        if since and s.stamp(version) < since and not (row and row["version"] is None):
             # A full refresh has this one. Keep a copy made here before, because
             # leaving it out would look like the app lost it.
-            if row := old.get(origin):
+            if row:
                 new[origin] = row
             continue
         if empty.get(origin) == version:
@@ -345,7 +361,8 @@ def update(db, kind, batch, since=0):
                 if not found:
                     empty[origin] = version
             if found:
-                have = row and (row["updated"], len(row["text"]))
+                trusted = row and row["version"] is not None
+                have = row and (row["updated"] if trusted else 0, len(row["text"]))
                 choice = store.prefer(have, found)
                 if choice == "old":
                     found = {**row}
@@ -432,7 +449,7 @@ def main(args):
         with PLIST.open("xb") as f:
             plistlib.dump(
                 dict(
-                    Label=LABEL,
+                    Label=PLIST.stem,
                     ProgramArguments=[
                         lasting(sys.executable),
                         lasting(Path(__file__).resolve()),
@@ -442,7 +459,7 @@ def main(args):
                         str(a.batch),
                     ],
                     EnvironmentVariables={
-                        "RECALL_HOME": str(store.ROOT),
+                        "FINDHOUND_HOME": str(store.ROOT),
                         # NO_CACHE is set by the packaged app, which must not change on disk.
                         **{
                             k: os.environ[k]
@@ -463,7 +480,7 @@ def main(args):
             PLIST.unlink()
             raise
     elif a.action == "stop" and PLIST.exists():
-        subprocess.run(["launchctl", "bootout", service + "/" + LABEL], check=True)
+        subprocess.run(["launchctl", "bootout", service + "/" + PLIST.stem], check=True)
         PLIST.unlink()
     elif a.action == "auto":
         store.ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)

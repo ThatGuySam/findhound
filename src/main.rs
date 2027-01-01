@@ -308,8 +308,9 @@ impl Index {
                 }
                 continue;
             }
-            // Recent lists work. A project is as new as its last chat and would repeat it.
-            if d.place && terms.is_empty() && source.is_empty() && filters.is_empty() {
+            // The newest are chats. A project is as new as its last chat and would repeat it,
+            // and agents write far more files than anyone wants to see here.
+            if (d.place || !thread) && terms.is_empty() && source.is_empty() && filters.is_empty() {
                 continue;
             }
             let strict = !thread || d.place;
@@ -579,7 +580,7 @@ fn run() -> io::Result<()> {
     }
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     // Every helper started from here uses the same store.
-    env::set_var("RECALL_HOME", std::path::absolute(store::home())?);
+    env::set_var("FINDHOUND_HOME", std::path::absolute(store::home())?);
     if store::packaged().is_some() {
         // Writing into the app would break its signature.
         env::set_var("PYTHONDONTWRITEBYTECODE", "1");
@@ -595,8 +596,13 @@ fn run() -> io::Result<()> {
     if cmd == "app" {
         return app::open();
     }
-    if matches!(cmd, "config" | "store" | "resume" | "audit") {
+    if matches!(
+        cmd,
+        "config" | "store" | "resume" | "audit" | "preview" | "handoff"
+    ) {
         let script = match cmd {
+            "preview" => "native/preview.py", // For the apps. See palette::preview.
+            "handoff" => "native/handoff.py", // For the Swift app.
             "audit" => "review.py",
             "config" => "configure.py",
             "store" => "store.py",
@@ -627,7 +633,7 @@ fn run() -> io::Result<()> {
             env::set_var("PATH", format!("{}:{path}", bin.display()));
         }
         // The refresh script saves the search index with this program.
-        env::set_var("RECALL_FINDER", env::current_exe()?);
+        env::set_var("FINDHOUND_FINDER", env::current_exe()?);
         let person = cmd == "refresh" && io::stderr().is_terminal();
         if person {
             eprintln!("Reading your conversations. The first time can take a few minutes.");
@@ -645,7 +651,7 @@ fn run() -> io::Result<()> {
         }
         std::process::exit(status.code().unwrap_or(1))
     }
-    if cmd == "palette" && env::var("RECALL_DEMO").as_deref() == Ok("1") {
+    if cmd == "palette" && env::var("FINDHOUND_DEMO").as_deref() == Ok("1") {
         let mut index = Index::default();
         for (n, title) in [
             "Conference planning",
@@ -698,13 +704,28 @@ fn run() -> io::Result<()> {
             if n == 2 {
                 doc["missing"] = json!(missing::EXAMPLE);
             }
+            if matches!(n, 1 | 4) {
+                let (ask, answer) = match n {
+                    1 => ("Which places near the park fit **150 people**, and which are free in March?", "Three fit:\n\n- **Library hall**, 180 seats, free on all weekends\n- Old mill, 160 seats, free from March 14\n- Boat house, 150 seats, already booked\n\nThe library hall is the best fit. Ask about a conference rate, because `hall-rates.pdf` only lists weekday prices."),
+                    _ => ("Compare the badge layouts before the conference printer closes", "The second layout reads better from two meters away. The name is **twice as large**, and the company moves below it."),
+                };
+                doc["messages"] = json!([
+                    {"who":"user","text":"Let's plan this step by step."},
+                    {"who":"assistant","text":"Good idea. What is the first question?"},
+                    {"who":"user","text":ask},
+                    {"who":"assistant","text":answer},
+                    {"who":"user","text":"Great, write to them about the conference rate."},
+                    {"who":"assistant","text":"Here is a short draft:\n\n> Hello, we are planning a conference for 150 people."},
+                    {"who":"user","text":"Thanks!"},
+                ]);
+            }
             if n == 5 {
                 doc["open"] = json!("rex:sample/tab");
             }
             index.add(doc);
         }
-        // RECALL_SLOW is how many milliseconds each part of the sample data takes to load.
-        let slow = env::var("RECALL_SLOW").ok().and_then(|v| v.parse().ok());
+        // FINDHOUND_SLOW is how many milliseconds each part of the sample data takes to load.
+        let slow = env::var("FINDHOUND_SLOW").ok().and_then(|v| v.parse().ok());
         return palette::run(match slow {
             Some(ms) => store::Live::slow(index, std::time::Duration::from_millis(ms)),
             None => store::Live::fixed(index),
@@ -847,11 +868,11 @@ fn metadata_filters() {
     for (title, tags) in [
         (
             "Calendar one",
-            json!({"repo":"Demo/recall","status":["settled"]}),
+            json!({"repo":"Demo/findhound","status":["settled"]}),
         ),
         (
             "Calendar two",
-            json!({"project":"Recall","repo":"demo/Recall","status":["active"]}),
+            json!({"project":"Findhound","repo":"demo/Findhound","status":["active"]}),
         ),
         ("Calendar three", json!({})),
     ] {
@@ -865,10 +886,10 @@ fn metadata_filters() {
     };
     assert_eq!(titles("status:settled"), ["Calendar one"]);
     assert_eq!(titles("calendar -status:settled").len(), 2);
-    assert_eq!(titles("recall").len(), 2);
+    assert_eq!(titles("findhound").len(), 2);
     assert!(titles("settled").is_empty());
     assert_eq!(titles("calendar status:").len(), 3);
-    assert_eq!(i.facets["repo"]["Demo/recall"], 2);
+    assert_eq!(i.facets["repo"]["Demo/findhound"], 2);
 }
 
 #[test]

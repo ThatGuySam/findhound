@@ -1,0 +1,183 @@
+/// Gallery page: tooltips, popovers, dialogs, sheets and toasts.
+namespace findhound.gallery.dialogs
+
+@derive(Eq, Show)
+pub enum Msg {
+    Nothing
+    /// A popover and which one.
+    Pop(u64, ui.Id)
+    PopClose
+    Hover(findhound.shadcn.HoverMsg)
+    /// A dialog, sheet or drawer and which one.
+    Cover(u64, ui.Id)
+    CoverClose
+    Flip
+    /// A kind of toast.
+    Toast(u64)
+    Toasts(findhound.shadcn.ToastMsg)
+    Loaded(u64)
+}
+pub struct State {
+    pop: findhound.shadcn.Panel = findhound.shadcn.Panel {}
+    which: u64 = 0
+    hover: findhound.shadcn.HoverCard = findhound.shadcn.HoverCard {}
+    cover: findhound.shadcn.Panel = findhound.shadcn.Panel {}
+    kind: u64 = 0
+    on: bool = true
+    toasts: findhound.shadcn.Toasts = findhound.shadcn.Toasts {}
+    /// A toast's action was pressed.
+    undone: bool = false
+}
+const SIDES: [findhound.look.Side; 4] = [.Above, .Right, .Below, .Left]
+const SIDE_NAMES: [str; 4] = ["Top", "Right", "Bottom", "Left"]
+const POPS: [str; 4] = ["Open popover", "Aligned left", "Right", "Above"]
+const POP_SPECS: [findhound.shadcn.PopoverSpec; 4] = [
+    findhound.shadcn.PopoverSpec {}, findhound.shadcn.PopoverSpec { align: .Start }, findhound.shadcn.PopoverSpec { side: .Right }, findhound.shadcn.PopoverSpec { side: .Above }
+]
+const COVERS: [str; 13] = ["Edit profile", "Without x", "Alert", "With icon", "Small", "Right", "Left", "Top", "Bottom", "Bottom", "Right", "Left", "Top"]
+/// A row of buttons that open `COVERS[from..to]`.
+fn covers(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, from: u64, to: u64) {
+    for i in from..to {
+        let key = "cover${i}"
+        let id = v.scope_id().child(key)
+        findhound.shadcn.button(mut v, k, t, key, COVERS[i], findhound.shadcn.ButtonSpec { variant: .Outline }, .Cover(i, id))
+    }
+}
+fn part(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
+/// The page itself.
+pub fn draw(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    findhound.gallery.section(mut v, k, "Tooltip", "") { mut v =>
+        for i in 0..4 { findhound.shadcn.button(mut v, k, t, "tip${i}", SIDE_NAMES[i], findhound.shadcn.ButtonSpec { variant: .Outline }, .Nothing) }
+        findhound.shadcn.button(mut v, k, t, "keys", "Save", findhound.shadcn.ButtonSpec { variant: .Outline, size: .IconSm, icon: .Some(.Download) }, .Nothing)
+    }
+    findhound.gallery.section(mut v, k, "Popover and hover card", "") { mut v =>
+        for i in 0..4 {
+            let key = "pop${i}"
+            let id = v.scope_id().child(key)
+            findhound.shadcn.button(mut v, k, t, key, POPS[i], findhound.shadcn.ButtonSpec { variant: .Outline, open: s.pop.open && s.which == i }, .Pop(i, id))
+        }
+        let id = v.scope_id().child("card")
+        findhound.shadcn.button(mut v, k, t, "card", "@findhound", findhound.shadcn.ButtonSpec { variant: .Link }, .Nothing)
+        findhound.shadcn.hover_target(mut v, s.hover, id) { move m => .Hover(move m) }
+    }
+    findhound.gallery.section(mut v, k, "Dialog and alert dialog", "") { mut v => covers(mut v, k, t, 0, 5) }
+    findhound.gallery.section(mut v, k, "Sheet", "") { mut v => covers(mut v, k, t, 5, 9) }
+    findhound.gallery.section(mut v, k, "Drawer", "") { mut v => covers(mut v, k, t, 9, 13) }
+    findhound.gallery.section(mut v, k, "Toast", if s.undone { "Undone" } else { "" }) { mut v =>
+        for i in 0..TOASTS.len() { findhound.shadcn.button(mut v, k, t, "toast${i}", TOASTS[i], findhound.shadcn.ButtonSpec { variant: .Outline }, .Toast(i)) }
+    }
+}
+const TOASTS: [str; 8] = ["Default", "Success", "Info", "Warning", "Error", "Loading", "Action", "With x"]
+fn note(i: u64) -> findhound.shadcn.Note {
+    let created = "Event has been created"
+    match i {
+        0 => findhound.shadcn.Note { title: created }
+        1 => findhound.shadcn.Note { kind: .Success, title: created }
+        2 => findhound.shadcn.Note { kind: .Info, title: "Be at the area 10 minutes before the event time" }
+        3 => findhound.shadcn.Note { kind: .Warning, title: "Event start time cannot be earlier than 8am" }
+        4 => findhound.shadcn.Note { kind: .Error, title: "Event has not been created" }
+        5 => findhound.shadcn.Note { kind: .Loading, title: "Loading..." }
+        6 => findhound.shadcn.Note { title: created, description: "Sunday, December 03, 2023 at 9:00 AM", action: "Undo" }
+        _ => findhound.shadcn.Note { kind: .Success, title: created, description: "It is on your calendar, and everyone who was invited gets a message about it.", cancel: "Cancel", action: "View", x: true }
+    }
+}
+fn close_buttons(mut v: ui.View<Msg>, k: findhound.look.Kit, t: findhound.shadcn.Theme, wide: bool) {
+    findhound.shadcn.button(mut v, k, t, "save", "Save changes", findhound.shadcn.ButtonSpec { wide }, .CoverClose)
+    findhound.shadcn.button(mut v, k, t, "cancel", "Cancel", findhound.shadcn.ButtonSpec { variant: .Outline, wide }, .CoverClose)
+}
+const SHEET_SIDES: [findhound.look.Side; 8] = [.Right, .Left, .Above, .Below, .Below, .Right, .Left, .Above]
+/// Draws them all, since each has its own motion, but only one is open.
+fn draw_covers(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>, t: findhound.shadcn.Theme) {
+    for i in 0..COVERS.len() {
+        let none = findhound.shadcn.Panel {}
+        let p = if s.kind == i { s.cover } else { none }
+        let key = "cover${i}"
+        if i < 2 {
+            findhound.shadcn.dialog(mut v, k, t, key, p, "Edit profile", findhound.shadcn.DialogSpec { width: 425.0, x: i == 0 }, .CoverClose) { mut v =>
+                findhound.shadcn.dialog_header(mut v, t, "Edit profile", "Make changes to your profile here. Click save when you're done.")
+                v.row("public", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                    findhound.look.words(mut v, "label", "Show my profile to everyone", findhound.shadcn.font(14.0, ui.FACE_MEDIUM), t.foreground)
+                    findhound.shadcn.switch(mut v, k, t, "switch", "Show my profile to everyone", s.on, findhound.shadcn.SwitchSpec {}, .Flip)
+                }
+                findhound.shadcn.dialog_footer(mut v) { mut v =>
+                    findhound.shadcn.button(mut v, k, t, "cancel", "Cancel", findhound.shadcn.ButtonSpec { variant: .Outline }, .CoverClose)
+                    findhound.shadcn.button(mut v, k, t, "save", "Save changes", findhound.shadcn.ButtonSpec {}, .CoverClose)
+                }
+            }
+        } else if i < 5 {
+            let spec = match i {
+                2 => findhound.shadcn.AlertDialogSpec {}
+                3 => findhound.shadcn.AlertDialogSpec { icon: .Some(.Trash2), action: .Destructive }
+                _ => findhound.shadcn.AlertDialogSpec { small: true, icon: .Some(.Link) }
+            }
+            if i < 4 {
+                findhound.shadcn.alert_dialog(mut v, k, t, key, p, "Are you absolutely sure?", "This action cannot be undone. This will permanently delete your account and remove your data from our servers.", "Cancel", if i == 3 { "Delete" } else { "Continue" }, spec, .CoverClose, .CoverClose)
+            } else {
+                findhound.shadcn.alert_dialog(mut v, k, t, key, p, "Allow accessory to connect?", "Do you want to allow the USB accessory to connect to this device?", "Don't allow", "Allow", spec, .CoverClose, .CoverClose)
+            }
+        } else {
+            let side = SHEET_SIDES[i-5]
+            let drawer = i >= 9
+            let beside = side == .Left || side == .Right
+            findhound.shadcn.sheet(mut v, k, t, key, p, "Edit profile", findhound.shadcn.SheetSpec { side, drawer, x: !drawer }, .CoverClose) { mut v =>
+                findhound.shadcn.sheet_header(mut v, t, "Edit profile", "Make changes to your profile here. Click save when you're done.", drawer && !beside)
+                v.row("public", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+                    findhound.look.words(mut v, "label", "Show my profile to everyone", findhound.shadcn.font(14.0, ui.FACE_MEDIUM), t.foreground)
+                    findhound.shadcn.switch(mut v, k, t, "switch", "Show my profile to everyone", s.on, findhound.shadcn.SwitchSpec {}, .Flip)
+                }
+                if beside { v.space() }
+                findhound.shadcn.sheet_footer(mut v) { mut v => close_buttons(mut v, k, t, true) }
+            }
+        }
+    }
+}
+/// Panels that lie above the page.
+pub fn float(k: findhound.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = findhound.shadcn.theme(k.dark)
+    let tips = part("Tooltip")
+    for i in 0..4 { findhound.shadcn.tooltip(mut v, k, t, tips.child("tip${i}"), "Add to library", "", findhound.shadcn.TooltipSpec { side: SIDES[i] }) }
+    findhound.shadcn.tooltip(mut v, k, t, tips.child("keys"), "Save Changes", "S")
+    draw_covers(k, s, mut v, t)
+    findhound.shadcn.popover(mut v, k, t, "pop", s.pop, POP_SPECS[s.which], .PopClose) { mut v, move t =>
+        v.col("parts", ui.Box { gap: 16.0 }) { mut v =>
+            findhound.shadcn.popover_header(mut v, t, "Dimensions", "Set the dimensions for the layer.")
+            findhound.shadcn.checkbox(mut v, k, t, "ratio", "Keep the proportions", "", .On, findhound.shadcn.MarkSpec {}, .Nothing)
+            v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
+                findhound.shadcn.button(mut v, k, t, "save", "Save", findhound.shadcn.ButtonSpec { size: .Sm, icon: .Some(.Check) }, .PopClose)
+                findhound.shadcn.button(mut v, k, t, "cancel", "Cancel", findhound.shadcn.ButtonSpec { size: .Sm, variant: .Outline }, .PopClose)
+            }
+        }
+    }
+    findhound.shadcn.hover_card(mut v, k, t, "hover", s.hover, findhound.shadcn.PopoverSpec { width: 320.0 }, |move m| -> Msg { .Hover(move m) }) { mut v, move t =>
+        v.row("person", ui.Box { gap: 16.0 }) { mut v =>
+            findhound.shadcn.avatar(mut v, t, "face", "Findhound", "FH", findhound.shadcn.AvatarSpec {})
+            v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+                findhound.look.words(mut v, "name", "@findhound", findhound.shadcn.font(14.0, ui.FACE_SEMIBOLD), t.foreground)
+                findhound.shadcn.lines(mut v, "about", "The launcher that finds what you said, wherever you said it.", 14.0, 20.0, ui.FACE_REGULAR, t.foreground)
+                findhound.look.words(mut v, "joined", "Joined December 2021", findhound.shadcn.font(12.0, ui.FACE_REGULAR), t.muted_foreground)
+            }
+        }
+    }
+    findhound.shadcn.toasts(mut v, k, t, "toasts", s.toasts) { move m => .Toasts(move m) }
+}
+pub fn on(mut k: findhound.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Nothing => {}
+        .Pop(which, id) => { s.which = which; s.pop.toggle(mut k, id, mut cmds) }
+        .Cover(kind, id) => { s.kind = kind; s.cover.toggle(mut k, id, mut cmds) }
+        .CoverClose => s.cover.close(mut k, mut cmds)
+        .Flip => { s.on = !s.on }
+        .PopClose => s.pop.close(mut k, mut cmds)
+        .Toast(i) => {
+            let id = cmds.scope(|move m: findhound.shadcn.ToastMsg| -> Msg { .Toasts(move m) }) { mut c => s.toasts.show(mut k, note(i), mut c) }
+            if i == 5 { cmds.after(std.time.millis(2000), .Loaded(id)) }
+        }
+        .Loaded(id) => s.toasts.change(id, findhound.shadcn.Note { kind: .Success, title: "Event has been created" })
+        .Toasts(m) => {
+            let out = cmds.scope(|move m: findhound.shadcn.ToastMsg| -> Msg { .Toasts(move m) }) { mut c => s.toasts.on(m, mut c) }
+            if out is .Some(_) { s.undone = true }
+        }
+        .Hover(m) => cmds.scope(|move m: findhound.shadcn.HoverMsg| -> Msg { .Hover(move m) }) { mut c => s.hover.on(mut k, m, mut c) }
+    }
+}
