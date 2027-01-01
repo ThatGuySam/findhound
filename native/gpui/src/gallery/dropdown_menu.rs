@@ -216,9 +216,9 @@ impl Render for Page {
                         .border_1()
                         .border_dashed()
                         .border_color(cx.theme().color.border)
-                        .on_mouse_down(gpui::MouseButton::Right, move |event, _, cx| {
+                        .on_mouse_down(gpui::MouseButton::Right, move |event, window, cx| {
                             let at = event.position;
-                            right.update(cx, |menu, cx| menu.open_at_point(at, cx))
+                            right.update(cx, |menu, cx| menu.open_at_point(at, window, cx))
                         })
                         .child(
                             button("code")
