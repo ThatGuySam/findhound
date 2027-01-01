@@ -25,6 +25,8 @@ struct Item: Equatable {
     /// Why nothing can open this conversation. Empty when it can be opened.
     var missing = ""
 
+    init() {}
+
     /// Nil when the line does not have the columns this version knows. A finder from
     /// before December 31 leaves out the last two.
     init?(line: Substring) {
@@ -66,6 +68,11 @@ struct Item: Equatable {
 
     private static func isAge(_ s: String) -> Bool {
         s == "today" || s == "yesterday" || s.wholeMatch(of: #/\d+(d|mo|y)/#) != nil
+    }
+
+    /// The palette's own row while it fills an empty index. FIRST in src/palette.rs.
+    var isFirstRead: Bool {
+        key.isEmpty && actions.isEmpty && title.hasPrefix("Reading your conversations")
     }
 
     /// The heading this belongs under before anything is typed.

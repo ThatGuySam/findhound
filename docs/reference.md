@@ -11,8 +11,8 @@ was built from.
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/Findhound`, or `Recall/local` there if you have it from before the new name |
-| Linux | `~/.local/share/findhound`, or `recall` there if you have it from before the new name. `XDG_DATA_HOME` moves both |
+| macOS | `~/Library/Application Support/Findhound` |
+| Linux | `~/.local/share/findhound`. `XDG_DATA_HOME` moves both |
 | Any, for tests | The folder in `FINDHOUND_HOME` |
 
 [store.py](../store.py) does all the writing and [src/store.rs](../src/store.rs) all

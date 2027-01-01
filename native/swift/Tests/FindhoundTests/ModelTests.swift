@@ -46,6 +46,13 @@ import XCTest
         XCTAssertEqual(layout.row(at: Layout.inset + Layout.row + Layout.tall + 1), 2)
     }
 
+    func testQuotesAndTheFirstRead() {
+        XCTAssertEqual(String(Prose.render("> Hello **you**\n>", terms: []).characters), "▎ Hello you\n▎ ")
+        let first = Item(line: "Reading your conversations for the first time\tType again\t\t\t\t\t\t,,,,\t\t\t")
+        XCTAssertEqual(first?.isFirstRead, true)
+        XCTAssertEqual(Item(line: "Reading your conversations\tCodex\tApp\t\t\tk\t\t,,,,\t")?.isFirstRead, false)
+    }
+
     func testHeadingsOnlyWhenInOrder() {
         func item(_ age: String) -> Item { Item(line: "T\tCodex  ·  \(age)\t\t\t\tk\t\t,,,,\t")! }
         let sorted = Layout([item("today"), item("2d"), item("3d")], grouped: true)

@@ -7,6 +7,7 @@ none of it, and a failed scan leaves the last good records alone.
 
 import argparse
 from contextlib import closing, contextmanager
+from datetime import date
 import json
 import os
 from pathlib import Path
@@ -228,7 +229,9 @@ def connect():
     path = file()
     if not path.exists():
         os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
-    db = sqlite3.connect(path, timeout=30, isolation_level=None)
+    db = sqlite3.connect(
+        path.absolute().as_uri(), timeout=30, isolation_level=None, uri=True
+    )
     db.execute("PRAGMA journal_mode=WAL")
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='catalog'").fetchone():
         db.executescript("BEGIN IMMEDIATE;" + SCHEMA + "COMMIT;")
@@ -655,6 +658,105 @@ def adopt_file(db, path, when):
     print("Imported", count, "records from", path, file=sys.stderr)
 
 
+# What an index holds. The rest of the store is settings and notes about old files.
+INDEX = ("records", "snapshots", "skipped")
+
+
+def aside():
+    """Where set_aside() keeps the old index. Keep in step with aside() in src/store.rs."""
+    return ROOT / "before-start-over.sqlite"
+
+
+def before():
+    """The day the index was set aside and how many records it has, or None."""
+    try:
+        with closing(sqlite3.connect(aside().as_uri() + "?mode=ro", uri=True)) as db:
+            count = db.execute("SELECT count(*) FROM records").fetchone()[0]
+        return date.fromtimestamp(aside().stat().st_mtime), count
+    except (OSError, sqlite3.Error):
+        return None
+
+
+def elsewhere():
+    """How many records a scan of this computer would not find again."""
+    path = file()
+    if not path.is_file():
+        return 0
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            return db.execute(
+                """SELECT count(*) FROM records WHERE snapshot NOT LIKE 'local:%'
+                    AND snapshot NOT LIKE 'depth:%' OR id IN (SELECT id FROM lost)"""
+            ).fetchone()[0]
+    except sqlite3.Error:
+        return 0
+
+
+def set_aside(db):
+    """Empty the index, as for a new user, and keep the old one in a file of its own."""
+    if aside().exists():
+        raise ValueError("An older index is already set aside. Bring it back first.")
+    path = file()
+    # The copy, and the log of everything that is removed after it.
+    if shutil.disk_usage(ROOT).free < 3 * path.stat().st_size:
+        raise ValueError("There is not enough free space to set the index aside.")
+    partial = aside().with_suffix(".partial")
+    partial.unlink(missing_ok=True)
+    os.close(os.open(partial, os.O_CREAT | os.O_RDWR, 0o600))
+    try:
+        with change(db):  # Nobody else can write between the copy and the removal.
+            with (
+                closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as old,
+                closing(sqlite3.connect(partial)) as new,
+            ):
+                old.backup(new)
+                new.execute("PRAGMA journal_mode=DELETE")
+                for table in (*INDEX, "lost"):
+                    count = f"SELECT count(*) FROM {table}"
+                    if new.execute(count).fetchone() != db.execute(count).fetchone():
+                        raise ValueError("The index could not be copied, so it stays.")
+                if new.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                    raise ValueError("The index could not be copied, so it stays.")
+            for table in INDEX:
+                db.execute(f"DELETE FROM {table}")
+            os.replace(partial, aside())
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+
+
+def bring_back(db):
+    """Put the old index back. What was added since under other names stays too."""
+    if not aside().is_file():
+        raise ValueError("No index is set aside.")
+    db.execute("ATTACH ? AS old", (aside().as_uri() + "?mode=ro",))
+    try:
+        with change(db):
+            mine = "IN (SELECT name FROM old.snapshots UNION SELECT snapshot FROM old.records)"
+            for table in INDEX:
+                column = "name" if table == "snapshots" else "snapshot"
+                db.execute(f"DELETE FROM {table} WHERE {column} {mine}")
+                # New numbers, because records added since can have the old ones.
+                names = ",".join(
+                    name
+                    for _, name, *_ in db.execute(f"PRAGMA old.table_info({table})")
+                    if name != "id"
+                )
+                db.execute(
+                    f"INSERT INTO {table}({names}) SELECT {names} FROM old.{table}"
+                )
+            db.execute("""INSERT INTO lost(id,since) SELECT r.id, l.since FROM old.lost l
+                JOIN old.records o ON o.id=l.id
+                JOIN records r ON r.snapshot=o.snapshot AND r.identity=o.identity""")
+            back = db.execute(f"SELECT count(*) FROM records WHERE snapshot {mine}")
+            had = db.execute("SELECT count(*) FROM old.records")
+            if back.fetchone() != had.fetchone():
+                raise ValueError("The old index could not be read, so it stays aside.")
+    finally:
+        db.execute("DETACH old")
+    aside().unlink()
+
+
 def status(db):
     generation = db.execute("SELECT generation FROM state").fetchone()[0]
     total = db.execute("SELECT count(*) FROM catalog").fetchone()[0]
@@ -680,7 +782,8 @@ def status(db):
     kept = db.execute("SELECT count(*) FROM lost").fetchone()[0]
     if kept:
         print(
-            kept, "copies kept after their app lost them. Remove: findhound store forget"
+            kept,
+            "copies kept after their app lost them. Remove: findhound store forget",
         )
 
 
@@ -700,7 +803,10 @@ def main():
         "action",
         nargs="?",
         default="status",
-        choices=["status", "ingest", "prepare", "peers", "forget"],
+        choices=[
+            *("status", "ingest", "prepare", "peers", "forget"),
+            *("start-over", "bring-back"),
+        ],
     )
     parser.add_argument("name", nargs="?")
     a = parser.parse_args()
@@ -713,6 +819,14 @@ def main():
         elif a.action == "forget":
             with change(db):
                 print("Removed", forget(db, a.name), "kept copies")
+        elif a.action == "start-over":
+            set_aside(db)
+            print("The index is empty. Run: findhound refresh")
+            print("The old one is in", aside())
+            print("To return to it, run: findhound store bring-back")
+        elif a.action == "bring-back":
+            bring_back(db)
+            print("The old index is back")
         elif a.action == "ingest":
             if not a.name:
                 parser.error("Name the scan")
