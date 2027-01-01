@@ -1,5 +1,5 @@
 //! shadcn's ToggleGroup, and the macOS segmented control.
-use super::radio_group::Step;
+use super::radio_group::{Step, pass_focus};
 use super::toggle::Face;
 use super::*;
 use gpui::{
@@ -69,6 +69,7 @@ pub struct ToggleGroup {
     name: Option<SharedString>,
     disabled: bool,
     invalid: bool,
+    focus: Option<FocusHandle>,
     change: Option<OnChange>,
 }
 
@@ -88,6 +89,7 @@ pub fn toggle_group(id: impl Into<ElementId>) -> ToggleGroup {
         name: None,
         disabled: false,
         invalid: false,
+        focus: None,
         change: None,
     }
 }
@@ -145,6 +147,11 @@ impl ToggleGroup {
     }
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
+        self
+    }
+    /// Focusing this handle focuses the first item that is on. For labels and forms.
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
     /// Gets all that are on, in the order of the items.
@@ -334,8 +341,9 @@ impl RenderOnce for ToggleGroup {
             None
         };
         let vertical = self.vertical;
-        let group = div()
-            .id(self.id.clone())
+        let el = div().id(self.id.clone());
+        let first = stop.map(|i| focus[i].clone());
+        let group = pass_focus(el, self.focus, first.as_ref(), window, cx)
             .relative()
             .flex_none()
             .role(Role::Group)

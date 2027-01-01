@@ -1,4 +1,5 @@
 //! shadcn's Slider and the macOS one, with any number of thumbs.
+use super::radio_group::pass_focus;
 use super::*;
 use gpui::{
     App, Bounds, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent,
@@ -17,6 +18,7 @@ pub struct Slider {
     vertical: bool,
     disabled: bool,
     name: Option<SharedString>,
+    focus: Option<FocusHandle>,
     change: Option<OnValues>,
     commit: Option<OnValues>,
 }
@@ -36,6 +38,7 @@ pub fn slider(id: impl Into<ElementId>) -> Slider {
         vertical: false,
         disabled: false,
         name: None,
+        focus: None,
         change: None,
         commit: None,
     }
@@ -75,6 +78,11 @@ impl Slider {
     /// What screen readers call it.
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+    /// Focusing this handle focuses the first thumb. For labels and forms.
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
     /// While a thumb moves.
@@ -353,8 +361,8 @@ impl RenderOnce for Slider {
                 });
             },
         );
-        div()
-            .id(self.id.clone())
+        let el = div().id(self.id.clone());
+        pass_focus(el, self.focus, focus.first(), window, cx)
             .relative()
             .flex_none()
             .map(|el| {

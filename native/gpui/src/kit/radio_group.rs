@@ -51,6 +51,7 @@ pub struct RadioGroup {
     cards: bool,
     disabled: bool,
     invalid: bool,
+    focus: Option<FocusHandle>,
     change: Option<Pick>,
 }
 
@@ -64,6 +65,7 @@ pub fn radio_group(id: impl Into<ElementId>) -> RadioGroup {
         cards: false,
         disabled: false,
         invalid: false,
+        focus: None,
         change: None,
     }
 }
@@ -98,6 +100,11 @@ impl RadioGroup {
     }
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
+        self
+    }
+    /// Focusing this handle focuses the chosen item. For labels and forms.
+    pub fn focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
     pub fn on_change(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
@@ -142,6 +149,22 @@ impl Step {
         let mut all = (0..len).map(|n| if back { start + len - n } else { start + n } % len);
         all.find(|i| usable(*i))
     }
+}
+
+/// Hand the focus of a whole group on to one of its items.
+pub(super) fn pass_focus<E: InteractiveElement>(
+    el: E,
+    group: Option<FocusHandle>,
+    item: Option<&FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> E {
+    let Some(group) = group else { return el };
+    if let (true, Some(item)) = (group.is_focused(window), item) {
+        let item = item.clone();
+        window.defer(cx, move |window, cx| item.focus(window, cx));
+    }
+    el.track_focus(&group.tab_stop(false))
 }
 
 /// The button alone.
@@ -262,8 +285,9 @@ impl RenderOnce for RadioGroup {
             });
         }
         let change = self.change;
-        div()
-            .id(self.id)
+        let el = div().id(self.id);
+        let first = stop.map(|i| focus[i].clone());
+        pass_focus(el, self.focus, first.as_ref(), window, cx)
             .flex()
             .when(!self.horizontal, |el| el.flex_col())
             .gap(px(if self.horizontal {
