@@ -278,16 +278,20 @@ pub struct Place {
     height: f32
     /// Moves it along the control, such as to line up the first item of a submenu.
     shift: f32 = 0.0
-    /// How long it takes to appear, the size it starts at, and how far it slides.
+    /// How long it takes to appear, or 0 for at once, the size it starts at, and how far it
+    /// slides. Then how long it takes to go away.
     ms: f32 = 150.0
     from: f32 = 0.95
     slide: f32 = 8.0
+    out: f32 = 150.0
 }
 /// A panel next to the control it opened from. Draw it at the end of the window's root, since
 /// a scroll view cuts off everything in it. `on` has to watch the control when it opens.
 /// With `dismiss`, a click elsewhere or Escape sends that, and nothing below gets clicks.
+@inline
 pub fn float<Msg: std.Clone>(mut v: ui.View<Msg>, k: Kit, key: str, from: ui.Id, open: bool, place: Place, move dismiss: Option<Msg>, body: |mut ui.View<Msg>| -> ()) {
-    let shown = glide(mut v, "${key}.open", open, place.ms, .Ease)
+    let shown = glide(mut v, "${key}.open", open, if open { std.f32.max(place.ms, 20.0) } else { place.out }, .Ease)
+    if open && place.ms <= 0.0 { shown = 1.0 }
     if !open && shown < 0.01 { return }
     let .Some(at) = k.anchor(from) else { return }
     let (vw, vh) = (v.width(), v.height())
