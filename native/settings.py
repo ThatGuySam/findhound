@@ -316,8 +316,14 @@ def command_rows():
         "other": ("link", f"{link.name} in {link.parent} belongs to another copy"),
         "away": ("link", "Move this app to Applications to use it in a terminal"),
     }[state]
+    detail = ""
+    if state == "other":
+        detail = (
+            "A terminal may run that copy instead of this app's. To use this app's, "
+            f"rename the other one, such as to {link.name}-dev, and open a new terminal."
+        )
     return [
-        (("section", "command", "Terminal command", "", ""), []),
+        (("section", "command", "Terminal command", detail, ""), []),
         (("button", key, label, "", "", *button), []),
     ]
 

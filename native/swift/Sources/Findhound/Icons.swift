@@ -89,9 +89,10 @@ final class Icons {
             return URL(fileURLWithPath: path)
         }
         // Keep in step with home() in src/store.rs.
+        if Engine.beside != nil { return Engine.support.appendingPathComponent("Findhound/icons") }
         let old = Engine.support.appendingPathComponent("Recall/local")
         return FileManager.default.fileExists(atPath: old.path)
             ? old.appendingPathComponent("icons")
-            : Engine.support.appendingPathComponent("Findhound/icons")
+            : Engine.support.appendingPathComponent("Findhound Dev/icons")
     }
 }

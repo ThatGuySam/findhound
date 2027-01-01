@@ -33,6 +33,9 @@ def main():
         sys.exit(str(err))
     command = [*actions.RESUME[source], value]
     os.chdir(folder)
+    # The app that opens may run another version of this command, with data of its own.
+    for key in ("FINDHOUND_HOME", "RECALL_HOME"):
+        os.environ.pop(key, None)
     try:
         os.execvp(command[0], command)
     except FileNotFoundError:

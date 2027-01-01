@@ -156,17 +156,19 @@ final class Engine: @unchecked Sendable {
         if let path = ProcessInfo.processInfo.environment["FINDHOUND_FINDER"] {
             return URL(fileURLWithPath: path)
         }
-        let here = Bundle.main.executableURL?.resolvingSymlinksInPath()
-        if let beside = here?.deletingLastPathComponent().appendingPathComponent("finder"),
-            FileManager.default.isExecutableFile(atPath: beside.path)
-        {
-            return beside
-        }
+        if let beside { return beside }
         let new = home.appendingPathComponent("findhound/target/release/finder")
         // Where the checkout was before the new name.
         let old = support.appendingPathComponent("Recall/target/release/finder")
         let files = FileManager.default
         return files.fileExists(atPath: old.path) && !files.fileExists(atPath: new.path) ? old : new
+    }
+
+    /// The finder inside the packaged app.
+    static var beside: URL? {
+        let here = Bundle.main.executableURL?.resolvingSymlinksInPath()
+        let path = here?.deletingLastPathComponent().appendingPathComponent("finder")
+        return path.flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil }
     }
 
     static var home: URL {

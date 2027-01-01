@@ -689,7 +689,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
     } else if (std.sys.Env.var("FINDHOUND_LOADS") ?? "") == "1" {
         if !test_loading(mut s, mut child) { code = 8u8 }
     } else {
-        code = provide { ui.WindowHost } { window(mut s, mut child, if exists("${support}/Recall/local/icons/index.txt") { "${support}/Recall/local/icons" } else { "${support}/Findhound/icons" }, size, look, move play) }
+        code = provide { ui.WindowHost } { window(mut s, mut child, if exists("${support}/Recall/local/icons/index.txt") { "${support}/Recall/local/icons" } else { "${support}/Findhound Dev/icons" }, size, look, move play) }
     }
     child.close_stdin()
     let _ = try child.wait()
