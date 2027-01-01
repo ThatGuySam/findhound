@@ -68,6 +68,11 @@ struct Item: Equatable {
         s == "today" || s == "yesterday" || s.wholeMatch(of: #/\d+(d|mo|y)/#) != nil
     }
 
+    /// The palette's own row while it fills an empty index. FIRST in src/palette.rs.
+    var isFirstRead: Bool {
+        key.isEmpty && actions.isEmpty && title.hasPrefix("Reading your conversations")
+    }
+
     /// The heading this belongs under before anything is typed.
     func group(leading: Bool) -> String {
         if leading && source == "Findhound" { return "Needs you" }
