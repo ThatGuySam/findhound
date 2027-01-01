@@ -1,0 +1,177 @@
+/// Cards, items and empty states.
+namespace recall.shadcn
+
+/// A paragraph with CSS's line boxes, so `height` is also the height of a single line.
+/// It wraps when `w` is Fill or Fixed.
+fn para<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, face: u8, height: f32, ink: ui.Color, w: ui.Sizing = .Fill, align: ui.TextAlign = .Left, overlay: bool = false) {
+    let set = ui.Font { line_height: height, trim_line_height: false, align, ..ui.Font.sized(size, face) }
+    v.text_box(key, text, w, .Hug, v.style(ui.Style { font: set, color: .Some(ink), overlay, blocks_input: false }))
+}
+/// A line from edge to edge.
+fn rule<Msg>(mut v: ui.View<Msg>, t: Theme, key: str) {
+    v.rect(key, ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(t.border) }) })
+    v.decorative()
+}
+
+// Card
+
+/// The parts go in `body`, drawn with the theme it gets.
+@inline
+pub fn card<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, w: ui.Sizing, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    let on = t.on(t.card)
+    let look = v.style(shadow(.Sm, ui.Style { bg: .Some(on.background), border_w: 1.0, border: .Some(t.border), radius: XL }))
+    v.col(key, ui.Box { w, gap: 24.0, pad: ui.Insets.xy(1.0, 25.0), style: look }) { mut v => body(mut v, on) }
+}
+/// Title, description, and an action at the top right. `line` draws a border below.
+@inline
+pub fn card_header<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str, line: bool, action: |mut ui.View<Msg>| -> ()) {
+    v.col("header", ui.Box { gap: 24.0 }) { mut v =>
+        v.row("top", ui.Box { gap: 8.0, pad: ui.Insets.xy(24.0, 0.0) }) { mut v =>
+            v.col("words", ui.Box { gap: 8.0 }) { mut v =>
+                para(mut v, "title", title, 16.0, ui.FACE_SEMIBOLD, 16.0, t.foreground)
+                v.describe_heading()
+                if !description.is_empty() { para(mut v, "description", description, 14.0, ui.FACE_REGULAR, 20.0, t.muted_foreground) }
+            }
+            action(mut v)
+        }
+        if line { rule(mut v, t, "line") }
+    }
+}
+@inline
+pub fn card_content<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col("content", ui.Box { pad: ui.Insets.xy(24.0, 0.0) }) { mut v => body(mut v) }
+}
+/// A row at the bottom. `line` draws a border above.
+@inline
+pub fn card_footer<Msg>(mut v: ui.View<Msg>, t: Theme, line: bool, body: |mut ui.View<Msg>| -> ()) {
+    v.col("footer", ui.Box { gap: 24.0 }) { mut v =>
+        if line { rule(mut v, t, "line") }
+        v.row("parts", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets.xy(24.0, 0.0) }) { mut v => body(mut v) }
+    }
+}
+
+// Item
+
+@derive(Copy, Eq, Show)
+pub enum ItemVariant { Default, Outline, Muted }
+@derive(Copy)
+pub struct ItemSpec {
+    variant: ItemVariant = .Default
+    small: bool = false
+    /// The parts lie above each other, for an item with a header or footer.
+    tall: bool = false
+    /// Drawn as pointed at.
+    hot: bool = false
+    w: ui.Sizing = .Fill
+}
+/// A row with media, words and actions, which `body` draws with the theme it gets. With `msg`
+/// it is a link, and `label` is what a screen reader says.
+@inline
+pub fn item<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ItemSpec, move msg: Option<Msg>, body: |mut ui.View<Msg>, move Theme| -> ()) {
+    let id = v.scope_id().child(key)
+    let link = msg is .Some(_)
+    let lit = recall.look.glide(mut v, "${key}.hover", link && (spec.hot || v.hover_within(id)), 100.0, .Standard)
+    let rest = if spec.variant == .Muted { t.fade(t.accent, 0.5) } else { t.background }
+    let on = t.on(recall.look.mix(rest, t.fade(t.accent, 0.5), lit))
+    let focused = k.focused(id)
+    let look = v.style(ui.Style {
+        bg: if spec.variant == .Muted || lit > 0.0 { .Some(on.background) } else { .None }
+        radius: MD, border_w: if spec.variant == .Outline || focused { 1.0 } else { 0.0 }, border: .Some(if focused { t.ring } else { t.border })
+    })
+    v.stack(key, ui.Box { w: spec.w, style: look }) { mut v =>
+        if msg is .Some(m) { v.on_click(move m); v.describe_label(label) }
+        ring(mut v, k, t, id, MD)
+        // The border is part of the box, as in CSS.
+        let pad = if spec.small { ui.Insets.xy(17.0, 13.0) } else { ui.Insets.all(17.0) }
+        let box = ui.Box { w: spec.w, gap: if spec.small { 10.0 } else { 16.0 }, align: .Center, pad }
+        let parts = if spec.tall { v.open_col("parts", ui.Box { align: .Start, ..box }) } else { v.open_row("parts", box) }
+        defer v.end(move parts)
+        body(mut v, on)
+    }
+}
+/// An icon on a small bordered tile.
+pub fn item_icon<Msg>(mut v: ui.View<Msg>, t: Theme, icon: recall.lucide.Icon) {
+    let tile = v.style(ui.Style { bg: .Some(t.accent), border_w: 1.0, border: .Some(t.on(t.accent).border), radius: SM })
+    item_media(mut v) { mut v =>
+        v.row("tile", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: tile }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, t.foreground) }
+    }
+}
+/// Any picture in front of an item's words. It stays at the top, 2 lower, as in the source.
+@inline
+pub fn item_media<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col("media", ui.Box { w: .Hug, h: .Fill, pad: ui.Insets { top: 2.0 } }) { mut v => body(mut v) }
+}
+pub fn item_content<Msg>(mut v: ui.View<Msg>, t: Theme, title: str, description: str) {
+    v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+        para(mut v, "title", title, 14.0, ui.FACE_MEDIUM, 19.25, t.foreground)
+        if !description.is_empty() { para(mut v, "description", description, 14.0, ui.FACE_REGULAR, 21.0, t.muted_foreground) }
+    }
+}
+/// The line between the items of a group.
+pub fn item_separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str) { rule(mut v, t, key) }
+
+// Empty
+
+@derive(Copy, Eq, Show)
+pub enum EmptyVariant { Plain, Outline, Background }
+@derive(Copy)
+pub struct EmptySpec {
+    icon: Option<recall.lucide.Icon> = .None
+    variant: EmptyVariant = .Plain
+    /// An outline and a background need the size. A plain one is as high as its parts, or fills with Fill.
+    size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
+    h: ui.Sizing = .Hug
+    pad: f32 = 48.0
+}
+/// Shown in place of content that isn't there. `body` draws the buttons below the words.
+@inline
+pub fn empty<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, description: str, spec: EmptySpec, body: |mut ui.View<Msg>| -> ()) {
+    let sized = spec.size.w > 0.0
+    let w = if sized { ui.Sizing.Fixed(spec.size.w) } else { ui.Sizing.Fill }
+    let h = if sized { ui.Sizing.Fixed(spec.size.h) } else { spec.h }
+    v.stack(key, ui.Box { w, h }) { mut v =>
+        if spec.variant == .Outline { dashed(mut v, "edge", spec.size, LG, t.border) }
+        if spec.variant == .Background {
+            let from = t.fade(t.accent, 0.5)
+            v.col("back", ui.Box { w, h }) { mut v =>
+                v.rect("top", ui.Box { h: .Fixed(spec.size.h * 0.3), style: v.style(ui.Style { bg: .Some(from), radii: .Some(ui.CornerRadii.new(LG, LG, 0.0, 0.0)) }) })
+                v.rect("fade", ui.Box { h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from, to: t.background, vertical: true }), radii: .Some(ui.CornerRadii.new(0.0, 0.0, LG, LG)) }) })
+                v.decorative()
+            }
+        }
+        v.col("parts", ui.Box { w, h, gap: 24.0, align: .Center, justify: .Center, pad: ui.Insets.all(spec.pad) }) { mut v =>
+            v.col("header", ui.Box { max_w: 384.0, gap: 8.0, align: .Center }) { mut v =>
+                if spec.icon is .Some(icon) {
+                    v.col("media", ui.Box { w: .Hug, pad: ui.Insets { bottom: 8.0 } }) { mut v =>
+                        v.row("tile", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(t.accent), radius: LG }) }) { mut v =>
+                            recall.look.lucide(mut v, "icon", icon, 24.0, t.foreground)
+                        }
+                    }
+                }
+                para(mut v, "title", title, 18.0, ui.FACE_MEDIUM, 28.0, t.foreground, .Fill, .Center)
+                v.describe_heading()
+                if !description.is_empty() { para(mut v, "description", description, 14.0, ui.FACE_REGULAR, 22.75, t.muted_foreground, .Fill, .Center) }
+            }
+            body(mut v)
+        }
+    }
+}
+/// A dashed outline around a rounded box.
+fn dashed<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, ink: ui.Color) {
+    v.canvas_static(key, ui.Size { w: 0.0, h: 0.0 }) { mut c =>
+        let st = ui.canvas.StrokeStyle { ink, dash_period: 5.0, dash_duty: 0.6, caps: ui.CAP_DASH }
+        let (l, r, b): (f32, f32, f32) = (0.5, size.w - 0.5, size.h - 0.5)
+        let q: f32 = 1.5707964
+        let (x0, x1, y0, y1) = (radius, size.w - radius, radius, size.h - radius)
+        c.line(ui.canvas.Pt.new(x0, l), ui.canvas.Pt.new(x1, l), st)
+        c.line(ui.canvas.Pt.new(r, y0), ui.canvas.Pt.new(r, y1), st)
+        c.line(ui.canvas.Pt.new(x1, b), ui.canvas.Pt.new(x0, b), st)
+        c.line(ui.canvas.Pt.new(l, y1), ui.canvas.Pt.new(l, y0), st)
+        let round = radius - 0.5
+        c.arc(ui.canvas.Pt.new(x1, y1), round, 0.0, q, st)
+        c.arc(ui.canvas.Pt.new(x0, y1), round, q, 2.0 * q, st)
+        c.arc(ui.canvas.Pt.new(x0, y0), round, 2.0 * q, 3.0 * q, st)
+        c.arc(ui.canvas.Pt.new(x1, y0), round, 3.0 * q, 4.0 * q, st)
+    }
+    v.decorative()
+}
