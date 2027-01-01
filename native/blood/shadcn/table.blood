@@ -261,14 +261,14 @@ pub fn table_menus(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, d: Ta
         let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: false, bg: .Some(on.background), border_w: 1.0, border: .Some(on.border), radius: MD }))
         v.col("list", ui.Box { style: look, pad: ui.Insets.all(5.0) }) { mut v =>
             if s.row is .Some(_) {
-                for i in 0..n { menu_line(mut v, k, on, "act${i}", d.actions[i], false, .Act(i)) }
+                for i in 0..n { table_menu_line(mut v, k, on, "act${i}", d.actions[i], false, .Act(i)) }
             } else {
-                for c in 0..n { menu_line(mut v, k, on, "column${c}", d.columns[c].title, !has(s.hidden, c), .Column(c)) }
+                for c in 0..n { table_menu_line(mut v, k, on, "column${c}", d.columns[c].title, !has(s.hidden, c), .Column(c)) }
             }
         }
     }
 }
-fn menu_line(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, key: str, text: str, checked: bool, move msg: TableMsg) {
+fn table_menu_line(mut v: ui.View<TableMsg>, k: recall.look.Kit, t: Theme, key: str, text: str, checked: bool, move msg: TableMsg) {
     let id = v.scope_id().child(key)
     let lit = v.hover_within(id) || k.focused(id)
     let look = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if lit { t.accent } else { t.background }), radius: SM })

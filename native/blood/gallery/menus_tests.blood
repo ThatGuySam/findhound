@@ -1,0 +1,109 @@
+namespace recall.gallery.menus
+
+/// The page in a scene without a window.
+struct Stage { scene: ui.Scene<recall.gallery.Msg>, s: recall.gallery.State, now: u64 = 1000000000 }
+fn Stage.new(page: str) -> Stage {
+    let t = Stage { scene: ui.Scene.new<recall.gallery.Msg>(900.0, 900.0), s: recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: recall.gallery.page_named(.Shadcn, page) } }
+    t.rest(0)
+    t
+}
+/// Draw, then let this many ms pass.
+fn Stage.rest(mut t: Stage, ms: u64) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        t.now += ms * 1000000 / 3
+        t.scene.input_with(mut t.s, ui.Input.Tick { now_ns: t.now }, recall.gallery.draw, recall.gallery.on)
+        recall.look.follow(mut t.scene, mut t.s.kit)
+        t.scene.invalidate()
+        let _ = t.scene.step_with(t.s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+    }
+}
+fn Stage.press(mut t: Stage, key: ui.KeyIn) {
+    t.scene.input_with(mut t.s, ui.Input.Key { key }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+}
+fn Stage.letter(mut t: Stage, ch: str) { t.press(.Char { ch: std.bytes.of_str(ch)[0].to_u32() }) }
+fn Stage.middle(t: Stage, id: ui.Id) -> ui.Size {
+    let assert .Some(r) = t.scene.rect_of(id)
+    ui.Size { w: r.x + r.w / 2.0, h: r.y + r.h / 2.0 }
+}
+fn Stage.point(mut t: Stage, id: ui.Id) {
+    let at = t.middle(id)
+    t.scene.input_with(mut t.s, ui.Input.Move { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+}
+fn Stage.click(mut t: Stage, id: ui.Id) {
+    t.point(id)
+    let at = t.middle(id)
+    t.scene.input_with(mut t.s, ui.Input.Down { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.scene.input_with(mut t.s, ui.Input.Up { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+}
+fn body(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
+fn panel(menu: str, key: str) -> ui.Id { ui.key("root").child("page").child(menu).child(key).child("place").child("panel").child("items") }
+
+test "a dropdown menu is used with the keyboard alone" {
+    let t = Stage.new("menus")
+    let open = body("Dropdown and context menu").child("drop")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+    t.press(.Down)
+    t.rest(300)
+    // The label can't be reached.
+    assert t.s.menus.drop.open && t.s.menus.drop.at == .Some(1)
+    t.press(.Up)
+    assert t.s.menus.drop.at == .Some(1)
+    t.press(.End)
+    assert t.s.menus.drop.at == .Some(14)
+    t.press(.Home)
+    t.letter("i")
+    assert t.s.menus.drop.at == .Some(7)
+    t.press(.Right)
+    assert t.s.menus.drop.depth == 1 && t.s.menus.drop.at == .Some(0)
+    t.press(.Left)
+    assert t.s.menus.drop.depth == 0 && t.s.menus.drop.at == .Some(7)
+    t.press(.Escape)
+    assert !t.s.menus.drop.open && t.scene.focused() == open && t.scene.focus_visible()
+}
+test "typing finds items, and the same letter again goes to the next one" {
+    let t = Stage.new("menus")
+    t.click(body("Dropdown and context menu").child("drop"))
+    t.rest(300)
+    assert t.s.menus.drop.at == .None
+    t.letter("s")
+    assert t.s.menus.drop.at == .Some(3)
+    t.letter("s")
+    assert t.s.menus.drop.at == .Some(11)
+    t.rest(1200)
+    t.letter("n")
+    t.letter("e")
+    assert t.s.menus.drop.at == .Some(8)
+}
+test "a right click opens the menu at the pointer, and a click chooses" {
+    let t = Stage.new("menus")
+    let at = t.middle(body("Dropdown and context menu").child("area"))
+    recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
+    t.rest(300)
+    let list = panel("context", "context")
+    let assert .Some(r) = t.scene.rect_of(list)
+    assert r.x == at.w + 2.0 && r.y == at.h
+    assert t.s.menus.bookmarks
+    t.click(list.index(5))
+    assert !t.s.menus.bookmarks && !t.s.menus.context.open
+}
+test "a submenu opens under the pointer after a moment and stays on the way to it" {
+    let t = Stage.new("menus")
+    let at = t.middle(body("Dropdown and context menu").child("area"))
+    recall.look.click_right(mut t.scene, mut t.s, at, recall.gallery.draw, recall.gallery.on)
+    t.rest(300)
+    let list = panel("context", "context")
+    t.point(list.index(3))
+    assert t.s.menus.context.depth == 0 && t.s.menus.context.at == .Some(3)
+    t.rest(300)
+    assert t.s.menus.context.depth == 1
+    let to = t.middle(list.index(5))
+    for step in 0..3 { t.scene.input_with(mut t.s, ui.Input.Move { x: to.w + step.to_f32() * 20.0, y: to.h }, recall.gallery.draw, recall.gallery.on) }
+    assert t.s.menus.context.depth == 1
+    t.scene.input_with(mut t.s, ui.Input.Move { x: to.w, y: to.h }, recall.gallery.draw, recall.gallery.on)
+    assert t.s.menus.context.depth == 0 && t.s.menus.context.at == .Some(5)
+}

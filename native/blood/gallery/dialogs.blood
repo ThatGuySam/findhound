@@ -1,16 +1,27 @@
-/// Gallery page: Dialogs.
+/// Gallery page: tooltips, popovers, dialogs, sheets and toasts.
 namespace recall.gallery.dialogs
 
 @derive(Eq, Show)
 pub enum Msg { Nothing }
 pub struct State { }
+const SIDES: [recall.look.Side; 4] = [.Above, .Right, .Below, .Left]
+const SIDE_NAMES: [str; 4] = ["Top", "Right", "Bottom", "Left"]
+fn part(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
 /// The page itself.
 pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+    recall.gallery.section(mut v, k, "Tooltip", "") { mut v =>
+        for i in 0..4 { recall.shadcn.button(mut v, k, t, "tip${i}", SIDE_NAMES[i], recall.shadcn.ButtonSpec { variant: .Outline }, .Nothing) }
+        recall.shadcn.button(mut v, k, t, "keys", "Save", recall.shadcn.ButtonSpec { variant: .Outline, size: .IconSm, icon: .Some(.Download) }, .Nothing)
+    }
 }
 /// Panels that lie above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
+pub fn float(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+    let t = recall.shadcn.theme(k.dark)
+    let tips = part("Tooltip")
+    for i in 0..4 { recall.shadcn.tooltip(mut v, k, t, tips.child("tip${i}"), "Add to library", "", recall.shadcn.TooltipSpec { side: SIDES[i] }) }
+    recall.shadcn.tooltip(mut v, k, t, tips.child("keys"), "Save Changes", "S")
+}
 pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
     match move msg { .Nothing => {} }
 }

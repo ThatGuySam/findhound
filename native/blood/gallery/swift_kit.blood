@@ -1,16 +1,68 @@
-/// Gallery page: Kit.
+/// Gallery page: the parts of the main window.
 namespace recall.gallery.swift_kit
 
 @derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+pub enum Msg { Press }
+pub struct State { presses: u64 = 0, image: ui.ImageId = ui.ImageId.none() }
+fn mark(from: u64, to: u64) -> recall.item.Mark { recall.item.Mark { from, to } }
+
+const SYMBOLS: [str; 6] = ["clock.arrow.circlepath", "gearshape", "info.circle", "folder", "doc.on.doc", "list.bullet"]
+const SOURCES: [str; 7] = ["Project", "Section", "Site", "Device", "Files", "Findhound", "Chat"]
+const KEYS: [str; 4] = ["⇧", "⌃", "esc", "⌘Y"]
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.swift.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.swift.detail(), t.primary)
+    recall.gallery.section(mut v, k, "Icon buttons", "Pressed ${s.presses} times") { mut v =>
+        for i in 0..SYMBOLS.len() {
+            recall.swift.icon_button(mut v, k, t, SYMBOLS[i], SYMBOLS[i], SYMBOLS[i], t.secondary, .Press)
+        }
+        recall.swift.icon_button(mut v, k, t, "clear", "Clear", "xmark.circle.fill", t.tertiary, .Press)
+        recall.swift.icon_button(mut v, k, t, "open", "With its menu open", "gearshape", t.secondary, .Press, true)
+        recall.swift.image_button(mut v, k, t, "image", "An app", s.image, .Press)
+    }
+    recall.gallery.section(mut v, k, "Bar buttons and key caps", "") { mut v =>
+        recall.swift.bar_button(mut v, k, t, "open", "Open in Codex", ["↩"], .Press)
+        recall.swift.bar_button(mut v, k, t, "web", "Open on Web", ["⌥", "↩"], .Press)
+        recall.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Press, true)
+        for i in 0..KEYS.len() { recall.swift.key_cap(mut v, t, KEYS[i], KEYS[i]) }
+    }
+    recall.gallery.section(mut v, k, "Badges", "On the window, and on the picked row") { mut v =>
+        badges(t, mut v)
+        let back = v.style(ui.Style { bg: .Some(t.picked), radius: 10.0, corners: .Squircle })
+        v.row("picked", ui.Box { w: .Hug, gap: 8.0, pad: ui.Insets.all(8.0), style: back }) { mut v => badges(t.on(t.picked), mut v) }
+    }
+    recall.gallery.section(mut v, k, "Source icons", "The last two are missing") { mut v =>
+        for i in 0..SOURCES.len() {
+            recall.swift.tile(mut v, t, SOURCES[i], recall.swift.source_symbol(SOURCES[i]))
+        }
+        recall.swift.app_icon(mut v, "app", s.image)
+        recall.swift.tile(mut v, t, "gone", "doc.text", true)
+        recall.swift.app_icon(mut v, "gone-app", s.image, true)
+    }
+    recall.gallery.section(mut v, k, "Marked text", "The first two lines are the same. Marks don't move the letters") { mut v =>
+        v.col("lines", ui.Box { gap: 4.0 }) { mut v =>
+            let text = "AVAWATo Conference planning · …before the conference printer closes"
+            let font = recall.swift.title()
+            let short = recall.look.cut(mut v, text, font, 340.0)
+            recall.swift.marked(mut v, t, "plain", text, [], font, t.primary)
+            recall.swift.marked(mut v, t, "marks", text, [mark(2, 5), mark(8, 18), mark(45, 55)], font, t.primary)
+            recall.swift.marked(mut v, t, "cut", short, [mark(8, 18), mark(45, 55)], font, t.primary)
+            recall.swift.marked(mut v, t, "large", "Conference planning", [mark(0, 10)], ui.Font.sized(18.0, ui.FACE_REGULAR), t.primary)
+        }
+    }
+    recall.gallery.section(mut v, k, "Heading and placeholders", "") { mut v =>
+        v.col("rows", ui.Box {}) { mut v =>
+            recall.swift.heading(mut v, t, "heading", "Past week")
+            for i in 0..4 { recall.swift.placeholder(mut v, k, t, "row${i}", i) }
+        }
+    }
+}
+fn badges(t: recall.swift.Theme, mut v: ui.View<Msg>) {
+    recall.swift.badge(mut v, t, "open", "Open in Codex", "circle.fill", t.green)
+    recall.swift.badge(mut v, t, "missing", "File missing", "exclamationmark.triangle.fill", t.orange)
 }
 /// Panels that lie above the page.
 pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn on(mut _k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg { .Press => { s.presses += 1 } }
 }

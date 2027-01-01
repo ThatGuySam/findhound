@@ -1,0 +1,16 @@
+namespace recall.gallery.dialogs
+
+test "a tooltip waits, the next one comes at once, and a press hides it" {
+    let t = recall.gallery.menus.Stage.new("dialogs")
+    let tips = part("Tooltip")
+    t.point(tips.child("tip0"))
+    t.rest(200)
+    assert t.s.kit.tip.id == ui.NO_KEY
+    t.rest(100)
+    assert t.s.kit.tip.id == tips.child("tip0")
+    t.point(tips.child("tip1"))
+    assert t.s.kit.tip.id == tips.child("tip1")
+    t.click(tips.child("tip1"))
+    t.rest(600)
+    assert t.s.kit.tip.id == ui.NO_KEY
+}
