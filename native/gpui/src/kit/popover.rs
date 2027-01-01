@@ -194,6 +194,43 @@ impl PopupFocus {
             }
         }
     }
+    /// Call it in every frame. It moves the focus in when the popup opens, and back when it
+    /// closes.
+    pub(super) fn follow(
+        this: &Entity<Self>,
+        open: bool,
+        keyboard: bool,
+        inside: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if this.read(cx).open == open {
+            return;
+        }
+        let focus = this.update(cx, |this, _| {
+            this.open = open;
+            this.focus.clone()
+        });
+        let list = &mut cx.default_global::<OpenPopups>().0;
+        list.retain(|f| f.upgrade().is_some_and(|f| f != focus));
+        if open {
+            list.push(focus.downgrade());
+        }
+        if !keyboard {
+            return;
+        }
+        if open {
+            let this = this.clone();
+            window.defer(cx, move |window, cx| Self::take(&this, inside, window, cx));
+        } else if focus.contains_focused(window, cx) {
+            // Without motion the popup is gone after this frame, so look now.
+            let before = this.update(cx, |this, _| this.before.take());
+            window.defer(cx, move |window, cx| match before {
+                Some(before) => window.focus(&before, cx),
+                None => window.blur(cx),
+            });
+        }
+    }
     /// Gives the keyboard back before the popup is gone, so that what a menu item does can
     /// move it somewhere else.
     pub fn release(this: &Entity<Self>, window: &mut Window, cx: &mut App) {
@@ -455,29 +492,7 @@ impl RenderOnce for Floating {
             window.use_keyed_state(key("focus"), cx, |_, cx| PopupFocus::new(cx))
         });
         let focus = hold.read(cx).focus.clone();
-        if hold.read(cx).open != self.open {
-            hold.update(cx, |hold, _| hold.open = self.open);
-            let list = &mut cx.default_global::<OpenPopups>().0;
-            list.retain(|f| f.upgrade().is_some_and(|f| f != focus));
-            if self.open {
-                list.push(focus.downgrade());
-            }
-            if self.keyboard {
-                let (hold, inside) = (hold.clone(), self.inside);
-                if self.open {
-                    window.defer(cx, move |window, cx| {
-                        PopupFocus::take(&hold, inside, window, cx)
-                    });
-                } else if focus.contains_focused(window, cx) {
-                    // Without motion the popup is gone after this frame, so look now.
-                    let before = hold.update(cx, |hold, _| hold.before.take());
-                    window.defer(cx, move |window, cx| match before {
-                        Some(before) => window.focus(&before, cx),
-                        None => window.blur(cx),
-                    });
-                }
-            }
-        }
+        PopupFocus::follow(&hold, self.open, self.keyboard, self.inside, window, cx);
         let t = cx.theme().clone();
         let timing = self.timing.take().unwrap_or_else(|| t.pop());
         let shown = presence(key("shown"), self.open, timing, window, cx);
