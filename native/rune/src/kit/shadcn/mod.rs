@@ -208,16 +208,16 @@ pub const fn text_lg(weight: f32) -> TextStyle {
 }
 
 pub fn shadow_xs(e: El) -> El {
-    e.box_shadow(shade(1., 2., 0., 0.05))
+    e.box_shadow(shade(1., 2., 0., 0.05)).shadow_outside()
 }
 pub fn shadow_sm(e: El) -> El {
-    e.box_shadow(shade(1., 3., 0., 0.1)).box_shadow(shade(1., 2., -1., 0.1))
+    e.box_shadow(shade(1., 3., 0., 0.1)).box_shadow(shade(1., 2., -1., 0.1)).shadow_outside()
 }
 pub fn shadow_md(e: El) -> El {
-    e.box_shadow(shade(4., 6., -1., 0.1)).box_shadow(shade(2., 4., -2., 0.1))
+    e.box_shadow(shade(4., 6., -1., 0.1)).box_shadow(shade(2., 4., -2., 0.1)).shadow_outside()
 }
 pub fn shadow_lg(e: El) -> El {
-    e.box_shadow(shade(10., 15., -3., 0.1)).box_shadow(shade(4., 6., -4., 0.1))
+    e.box_shadow(shade(10., 15., -3., 0.1)).box_shadow(shade(4., 6., -4., 0.1)).shadow_outside()
 }
 
 /// Tailwind's `transition-colors`, `transition-all` and `transition-shadow`.
