@@ -429,6 +429,14 @@ fn limits(doc: &Value) -> Vec<&'static str> {
         if !has("App") && !in_app {
             out.push("The Claude app has not been used on this computer.");
         }
+        if actions(doc).iter().any(|a| a.1.starts_with(ADOPT)) {
+            // The app writes to the same transcript and does not check who else does.
+            out.push(if doc["open"].is_string() {
+                "The Claude app adds this chat to its list. Continue it in one place at a time."
+            } else {
+                "The Claude app adds this chat to its list. It does not make a copy."
+            });
+        }
         if !has("Web") {
             out.push("Not on claude.ai, because Remote Control was not on.");
         }
@@ -855,7 +863,8 @@ fn a_preview_says_where_a_chat_can_not_open() {
     let shown = preview(&m, "Site project:a plan");
     assert_eq!(shown["terms"], serde_json::json!(["site", "plan"]));
     assert_eq!(shown["actions"][0]["icon"], "app-claude");
-    assert_eq!(shown["limits"].as_array().unwrap().len(), 1);
+    // What the Claude app does with it, and why the website is missing.
+    assert_eq!(shown["limits"].as_array().unwrap().len(), 2);
     let m = serde_json::json!({"source":"Codex","uid":"123456","links":{}});
     assert!(limits(&m).is_empty());
 }
