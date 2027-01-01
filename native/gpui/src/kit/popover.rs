@@ -148,6 +148,17 @@ pub struct PopupRoom {
     pub trigger: Bounds<Pixels>,
     /// The largest it can get. Longer content has to scroll.
     pub most: Size<Pixels>,
+    /// How much of the top is cut off when it covers its trigger near the window's edge.
+    pub skip: Pixels,
+}
+
+/// For a list that opens over its trigger, so that the chosen item covers it.
+#[derive(Clone, Copy, Debug)]
+pub struct Cover {
+    /// From the top of the popup to the middle of that item.
+    pub middle: Pixels,
+    /// How high the popup is with all of its content.
+    pub height: Pixels,
 }
 
 /// The focus of a popup, and what had it before.
@@ -233,10 +244,14 @@ pub struct Floating {
     inside: bool,
     radius: Option<Pixels>,
     shadow: Shadow,
+    grow: f32,
+    cover: Option<Cover>,
+    shield: Option<Rc<dyn Fn(Point<Pixels>, &mut Window, &mut App)>>,
     background: Option<Hsla>,
     border: Option<Hsla>,
     text: Option<Hsla>,
     arrow: Option<PopupArrow>,
+    arrow_at: Option<Point<Pixels>>,
     slide: Option<Pixels>,
     timing: Option<Transition>,
     role: Role,
@@ -266,10 +281,14 @@ pub fn floating(id: impl Into<ElementId>) -> Floating {
         inside: false,
         radius: None,
         shadow: Shadow::Md,
+        grow: 0.95,
+        cover: None,
+        shield: None,
         background: None,
         border: None,
         text: None,
         arrow: None,
+        arrow_at: None,
         slide: None,
         timing: None,
         role: Role::Group,
@@ -343,6 +362,24 @@ impl Floating {
         self.shadow = shadow;
         self
     }
+    /// The size it grows from, as a share of its full one.
+    pub fn grow(mut self, from: f32) -> Self {
+        self.grow = from;
+        self
+    }
+    /// Opens over the trigger instead of beside it, if there is room for a few items.
+    pub fn cover(mut self, cover: Option<Cover>) -> Self {
+        self.cover = cover;
+        self
+    }
+    /// Where the pointer moves outside of a modal popup.
+    pub fn on_move_outside(
+        mut self,
+        run: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.shield = Some(Rc::new(run));
+        self
+    }
     /// Background, border and text, instead of a popover's.
     pub fn colors(mut self, background: Hsla, border: Hsla, text: Hsla) -> Self {
         self.background = Some(background);
@@ -352,6 +389,11 @@ impl Floating {
     }
     pub fn arrow(mut self, arrow: Option<PopupArrow>) -> Self {
         self.arrow = arrow;
+        self
+    }
+    /// What the arrow points at, if it is only a part of the trigger.
+    pub fn arrow_at(mut self, at: Option<Point<Pixels>>) -> Self {
+        self.arrow_at = at;
         self
     }
     /// How far it comes from the trigger while it appears.
@@ -453,6 +495,7 @@ impl RenderOnce for Floating {
             shadow: self.shadow,
             background: self.background.unwrap_or(c.popover),
             border: self.border.unwrap_or(c.border),
+            grow: self.grow,
             arrow: self.arrow,
         };
         let text = self.text.unwrap_or(c.popover_foreground);
@@ -505,6 +548,9 @@ impl RenderOnce for Floating {
             focus,
             dismiss: self.dismiss.filter(|_| self.open),
             placed: self.placed,
+            cover: self.cover,
+            shield: self.shield,
+            arrow_at: self.arrow_at,
             skin,
             p,
             slide,
@@ -525,6 +571,7 @@ struct Skin {
     shadow: Shadow,
     background: Hsla,
     border: Hsla,
+    grow: f32,
     arrow: Option<PopupArrow>,
 }
 
@@ -537,6 +584,9 @@ struct Float {
     focus: FocusHandle,
     dismiss: Option<OnDismiss>,
     placed: Option<Rc<dyn Fn(Bounds<Pixels>, &mut App)>>,
+    cover: Option<Cover>,
+    shield: Option<Rc<dyn Fn(Point<Pixels>, &mut Window, &mut App)>>,
+    arrow_at: Option<Point<Pixels>>,
     skin: Skin,
     p: f32,
     slide: Pixels,
@@ -583,21 +633,41 @@ impl Element for Float {
         let view = window.viewport_size();
         if self.modal {
             let dismiss = self.dismiss.clone();
-            let shield = div().id("shield").size_full().occlude().on_any_mouse_down(
-                move |event: &MouseDownEvent, window, cx| {
+            let moved = self.shield.clone();
+            let shield = div()
+                .id("shield")
+                .size_full()
+                .occlude()
+                .on_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     if let Some(run) = &dismiss {
                         run(Dismiss::Outside(event.position, event.button), window, cx)
                     }
-                },
-            );
+                })
+                .when_some(moved, |el, run| {
+                    el.on_mouse_move(move |event, window, cx| run(event.position, window, cx))
+                });
             let mut shield = shield.into_any_element();
             shield.prepaint_as_root(Point::default(), view.into(), window, cx);
             self.layers.push(shield);
         }
+        // The top and the height of a popup that covers its trigger, and what it skips.
+        let cover = self.cover.and_then(|cover| {
+            let top = self.trigger.center().y - cover.middle;
+            let bottom = (top + cover.height).min(view.height - MARGIN);
+            let skip = (MARGIN - top).max(px(0.));
+            let height = bottom - top - skip;
+            let enough = cover.height.min(px(100.));
+            (height >= enough).then_some((top + skip, height, skip))
+        });
+        let mut most = self.spot.most(self.trigger, view);
+        if let Some((_, height, _)) = cover {
+            most.height = height;
+        }
         let room = PopupRoom {
             trigger: self.trigger,
-            most: self.spot.most(self.trigger, view),
+            most,
+            skip: cover.map_or(px(0.), |(_, _, skip)| skip),
         };
         let Some(build) = self.build.take() else {
             return;
@@ -605,7 +675,11 @@ impl Element for Float {
         let mut content = build(room, window, cx);
         let natural = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
         let own = content.layout_as_root(natural, window, cx);
-        let (side, origin) = self.spot.place(self.trigger, own, view);
+        let (side, mut origin) = self.spot.place(self.trigger, own, view);
+        if let Some((top, ..)) = cover {
+            origin.y = top;
+            self.slide = px(0.);
+        }
         let out = side.out();
         let slid = origin - point(self.slide * out.x, self.slide * out.y);
         self.bounds = Bounds::new(origin, own);
@@ -652,9 +726,12 @@ impl Element for Float {
 impl Float {
     /// The plate and its arrow. They scale from the trigger's side, so the arrow stays put.
     fn back(&self, side: PopupSide, origin: Point<Pixels>, own: Size<Pixels>) -> gpui::Div {
-        let middle = self.trigger.center() - origin;
+        let middle = self.arrow_at.unwrap_or(self.trigger.center()) - origin;
         let share = |at: Pixels, of: Pixels| (at / of.max(px(1.))).clamp(0., 1.);
         let from = match side {
+            _ if self.cover.is_some() => {
+                point(share(middle.x, own.width), share(middle.y, own.height))
+            }
             PopupSide::Top => point(share(middle.x, own.width), 1.),
             PopupSide::Right => point(0., share(middle.y, own.height)),
             PopupSide::Bottom => point(share(middle.x, own.width), 0.),
@@ -665,7 +742,7 @@ impl Float {
             .bg(skin.background)
             .border(skin.border)
             .shadow(skin.shadow)
-            .scale(0.95 + 0.05 * self.p)
+            .scale(skin.grow + (1. - skin.grow) * self.p)
             .scale_from(from);
         let arrow = skin.arrow.map(|arrow| {
             canvas(
@@ -818,6 +895,12 @@ pub struct Opening {
     set: Rc<dyn Fn(bool, &mut Window, &mut App)>,
 }
 impl Opening {
+    pub fn new(open: bool, set: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        Self {
+            open,
+            set: Rc::new(set),
+        }
+    }
     pub fn close(&self, window: &mut Window, cx: &mut App) {
         (self.set)(false, window, cx)
     }

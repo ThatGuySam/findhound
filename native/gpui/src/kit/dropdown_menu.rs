@@ -168,11 +168,15 @@ impl Menu {
             _ => None,
         }
     }
+    /// What an item does.
+    pub(super) fn action(&self, ix: usize) -> Option<Run> {
+        self.get(ix)?.run.clone()
+    }
     fn enabled(&self, ix: usize) -> bool {
         self.get(ix).is_some_and(|item| !item.disabled)
     }
     /// The next enabled item in a direction. It stops at the ends, as Radix and macOS do.
-    fn step(&self, from: Option<usize>, by: isize) -> Option<usize> {
+    pub(super) fn step(&self, from: Option<usize>, by: isize) -> Option<usize> {
         let mut all = 0..self.entries.len();
         match (from, by > 0) {
             (None, true) => all.find(|ix| self.enabled(*ix)),
@@ -187,7 +191,7 @@ impl Menu {
     }
     /// The item that starts with what was typed. One letter again and again goes through
     /// all of its items.
-    fn typed(&self, text: &str, from: Option<usize>) -> Option<usize> {
+    pub(super) fn typed(&self, text: &str, from: Option<usize>) -> Option<usize> {
         let text = text.to_lowercase();
         let first = text.chars().next()?;
         let again = text.chars().all(|c| c == first);
@@ -221,6 +225,8 @@ pub struct MenuState {
     here: usize,
     /// Just opened, and whether by keyboard.
     fresh: Option<bool>,
+    /// Where the press was that opened it. Its release there chooses nothing.
+    press: Option<Point<Pixels>>,
     typed: String,
     typed_at: Option<std::time::Instant>,
     /// Where the pointer last was on the item of the open submenu.
@@ -228,6 +234,8 @@ pub struct MenuState {
     /// An item on the way to the submenu, which only counts if the pointer stays.
     waiting: Option<(usize, usize)>,
     timer: Option<Task<()>>,
+    /// Scrolls while the pointer is on a strip.
+    rolling: Option<Task<()>>,
     _window: Subscription,
 }
 
@@ -249,11 +257,13 @@ impl MenuState {
             levels: vec![Level::default()],
             here: 0,
             fresh: None,
+            press: None,
             typed: String::new(),
             typed_at: None,
             apex: None,
             waiting: None,
             timer: None,
+            rolling: None,
             _window: cx.observe_window_activation(window, |this, window, cx| {
                 if !window.is_window_active() {
                     this.close(cx)
@@ -266,22 +276,24 @@ impl MenuState {
     }
     /// Opens it at its trigger, or where the component is if it has none.
     pub fn open(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.show(None, window.last_input_was_keyboard(), cx)
+        self.show(None, window, cx)
     }
     /// Opens it next to something else.
     pub fn open_at(&mut self, at: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) {
-        self.show(Some(at), window.last_input_was_keyboard(), cx)
+        self.show(Some(at), window, cx)
     }
     /// Opens it at the pointer.
-    pub fn open_at_point(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        self.show(Some(Bounds::new(at, Default::default())), false, cx)
+    pub fn open_at_point(&mut self, at: Point<Pixels>, window: &Window, cx: &mut Context<Self>) {
+        self.show(Some(Bounds::new(at, Default::default())), window, cx)
     }
     pub(super) fn show(
         &mut self,
         at: Option<Bounds<Pixels>>,
-        keyboard: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
+        let keyboard = window.last_input_was_keyboard();
+        self.press = (!keyboard).then(|| window.mouse_position());
         self.open = true;
         self.at = at;
         self.levels = vec![Level::default()];
@@ -309,6 +321,7 @@ impl MenuState {
         self.apex = None;
         self.waiting = None;
         self.timer = None;
+        self.rolling = None;
     }
 
     fn menu(&self, depth: usize) -> Option<Rc<Menu>> {
@@ -421,7 +434,7 @@ impl MenuState {
         let go = |this: &mut Self, ix: Option<usize>, cx: &mut Context<Self>| {
             this.activate(depth, ix, cx);
             if let Some(ix) = ix {
-                this.levels[depth].scroll.scroll_to_item(ix);
+                reveal(&this.levels[depth].scroll, ix);
             }
             Act::Used
         };
@@ -473,6 +486,21 @@ impl MenuState {
     }
 }
 
+/// The strip with a chevron at the end of a list that goes on.
+const STRIP: Pixels = px(20.);
+
+/// Scrolls so that an item is clear of the strips.
+fn reveal(scroll: &ScrollHandle, ix: usize) {
+    let (Some(item), view) = (scroll.bounds_for_item(ix), scroll.bounds()) else {
+        return scroll.scroll_to_item(ix);
+    };
+    let (most, offset) = (scroll.max_offset().y, scroll.offset());
+    let up = view.top() + STRIP - item.top();
+    let down = view.bottom() - STRIP - item.bottom();
+    let y = offset.y.max(up).min(down.max(up)).clamp(-most, px(0.));
+    scroll.set_offset(point(offset.x, y));
+}
+
 /// Whether the pointer is between where it left the item and the near edge of the
 /// submenu, so that it can cross other items to get there.
 fn on_the_way(apex: Point<Pixels>, at: Point<Pixels>, sub: Bounds<Pixels>) -> bool {
@@ -509,6 +537,10 @@ pub(super) struct MenuStyle {
     pub as_trigger: bool,
     /// List and options instead of menu and items, for screen readers.
     pub listbox: bool,
+    /// It opens over its trigger.
+    pub covers: bool,
+    /// Every item keeps room for a check in front, as macOS does.
+    pub check_room: bool,
     /// Left and right at the ends, for a menu bar.
     pub edge: Option<Rc<dyn Fn(isize, &mut Window, &mut App)>>,
     pub change: Option<OnOpen>,
@@ -523,6 +555,8 @@ impl Default for MenuStyle {
             width: None,
             as_trigger: false,
             listbox: false,
+            covers: false,
+            check_room: false,
             edge: None,
             change: None,
         }
@@ -591,6 +625,7 @@ pub(super) fn menu_popup(
     let swift = cx.theme().swift();
     let (keys, closing, content) = (state.clone(), state.clone(), state.clone());
     let (key_style, change) = (style.clone(), style.change.clone());
+    let covers = style.covers;
     floating("menu")
         .open(open)
         .at(at)
@@ -623,11 +658,16 @@ pub(super) fn menu_popup(
             content.update(cx, |state, _| {
                 state.shown = menu.clone();
                 if let Some(keyboard) = state.fresh.take() {
+                    let keyboard = keyboard || covers;
                     let first = keyboard.then(|| menu.step(None, 1)).flatten();
                     let start = menu.start.or(first);
                     state.levels[0].active = start;
-                    if let Some(ix) = start {
+                    if let (Some(ix), false) = (start, covers) {
                         state.levels[0].scroll.scroll_to_item(ix);
+                    }
+                    if covers {
+                        let skip = point(px(0.), -room.skip);
+                        state.levels[0].scroll.set_offset(skip);
                     }
                 }
             });
@@ -657,11 +697,12 @@ fn list(
     let scroll = level.map(|l| l.scroll.clone()).unwrap_or_default();
     let items = menu.entries.iter();
     // macOS keeps room for the check in front of every item once one can have it.
-    let marks = t.swift()
-        && items.clone().any(|entry| match entry {
-            Entry::Item(item) => item.mark != MenuMark::None,
-            _ => false,
-        });
+    let marks = style.check_room
+        || t.swift()
+            && items.clone().any(|entry| match entry {
+                Entry::Item(item) => item.mark != MenuMark::None,
+                _ => false,
+            });
     let mut number = 0;
     let rows: Vec<_> = items
         .enumerate()
@@ -697,8 +738,86 @@ fn list(
         })
         .when_some(style.width, |el, width| el.w(width))
         .children(rows);
+    // macOS marks where a menu goes on, and so does shadcn's select.
+    let strips = (t.swift() || style.check_last || style.check_room) && level.is_some();
+    let (most, offset) = (scroll.max_offset().y, scroll.offset().y);
+    let strip = |up: bool| {
+        let (state, handle) = (state.clone(), scroll.clone());
+        let icon = if up {
+            Icon::ChevronUp
+        } else {
+            Icon::ChevronDown
+        };
+        let at = div()
+            .id(if up { "up" } else { "down" })
+            .absolute()
+            .left(px(1.))
+            .right(px(1.))
+            .h(STRIP)
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(t.color.popover)
+            .occlude()
+            .on_hover(move |over, _, cx| {
+                let handle = handle.clone();
+                let over = *over;
+                state.update(cx, |state, cx| {
+                    state.rolling = over.then(|| roll(handle, up, cx));
+                })
+            })
+            .child(icon.draw(t.pick(px(12.), px(16.)), t.color.popover_foreground));
+        if up { at.top(pad) } else { at.bottom(pad) }
+    };
     // The space above and below stays, so that scrolled items end before the round corners.
-    div().flex().flex_col().min_h_0().py(pad).child(entries)
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .py(pad)
+        .child(entries)
+        .when(strips && offset < px(-1.), |el| el.child(strip(true)))
+        .when(strips && offset > px(1.) - most, |el| {
+            el.child(strip(false))
+        })
+}
+
+/// Scrolls for as long as the pointer rests on a strip.
+fn roll(scroll: ScrollHandle, up: bool, cx: &mut Context<MenuState>) -> Task<()> {
+    cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(16))
+                .await;
+            let offset = scroll.offset();
+            let by = px(if up { 5. } else { -5. });
+            let y = (offset.y + by).clamp(-scroll.max_offset().y, px(0.));
+            if y == offset.y || this.update(cx, |_, cx| cx.notify()).is_err() {
+                return;
+            }
+            scroll.set_offset(point(offset.x, y));
+        }
+    })
+}
+
+impl Menu {
+    /// Where an item is when the menu covers its trigger.
+    pub(super) fn cover(&self, ix: usize, style: &MenuStyle, t: &Theme) -> Cover {
+        let item = t.pick(24., 32.);
+        let height = |entry: &Entry| match entry {
+            Entry::Item(_) => item,
+            Entry::Separator => t.pick(11., 9.),
+            Entry::Label(..) if style.quiet_labels || t.swift() => t.pick(22., 28.),
+            Entry::Label(..) => 32.,
+        };
+        let all: f32 = self.entries.iter().map(height).sum();
+        let above: f32 = self.entries.iter().take(ix).map(height).sum();
+        Cover {
+            middle: px(5. + above + item / 2.),
+            height: px(10. + all),
+        }
+    }
 }
 
 fn label(text: SharedString, inset: bool, style: &MenuStyle, t: &Theme) -> AnyElement {
@@ -759,7 +878,7 @@ fn row(
     };
     let front = match (style.check_last && !swift, has_mark || item.inset, marks) {
         (true, ..) => 8.,
-        (_, _, true) => 23.,
+        (_, _, true) => t.pick(23., 32.),
         (_, true, _) => t.pick(23., 32.),
         _ => t.pick(9., 8.),
     };
@@ -847,7 +966,7 @@ fn row(
         (_, MenuMark::Radio(_)) => Role::MenuItemRadio,
     };
     let (moving, leaving, picking) = (state.clone(), state.clone(), state.clone());
-    let pick_style = style.clone();
+    let (pressed, pick_style) = (state.clone(), style.clone());
     let size = t.pick(px(14.), px(16.));
     div()
         .id(ix)
@@ -890,11 +1009,12 @@ fn row(
         // On release, so that one press can open the menu, drag to an item and choose it.
         .on_mouse_up(MouseButton::Left, {
             let (state, style) = (picking.clone(), pick_style.clone());
-            move |_, window, cx| choose_hovered(&state, &style, depth, ix, window, cx)
+            move |up, window, cx| choose_hovered(&state, &style, depth, ix, up.position, window, cx)
         })
-        .on_mouse_up(MouseButton::Right, move |_, window, cx| {
-            choose_hovered(&picking, &pick_style, depth, ix, window, cx)
+        .on_mouse_up(MouseButton::Right, move |up, window, cx| {
+            choose_hovered(&picking, &pick_style, depth, ix, up.position, window, cx)
         })
+        .on_any_mouse_down(move |_, _, cx| pressed.update(cx, |state, _| state.press = None))
         .child(plate(t.radius.sm).bg(background))
         .children(check)
         .children(match (&item.picture, item.icon) {
@@ -929,10 +1049,16 @@ fn choose_hovered(
     style: &MenuStyle,
     depth: usize,
     ix: usize,
+    at: Point<Pixels>,
     window: &mut Window,
     cx: &mut App,
 ) {
+    let opened = state.update(cx, |state, _| state.press.take());
+    let near = |p: Point<Pixels>| (p.x - at.x).abs() < px(8.) && (p.y - at.y).abs() < px(8.);
     let level = state.read(cx).levels.get(depth);
+    if opened.is_some_and(near) {
+        return;
+    }
     if level.is_some_and(|l| l.active == Some(ix)) {
         choose(state, style, depth, ix, window, cx)
     }
@@ -1045,8 +1171,8 @@ impl RenderOnce for DropdownMenu {
         let change = self.style.change.clone();
         let show = {
             let state = state.clone();
-            move |keyboard: bool, window: &mut Window, cx: &mut App| {
-                state.update(cx, |state, cx| state.show(None, keyboard, cx));
+            move |window: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| state.show(None, window, cx));
                 if let Some(run) = &change {
                     run(true, window, cx)
                 }
@@ -1063,11 +1189,14 @@ impl RenderOnce for DropdownMenu {
             }
             _ => (self.side, self.align, self.gap, self.shift),
         };
-        let trigger = Trigger::new(state.read(cx).open && at.is_none(), move |event, window, cx| {
-            if event.is_keyboard() {
-                press(true, window, cx)
-            }
-        });
+        let trigger = Trigger::new(
+            state.read(cx).open && at.is_none(),
+            move |event, window, cx| {
+                if event.is_keyboard() {
+                    press(window, cx)
+                }
+            },
+        );
         let content = self.content;
         let popup = menu_popup(
             &state,
@@ -1093,15 +1222,13 @@ impl RenderOnce for DropdownMenu {
             .relative()
             .flex_none()
             .when(has_trigger, |el| {
-                el.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    show(false, window, cx)
-                })
-                .on_key_down(move |event, window, cx| {
-                    if event.keystroke.key == "down" && !event.keystroke.modifiers.modified() {
-                        cx.stop_propagation();
-                        by_key(true, window, cx)
-                    }
-                })
+                el.on_mouse_down(MouseButton::Left, move |_, window, cx| show(window, cx))
+                    .on_key_down(move |event, window, cx| {
+                        if event.keystroke.key == "down" && !event.keystroke.modifiers.modified() {
+                            cx.stop_propagation();
+                            by_key(window, cx)
+                        }
+                    })
             })
             .children(self.trigger.map(|draw| draw(trigger)))
             .child(popup)
