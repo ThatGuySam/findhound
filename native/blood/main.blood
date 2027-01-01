@@ -10,11 +10,7 @@ struct Setting { kind: str, id: str, label: str, detail: str, value: str, option
 const LATE: u64 = 200000000
 /// How often to ask again while a search waits.
 const RETRY: u64 = 50000000
-/// Placeholder rows while a search waits. The button takes the slot after them.
-const PLACEHOLDERS: u64 = 6
-/// Height of a row, and of a row with the gap below it.
-const ROW: f32 = 50.0
-const SLOT: f32 = 56.0
+const PLACEHOLDERS: u64 = recall.item.PLACEHOLDERS
 /// What the results area showed, and since when.
 struct Shown {
     since: u64
@@ -22,8 +18,8 @@ struct Shown {
     number: u64
     /// How far the list was scrolled.
     scroll: f32 = 0.0
-    data: str = ""
-    hits: Vec<u64> = []
+    hits: Vec<recall.item.Item> = []
+    layout: recall.item.Layout = recall.item.Layout {}
     loading: Option<bool> = .None
 }
 /// What a press was aimed at.
@@ -32,9 +28,9 @@ enum Aim { Open(u64, u64, u64), Here, Nothing }
 struct State {
     dirty: bool = false
     failed: bool = false
-    data: str = ""
     query: str = ""
-    hits: Vec<u64> = []
+    hits: Vec<recall.item.Item> = []
+    layout: recall.item.Layout = recall.item.Layout {}
     picked: u64 = 0
     /// Bring the picked row into view on the next frame.
     follow: bool = false
@@ -75,42 +71,6 @@ fn column(data: [u8], start: u64, n: u64) -> str {
     let a = start
     for _ in 0..n { a = std.bytes.find_byte(data, a, data.len(), '\t') + 1 }
     let b = std.bytes.find_byte(data, a, data.len(), '\t')
-    std.text.from_utf8_lossy(data[a..b])
-}
-/// Why nothing can open this conversation. Empty when it can be opened.
-fn missing(data: [u8], start: u64) -> str {
-    let end = std.bytes.find_byte(data, start, data.len(), '\n')
-    let a = start
-    for _ in 0..8 {
-        a = std.bytes.find_byte(data, a, end, '\t') + 1
-        if a > end { return "" }
-    }
-    std.text.from_utf8_lossy(data[a..end])
-}
-// The eighth column lists one icon name per action, each followed by a comma.
-fn icon(s: State, start: u64, n: u64) -> ui.ImageId {
-    let data = std.bytes.of_str(s.data)
-    let a = start
-    for _ in 0..7 { a = std.bytes.find_byte(data, a, data.len(), '\t') + 1 }
-    for _ in 0..n { a = std.bytes.find_byte(data, a, data.len(), ',') + 1 }
-    let b = std.bytes.find_byte(data, a, data.len(), ',')
-    let name = std.text.from_utf8_lossy(data[a..b])
-    named_icon(s, name)
-}
-// What a button says when pointed at. Four of these follow the icons and matched ranges.
-fn button_name(data: [u8], start: u64, n: u64) -> str {
-    let end = std.bytes.find_byte(data, start, data.len(), '\n')
-    let a = start
-    for _ in 0..7 {
-        a = std.bytes.find_byte(data, a, end, '\t') + 1
-        if a > end { return "" }
-    }
-    for _ in 0..n+5 {
-        a = std.bytes.find_byte(data, a, end, ',') + 1
-        if a > end { return "" }
-    }
-    let b = a
-    while b < end && data[b] != ',' && data[b] != '\t' { b += 1 }
     std.text.from_utf8_lossy(data[a..b])
 }
 fn named_icon(s: State, name: str) -> ui.ImageId {
@@ -165,7 +125,7 @@ fn update(mut s: State, mut child: std.sys.IoChild) {
 fn remember(mut s: State) {
     // Before the first reply there was no list.
     if s.number > 0 {
-        s.past.push(Shown { since: s.since, number: s.number, scroll: s.scroll, data: s.data.clone(), hits: s.hits.clone(), loading: s.loading })
+        s.past.push(Shown { since: s.since, number: s.number, scroll: s.scroll, hits: s.hits.clone(), layout: s.layout.clone(), loading: s.loading })
     }
     s.since = s.now
     // Keep the lists shown within the last moment and the one before them.
@@ -181,7 +141,7 @@ fn may_retry(s: State) -> bool {
 }
 fn retry(mut s: State, mut child: std.sys.IoChild) {
     if !may_retry(s) { return }
-    let old = Shown { since: s.since, number: s.number, loading: s.loading }
+    let old = Shown { since: s.since, number: s.number, layout: s.layout.clone(), loading: s.loading }
     search(mut s, mut child)
     if s.loading != old.loading {
         s.past.push(move old)
@@ -197,23 +157,30 @@ fn search(mut s: State, mut child: std.sys.IoChild) {
 fn take(mut s: State, move reply: Option<str>) {
     s.number += 1
     s.loading = .None
-    s.data = ""
     s.hits.clear()
+    s.layout = recall.item.slots(0)
     s.picked = 0
     s.follow = true
     s.failed = true
     let .Some(text) = move reply else { return }
-    s.failed = false
-    if text.starts_with("\tloading\t") { s.loading = .Some(text.starts_with("\tloading\t1")); return }
-    s.data = move text
+    if text.starts_with("\tloading\t") {
+        s.failed = false
+        s.loading = .Some(text.starts_with("\tloading\t1"))
+        s.layout = recall.item.slots(PLACEHOLDERS + 1)
+        return
+    }
     let at: u64 = 0
-    let data = std.bytes.of_str(s.data)
+    let data = std.bytes.of_str(text)
     // The palette limits records and may prepend shortcuts. Keep both.
     while at < data.len() {
         let start = at
         let end = std.bytes.next_line(data, mut at)
-        if end > start { s.hits.push(start) }
+        if end == start { continue }
+        let .Some(item) = recall.item.parse(text[start..end].clone()) else { s.hits.clear(); return }
+        s.hits.push(move item)
     }
+    s.failed = false
+    s.layout = recall.item.lay_out(s.hits, std.text.trim(s.query).is_empty())
 }
 /// Ask for the settings, or change one. Either way the reply is every row as it now stands.
 fn ask_settings(mut s: State, mut child: std.sys.IoChild, line: str) {
@@ -429,41 +396,25 @@ fn cut(mut v: ui.View<Msg>, text: str, room: f32) -> str {
     }
     text.clone()
 }
-/// The title in pieces, with a background behind each matched word. The ranges follow the
-/// fourth comma of the eighth column, as in 3-7 12-15, and count bytes of the whole title.
-fn draw_title(s: State, start: u64, title: str, top: str, ink: ui.StyleId, mut v: ui.View<Msg>) {
+/// The title in pieces, with a background behind each matched word.
+fn draw_title(item: recall.item.Item, top: str, ink: ui.StyleId, mut v: ui.View<Msg>) {
     let mark = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x7a5600u32, 1.0)), radius: 3.0, corners: .Squircle })
-    let data = std.bytes.of_str(s.data)
-    let text = std.bytes.of_str(top)
     // A shortened title ends in an ellipsis of three bytes.
-    let kept = if top == title { text.len() } else if text.len() > 3 { text.len() - 3 } else { 0u64 }
-    let at = start
-    for _ in 0..7 { at = std.bytes.find_byte(data, at, data.len(), '\t') + 1 }
-    for _ in 0..4 { at = std.bytes.find_byte(data, at, data.len(), ',') + 1 }
+    let kept = if top == item.title { top.len() } else if top.len() > 3 { top.len() - 3 } else { 0u64 }
     let from: u64 = 0
-    let first: u64 = 0
-    let n: u64 = 0
-    let digits = false
-    while at < data.len() {
-        let c = data[at]
-        at += 1
-        if c >= '0' && c <= '9' { n = n * 10 + (c - '0').to_u64(); digits = true; continue }
-        if c == '-' { first = n; n = 0; continue }
-        let end = if n < kept { n } else { kept }
-        if digits && first >= from && first < end {
-            if first > from { v.text("plain${from}", std.text.from_utf8_lossy(text[from..first]), ink) }
-            // Text ignores a background, so the box around it carries the colour.
-            v.row("mark${first}", ui.Box { w: .Hug, style: mark }) { mut v => v.text("word", std.text.from_utf8_lossy(text[first..end]), ui.StyleId.none()) }
-            from = end
-        }
-        n = 0
-        if c != ' ' { break }
+    for m in item.marks {
+        let end = if m.to < kept { m.to } else { kept }
+        if m.from < from || m.from >= end { continue }
+        if m.from > from { v.text("plain${from}", top[from..m.from], ink) }
+        // Text ignores a background, so the box around it carries the colour.
+        v.row("mark${m.from}", ui.Box { w: .Hug, style: mark }) { mut v => v.text("word", top[m.from..end], ui.StyleId.none()) }
+        from = end
     }
-    if from < text.len() { v.text("plain${from}", std.text.from_utf8_lossy(text[from..text.len()]), ink) }
+    if from < top.len() { v.text("plain${from}", top[from..top.len()], ink) }
 }
 /// An icon with room to click, or its label when no icon was drawn.
-fn button_width(s: State, start: u64, n: u64, action: str, mut v: ui.View<Msg>) -> f32 {
-    if icon(s, start, n).is_none() { v.measure_text(action, ui.Font {}) + 20.0 } else { 38.0 }
+fn button_width(s: State, action: recall.item.Action, mut v: ui.View<Msg>) -> f32 {
+    if named_icon(s, action.icon).is_none() { v.measure_text(action.label, ui.Font {}) + 20.0 } else { 38.0 }
 }
 /// Rows that stand in for results while records load, in the same places as the results.
 fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
@@ -473,14 +424,14 @@ fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
     let card = v.style(ui.Style { bg: .Some(t.surface), radius: 9.0, corners: .Squircle })
     let bar = v.style(ui.Style { bg: .Some(ui.Color.over_srgb(t.surface, ui.Color.from_rgb(0xffffffu32, 1.0), glow)), radius: 4.0, corners: .Squircle })
     for i in 0..PLACEHOLDERS {
-        v.col("wait${i}", ui.Box { h: .Fixed(ROW), gap: 7.0, justify: .Center, pad: ui.Insets { left: 10.0 }, style: card }) { mut v =>
+        v.col("wait${i}", ui.Box { h: .Fixed(recall.item.ROW), gap: 7.0, justify: .Center, pad: ui.Insets { left: 10.0 }, style: card }) { mut v =>
             v.decorative()
             v.col("title", ui.Box { w: .Fixed(190.0 + (i * 67 % 130).to_f32()), h: .Fixed(11.0), style: bar }) { mut _v => }
             v.col("detail", ui.Box { w: .Fixed(120.0), h: .Fixed(8.0), style: bar }) { mut _v => }
         }
     }
     if others {
-        v.row("wait${PLACEHOLDERS}", ui.Box { h: .Fixed(ROW), align: .Center, justify: .Center }) { mut v =>
+        v.row("wait${PLACEHOLDERS}", ui.Box { h: .Fixed(recall.item.ROW), align: .Center, justify: .Center }) { mut v =>
             let look = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x3a3a42u32, 1.0)), hover_bg: .Some(ui.Color.from_rgb(0x52525bu32, 1.0)), radius: 7.0, corners: .Squircle, pad: ui.Insets { left: 12.0, right: 12.0, top: 7.0, bottom: 7.0 } })
             v.button_styled("this-device", "Search this device only", look, .Here)
         }
@@ -508,7 +459,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.row("header",ui.Box { h: .Fixed(50.0), gap: 8.0, align: .Center }) { mut v =>
             v.field("search", "Search threads and files", s.query, ui.FieldSpec { h: .Fixed(50.0), font: .Some(ui.Font.sized(19.0, ui.FACE_SEMIBOLD)) }, |move value| .Edit(move value))
             // Keys go to the focused control first, so the field has to pass these on itself.
-            if !s.dirty && s.loading is .None && s.picked < s.hits.len() && column(s.data, s.hits[s.picked], 2) == "Complete" {
+            if !s.dirty && s.loading is .None && s.picked < s.hits.len() && s.hits[s.picked].actions.len() > 0 && s.hits[s.picked].actions[0].label == "Complete" {
                 v.on_key(.Tab, ui.Mods {}, .Enter(0))
             }
             v.on_key(.Enter, ui.Mods {}, .Enter(0))
@@ -519,61 +470,56 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.button("recent","Recent",.Recent)
             v.button("settings","Settings",.Settings)
         }
-        v.scroll("results",ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+        v.scroll("results",ui.Box { h: .Fill, pad: ui.Insets.all(recall.item.INSET) }) { mut v =>
         if s.loading is .Some(others) { placeholders(s, others, mut v) }
         for i in 0..s.hits.len() {
-            let a = s.hits[i]
-            let title = column(s.data, a, 0)
-            let source = column(s.data, a, 1)
-            let why = missing(std.bytes.of_str(s.data), a)
+            let item = s.hits[i]
+            let why = item.missing.clone()
             let over = v.hover_within(v.scope_id().child("row${i}"))
             let style = if i == s.picked { if over { selected_over } else { selected } } else if over { normal_over } else { normal }
             let ink = if why.is_empty() { ui.StyleId.none() } else { muted }
-            v.stack("row${i}", ui.Box { h: .Fixed(ROW) }) { mut v =>
-                v.row("line", ui.Box { h: .Fixed(ROW), align: .Center, pad: ui.Insets { right: 6.0 }, style: style }) { mut v =>
+            v.stack("row${i}", ui.Box { h: .Fixed(recall.item.ROW) }) { mut v =>
+                v.row("line", ui.Box { h: .Fixed(recall.item.ROW), align: .Center, pad: ui.Insets { right: 6.0 }, style: style }) { mut v =>
                     // Window padding 36, title padding 18, row padding 6 and 8 for rounding, then the buttons.
                     let room = v.width() - 68.0
                     // The name of the button under the pointer or with focus. It sits in the row,
                     // because the list would cut off anything that hangs out of the last one.
                     let tip = ""
-                    for j in 0..4 {
-                        let action = column(s.data, a, if j == 3 { 6u64 } else { j+2 })
-                        if action.is_empty() { continue }
-                        room -= button_width(s, a, j, action, mut v)
+                    for j in 0..item.actions.len() {
+                        room -= button_width(s, item.actions[j], mut v)
                         let id = v.scope_id().child("action${i}-${j}")
                         if v.hover_within(id) || s.focus == id {
-                            tip = button_name(std.bytes.of_str(s.data), a, j)
-                            if action == "Details" { hint = why.clone() }
+                            tip = item.says(j)
+                            if item.actions[j].label == "Details" { hint = why.clone() }
                         }
                     }
                     let tip_width = if tip.is_empty() { 0.0 } else { wide_as(mut v, tip) + 20.0 }
                     room -= tip_width
-                    let top = cut(mut v, title, room)
-                    let below = cut(mut v, source, room)
+                    let top = cut(mut v, item.title, room)
+                    let below = cut(mut v, item.details(), room)
                     v.col("item${i}", ui.Box { w: .Fill, h: .Fill, justify: .Center, pad: ui.Insets { left: 10.0, right: 8.0 } }) { mut v =>
                         v.on_click(.Go(i, .None))
                         v.describe_label("${top}\n${below}")
-                        v.row("title", ui.Box { w: .Hug }) { mut v => draw_title(s, a, title, top, ink, mut v) }
+                        v.row("title", ui.Box { w: .Hug }) { mut v => draw_title(item, top, ink, mut v) }
                         v.text("detail", below, ui.StyleId.none())
                     }
-                    let item = v.scope_id().child("item${i}")
-                    if !why.is_empty() && v.hover_within(item) { hint = why.clone() }
+                    if !why.is_empty() && v.hover_within(v.scope_id().child("item${i}")) { hint = why.clone() }
                     if !tip.is_empty() {
                         v.row("tip", ui.Box { w: .Fixed(tip_width), h: .Fixed(24.0), align: .Center, justify: .Center, style: label }) { mut v =>
                             v.text("name", tip, ui.StyleId.none())
                             v.decorative()
                         }
                     }
-                    for j in 0..4 {
-                        let action = column(s.data, a, if j == 3 { 6u64 } else { j+2 })
-                        if !action.is_empty() {
+                    for j in 0..item.actions.len() {
+                        {
+                            let action = item.actions[j].label.clone()
                             let key = "action${i}-${j}"
-                            let image = icon(s, a, j)
-                            let wide = button_width(s, a, j, action, mut v)
+                            let image = named_icon(s, item.actions[j].icon)
+                            let wide = button_width(s, item.actions[j], mut v)
                             // The buttons fill the row's height and touch, so there is no gap to miss.
                             v.row(key, ui.Box { w: .Fixed(wide), h: .Fill, align: .Center, justify: .Center }) { mut v =>
                                 v.on_click(.Go(i, .Some(j)))
-                                v.describe_label(button_name(std.bytes.of_str(s.data), a, j))
+                                v.describe_label(item.says(j))
                                 v.row("chip", ui.Box { w: .Fixed(wide - 4.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: chip }) { mut v =>
                                     if image.is_none() {
                                         v.text("label", action, ui.StyleId.none())
@@ -592,10 +538,9 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         if hint.is_empty() {
             hint = "↑ ↓  Navigate"
             if s.picked < s.hits.len() {
-                let first = column(s.data, s.hits[s.picked], 2)
-                let second = column(s.data, s.hits[s.picked], 3)
-                if !first.is_empty() { hint = "${hint}     Return  ${first}" }
-                if !second.is_empty() { hint = "${hint}     ⌥ Return  ${second}" }
+                let actions = s.hits[s.picked].actions
+                if actions.len() > 0 { hint = "${hint}     Return  ${actions[0].label}" }
+                if actions.len() > 1 { hint = "${hint}     ⌥ Return  ${actions[1].label}" }
             }
         }
         // Always two lines high, so a long reason doesn't move the list.
@@ -611,8 +556,9 @@ fn follow(mut scene: ui.Scene<Msg>, mut s: State) {
     let .Some(view) = scene.scroll_range_of(results_list()) else { s.follow = scene.scroll_of(results_list()) != 0.0; return }
     s.follow = false
     let now = scene.scroll_of(results_list())
-    let top = s.picked.to_f32() * SLOT
-    let to = if top < now { top } else if top + ROW > now + view.height { top + ROW - view.height } else { now }
+    let top = s.layout.top_of(s.picked)
+    // The first row brings its heading along.
+    let to = if s.picked == 0 { 0.0 } else if top < now { top } else if top + recall.item.ROW > now + view.height { top + recall.item.ROW - view.height } else { now }
     if to != now && scene.eph.scroll_by(results_list(), to - now, view.most, scene.now_ns) { scene.invalidate() }
 }
 /// Scroll just far enough to show the whole current settings row.
@@ -629,29 +575,22 @@ fn follow_setting(mut scene: ui.Scene<Msg>, mut s: State) {
     let by = if row.y < view.y { row.y - view.y } else if row.y + row.h > view.y + view.h { row.y + row.h - view.y - view.h } else { 0.0 }
     if by != 0.0 && scene.eph.scroll_by(list, by, range.most, scene.now_ns) { scene.invalidate() }
 }
-/// How many buttons a row has. The palette leaves no gaps between them.
-fn count(data: str, start: u64) -> u64 {
-    let n: u64 = 0
-    while n < 4 && !column(data, start, if n == 3 { 6u64 } else { n+2 }).is_empty() { n += 1 }
-    n
-}
 /// Queue an action of a row in one of the lists. The palette keeps the last few of them too.
-fn choose(mut s: State, number: u64, data: str, start: u64, row: u64, action: u64) {
-    let alt = if action < count(data, start) { action } else { 0u64 }
+fn choose(mut s: State, number: u64, hits: Vec<recall.item.Item>, row: u64, action: u64) {
+    if row >= hits.len() || hits[row].actions.len() == 0 { return }
+    let alt = if action < hits[row].actions.len() { action } else { 0u64 }
     // Show all lists what belongs to a project, section or device.
-    let label = column(data, start, if alt == 3 { 6u64 } else { alt+2 })
+    let label = hits[row].actions[alt].label
     let all = label == "Show all" || label == "Complete"
     s.target = if all { "show:${number}/${row}" } else { "${number}/${row}:${alt}" }
 }
 /// Queue an action of the picked row.
 fn enter(mut s: State, action: u64) {
-    if s.picked >= s.hits.len() { return }
-    let data = s.data.clone()
-    let (number, start, row) = (s.number, s.hits[s.picked], s.picked)
-    choose(mut s, number, data, start, row, action)
+    let (number, hits, row) = (s.number, s.hits.clone(), s.picked)
+    choose(mut s, number, hits, row, action)
 }
 /// What a press at this time on a row that is on screen now was aimed at.
-/// `spot` is how far below the top of the list it was.
+/// `spot` is how far below the top of the list it was, or less than 0 if that is not known.
 fn aim(s: State, at: u64, row: u64, button: Option<u64>, spot: f32) -> Aim {
     if at >= s.since + LATE || s.past.len() == 0 {
         if s.loading is .Some(others) { return if row == PLACEHOLDERS && others { Aim.Here } else { Aim.Nothing } }
@@ -661,17 +600,19 @@ fn aim(s: State, at: u64, row: u64, button: Option<u64>, spot: f32) -> Aim {
     let i = s.past.len() - 1
     while i > 0 && at < s.past[i].since + LATE { i = i - 1 }
     if at < s.past[i].since + LATE { i = 0 }
-    let y = spot + s.past[i].scroll
-    if y < 0.0 { return .Nothing }
-    let was = (y / SLOT).to_u64()
+    let was = row
+    if spot >= 0.0 {
+        // A heading or the space around the list was nothing to press.
+        let .Some(hit) = s.past[i].layout.row_at(spot + s.past[i].scroll) else { return .Nothing }
+        was = hit
+    }
     if s.past[i].loading is .Some(others) { return if was == PLACEHOLDERS && others { Aim.Here } else { Aim.Nothing } }
-    // Between two rows there was nothing to press.
-    if was >= s.past[i].hits.len() || y - was.to_f32() * SLOT > ROW { return .Nothing }
+    if was >= s.past[i].hits.len() { return .Nothing }
     let action: u64 = 0
     if button is .Some(b) {
         // Buttons line up on the right, so count from there.
-        let had = count(s.past[i].data, s.past[i].hits[was])
-        let has = if row < s.hits.len() { count(s.data, s.hits[row]) } else { b + 1 }
+        let had = s.past[i].hits[was].actions.len()
+        let has = if row < s.hits.len() { s.hits[row].actions.len() } else { b + 1 }
         if had + b > has { action = had + b - has }
     }
     .Open(s.past[i].number, was, action)
@@ -683,25 +624,15 @@ fn click(mut s: State, row: u64, button: Option<u64>) {
     // come from the keyboard.
     let stale = if s.released is .Some(t) { s.now > t + LATE } else { false }
     let at = s.now
-    let spot = row.to_f32() * SLOT + ROW / 2.0 - s.scroll
+    let spot: f32 = 0.0 - 1.0
     if s.pressed is .Some(t) && !stale { at = t; spot = s.spot }
     s.pressed = .None
     s.held = false
     match aim(s, at, row, button, spot) {
         .Open(number, was, action) => {
-            if number == s.number {
-                let data = s.data.clone()
-                let start = s.hits[was]
-                choose(mut s, number, data, start, was, action)
-                return
-            }
-            for i in 0..s.past.len() {
-                if s.past[i].number != number { continue }
-                let data = s.past[i].data.clone()
-                let start = s.past[i].hits[was]
-                choose(mut s, number, data, start, was, action)
-                return
-            }
+            let hits = s.hits.clone()
+            for old in s.past { if old.number == number { hits = old.hits.clone() } }
+            choose(mut s, number, hits, was, action)
         }
         .Here => {
             s.query = std.text.trim("${std.text.trim(s.query)} device:this")
@@ -806,7 +737,7 @@ fn test_settings(mut s: State, mut child: std.sys.IoChild) -> bool {
     send(mut s, mut child)
     if s.rows.len() < 2 || s.rows[1].value != "Safari" { return false }
     update(mut s, mut child)
-    !s.failed && s.hits.len() > 0 && !column(s.data, s.hits[0], 5).is_empty()
+    !s.failed && s.hits.len() > 0 && !s.hits[0].key.is_empty()
 }
 /// Run the loop's part of a waiting search for a while, without a window.
 fn pass(mut s: State, mut child: std.sys.IoChild, ms: u64) {
@@ -911,7 +842,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
             let ids = ""
             for i in 0..s.hits.len() {
                 if i > 0 { ids = "${ids}," }
-                ids = "${ids}${column(s.data, s.hits[i], 5)}"
+                ids = "${ids}${s.hits[i].key}"
             }
             let _ = try std.sys.Stdio.write_out("${ids}\n")
             if s.failed { code = 6u8; break }

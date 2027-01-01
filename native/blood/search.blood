@@ -1,0 +1,298 @@
+/// The search screen. Both looks have the same layout and words, and each part comes from the kit
+/// that is on. The sizes are those of docs/looks.md.
+namespace recall
+
+/// The colors that the parts share, whichever kit is on.
+@derive(Copy)
+struct Paint { back: ui.Color, ink: ui.Color, soft: ui.Color, quiet: ui.Color, line: ui.Color, picked: ui.Color, hover: ui.Color }
+fn paint(k: recall.look.Kit) -> Paint {
+    if k.look is .Shadcn {
+        let t = recall.shadcn.theme(k.dark)
+        Paint { back: t.background, ink: t.foreground, soft: t.muted_foreground, quiet: t.muted_foreground, line: t.border, picked: t.accent, hover: t.fade(t.accent, 0.5) }
+    } else {
+        let t = recall.swift.theme(k.dark)
+        Paint { back: t.window, ink: t.primary, soft: t.secondary, quiet: t.quiet, line: t.line, picked: t.picked, hover: t.hover }
+    }
+}
+fn shadcn(s: State) -> bool { s.kit.look is .Shadcn }
+fn rule(s: State, mut v: ui.View<Msg>, key: str) {
+    v.rect(key, ui.Box { w: .Fill, h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(paint(s.kit).line) }) })
+    v.decorative()
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let root = v.style(ui.Style { bg: .Some(paint(s.kit).back) })
+    v.stack("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        if s.settings { draw_settings(s, mut v) } else { draw_search(s, mut v) }
+    }
+}
+fn draw_search(s: State, mut v: ui.View<Msg>) {
+    let cmd = ui.Mods { cmd: true }
+    v.key(.Char { ch: 44u32 }, cmd, .Settings)
+    v.key(.Char { ch: 102u32 }, cmd, .Focus)
+    v.key(.Char { ch: 107u32 }, cmd, .Actions)
+    v.key(.Char { ch: 121u32 }, cmd, .Recent)
+    for i in 0..4 { v.key(.Char { ch: 49u32 + i.to_u32() }, cmd, .Number(i)) }
+    // These also work when a button has focus. Return is left to that button.
+    v.key(.Down, ui.Mods {}, .Next)
+    v.key(.Up, ui.Mods {}, .Prev)
+    v.key(.Escape, ui.Mods {}, .Exit)
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        header(s, mut v)
+        rule(s, mut v, "above")
+        if s.failed || s.loading is .None && s.hits.len() == 0 { nothing(s, mut v) } else {
+            v.scroll("results", ui.Box { h: .Fill, pad: ui.Insets.all(recall.item.INSET) }) { mut v =>
+                if s.loading is .Some(others) { placeholders(s, others, mut v) }
+                for entry in s.layout.entries {
+                    match entry {
+                        .Header(name) => heading_row(s, mut v, name)
+                        .Row(i) => { if i < s.hits.len() { result(s, i, mut v) } }
+                    }
+                }
+            }
+        }
+        rule(s, mut v, "below")
+        footer(s, mut v)
+    }
+}
+fn header(s: State, mut v: ui.View<Msg>) {
+    let p = paint(s.kit)
+    // The window's own buttons sit at the left end of this row.
+    v.row("header", ui.Box { h: .Fixed(52.0), gap: 10.0, align: .Center, pad: ui.Insets { left: 90.0, right: 12.0 } }) { mut v =>
+        if shadcn(s) { recall.look.lucide(mut v, "glass", .Search, 20.0, recall.look.mix(p.back, p.ink, 0.5)) } else {
+            v.system_symbol("glass", "magnifyingglass", 20.0, 16.0, 1u8, .Color { color: p.soft })
+            v.decorative()
+        }
+        let size: f32 = if shadcn(s) { 16.0 } else { 18.0 }
+        // Blood draws an empty field's hint in the color of its text.
+        let look = v.style(ui.Style { bg: .Some(p.back), color: .Some(if s.query.is_empty() { hint_ink(s) } else { p.ink }), caret_ink: .Some(p.ink) })
+        v.field("search", "Search conversations, projects and files", s.query, ui.FieldSpec { h: .Fixed(30.0), font: .Some(ui.Font.sized(size, ui.FACE_REGULAR)), style: look }, |move value| .Edit(move value))
+        // Keys go to the focused control first, so the field has to pass these on itself.
+        if !s.dirty && s.loading is .None && s.picked < s.hits.len() && s.hits[s.picked].actions.len() > 0 && s.hits[s.picked].actions[0].label == "Complete" {
+            v.on_key(.Tab, ui.Mods {}, .Enter(0))
+        }
+        v.on_key(.Enter, ui.Mods {}, .Enter(0))
+        v.on_key(.Enter, ui.Mods { opt: true }, .Enter(1))
+        v.on_key(.Down, ui.Mods {}, .Next)
+        v.on_key(.Up, ui.Mods {}, .Prev)
+        v.on_key(.PageDown, ui.Mods {}, .Page(true))
+        v.on_key(.PageUp, ui.Mods {}, .Page(false))
+        v.on_key(.Down, ui.Mods { cmd: true }, .End(true))
+        v.on_key(.Up, ui.Mods { cmd: true }, .End(false))
+        v.on_key(.Escape, ui.Mods {}, .Exit)
+        v.row("buttons", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+            if !s.query.is_empty() { header_button(s, mut v, "clear", "Clear the search", .X, "xmark.circle.fill", .Clear) }
+            header_button(s, mut v, "recent", "Recent searches", .History, "clock.arrow.circlepath", .Recent)
+            header_button(s, mut v, "settings", "Settings", .Settings, "gearshape", .Settings)
+        }
+    }
+}
+fn hint_ink(s: State) -> ui.Color {
+    let p = paint(s.kit)
+    if shadcn(s) { p.quiet } else { recall.look.mix(p.back, p.ink, 0.35) }
+}
+fn header_button(s: State, mut v: ui.View<Msg>, key: str, name: str, icon: recall.lucide.Icon, symbol: str, move msg: Msg) {
+    let open = key == "recent" && s.recents_menu.open
+    if shadcn(s) {
+        let t = recall.shadcn.theme(s.kit.dark)
+        recall.shadcn.button(mut v, s.kit, t, key, name, recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconSm, icon: .Some(icon), quiet: true, open }, move msg)
+    } else {
+        let t = recall.swift.theme(s.kit.dark)
+        recall.swift.icon_button(mut v, s.kit, t, key, name, symbol, if key == "clear" { recall.look.mix(t.window, t.primary, 0.3) } else { t.secondary }, move msg, open)
+    }
+}
+/// A group heading. Its height is part of the layout.
+fn heading_row(s: State, mut v: ui.View<Msg>, name: str) {
+    let p = paint(s.kit)
+    let face = if shadcn(s) { ui.Font.sized(12.0, ui.FACE_MEDIUM) } else { recall.swift.label() }
+    v.row("heading ${name}", ui.Box { h: .Fixed(recall.item.HEADER), align: .End, pad: ui.Insets { left: 10.0, right: 10.0, bottom: 5.0 } }) { mut v =>
+        recall.look.words(mut v, "name", name, face, p.quiet)
+        v.describe_heading()
+    }
+}
+/// How wide four buttons are. This room is always kept free, so a title never changes length.
+fn buttons_width(s: State) -> f32 { if shadcn(s) { 4.0 * 32.0 + 3.0 * 2.0 } else { 4.0 * 30.0 + 3.0 * 2.0 } }
+fn result(s: State, i: u64, mut v: ui.View<Msg>) {
+    let item = s.hits[i]
+    let picked = i == s.picked
+    let lit = picked || s.pointing && v.hover_within(v.scope_id().child("row${i}"))
+    let p = paint(s.kit)
+    let back = if picked { p.picked } else if lit { p.hover } else { p.back }
+    let (radius, corners) = if shadcn(s) { (recall.shadcn.SM, ui.Corners.Circular) } else { (recall.swift.CORNER, ui.Corners.Squircle) }
+    let look = v.style(ui.Style { bg: if lit { .Some(back) } else { .None }, radius, corners })
+    v.row("row${i}", ui.Box { h: .Fixed(recall.item.ROW), style: look }) { mut v =>
+        v.row("item", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: ui.Insets { left: 10.0, right: 10.0 } }) { mut v =>
+            v.on_click(.Go(i, .None))
+            v.on_right_click(.RowMenu(i))
+            v.describe(if picked { ui.SELECTED } else { 0u8 }, "")
+            v.describe_label("${item.title}, ${item.source}")
+            source_icon(s, item, back, mut v)
+            // Around the list 16, in the row 20, the icon 28 and two gaps of 12.
+            let room = v.width() - 88.0 - buttons_width(s)
+            v.col("text", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
+                title(s, item, back, room, mut v)
+                details(s, item, back, room, mut v)
+            }
+            // The heading already says today and yesterday.
+            let said = s.layout.grouped() && item.age.ends_with("day") && item.open.is_empty()
+            if !lit && !said && !item.age.is_empty() {
+                let font = if shadcn(s) { ui.Font.sized(12.0, ui.FACE_REGULAR) } else { recall.swift.detail() }
+                recall.look.words(mut v, "when", recall.item.when(item.age), font, p.quiet)
+            }
+        }
+        if lit {
+            v.row("actions", ui.Box { w: .Hug, h: .Fill, gap: 2.0, align: .Center, pad: ui.Insets { right: 10.0 } }) { mut v =>
+                for j in 0..item.actions.len() { row_button(s, i, j, back, picked, mut v) }
+            }
+        }
+    }
+}
+/// The app a result comes from, or what kind of thing it is.
+fn source_icon(s: State, item: recall.item.Item, back: ui.Color, mut v: ui.View<Msg>) {
+    let (name, symbol, icon): (str, str, recall.lucide.Icon) = match item.source {
+        "Codex" | "Codex Cloud" => ("app-codex", "", .Bot)
+        "ChatGPT" => ("app-chatgpt", "", .Bot)
+        "Claude Code" | "Claude Cloud" | "Claude" => ("app-claude", "", .Bot)
+        "Antigravity" => ("app-antigravity", "", .Bot)
+        "OpenCode" => ("app-opencode", "", .Bot)
+        "T3" => ("app-t3", "", .Bot)
+        "Rex" => ("app-rex", "", .Bot)
+        "Project" => ("", "square.stack.3d.up", .Layers)
+        "Section" => ("", "tray.full", .Inbox)
+        "Site" => ("", "globe", .Globe)
+        "Device" => ("", "desktopcomputer", .Monitor)
+        "Files" => ("", "doc.text", .FileText)
+        "Findhound" => ("", "exclamationmark.triangle", .TriangleAlert)
+        _ => ("", "text.bubble", .MessageSquare)
+    }
+    let image = app_icon(s, name)
+    if !image.is_none() {
+        let faded = v.style(ui.Style { opacity: if item.missing.is_empty() { 1.0 } else { 0.5 } })
+        v.image_styled("icon", ui.Size { w: 28.0, h: 28.0 }, image, faded)
+        v.decorative()
+    } else if shadcn(s) {
+        recall.shadcn.item_icon(mut v, recall.shadcn.theme(s.kit.dark).on(back), icon)
+    } else {
+        recall.swift.tile(mut v, recall.swift.theme(s.kit.dark).on(back), "icon", if symbol.is_empty() { "text.bubble" } else { symbol })
+    }
+}
+fn title(s: State, item: recall.item.Item, back: ui.Color, room: f32, mut v: ui.View<Msg>) {
+    let p = paint(s.kit)
+    let font = if shadcn(s) { ui.Font.sized(14.0, ui.FACE_MEDIUM) } else { recall.swift.title() }
+    let ink = if item.missing.is_empty() { p.ink } else { p.soft }
+    let text = recall.look.cut(mut v, item.title, font, room)
+    let mark = if shadcn(s) { recall.look.over(back, p.ink, if s.kit.dark { 0.25 } else { 0.15 }) } else { recall.swift.theme(s.kit.dark).on(back).mark }
+    recall.swift.marked(mut v, "title", text, item.marks, font, ink, mark, if shadcn(s) { 4.0 } else { 3.5 })
+}
+fn details(s: State, item: recall.item.Item, back: ui.Color, room: f32, mut v: ui.View<Msg>) {
+    let gone = !item.missing.is_empty() && item.source != "Findhound"
+    // As tall as a badge, so titles sit at the same height with and without one.
+    v.row("details", ui.Box { h: .Fixed(if shadcn(s) { 18.0 } else { 16.0 }), gap: 6.0, align: .Center }) { mut v =>
+        if shadcn(s) {
+            let t = recall.shadcn.theme(s.kit.dark).on(back)
+            let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+            if !item.open.is_empty() {
+                let text = "Open in ${item.open}"
+                room -= v.measure_text(text, font) + 36.0
+                recall.shadcn.badge(mut v, s.kit, t, "open", text, recall.shadcn.BadgeSpec { variant: .Secondary, dot: .Some(recall.look.rgb(0x22c55eu32)), height: 18.0 })
+            }
+            if gone {
+                room -= v.measure_text("File missing", font) + 42.0
+                recall.shadcn.badge(mut v, s.kit, t, "gone", "File missing", recall.shadcn.BadgeSpec { variant: .Outline, icon: .Some(.TriangleAlert), ink: .Some(t.destructive), height: 18.0 })
+            }
+            recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), font, room), font, t.muted_foreground)
+        } else {
+            let t = recall.swift.theme(s.kit.dark).on(back)
+            let font = recall.swift.detail()
+            if !item.open.is_empty() { room -= recall.swift.badge(mut v, t, "open", "Open in ${item.open}", "circle.fill", t.green) + 6.0 }
+            if gone { room -= recall.swift.badge(mut v, t, "gone", "File missing", "exclamationmark.triangle.fill", t.orange) + 6.0 }
+            recall.look.words(mut v, "text", recall.look.cut(mut v, item.details(), font, room), font, t.quiet)
+        }
+    }
+}
+/// An action of a row, as an icon.
+fn row_button(s: State, i: u64, j: u64, back: ui.Color, picked: bool, mut v: ui.View<Msg>) {
+    let action = s.hits[i].actions[j]
+    let name = s.hits[i].says(j)
+    let (symbol, icon): (str, recall.lucide.Icon) = match action.icon {
+        "act-details" => ("info.circle", .Info)
+        "act-folder" => ("folder", .Folder)
+        "act-copy" => ("doc.on.doc", .Copy)
+        "act-show" => ("list.bullet", .List)
+        _ => ("", .X)
+    }
+    let image = if symbol.is_empty() { named_icon(s, action.icon) } else { ui.ImageId.none() }
+    let soft = paint(s.kit).soft
+    let face = |mut v: ui.View<Msg>| {
+        if !symbol.is_empty() {
+            if shadcn(s) { recall.look.lucide(mut v, "icon", icon, 16.0, soft) } else { v.system_symbol("icon", symbol, 20.0, 14.0, 1u8, .Color { color: soft }) }
+        } else if image.is_none() {
+            recall.look.words(mut v, "icon", action.label[0..1], recall.swift.label(), soft)
+        } else {
+            v.image("icon", ui.Size { w: 24.0, h: 20.0 }, image)
+        }
+        v.decorative()
+    }
+    if shadcn(s) {
+        let t = recall.shadcn.theme(s.kit.dark).on(back)
+        // The accent would not show on the selected row, which has that color.
+        let fill = if picked { recall.look.over(back, t.foreground, if s.kit.dark { 0.10 } else { 0.08 }) } else { t.accent }
+        recall.shadcn.bare_button(mut v, s.kit, t, "action${j}", name, fill, .Go(i, .Some(j)), face)
+    } else {
+        recall.swift.bare_button(mut v, s.kit, recall.swift.theme(s.kit.dark).on(back), "action${j}", name, .Go(i, .Some(j)), face)
+    }
+}
+/// Rows that stand in for results while records load, in the same places as the results.
+fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
+    for i in 0..PLACEHOLDERS {
+        if shadcn(s) {
+            let t = recall.shadcn.theme(s.kit.dark)
+            v.row("wait${i}", ui.Box { h: .Fixed(recall.item.ROW), gap: 12.0, align: .Center, pad: ui.Insets { left: 10.0 } }) { mut v =>
+                recall.shadcn.skeleton(mut v, s.kit, t, "icon", .Fixed(28.0), 28.0)
+                v.col("text", ui.Box { h: .Hug, gap: 7.0 }) { mut v =>
+                    recall.shadcn.skeleton(mut v, s.kit, t, "title", .Fixed(190.0 + (i * 67 % 130).to_f32()), 12.0)
+                    recall.shadcn.skeleton(mut v, s.kit, t, "details", .Fixed(120.0), 10.0)
+                }
+            }
+        } else { recall.swift.placeholder(mut v, s.kit, recall.swift.theme(s.kit.dark), "wait${i}", i) }
+    }
+    if others {
+        v.row("wait${PLACEHOLDERS}", ui.Box { h: .Fixed(recall.item.ROW), align: .Center, justify: .Center }) { mut v => push_button(s, mut v, "this-device", "Search this device only", .Here) }
+    }
+}
+fn push_button(s: State, mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    if shadcn(s) { recall.shadcn.button(mut v, s.kit, recall.shadcn.theme(s.kit.dark), key, label, recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, move msg) }
+    else { recall.swift.button(mut v, s.kit, recall.swift.theme(s.kit.dark), key, label, move msg) }
+}
+/// In place of the list when there is nothing to show.
+fn nothing(s: State, mut v: ui.View<Msg>) {
+    let (title, text): (str, str) = if s.failed { ("Search isn’t available", "Findhound couldn’t reach its search engine.") }
+        else if std.text.trim(s.query).is_empty() { ("No results", "Your conversations show up here once Findhound has read them.") }
+        else { ("No results", "Nothing matches “${recall.look.cut(mut v, s.query, ui.Font.sized(13.0, ui.FACE_REGULAR), 240.0)}”. Try fewer words.") }
+    if shadcn(s) {
+        recall.shadcn.empty(mut v, recall.shadcn.theme(s.kit.dark), "none", title, text, recall.shadcn.EmptySpec { icon: .Some(if s.failed { .CircleAlert } else { .Search }) }) { mut v => if s.failed { push_button(s, mut v, "again", "Try again", .Retry) } }
+    } else {
+        recall.swift.empty(mut v, recall.swift.theme(s.kit.dark), "none", if s.failed { "exclamationmark.magnifyingglass" } else { "magnifyingglass" }, title, text) { mut v => if s.failed { push_button(s, mut v, "again", "Try Again", .Retry) } }
+    }
+}
+/// What the keys do for the picked result.
+fn footer(s: State, mut v: ui.View<Msg>) {
+    let p = paint(s.kit)
+    v.row("footer", ui.Box { h: .Fixed(40.0), gap: 14.0, align: .Center, pad: ui.Insets { left: 18.0, right: 10.0 } }) { mut v =>
+        recall.look.words(mut v, "count", recall.item.count(s.hits, std.text.trim(s.query).is_empty()), ui.Font.sized(12.0, ui.FACE_REGULAR), p.quiet)
+        v.spacer("gap", .Fill, .Hug)
+        if s.picked < s.hits.len() {
+            let item = s.hits[s.picked]
+            if item.actions.len() > 0 { bar_button(s, mut v, "first", item.short(0), ["↩"], .Enter(0)) }
+            if item.actions.len() > 1 { bar_button(s, mut v, "second", item.short(1), ["⌥", "↩"], .Enter(1)) }
+            if item.actions.len() > 0 { bar_button(s, mut v, "actions", "Actions", ["⌘", "K"], .Actions) }
+        }
+    }
+}
+fn bar_button(s: State, mut v: ui.View<Msg>, key: str, label: str, keys: Vec<str>, move msg: Msg) {
+    let open = key == "actions" && s.actions_menu.open
+    if shadcn(s) {
+        let t = recall.shadcn.theme(s.kit.dark)
+        recall.shadcn.button_with(mut v, s.kit, t, key, label, recall.shadcn.ButtonSpec { variant: .Ghost, size: .Xs, quiet: true, open, end: .Some(4.0) }, move msg) { mut v => recall.shadcn.kbd_group(mut v, t, "keys", keys, recall.shadcn.KbdSpec {}) }
+    } else { recall.swift.bar_button(mut v, s.kit, recall.swift.theme(s.kit.dark), key, label, keys, move msg, open) }
+}
