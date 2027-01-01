@@ -43,6 +43,8 @@ pub struct Menu {
     /// Where the pointer was on its way to a submenu, and when it set off.
     x: f32 = 0.0
     left: u64 = 0
+    /// The pointer is on the arrow of a long list.
+    rolling: bool = false
 }
 @derive(Eq, Show)
 pub enum MenuMsg {
@@ -54,16 +56,20 @@ pub enum MenuMsg {
     Over { level: u64, item: u64, list: ui.Id }
     Drift { level: u64, item: u64, list: ui.Id, x: f32, now: u64, nearer: bool }
     Off { level: u64, item: u64 }
-    /// Keys. `list` is the menu they go to.
-    Step { down: bool, list: ui.Id }
-    Edge { last: bool, list: ui.Id }
-    Type { ch: u32, list: ui.Id }
+    /// Keys. `of` is what the menu they go to opened from.
+    Step { down: bool, of: ui.Id }
+    Edge { last: bool, of: ui.Id }
+    Type { ch: u32, of: ui.Id }
     Forget(u64)
     Pick { level: u64, item: u64, list: ui.Id }
     /// A submenu, `keys` if it was opened with the keyboard.
     Sub { level: u64, item: u64, list: ui.Id, keys: bool }
     Wait { turn: u64, level: u64, item: u64, list: ui.Id }
     Back
+    /// Scroll a long list while the pointer rests on its arrow.
+    Roll { down: bool, of: ui.Id }
+    Again { turn: u64, down: bool, of: ui.Id }
+    Halt
     Close
 }
 /// The items of a submenu.
@@ -118,12 +124,12 @@ pub fn Menu.on(mut m: Menu, mut k: recall.look.Kit, items: [MenuItem], msg: Menu
         .Off { level, item } => {
             if m.depth == level && m.at == .Some(item) { m.at = .None; m.turn += 1 }
         }
-        .Step { down, list } => m.go(mut k, menu_next(menu_part(items, m.path, m.depth), m.at, down, m.wrap), list)
-        .Edge { last, list } => m.go(mut k, menu_next(menu_part(items, m.path, m.depth), .None, !last, false), list)
-        .Type { ch, list } => {
+        .Step { down, of } => m.go(mut k, menu_next(menu_part(items, m.path, m.depth), m.at, down, m.wrap), of)
+        .Edge { last, of } => m.go(mut k, menu_next(menu_part(items, m.path, m.depth), .None, !last, false), of)
+        .Type { ch, of } => {
             m.typed.push(std.text.from_scalar(ch))
             let found = menu_find(menu_part(items, m.path, m.depth), m.at, m.typed)
-            if found is .Some(_) { m.go(mut k, found, list) }
+            if found is .Some(_) { m.go(mut k, found, of) }
             m.turn += 1
             cmds.after(std.time.millis(1000), .Forget(m.turn))
         }
@@ -140,6 +146,9 @@ pub fn Menu.on(mut m: Menu, mut k: recall.look.Kit, items: [MenuItem], msg: Menu
         .Sub { level, item, list, keys } => m.enter(mut k, items, level, item, list, keys)
         .Wait { turn, level, item, list } => { if turn == m.turn && m.open { m.enter(mut k, items, level, item, list, false) } }
         .Back => { if m.depth > 0 { m.depth -= 1; m.at = .Some(m.path[m.depth]); m.turn += 1 } }
+        .Roll { down, of } => { m.turn += 1; m.rolling = true; m.roll(mut k, down, of, mut cmds) }
+        .Again { turn, down, of } => { if turn == m.turn { m.roll(mut k, down, of, mut cmds) } }
+        .Halt => { m.turn += 1; m.rolling = false }
         .Close => m.close(mut k, mut cmds)
     }
     .None
@@ -151,6 +160,7 @@ fn Menu.show(mut m: Menu, from: ui.Id) {
     m.depth = 0
     m.at = .None
     m.left = 0
+    m.rolling = false
     m.typed = ""
     m.turn += 1
 }
@@ -161,9 +171,16 @@ pub fn Menu.close(mut m: Menu, mut k: recall.look.Kit, mut cmds: ui.Cmds<MenuMsg
     m.turn += 1
     if m.back != ui.NO_KEY { k.give_back(m.back, mut cmds) }
 }
-fn Menu.go(mut m: Menu, mut k: recall.look.Kit, to: Option<u64>, list: ui.Id) {
+fn Menu.go(mut m: Menu, mut k: recall.look.Kit, to: Option<u64>, of: ui.Id) {
     m.at = to
-    if to is .Some(i) { k.reveal(list, list.index(i)) }
+    if to is .Some(i) { k.reveal(of, i) }
+}
+fn Menu.roll(mut m: Menu, mut k: recall.look.Kit, down: bool, of: ui.Id, mut cmds: ui.Cmds<MenuMsg>) {
+    let (at, most) = k.rolled(of)
+    // The arrow is gone at the end of the list.
+    if (if down { at >= most } else { at <= 0.0 }) { m.rolling = false; return }
+    k.roll(of, if down { 32.0 } else { -32.0 })
+    cmds.after(std.time.millis(50), .Again { turn: m.turn, down, of })
 }
 fn Menu.point(mut m: Menu, items: [MenuItem], level: u64, item: u64, list: ui.Id, mut cmds: ui.Cmds<MenuMsg>) {
     m.left = 0
@@ -229,8 +246,8 @@ fn menu_panel(mut v: ui.View<MenuMsg>, k: recall.look.Kit, t: Theme, key: str, m
     let place = recall.look.Place { side: spec.side, align: spec.align, gap: spec.gap, width, height, shift: if level > 0 { -5.0 } else { 0.0 } }
     let list = v.scope_id().child(key).child("place").child("panel").child("items")
     recall.look.float(mut v, k, key, from, open, place, if level == 0 { Option.Some(MenuMsg.Close) } else { .None }) { mut v =>
-        menu_list(mut v, t, m, items, level, ui.Size { w: width, h: height }, true, need.h > height)
-        if open && level == m.depth { menu_keys(mut v, m, items, level, list) }
+        menu_list(mut v, t, m, items, level, ui.Size { w: width, h: height }, if need.h > height { from } else { ui.NO_KEY }, true)
+        if open && level == m.depth { menu_keys(mut v, m, items, level, list, from) }
     }
     for i in 0..items.len() {
         if items[i].kind != .Sub { continue }
@@ -238,12 +255,12 @@ fn menu_panel(mut v: ui.View<MenuMsg>, k: recall.look.Kit, t: Theme, key: str, m
         menu_panel(mut v, k, t, "${key}.${i}", m, items[i].items, level + 1, if on { list.index(i) } else { ui.NO_KEY }, MenuSpec { side: .Right, gap: 0.0 })
     }
 }
-fn menu_keys(mut v: ui.View<MenuMsg>, m: Menu, items: [MenuItem], level: u64, list: ui.Id) {
+fn menu_keys(mut v: ui.View<MenuMsg>, m: Menu, items: [MenuItem], level: u64, list: ui.Id, of: ui.Id) {
     let none = ui.Mods {}
-    v.key(.Down, none, .Step { down: true, list })
-    v.key(.Up, none, .Step { down: false, list })
-    v.key(.Home, none, .Edge { last: false, list })
-    v.key(.End, none, .Edge { last: true, list })
+    v.key(.Down, none, .Step { down: true, of })
+    v.key(.Up, none, .Step { down: false, of })
+    v.key(.Home, none, .Edge { last: false, of })
+    v.key(.End, none, .Edge { last: true, of })
     if level > 0 { v.key(.Left, none, .Back) }
     if m.at is .Some(item) {
         if items[item].kind == .Sub {
@@ -253,13 +270,15 @@ fn menu_keys(mut v: ui.View<MenuMsg>, m: Menu, items: [MenuItem], level: u64, li
             if m.typed.is_empty() { v.key(.Space, none, .Pick { level, item, list }) }
         }
     }
-    if !m.typed.is_empty() { v.key(.Space, none, .Type { ch: 32u32, list }) }
-    for ch in 97u32..123u32 { v.key(.Char { ch }, none, .Type { ch, list }) }
-    for ch in 48u32..58u32 { v.key(.Char { ch }, none, .Type { ch, list }) }
+    if !m.typed.is_empty() { v.key(.Space, none, .Type { ch: 32u32, of }) }
+    for ch in 97u32..123u32 { v.key(.Char { ch }, none, .Type { ch, of }) }
+    for ch in 48u32..58u32 { v.key(.Char { ch }, none, .Type { ch, of }) }
 }
 /// The panel itself, without moving or floating. `level` is how many submenus deep it is.
-pub fn menu_list(mut v: ui.View<MenuMsg>, t: Theme, m: Menu, items: [MenuItem], level: u64, size: ui.Size, overlay: bool, tall: bool) {
-    let look = v.style(shadow(if level > 0 { .Lg } else { .Md }, ui.Style { overlay, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: MD, clip_children: tall }))
+/// A list that scrolls, because it is taller than `size`, needs to know what it is `of`.
+pub fn menu_list(mut v: ui.View<MenuMsg>, t: Theme, m: Menu, items: [MenuItem], level: u64, size: ui.Size, of: ui.Id, overlay: bool) {
+    let tall = of != ui.NO_KEY
+    let look = v.style(shadow(if level > 0 { .Lg } else { .Md }, ui.Style { overlay, bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: MD, clip_children: tall, focus_for: of }))
     let box = ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), pad: ui.Insets.all(5.0), style: look }
     if tall { v.scroll("items", box) { mut v => menu_rows(mut v, t, m, items, level, size.w, overlay) } }
     else { v.col("items", box) { mut v => menu_rows(mut v, t, m, items, level, size.w, overlay) } }
