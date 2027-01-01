@@ -1,6 +1,6 @@
 #!/bin/bash
 # Install beside older copies, as on a Mac that built Findhound before. GitHub only:
-# it fills the home folder. The public 0.1.0 plays the older copy.
+# it fills the home folder. The older copy is built from 0.1.0 as its README said.
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true ]] || { echo "Run this on a throwaway Mac." >&2; exit 1; }
 name=$(python3 native/formula.py name)
@@ -13,9 +13,10 @@ talk() {
 sums() { find "$data/Recall" -type f -exec shasum {} + | sort; }
 
 # An older command that comes first in the shell, with its data under the old name.
-mkdir -p /tmp/old ~/.local/bin "$data/Recall/local"
-curl -fsSL "https://github.com/ThatGuySam/findhound/releases/download/findhound-0.1.0/findhound-0.1.0.tar.gz" | tar -xz -C /tmp/old
-ln -s "$(echo /tmp/old/*/Findhound.app)/Contents/MacOS/finder" ~/.local/bin/"$name"
+mkdir -p ~/.local/bin "$data/Recall/local"
+git clone -q --depth 1 --branch findhound-0.1.0 https://github.com/ThatGuySam/findhound.git ~/findhound
+(cd ~/findhound && cargo build -q --locked --release)
+ln -s ~/findhound/target/release/finder ~/.local/bin/"$name"
 echo 'export PATH="$HOME/.local/bin:$PATH"' | tee -a ~/.zprofile ~/.zshrc ~/.bash_profile > /dev/null
 export PATH="$HOME/.local/bin:$PATH"
 talk 1 "Only the older copy knows this"
@@ -39,7 +40,7 @@ echo "INSTALL ended with $code"
 # What the install says has to work anyway.
 new="$here/opt/$name/bin/$name"
 grep -qF "$new app" /tmp/install
-"$new" app | tee /tmp/app
+"$new" app 2>&1 | tee /tmp/app
 sleep 8
 pgrep -fl "^/Applications/Findhound.app/Contents/MacOS/Findhound"
 "$new" refresh
@@ -50,13 +51,18 @@ if "$new" search "older copy" | grep "Only the older copy"; then
 fi
 ls "$data/Findhound"
 [[ $(sums) == "$before" ]] || { echo "It changed the older copy's data." >&2; exit 1; }
-# It names the copy that the shell runs instead.
-grep -F ".local/bin/$name" /tmp/app
-# Homebrew's own way out, then the older copy goes.
+# It names the copy that the shell runs instead, and its advice works.
+old=~/.local/bin/"$name"
+grep -F "your terminal runs another copy: $old" /tmp/app
+grep -F "mv '$old' '$old-dev'" /tmp/app
+mv "$old" "$old-dev"
+"$new" app 2>&1 | grep "brew link $name"
+# Homebrew says itself that the file by hand needs this.
+brew link "$name" 2>&1 | tee /tmp/link || true
+grep -q -- "--overwrite" /tmp/link
 brew link --overwrite "$name"
-rm ~/.local/bin/"$name"
 hash -r
 [[ $(command -v "$name") == "$here/bin/$name" ]]
 "$name" --version
-"$name" app | tee /tmp/app
-if grep -F ".local/bin" /tmp/app; then exit 1; fi
+"$name" app 2>&1 | tee /tmp/app
+if grep "another copy\|can't find" /tmp/app; then exit 1; fi
