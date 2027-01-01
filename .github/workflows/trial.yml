@@ -1,0 +1,33 @@
+# Temporary: update from 0.1.1 through the public tap.
+name: Trial
+on:
+  push:
+    branches: [claude/project-thread-2blntz]
+    paths: [.github/workflows/trial.yml]
+permissions: {}
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: |
+          brew tap thatguysam/tap
+          tap=$(brew --repository thatguysam/tap)
+          git -C "$tap" fetch -q --unshallow || true
+          git -C "$tap" checkout -q d3c77c98448e67dfb975a74caf918f43c0e29375
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install thatguysam/tap/findhound
+          findhound app; sleep 8; findhound --version
+          mkdir -p ~/.claude/projects/x
+          echo '{"type":"user","cwd":"/tmp","message":{"content":"Plan the venue visit"}}' > ~/.claude/projects/x/11111111-1111-4111-8111-111111111111.jsonl
+          findhound refresh
+          git -C "$tap" checkout -q main
+          brew update; brew upgrade findhound
+          findhound app; sleep 8
+          pgrep -fl "^/Applications/Findhound.app/Contents/MacOS/Findhound"
+          findhound refresh; findhound search venue > /tmp/found; grep -c "Plan the venue visit" /tmp/found
+          test "$(findhound --version)" = "findhound 0.1.2"
+          echo "PUBLIC UPGRADE WORKS"
