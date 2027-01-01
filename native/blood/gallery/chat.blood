@@ -1,16 +1,269 @@
 /// Gallery page: Chat.
 namespace recall.gallery.chat
 
+/// A line of the made-up conversation. Every second one is the reader's.
+const TALK: [str; 8] = [
+    "I'm building a chat and the scrolling drives me nuts. Every time a reply comes in, the whole thread jumps."
+    "Keep the view at the end while the reader is there. New text then shows up in place.\n\nThe important part: only do that while they are at the end. Once they scroll up to read something, leave them alone."
+    "And when someone sends a new message?"
+    "Go to the end again. They just wrote something, so that is where they want to be."
+    "What if they scrolled up to read an older answer? I don't want to pull them back down."
+    "You won't. Scrolling up turns following off, and their place stays put while new text comes in below.\n\nA button at the bottom brings them back to the newest message and turns following on again."
+    "Last one. Does this work with the keyboard?"
+    "Yes. The arrows, Page Up, Page Down, Home and End all scroll it, and Tab reaches the button."
+]
+const NEXT: [str; 4] = [
+    "Good. Then I'll take it as it is."
+    "Glad to hear it. Press the button again to see how a long answer comes in. It gets longer one word at a time, and the view stays at the end for as long as you do."
+    "Can I scroll up while that happens?"
+    "Yes, and nothing moves under your eyes. Try it now, while this sentence is still being written, and then use the round button to come back down here."
+]
+const ROOM: ui.Size = ui.Size { w: 382.0, h: 400.0 }
+fn choice(label: str, note: str) -> recall.shadcn.QuestionChoice { recall.shadcn.QuestionChoice { label: label.clone(), note: note.clone() } }
+fn questions() -> Vec<recall.shadcn.Question> {
+    [
+        recall.shadcn.Question {
+            title: "What should the agent build next?", note: "Choose a direction or describe another task.", needed: true, other: "Describe another feature…"
+            choices: [choice("Tool call timeline", "Show what the agent ran and what came back."), choice("Approval checkpoints", "Ask before sensitive or destructive actions."), choice("Handing work on", "Make work by other agents easier to follow.")]
+        }
+        recall.shadcn.Question {
+            title: "What should every progress update include?", note: "Select all that apply, or skip this question.", many: true
+            choices: [choice("Progress", ""), choice("Decisions", ""), choice("Risks", ""), choice("Next step", "")]
+        }
+        recall.shadcn.Question {
+            title: "When should work begin?", note: "Choose when the agent should begin the work.", needed: true
+            choices: [choice("Start now", ""), choice("Next development cycle", ""), choice("Add it to the backlog", "")]
+        }
+    ]
+}
 @derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+pub enum Msg {
+    Ask(recall.shadcn.QuestionMsg)
+    Press
+    Scroll(recall.shadcn.ScrollerMsg)
+    Say
+    Write(u64)
+    Code(u64, recall.shadcn.CodeMsg)
+    Wrap
+    Open(u64, ui.Id)
+}
+pub struct State {
+    pressed: u64 = 0
+    scroll: recall.shadcn.MessageScroller = recall.shadcn.MessageScroller {}
+    /// How many messages there are, and how much of the last one is written. 0 is all of it.
+    said: u64 = 8
+    written: u64 = 0
+    blocks: [recall.shadcn.CodeState; 5] = [recall.shadcn.CodeState {}, recall.shadcn.CodeState {}, recall.shadcn.CodeState {}, recall.shadcn.CodeState {}, recall.shadcn.CodeState {}]
+    wrap: bool = false
+    /// Which steps of the trace are open, as one bit each.
+    steps: u64 = 0b1101
+    asked: recall.shadcn.QuestionState = recall.shadcn.QuestionState.new(questions())
+    saved: bool = false
+}
+fn State.opened(s: State, i: u64) -> bool { (s.steps >> i) & 1 == 1 }
+fn me() -> Option<recall.shadcn.Person> { .Some(recall.shadcn.Person { name: "Me", letters: "ME" }) }
+fn friend() -> Option<recall.shadcn.Person> { .Some(recall.shadcn.Person { name: "Willow", letters: "W" }) }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+    recall.gallery.section(mut v, k, "Bubble", "Variants, a button, reactions") { mut v => bubbles(mut v, k, t) }
+    recall.gallery.section(mut v, k, "Message", "Pictures, groups, lines above and below") { mut v => messages(mut v, k, t) }
+    recall.gallery.section(mut v, k, "Marker", "Plain, separator, border, with an icon, as a link and while busy") { mut v => markers(mut v, k, t) }
+    recall.gallery.section(mut v, k, "Message scroller", "Stays at the end, unless you scroll up") { mut v => talk(mut v, k, t, s) }
+    recall.gallery.section(mut v, k, "Code block", "Numbers, a diff, an error, and buttons that show under the pointer") { mut v => blocks(mut v, k, t, s) }
+    recall.gallery.section(mut v, k, "Trace", "Steps that open, and every status") { mut v => traces(mut v, k, t, s) }
+    recall.gallery.section(mut v, k, "Questionnaire", if s.saved { "Plan saved" } else { "One question at a time. Letters, arrows and Enter work too" }) { mut v =>
+        v.col("frame", ui.Box { w: .Fixed(448.0) }) { mut v =>
+            v.scope("ask", |move m: recall.shadcn.QuestionMsg| -> Msg { .Ask(move m) }) { mut v => recall.shadcn.questionnaire(mut v, k, t, "plan", questions(), s.asked, "Save plan") }
+        }
+    }
+}
+@inline
+fn column(mut v: ui.View<Msg>, key: str, gap: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { w: .Fixed(384.0), h: .Fill, gap }) { mut v => body(mut v) }
+}
+fn bubbles(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
+    column(mut v, "variants", 12.0) { mut v =>
+        for i in 0..VARIANTS.len() {
+            let (text, variant) = VARIANTS[i]
+            recall.shadcn.bubble(mut v, k, t, "b${i}", text, recall.shadcn.BubbleSpec { variant, room: 384.0 }, .None)
+        }
+    }
+    column(mut v, "reactions", 36.0) { mut v =>
+        recall.shadcn.bubble(mut v, k, t, "button", "This bubble is a button.", recall.shadcn.BubbleSpec { variant: .Muted, room: 384.0 }, .Some(.Press))
+        reacted(mut v, k, t, "one", "Fine, I'll add some tests. I'll let you know when they're done.", .Muted, recall.shadcn.ReactionSpec {}, ["👀", "🚀", "+2"])
+        reacted(mut v, k, t, "two", "All 142 passed on the first try. Looking good!", .Default, recall.shadcn.ReactionSpec { top: true, start: true }, ["🎉", "👏"])
+        recall.shadcn.bubble_reactions(mut v, t, "three", recall.shadcn.ReactionSpec {}, { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "Can I run this command?", recall.shadcn.BubbleSpec { variant: .Destructive, room: 384.0 }, .None) }) { mut v =>
+            recall.shadcn.button(mut v, k, t.on(t.accent), "yes", "Yes, run it", recall.shadcn.ButtonSpec { variant: .Ghost, size: .Xs, round: true }, .Press)
+        }
+    }
+}
+const VARIANTS: [(str, recall.shadcn.BubbleVariant); 7] = [
+    ("Default", .Default), ("Secondary, which wraps when it gets wider than 80% of the message it is in.", .Secondary), ("Muted", .Muted), ("Tinted", .Tinted)
+    ("Outline", .Outline), ("Ghost has no frame and takes the whole width, which suits long answers.", .Ghost), ("Destructive", .Destructive)
+]
+fn reacted(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: str, text: str, variant: recall.shadcn.BubbleVariant, spec: recall.shadcn.ReactionSpec, marks: [str]) {
+    recall.shadcn.bubble_reactions(mut v, t, key, spec, { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", text, recall.shadcn.BubbleSpec { variant, room: 384.0 }, .None) }) { mut v => recall.shadcn.reactions(mut v, t, "Reactions", marks) }
+}
+fn messages(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
+    column(mut v, "left", 24.0) { mut v =>
+        let mine = recall.shadcn.MessageSpec { width: 384.0, own: true, from: me() }
+        let theirs = recall.shadcn.MessageSpec { width: 384.0, from: friend() }
+        let (own, other) = (recall.shadcn.BubbleSpec { room: mine.room() }, recall.shadcn.BubbleSpec { variant: .Muted, room: theirs.room() })
+        recall.shadcn.message(mut v, t, "m0", mine) { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "Sending the new version out now.", own, .None) }
+        recall.shadcn.message(mut v, t, "m1", theirs) { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "It's 4:55 PM. On a Friday.", other, .None) }
+        let sent = recall.shadcn.MessageSpec { width: 384.0, own: true, from: me(), footer: true }
+        recall.shadcn.message(mut v, t, "m2", sent) { mut v =>
+            recall.shadcn.bubble(mut v, k, t, "bubble", "It's a one-line change.", own, .None)
+            recall.shadcn.message_line(mut v, t, "footer", "Delivered", false) { mut _v => }
+        }
+        recall.shadcn.message(mut v, t, "m3", theirs) { mut v =>
+            v.col("group", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                recall.shadcn.bubble(mut v, k, t, "one", "It's always a one-line change.", other, .None)
+                recall.shadcn.bubble_reactions(mut v, t, "two", recall.shadcn.ReactionSpec {}, { mut v => recall.shadcn.bubble(mut v, k, t, "bubble", "Alright, let me take a look.", other, .None) }) { mut v => recall.shadcn.reactions(mut v, t, "Reaction: thumbs up", ["👍"]) }
+            }
+        }
+        recall.shadcn.marker(mut v, k, t, "typing", "Willow is typing…", recall.shadcn.MarkerSpec { shimmer: true }, .None)
+    }
+    column(mut v, "right", 32.0) { mut v =>
+        let theirs = recall.shadcn.MessageSpec { width: 384.0 }
+        let mine = recall.shadcn.MessageSpec { width: 384.0, own: true }
+        let (own, other) = (recall.shadcn.BubbleSpec { room: 384.0 }, recall.shadcn.BubbleSpec { variant: .Muted, room: 384.0 })
+        recall.shadcn.message(mut v, t, "named", theirs) { mut v =>
+            recall.shadcn.message_line(mut v, t, "header", "Willow", false) { mut _v => }
+            recall.shadcn.bubble(mut v, k, t, "bubble", "The install fails because of this package.", other, .None)
+            recall.shadcn.message_line(mut v, t, "footer", "", true) { mut v =>
+                for (label, icon) in [("Copy", recall.lucide.Icon.Copy), ("Like", recall.lucide.Icon.Heart), ("Share", recall.lucide.Icon.Share)] {
+                    recall.shadcn.button(mut v, k, t, label, label, recall.shadcn.ButtonSpec { variant: .Ghost, size: .Icon, icon: .Some(icon) }, .Press)
+                }
+            }
+        }
+        recall.shadcn.message(mut v, t, "file", mine) { mut v =>
+            recall.shadcn.attachment(mut v, k, t, "file", "install-log.txt", "Text, 12 KB", recall.shadcn.AttachmentSpec { icon: .FileText, actions: 0.0 }, { mut _v, _t => })
+            recall.shadcn.bubble(mut v, k, t, "bubble", "Here is the log. Can you see why?", own, .None)
+            recall.shadcn.message_line(mut v, t, "footer", "Failed to send", false) { mut v =>
+                recall.shadcn.button(mut v, k, t, "again", "Try again", recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(.RefreshCw) }, .Press)
+            }
+        }
+    }
+}
+fn markers(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme) {
+    column(mut v, "left", 24.0) { mut v =>
+        recall.shadcn.marker(mut v, k, t, "plain", "A note between two messages", recall.shadcn.MarkerSpec {}, .None)
+        recall.shadcn.marker(mut v, k, t, "apart", "Today", recall.shadcn.MarkerSpec { variant: .Separator }, .None)
+        recall.shadcn.marker(mut v, k, t, "border", "A line below, to end a part", recall.shadcn.MarkerSpec { variant: .Border }, .None)
+    }
+    column(mut v, "right", 24.0) { mut v =>
+        recall.shadcn.marker(mut v, k, t, "link", "Read 4 files", recall.shadcn.MarkerSpec { icon: .Some(.Search) }, .Some(.Press))
+        recall.shadcn.marker(mut v, k, t, "busy", "Making the conversation shorter", recall.shadcn.MarkerSpec { busy: true }, .None)
+        recall.shadcn.marker(mut v, k, t, "tests", "Running tests", recall.shadcn.MarkerSpec { variant: .Separator, busy: true }, .None)
+    }
+}
+fn said(i: u64) -> str { if i < 8 { TALK[i] } else { NEXT[(i - 8) % 4] } }
+fn talk(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+    v.col("frame", ui.Box { w: .Fixed(384.0), pad: ui.Insets.all(1.0), style: v.style(ui.Style { border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.XL }) }) { mut v =>
+        recall.shadcn.message_scroller(mut v, k, t, "talk", "Conversation", ROOM, 24.0, s.scroll, { m => .Scroll(m) }) { mut v =>
+            for i in 0..s.said {
+                let own = i % 2 == 0
+                let all = said(i)
+                let text = all[0..if i + 1 == s.said && s.written > 0 { s.written } else { all.len() }]
+                let spec = recall.shadcn.MessageSpec { width: ROOM.w - 48.0, own }
+                recall.shadcn.message(mut v, t, "m${i}", spec) { mut v =>
+                    recall.shadcn.bubble(mut v, k, t, "bubble", text, recall.shadcn.BubbleSpec { variant: if own { .Muted } else { .Ghost }, room: spec.room() }, .None)
+                }
+            }
+        }
+    }
+    recall.shadcn.button(mut v, k, t, "say", "Send the next message", recall.shadcn.ButtonSpec { variant: .Outline, disabled: s.written > 0 }, .Say)
+}
+const SCRIPT: str = "import { readdir } from \"node:fs/promises\"\n\nexport async function count(folder: string) {\n  const names = await readdir(folder)\n  // Hidden files don't count, and neither do folders that start with an underscore.\n  return names.filter((name) => !/^[._]/.test(name)).length\n}"
+const PATCH: str = " export function Greeting({ name }) {\n-  return <p>Hello, {name}</p>\n+  return <p className=\"text-sm\">\n+    Hello, {name}!\n+  </p>\n }"
+const OUTPUT: str = "$ pnpm add zod\nProgress: resolved 412, reused 398, added 14, done\ndependencies:\n+ zod 4.1.12\nDone in 2.8s"
+const TOOLS: str = "node v24.1.0\nnpm 11.3.0\ngit version 2.49.0\npython 3.13.3\nruby 3.4.2\ngo version go1.24.2"
+/// The text of block `i`.
+fn source(i: u64) -> Vec<recall.shadcn.CodeLine> {
+    match i {
+        0 => {
+            let lines = recall.shadcn.code_lines(SCRIPT)
+            for l in 3..6 { lines[l].kind = .Lit }
+            move lines
+        }
+        1 => recall.shadcn.diff_lines(PATCH)
+        2 => recall.shadcn.code_lines(OUTPUT)
+        3 => recall.shadcn.code_lines("Cannot install with a frozen lockfile, because pnpm-lock.yaml does not match package.json")
+        _ => recall.shadcn.code_lines(TOOLS)
+    }
+}
+fn block(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State, i: u64, spec: recall.shadcn.CodeSpec) {
+    recall.shadcn.code_block(mut v, k, t, "code${i}", source(i), spec, s.blocks[i], { m => .Code(i, m) }, { mut v, t =>
+        if i == 0 { recall.shadcn.button(mut v, k, t, "wrap", "Wrap lines", recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(.WrapText), open: s.wrap }, .Wrap) }
+    }, { mut v, t => recall.look.words(mut v, "text", "6 lines", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.muted_foreground) })
+}
+fn blocks(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+    column(mut v, "left", 16.0) { mut v =>
+        block(mut v, k, t, s, 0, recall.shadcn.CodeSpec { title: "scripts/count.ts", icon: .Some(.FileCode), width: 384.0, first: .Some(1), wrap: s.wrap })
+        block(mut v, k, t, s, 1, recall.shadcn.CodeSpec { title: "components/greeting.tsx", width: 384.0 })
+    }
+    column(mut v, "right", 16.0) { mut v =>
+        block(mut v, k, t, s, 2, recall.shadcn.CodeSpec { width: 384.0 })
+        block(mut v, k, t, s, 3, recall.shadcn.CodeSpec { width: 384.0, small: true, destructive: true, wrap: true })
+        block(mut v, k, t, s, 4, recall.shadcn.CodeSpec { title: "Installed tools", icon: .Some(.Terminal), width: 384.0, small: true, most: 90.0, footer: true })
+    }
+}
+fn traces(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State) {
+    column(mut v, "left", 0.0) { mut v =>
+        recall.shadcn.trace_fold(mut v, k, t, "turn", "Worked for 2m 4s, 1 command failed", recall.shadcn.TraceSpec { status: .Failed }, s.opened(0), { id => .Open(0, id) }) { mut v =>
+            recall.shadcn.trace_fold(mut v, k, t, "thought", "Thought", recall.shadcn.TraceSpec { icon: .Some(.Brain), detail: "12s" }, s.opened(1), { id => .Open(1, id) }) { mut v =>
+                recall.shadcn.trace_text(mut v, t, "text", "I should check which package managers are installed before I set anything up.")
+            }
+            recall.shadcn.trace_fold(mut v, k, t, "ran", "Ran 2 commands, 1 failed", recall.shadcn.TraceSpec { icon: .Some(.Terminal), status: .Failed }, s.opened(2), { id => .Open(2, id) }) { mut v =>
+                recall.shadcn.trace_line(mut v, k, t, "node", "Ran node --version", recall.shadcn.TraceSpec { icon: .Some(.Terminal) }, .None)
+                recall.shadcn.trace_fold(mut v, k, t, "pnpm", "Failed to run pnpm --version", recall.shadcn.TraceSpec { icon: .Some(.Terminal), status: .Failed }, s.opened(3), { id => .Open(3, id) }) { mut v =>
+                    recall.shadcn.trace_text(mut v, t, "text", "command not found: pnpm")
+                }
+            }
+            recall.shadcn.trace_text(mut v, t, "then", "Node is installed and pnpm is not. Reading the settings.")
+            recall.shadcn.trace_line(mut v, k, t, "read", "Read settings/build.ts", recall.shadcn.TraceSpec { icon: .Some(.FileText), after: .Some(.ChevronRight) }, .Some(.Press))
+        }
+    }
+    column(mut v, "right", 0.0) { mut v =>
+        recall.shadcn.trace(mut v, "steps") { mut v =>
+            recall.shadcn.trace_line(mut v, k, t, "done", "Ran pnpm install", recall.shadcn.TraceSpec { icon: .Some(.CircleCheck) }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "failed", "Failed to run pnpm lint", recall.shadcn.TraceSpec { icon: .Some(.CircleAlert), status: .Failed }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "running", "Running pnpm build", recall.shadcn.TraceSpec { status: .Running }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "waiting", "Run pnpm test", recall.shadcn.TraceSpec { icon: .Some(.Circle), status: .Waiting }, .None)
+            recall.shadcn.trace_line(mut v, k, t, "web", "Installing packages, in the handbook", recall.shadcn.TraceSpec { icon: .Some(.Globe), after: .Some(.ArrowUpRight) }, .Some(.Press))
+        }
+    }
 }
 /// Panels that lie above the page.
 pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Press => { s.pressed += 1 }
+        .Scroll(m) => { let c = ui.Cmds.new<recall.shadcn.ScrollerMsg>(); s.scroll.on(mut k, ROOM, m, mut c); recall.look.relay(mut cmds, move c) { move m => .Scroll(m) } }
+        .Ask(m) => {
+            let c = ui.Cmds.new<recall.shadcn.QuestionMsg>()
+            s.saved = s.asked.on(questions(), move m, mut c)
+            recall.look.relay(mut cmds, move c) { move m => .Ask(move m) }
+        }
+        .Code(i, m) => { let c = ui.Cmds.new<recall.shadcn.CodeMsg>(); s.blocks[i].on(mut k, source(i), m, mut c); recall.look.relay(mut cmds, move c) { move m => .Code(i, m) } }
+        .Wrap => { s.wrap = !s.wrap; s.blocks[0].scroll = recall.shadcn.ScrollState {} }
+        .Open(i, id) => { k.watch(id); s.steps ^= 1u64 << i }
+        .Say => {
+            s.said += 2
+            s.written = 1
+            s.scroll.follows = true
+            cmds.after(std.time.millis(300), .Write(s.said))
+        }
+        .Write(of) => {
+            let text = said(s.said - 1)
+            if of != s.said || s.written == 0 { return }
+            // The next word.
+            let data = std.bytes.of_str(text)
+            s.written += 1
+            while s.written < text.len && data[s.written] != ' ' { s.written += 1 }
+            if s.written >= text.len { s.written = 0 } else { cmds.after(std.time.millis(40), .Write(of)) }
+        }
+    }
 }

@@ -8,6 +8,8 @@ pub struct ScrollSpec {
     size: ui.Size
     /// What is inside. A bar shows for each side where it is bigger.
     content: ui.Size
+    /// Shows a ring around it when the keyboard reached it.
+    ring: bool = true
 }
 /// The offset that is furthest for content this long.
 fn reach(size: f32, content: f32) -> f32 { std.f32.max(0.0, content - size) }
@@ -20,7 +22,7 @@ pub enum ScrollMsg {
     Drop
 }
 /// Starts at the top left. `hold` is the bar that the pointer holds.
-@derive(Copy)
+@derive(Copy, Eq, Show)
 pub struct ScrollState { x: f32 = 0.0, y: f32 = 0.0, hold: Option<(bool, f32)> = .None }
 pub fn ScrollState.on(mut s: ScrollState, spec: ScrollSpec, msg: ScrollMsg) {
     let (x, y) = (s.x, s.y)
@@ -61,7 +63,7 @@ pub fn scroll_area<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t
     let show = recall.look.glide(mut v, "${key}.bars", v.hover_within(id) || k.focused(id) || s.hold is .Some(_), 150.0, .Standard)
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.describe_label(label)
-        ring(mut v, k, t, id, MD)
+        if spec.ring { ring(mut v, k, t, id, MD) }
         v.col("view", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
             // Content that is too big for the end of a box sticks out at its start.
             v.col("down", ui.Box { w: .Fixed(w), h: .Fixed(spec.content.h - s.y), justify: .End }) { mut v =>

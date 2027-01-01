@@ -92,9 +92,8 @@ pub fn field_separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) 
 }
 @derive(Copy)
 pub struct ChoiceSpec { picked: bool = false, disabled: bool = false, radio: bool = true }
-/// A bordered Field around a checkbox or radio button. The whole card is the control, so `control`
-/// only draws it, and marks it decorative.
-pub fn field_choice<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, title: str, note: str, spec: ChoiceSpec, move msg: Msg, control: |mut ui.View<Msg>, Theme| -> ()) {
+/// A bordered Field around a checkbox or radio button. The whole card is the control.
+pub fn field_choice<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, title: str, note: str, spec: ChoiceSpec, move msg: Msg) {
     let id = v.scope_id().child(key)
     let fill = if spec.picked { t.fade(t.primary, if t.dark { 0.10 } else { 0.05 }) } else { t.background }
     let on = t.on(fill)
@@ -109,7 +108,7 @@ pub fn field_choice<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, 
                 field_label(mut v, on, "title", title, LabelSpec { disabled: spec.disabled })
                 if !note.is_empty() { field_description(mut v, on, "note", note) }
             }
-            v.col("control", ui.Box { w: .Hug, pad: ui.Insets { top: 1.0 } }) { mut v => control(mut v, on) }
+            v.col("control", ui.Box { w: .Hug, pad: ui.Insets { top: 1.0 } }) { mut v => mark(mut v, k, on, ui.NO_KEY, if spec.picked { .On } else { .Off }, spec.radio, MarkSpec { disabled: spec.disabled }) }
         }
     }
 }
