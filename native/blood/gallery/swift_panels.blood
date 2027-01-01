@@ -2,14 +2,13 @@
 namespace recall.gallery.swift_panels
 
 @derive(Eq, Show)
-pub enum Msg { Press, Open(u64, ui.Id), Close, Menu(recall.swift.MenuAct), Tip(recall.swift.TipAct) }
+pub enum Msg { Press, Open(u64, ui.Id), Close, Menu(recall.swift.MenuAct) }
 pub struct State {
     /// Which menu is open, and the one that was last.
     open: Option<u64> = .None
     last: u64 = 0
     from: ui.Id = ui.NO_KEY
     menu: recall.swift.Menu = recall.swift.Menu {}
-    tip: recall.swift.Tip = recall.swift.Tip {}
     said: str = "Nothing picked yet"
 }
 fn menu_items(which: u64) -> Vec<recall.swift.Item> {
@@ -47,10 +46,7 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     recall.gallery.section(mut v, k, "Menus", s.said) { mut v =>
         let id = v.scope_id().child("recent")
         recall.swift.icon_button(mut v, k, t, "recent", "Recent searches", "clock.arrow.circlepath", t.secondary, .Open(1, id), s.open == .Some(1))
-        recall.swift.help(mut v, s.tip, id, "Recent searches  ⌘Y", |move a| .Tip(move a))
-        let gear = v.scope_id().child("settings")
         recall.swift.icon_button(mut v, k, t, "settings", "Settings", "gearshape", t.secondary, .Press)
-        recall.swift.help(mut v, s.tip, gear, "Settings  ⌘,", |move a| .Tip(move a))
         recall.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Open(0, v.scope_id().child("actions")), s.open == .Some(0))
         recall.swift.bar_button(mut v, k, t, "all", "Everything", [], .Open(2, v.scope_id().child("all")), s.open == .Some(2))
     }
@@ -63,12 +59,14 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
 pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.swift.theme(k.dark)
     recall.swift.menu(mut v, k, t, "menu", s.from, s.open is .Some(_), menu_items(s.last), s.menu, recall.look.Place { width: 0.0, height: 0.0, gap: 6.0, align: if s.last == 2 { .Start } else { .End } }, .Close, |act| .Menu(act))
-    recall.swift.tooltip(mut v, k, t, "tip", s.tip)
+    let bar = ui.key("root").child("window").child("scroll").child("page").child("Menus").child("body")
+    recall.swift.tooltip(mut v, k, t, bar.child("recent"), "Recent searches  ⌘Y")
+    recall.swift.tooltip(mut v, k, t, bar.child("settings"), "Settings  ⌘,")
 }
 pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
-        .Press => { s.tip.hide() }
-        .Open(which, id) => { k.watch(id); s.tip.hide(); s.menu = recall.swift.Menu {}; s.open = .Some(which); s.last = which; s.from = id }
+        .Press => {}
+        .Open(which, id) => { k.watch(id); s.menu = recall.swift.Menu {}; s.open = .Some(which); s.last = which; s.from = id }
         .Close => { s.open = .None; k.give_back(s.from, mut cmds) }
         .Menu(act) => {
             let items = menu_items(s.last)
@@ -78,6 +76,5 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
                 k.give_back(s.from, mut cmds)
             }
         }
-        .Tip(act) => { s.tip.on(mut k, move act, mut cmds, |move a| .Tip(move a)) }
     }
 }
