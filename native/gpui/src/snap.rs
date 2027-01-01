@@ -4,9 +4,9 @@
 //! `click 100 40`, `right 100 40`, `scroll 100 40 -200`, `key cmd-k`, `type some words`,
 //! `wait 80` (milliseconds of animation) and `shot other.png`. RECALL_SIZE is `760x600`.
 use gpui::{
-    AnyWindowHandle, App, Entity, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render,
-    ScrollDelta, ScrollEvent, Window, point, px, size,
+    AnyWindowHandle, App, Entity, HeadlessAppContext, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point,
+    Render, ScrollDelta, ScrollEvent, Window, point, px, size,
 };
 use std::time::Duration;
 
@@ -27,6 +27,8 @@ pub fn run<V: Render>(
         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
         .unwrap_or((760., 600.));
     let win: AnyWindowHandle = cx.open_window(size(px(w), px(h)), build).unwrap().into();
+    // Text fields only show their caret and selection in the active window.
+    let _ = cx.update_window(win, |_, window, _| window.activate_window());
     cx.run_until_parked();
     let mut at = point(px(0.), px(0.));
     let steps: &'static str = std::env::var("RECALL_DO").unwrap_or_default().leak();
@@ -110,7 +112,9 @@ fn send(cx: &mut HeadlessAppContext, win: AnyWindowHandle, event: PlatformInput)
 }
 fn key(cx: &mut HeadlessAppContext, win: AnyWindowHandle, stroke: Keystroke) {
     let _ = cx.update_window(win, |_, window, cx| {
-        window.dispatch_keystroke(stroke, cx);
+        window.dispatch_keystroke(stroke.clone(), cx);
+        // Buttons act when the key comes up.
+        window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke: stroke }), cx);
     });
     frame(cx, win);
 }

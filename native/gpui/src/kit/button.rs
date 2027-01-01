@@ -43,10 +43,12 @@ pub struct Button {
     name: Option<SharedString>,
     disabled: bool,
     invalid: bool,
-    open: bool,
+    open: Option<bool>,
+    quiet: bool,
     corners: Option<Corners<Pixels>>,
     borders: Option<Edges<Pixels>>,
     focus: Option<FocusHandle>,
+    fit: Option<(Type, Pixels, Pixels)>,
     click: Option<Click>,
 }
 
@@ -62,10 +64,12 @@ pub fn button(id: impl Into<ElementId>) -> Button {
         name: None,
         disabled: false,
         invalid: false,
-        open: false,
+        open: None,
+        quiet: false,
         corners: None,
         borders: None,
         focus: None,
+        fit: None,
         click: None,
     }
 }
@@ -107,7 +111,15 @@ impl Button {
     }
     /// It keeps its hover look while the menu it opened is there.
     pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
+        self
+    }
+    pub fn is_disabled(&self) -> bool {
+        self.disabled
+    }
+    /// Gray until the pointer is over it, for icons that should not stand out.
+    pub fn quiet(mut self) -> Self {
+        self.quiet = true;
         self
     }
     /// For joined buttons: the corners that stay round, and the sides with a border.
@@ -118,6 +130,11 @@ impl Button {
     }
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.focus = Some(focus.clone());
+        self
+    }
+    /// Another text size, padding at the sides and icon size than its size has.
+    pub fn fit(mut self, text: Type, side: Pixels, icon: Pixels) -> Self {
+        self.fit = Some((text, side, icon));
         self
     }
     pub fn on_click(mut self, run: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -268,14 +285,22 @@ impl RenderOnce for Button {
         }
         let t = cx.theme().clone();
         let link = self.variant == ButtonVariant::Link;
-        let skin = skin(&t, self.variant, now.over || self.open, now.down);
-        let (height, wide, tight, gap, glyph) = metrics(&t, self.size);
+        let open = self.open == Some(true);
+        let mut skin = skin(&t, self.variant, now.over || open, now.down);
+        if self.quiet && self.variant == ButtonVariant::Ghost && !now.over && !open {
+            skin.text = t.color.muted_foreground;
+        }
+        let (height, mut wide, mut tight, gap, mut glyph) = metrics(&t, self.size);
         let square = wide == 0.;
-        let text = match self.size {
+        let mut text = match self.size {
             ButtonSize::Xs => t.text.xs,
             ButtonSize::Sm if t.swift() => t.text.xs,
             _ => t.text.sm,
         };
+        if let Some((other, side, icon)) = self.fit {
+            (text, glyph) = (other, f32::from(icon));
+            (wide, tight) = (f32::from(side), f32::from(side));
+        }
         let quick = t.quick();
         // Pressed macOS buttons change at once.
         let background = if now.down {
@@ -352,6 +377,7 @@ impl RenderOnce for Button {
             .whitespace_nowrap()
             .role(gpui::Role::Button)
             .when_some(name, |el, name| el.aria_label(name))
+            .when_some(self.open, |el, open| el.aria_expanded(open))
             .when(self.disabled, |el| el.opacity(0.5))
             .when(!self.disabled, |el| el.track_focus(&focus).feel(&state));
         base.child(shape)
