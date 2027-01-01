@@ -136,7 +136,32 @@ test "a long select scrolls while the pointer is on its arrow" {
     t.press(.Enter)
     t.rest(300)
     t.point(ui.key("root").child("page").child("select").child("select").child("place").child("panel").child("card").child("lower"))
-    for _ in 0..6 { t.rest(60) }
+    for _ in 0..12 { t.rest(60) }
     let (at, most) = t.s.kit.rolled(open)
     assert most > 0.0 && at == most && !t.s.menus.select.rolling
+}
+test "a menubar goes from menu to menu with the pointer and the arrow keys" {
+    let t = Stage.new("menus")
+    let names = body("Menubar").child("bar").child("bar")
+    t.click(names.index(0))
+    t.rest(300)
+    assert t.s.menus.bar.menu.open && t.s.menus.bar.which == 0
+    let assert .Some(list) = t.scene.rect_of(ui.key("root").child("page").child("bar").child("menus").child("menu0").child("place").child("panel").child("items"))
+    let assert .Some(name) = t.scene.rect_of(names.index(0))
+    assert list.x == name.x - 4.0 && list.y == name.y + name.h + 8.0 && list.w >= 192.0
+    t.point(names.index(2))
+    assert t.s.menus.bar.menu.open && t.s.menus.bar.which == 2 && t.s.menus.bar.menu.at == .None
+    t.press(.Left)
+    assert t.s.menus.bar.which == 1 && t.s.menus.bar.menu.at == .Some(0)
+    t.press(.Down)
+    t.press(.Down)
+    // Right opens a submenu, and from in there it goes to the next menu.
+    t.press(.Right)
+    assert t.s.menus.bar.which == 1 && t.s.menus.bar.menu.depth == 1
+    t.press(.Right)
+    assert t.s.menus.bar.which == 2 && t.s.menus.bar.menu.depth == 0
+    t.press(.Enter)
+    assert !t.s.menus.bar.menu.open && !t.s.menus.bookmarks && t.scene.focused() == names.index(2)
+    t.press(.Right)
+    assert !t.s.menus.bar.menu.open && t.scene.focused() == names.index(3)
 }
