@@ -336,7 +336,7 @@ fn footer(s: State, mut v: ui.View<Msg>) {
     }
 }
 fn bar_button(s: State, mut v: ui.View<Msg>, key: str, label: str, keys: Vec<str>, move msg: Msg) {
-    let open = key == "actions" && s.menu.open && s.lists is .Row(_)
+    let open = key == "actions" && s.menu.open && s.lists is .Row(_) && !on_spot(s)
     if shadcn(s) {
         let t = recall.shadcn.theme(s.kit.dark)
         recall.shadcn.button_with(mut v, s.kit, t, key, label, recall.shadcn.ButtonSpec { variant: .Ghost, size: .Xs, rest: .Some(t.muted_foreground), open, end: .Some(4.0) }, move msg) { mut v => recall.shadcn.kbd_group(mut v, t, "keys", keys, recall.shadcn.KbdSpec {}) }

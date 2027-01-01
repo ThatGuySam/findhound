@@ -99,11 +99,11 @@ test "a popover closes with Escape and gives focus back" {
     t.press(.Escape)
     assert !t.s.swift_panels.popover && t.scene.focused() == open
 }
-test "a tooltip waits 250 ms and goes when its control is pressed" {
+test "a tooltip waits 300 ms and goes when its control is pressed" {
     let t = stage("swift_panels")
     let gear = part("Menus").child("settings")
     t.point(gear)
-    t.rest(200)
+    t.rest(250)
     assert t.s.kit.tip.id == ui.NO_KEY
     t.rest(100)
     assert t.s.kit.tip.id == gear
