@@ -72,8 +72,8 @@ APP_DIRS = [
 FINDER = next(
     p
     for p in (
-        actions.APP.parents[1] / "MacOS/recall-apps",  # Inside the packaged app.
-        actions.APP / "target/release/recall-apps",
+        actions.APP.parents[1] / "MacOS/findhound-apps",  # Inside the packaged app.
+        actions.APP / "target/release/findhound-apps",
     )
     if p.is_file() or p.parent.name == "release"
 )

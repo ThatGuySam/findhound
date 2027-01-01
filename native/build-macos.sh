@@ -7,8 +7,8 @@ umask 077
 export CARGO_PROFILE_DEV_DEBUG=0
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 cargo build --locked --release --manifest-path ../Cargo.toml
-# The settings page runs recall-apps again later to list the apps on this Mac.
-{ xcrun swiftc -O icons.swift -o ../target/release/recall-apps && ../target/release/recall-apps icons ../local/icons; } > icons.log 2>&1 || { tail icons.log; exit 1; }
+# The settings page runs findhound-apps again later to list the apps on this Mac.
+{ xcrun swiftc -O icons.swift -o ../target/release/findhound-apps && ../target/release/findhound-apps icons ../local/icons; } > icons.log 2>&1 || { tail icons.log; exit 1; }
 if [[ $wanted == *" blood "* && ! -x toolchain/toolchains/v0.0.28/blood ]]; then
  curl -fsSL https://blood-lang.org/install.sh | sh -s -- --root "$PWD/toolchain" --no-default --version 0.0.28 > blood.log 2>&1 || { tail blood.log; exit 1; }
 fi

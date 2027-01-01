@@ -23,7 +23,7 @@ cask "{token}" do
 
   # Only the index and its schedule. The conversations belong to other apps.
   # The schedule is not under uninstall, because upgrades run that too.
-  zap launchctl: "lc.sam.recall.index",
+  zap launchctl: "lc.sam.findhound.index",
       trash:     "~/Library/Application Support/Findhound"
 end
 """

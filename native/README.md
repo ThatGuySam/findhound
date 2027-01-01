@@ -165,7 +165,7 @@ anywhere on a row lights up the whole row, buttons included.
 
 `build-macos.sh` runs [icons.swift](icons.swift), which combines the icons of
 the apps installed on this Mac with the [shapes](icons/) and saves the result
-in local/icons. It is compiled to target/release/recall-apps. No app artwork is
+in local/icons. It is compiled to target/release/findhound-apps. No app artwork is
 stored in Git. Run the build again after changing a default app or updating
 Findhound. An app that is missing gets a colored letter. A button whose icon is not
 in local/icons shows its name instead. [The palette](../src/palette.rs) picks
@@ -315,9 +315,9 @@ The lists show only what is on this Mac, last opened first.
   Install links it in /usr/local/bin and asks for a password if that folder needs
   one. A command from Homebrew or another copy stays as it is.
 
-`recall-apps` finds the browsers and terminals and draws their icons each time
+`findhound-apps` finds the browsers and terminals and draws their icons each time
 the page opens. The times come from Spotlight and from the history files, stay
-on this Mac and are not saved. Without `recall-apps` the page lists a few common
+on this Mac and are not saved. Without `findhound-apps` the page lists a few common
 browsers without icons.
 
 [settings.py](settings.py) owns the rows and applies changes. The palette

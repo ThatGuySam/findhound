@@ -44,7 +44,7 @@ install -m 755 target/release/finder "$contents/MacOS/finder"
 install -m 755 native/swift/.build/release/Findhound "$contents/MacOS/$NAME"
 strip -S -x "$contents/MacOS/$NAME"
 # Icons come from each person's own apps, so the packaged app draws them itself.
-xcrun swiftc -O -file-prefix-map "$here=/build/src" -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/recall-apps"
+xcrun swiftc -O -file-prefix-map "$here=/build/src" -target "arm64-apple-macosx$MIN_MACOS" native/icons.swift -o "$contents/MacOS/findhound-apps"
 
 resources=$contents/Resources
 native/scripts.sh "$resources/app"
@@ -104,8 +104,8 @@ fi
 # Sign from the inside out. Apple checks every binary, wherever it is.
 find "$resources" -type f \( -name '*.so' -o -name '*.dylib' -o -path '*/bin/python*' \) -print0 |
   xargs -0 codesign "${options[@]}" --entitlements native/entitlements.plist
-for tool in finder recall-apps; do
-  codesign "${options[@]}" --identifier "$ID.${tool#recall-}" --entitlements native/entitlements.plist "$contents/MacOS/$tool"
+for tool in finder findhound-apps; do
+  codesign "${options[@]}" --identifier "$ID.${tool#findhound-}" --entitlements native/entitlements.plist "$contents/MacOS/$tool"
 done
 codesign "${options[@]}" --entitlements native/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"

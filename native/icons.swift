@@ -1,18 +1,18 @@
-// recall-apps FRAMES OUT
+// findhound-apps FRAMES OUT
 // Draws one icon per destination into OUT. The app comes from this Mac's installed
 // icon and the shape around it says where the action opens:
 // bare icon = native app, browser window = website, terminal = CLI, page = file,
 // terminal with an arrow = a tab that is already open. Actions that stay in Findhound
 // or copy something have a plain symbol.
 //
-// recall-apps list OUT [BROWSER.app ...]
+// findhound-apps list OUT [BROWSER.app ...]
 // Prints the browsers, terminals and AI apps on this Mac as JSON for settings.py,
 // with the time each was last opened, and draws their icons into OUT.
 //
-// recall-apps pick
+// findhound-apps pick
 // Shows the macOS app picker and prints the chosen path. Cancel exits with 1.
 //
-// recall-apps pick folder MESSAGE
+// findhound-apps pick folder MESSAGE
 // The same for a folder. Most apps keep their data in a hidden one.
 import AppKit
 import UniformTypeIdentifiers

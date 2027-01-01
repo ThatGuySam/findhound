@@ -39,8 +39,8 @@ class Settings(unittest.TestCase):
         return [r[1] for r, _ in self.rows(opened=opened) if r[1] in settings.SOURCES]
 
     def finder(self, *found):
-        """Stand in for recall-apps with a fixed answer."""
-        tool = self.root / "recall-apps"
+        """Stand in for findhound-apps with a fixed answer."""
+        tool = self.root / "findhound-apps"
         tool.write_text("#!/bin/sh\ncat <<'END'\n" + json.dumps(found) + "\nEND\n")
         tool.chmod(0o700)
         self.enterContext(patch.object(settings, "FINDER", tool))
