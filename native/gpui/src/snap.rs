@@ -4,9 +4,9 @@
 //! `click 100 40`, `right 100 40`, `scroll 100 40 -200`, `key cmd-k`, `type some words`,
 //! `wait 80` (milliseconds of animation) and `shot other.png`. RECALL_SIZE is `760x600`.
 use gpui::{
-    AnyWindowHandle, App, Entity, HeadlessAppContext, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render,
-    ScrollDelta, ScrollEvent, Window, point, px, size,
+    AnyWindowHandle, App, Entity, HeadlessAppContext, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point,
+    Render, ScrollDelta, ScrollEvent, Window, point, px, size,
 };
 use std::time::Duration;
 
@@ -112,7 +112,9 @@ fn send(cx: &mut HeadlessAppContext, win: AnyWindowHandle, event: PlatformInput)
 }
 fn key(cx: &mut HeadlessAppContext, win: AnyWindowHandle, stroke: Keystroke) {
     let _ = cx.update_window(win, |_, window, cx| {
-        window.dispatch_keystroke(stroke, cx);
+        window.dispatch_keystroke(stroke.clone(), cx);
+        // Buttons act when the key comes up.
+        window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke: stroke }), cx);
     });
     frame(cx, win);
 }
