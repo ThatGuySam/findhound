@@ -103,6 +103,8 @@ end run"""
 ALERT = """on run argv
     display alert (item 1 of argv) message (item 2 of argv)
 end run"""
+# Makes the Claude app take over a session it does not list. See claude_links in sources.py.
+ADOPT = "claude://resume?session="
 DETAILS = "This conversation can't be opened"
 APPS = {
     "ChatGPT": "ChatGPT",
@@ -353,6 +355,12 @@ def command(source, label, value, p):
         return ["/usr/bin/open", *(["-a", app] if browser != DEFAULT else []), value]
     if label == "App" and value.startswith(live.CLAUDE):
         check_claude(value)
+        return ["/usr/bin/open", value]
+    if label == "App" and value.startswith(ADOPT):
+        uid = value.removeprefix(ADOPT)
+        if not re.fullmatch(live.UUID, uid):
+            raise ValueError("Invalid session link")
+        claude_session(uid)  # Raises when the transcript is gone.
         return ["/usr/bin/open", value]
     if (
         label == "App"
