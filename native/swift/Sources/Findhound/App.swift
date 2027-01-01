@@ -21,6 +21,13 @@ struct FindhoundApp: App {
                 Button("Find") { SearchField.focus() }.keyboardShortcut("f")
                 Button("Recent Searches") { model.showRecent(at: MainView.recent) }.keyboardShortcut("y")
                 Divider()
+                Button(model.preview == nil ? "Show Preview" : "Close Preview") {
+                    if model.preview == nil { model.showPicked() } else { model.closePreview() }
+                }
+                .keyboardShortcut("p")
+                Button("Next Match") { model.preview?.step(1) }.keyboardShortcut("g")
+                Button("Previous Match") { model.preview?.step(-1) }.keyboardShortcut("g", modifiers: [.command, .shift])
+                Divider()
                 Button("Actions") { Footer.openActions(model) }.keyboardShortcut("k")
                 ForEach(0..<4) { i in
                     Button("Run Action \(i + 1)") {
@@ -39,8 +46,6 @@ final class Delegate: NSObject, NSApplicationDelegate {
         query: ProcessInfo.processInfo.environment["RECALL_QUERY"] ?? "")
 
     func applicationWillFinishLaunching(_ note: Notification) {
-        // The buttons are icons, so their names show quickly.
-        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
@@ -61,6 +66,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
             let point = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
             model.press(down: event.type == .leftMouseDown, at: point, time: event.timestamp)
         default:
+            // A label would stay behind when its button scrolls away.
+            if event.type == .scrollWheel { model.labels.leave() }
             // Rows that move under a resting pointer do not light up.
             if !model.pointing { model.pointing = true }
         }

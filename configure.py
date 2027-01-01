@@ -310,7 +310,7 @@ def main():
             saved = [
                 json.loads(row[0])
                 for row in db.execute(
-                    "SELECT config FROM snapshots WHERE config IS NOT NULL ORDER BY name"
+                    "SELECT config FROM snapshots WHERE name LIKE 'bucket:%' AND config IS NOT NULL ORDER BY name"
                 )
             ]
         chosen = [cfg for cfg in saved if target in (None, cfg["name"])]
