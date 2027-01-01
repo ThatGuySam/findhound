@@ -2,16 +2,88 @@
 namespace recall.gallery.swift_kit
 
 @derive(Eq, Show)
-pub enum Msg { Press }
-pub struct State { presses: u64 = 0, image: ui.ImageId = ui.ImageId.none() }
+pub enum Msg { Press, Edit(str), Pick(u64), Action(u64, u64) }
+pub struct State {
+    presses: u64 = 0
+    /// A made-up app's icon: 24 by 20 with room at its sides, and alone.
+    image: ui.ImageId = ui.ImageId.none()
+    app: ui.ImageId = ui.ImageId.none()
+    query: str = ""
+    picked: u64 = 0
+    said: str = "The first is picked. Point at the others"
+}
+/// Draws that icon. Only an open window can take it.
+pub fn load(mut s: State, mut sh: ui.Window) needs { ui.WindowHost } {
+    s.image = sh.upload_image(icon(6).view_of(), 72, 60)
+    s.app = sh.upload_image(icon(0).view_of(), 60, 60)
+}
+/// A blue square with round corners and a light dot, 60 pixels wide with `side` clear ones next to it.
+fn icon(side: u64) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity((60 + 2 * side) * 60 * 4)
+    for y in 0..60 {
+        for x in 0..60 + 2 * side {
+            let dx = std.f32.abs(x.to_f32() - side.to_f32() - 29.5)
+            let dy = std.f32.abs(y.to_f32() - 29.5)
+            let (cx, cy) = (std.f32.max(0.0, dx - 16.0), std.f32.max(0.0, dy - 16.0))
+            let inside = std.f32.clamp(14.5 - std.f32.sqrt(cx * cx + cy * cy), 0.0, 1.0)
+            let dot = std.f32.clamp(13.0 - std.f32.sqrt(dx * dx + dy * dy), 0.0, 1.0)
+            out.push_bytes([(70.0 + 185.0 * dot).to_u8(), (90.0 + y.to_f32() + 100.0 * dot).to_u8(), 220u8, (255.0 * inside).to_u8()])
+        }
+    }
+    out
+}
 fn mark(from: u64, to: u64) -> recall.item.Mark { recall.item.Mark { from, to } }
 
 const SYMBOLS: [str; 6] = ["clock.arrow.circlepath", "gearshape", "info.circle", "folder", "doc.on.doc", "list.bullet"]
 const SOURCES: [str; 7] = ["Project", "Section", "Site", "Device", "Files", "Findhound", "Chat"]
 const KEYS: [str; 4] = ["⇧", "⌃", "esc", "⌘Y"]
+fn act(label: str, icon: str) -> recall.item.Action { recall.item.Action { label: label.clone(), icon: icon.clone(), hint: "" } }
+fn items() -> Vec<recall.item.Item> {
+    [
+        recall.item.Item { title: "Conference planning", marks: [mark(0, 10)], source: "Codex", open: "Codex", age: "today", tags: ["website"], actions: [act("App", "app"), act("Web", "act-web"), act("Terminal", "act-show"), act("Folder", "act-folder")] }
+        recall.item.Item { title: "Venue shortlist for the spring conference, with prices, dates and the names of everyone we still have to call back", marks: [mark(31, 41)], source: "Project", age: "3d", tags: ["events", "a long list of tags that does not fit next to the buttons of this row"], actions: [act("App", "app"), act("Folder", "act-folder")] }
+        recall.item.Item { title: "Travel receipts", source: "Files", age: "2mo", tags: ["expenses"], missing: "The file is gone", actions: [act("Details", "act-details")] }
+    ]
+}
+fn face(s: State, icon: str) -> recall.swift.Face {
+    match icon {
+        "act-details" => .Symbol("info.circle")
+        "act-folder" => .Symbol("folder")
+        "act-show" => .Symbol("list.bullet")
+        "act-web" => .Symbol("globe")
+        _ => .Image(s.image)
+    }
+}
 /// The page itself.
 pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.swift.theme(k.dark)
+    recall.gallery.section(mut v, k, "Main window", s.said) { mut v =>
+        let edge = v.style(ui.Style { border_w: 1.0, border: .Some(t.line), radius: 10.0, corners: .Squircle })
+        v.col("window", ui.Box { w: .Fixed(660.0), h: .Hug, style: edge }) { mut v =>
+            recall.swift.header_bar(mut v, t, "header") { mut v =>
+                recall.swift.search_field(mut v, t, "search", "Search conversations, projects and files", s.query, |move text| .Edit(move text))
+                v.row("buttons", ui.Box { w: .Hug, gap: 2.0 }) { mut v =>
+                    if !s.query.is_empty() { recall.swift.icon_button(mut v, k, t, "clear", "Clear the search", "xmark.circle.fill", t.tertiary, .Edit("")) }
+                    recall.swift.icon_button(mut v, k, t, "recent", "Recent searches", "clock.arrow.circlepath", t.secondary, .Press)
+                    recall.swift.icon_button(mut v, k, t, "settings", "Settings", "gearshape", t.secondary, .Press)
+                }
+            }
+            v.col("rows", ui.Box { h: .Hug, pad: ui.Insets.all(recall.item.INSET) }) { mut v =>
+                recall.swift.heading(mut v, t, "heading", "Past week")
+                let list = items()
+                for i in 0..list.len() {
+                    let faces: Vec<recall.swift.Face> = []
+                    for action in list[i].actions { faces.push(face(s, action.icon)) }
+                    recall.swift.result(mut v, k, t, "row${i}", list[i], recall.swift.RowSpec { image: if i == 0 { s.app } else { ui.ImageId.none() }, picked: s.picked == i, width: 660.0 - 2.0 * recall.item.INSET, faces }, |which| if which is .Some(j) { .Action(i, j) } else { .Pick(i) })
+                }
+            }
+            recall.swift.footer_bar(mut v, t, "footer", "3 results") { mut v =>
+                recall.swift.bar_button(mut v, k, t, "first", "Open in Codex", ["↩"], .Press)
+                recall.swift.bar_button(mut v, k, t, "second", "Open on Web", ["⌥", "↩"], .Press)
+                recall.swift.bar_button(mut v, k, t, "actions", "Actions", ["⌘", "K"], .Press)
+            }
+        }
+    }
     recall.gallery.section(mut v, k, "Icon buttons", "Pressed ${s.presses} times") { mut v =>
         for i in 0..SYMBOLS.len() {
             recall.swift.icon_button(mut v, k, t, SYMBOLS[i], SYMBOLS[i], SYMBOLS[i], t.secondary, .Press)
@@ -35,9 +107,9 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
         for i in 0..SOURCES.len() {
             recall.swift.tile(mut v, t, SOURCES[i], recall.swift.source_symbol(SOURCES[i]))
         }
-        recall.swift.app_icon(mut v, "app", s.image)
+        recall.swift.app_icon(mut v, "app", s.app)
         recall.swift.tile(mut v, t, "gone", "doc.text", true)
-        recall.swift.app_icon(mut v, "gone-app", s.image, true)
+        recall.swift.app_icon(mut v, "gone-app", s.app, true)
     }
     recall.gallery.section(mut v, k, "Marked text", "The first two lines are the same. Marks don't move the letters") { mut v =>
         v.col("lines", ui.Box { gap: 4.0 }) { mut v =>
@@ -64,5 +136,10 @@ fn badges(t: recall.swift.Theme, mut v: ui.View<Msg>) {
 /// Panels that lie above the page.
 pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
 pub fn on(mut _k: recall.look.Kit, mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Press => { s.presses += 1 } }
+    match move msg {
+        .Press => { s.presses += 1 }
+        .Edit(text) => { s.query = move text }
+        .Pick(i) => { s.picked = i }
+        .Action(i, j) => { s.said = items()[i].says(j) }
+    }
 }

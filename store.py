@@ -143,6 +143,12 @@ KEEP = "sudden"
 PLACES = ("Files", "Projects", "Sections", "Sites", "Devices")
 
 
+# How sources.py and background.py date a conversation. Raise it when that changes, so
+# that a refresh accepts dates earlier than the ones it saved before. 2: the user's last
+# message. Before that it was the last change to the file.
+DATES = 2
+
+
 def sudden(gone, had):
     """A person deletes a few chats. A cleanup or a broken update takes many."""
     if KEEP != "sudden":
@@ -303,10 +309,15 @@ def replace(
     """
     kept, seen = set(retain), set()
     folders = tuple(k for k in kept if k.endswith("/") or not k)
+    saved = db.execute("SELECT config FROM snapshots WHERE name=?", (snapshot,))
+    saved = json.loads((saved.fetchone() or [None])[0] or "{}")
+    dated = saved.get("dates") == DATES
     old = {
-        ident: (rid, uid, source, (updated, length))
-        for rid, uid, ident, source, updated, length in db.execute(
-            "SELECT id,uid,identity,source,updated,length(text) FROM records WHERE snapshot=?",
+        ident: (rid, uid, source, (updated if dated and current else 0, length))
+        for rid, uid, ident, source, updated, length, current in db.execute(
+            # background.py clears the version of what it is about to read again.
+            """SELECT id,uid,identity,source,updated,length(text),
+                origin IS NULL OR version IS NOT NULL FROM records WHERE snapshot=?""",
             (snapshot,),
         )
     }
@@ -324,6 +335,8 @@ def replace(
             row = {**row, "key": key, "text": text}
         if choice != "old":
             insert(db, snapshot, row)
+    if guard and not dated:
+        config = {**saved, "dates": DATES}
     already = {rid for (rid,) in db.execute("SELECT id FROM lost")}
     db.executemany(
         "DELETE FROM lost WHERE id=?",

@@ -2,8 +2,8 @@ namespace recall.gallery.menus
 
 /// The page in a scene without a window.
 struct Stage { scene: ui.Scene<recall.gallery.Msg>, s: recall.gallery.State, now: u64 = 1000000000 }
-fn Stage.new(page: str) -> Stage {
-    let t = Stage { scene: ui.Scene.new<recall.gallery.Msg>(900.0, 900.0), s: recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: recall.gallery.page_named(.Shadcn, page) } }
+fn Stage.new(page: str, high: f32 = 900.0) -> Stage {
+    let t = Stage { scene: ui.Scene.new<recall.gallery.Msg>(900.0, high), s: recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: recall.gallery.page_named(.Shadcn, page) } }
     t.rest(0)
     t
 }
@@ -16,6 +16,7 @@ fn Stage.rest(mut t: Stage, ms: u64) {
         recall.look.follow(mut t.scene, mut t.s.kit)
         t.scene.invalidate()
         let _ = t.scene.step_with(t.s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+        recall.look.hide_focus_ring(mut t.scene)
     }
 }
 fn Stage.press(mut t: Stage, key: ui.KeyIn) {
@@ -36,6 +37,7 @@ fn Stage.click(mut t: Stage, id: ui.Id) {
     t.point(id)
     let at = t.middle(id)
     t.scene.input_with(mut t.s, ui.Input.Down { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
     t.scene.input_with(mut t.s, ui.Input.Up { x: at.w, y: at.h }, recall.gallery.draw, recall.gallery.on)
     t.rest(0)
 }
@@ -106,4 +108,62 @@ test "a submenu opens under the pointer after a moment and stays on the way to i
     assert t.s.menus.context.depth == 1
     t.scene.input_with(mut t.s, ui.Input.Move { x: to.w, y: to.h }, recall.gallery.draw, recall.gallery.on)
     assert t.s.menus.context.depth == 0 && t.s.menus.context.at == .Some(5)
+}
+test "a select opens at what is chosen and keeps the highlight in view" {
+    let t = Stage.new("menus", 760.0)
+    let open = body("Select").child("select1")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    assert t.s.menus.select.at == .Some(1)
+    t.press(.End)
+    t.rest(300)
+    let (at, most) = t.s.kit.rolled(open)
+    assert most > 0.0 && at == most
+    t.press(.Enter)
+    assert t.s.menus.chosen[1] == .Some(15) && t.scene.focused() == open
+    t.press(.Enter)
+    t.rest(300)
+    assert t.s.menus.select.at == .Some(21) && t.s.kit.rolled(open).0 == most
+    t.press(.Home)
+    t.rest(300)
+    assert t.s.kit.rolled(open).0 < 40.0
+}
+test "a long select scrolls while the pointer is on its arrow" {
+    let t = Stage.new("menus", 760.0)
+    let open = body("Select").child("select1")
+    t.scene.input_with(mut t.s, ui.Input.Focus { id: open }, recall.gallery.draw, recall.gallery.on)
+    t.rest(0)
+    t.press(.Enter)
+    t.rest(300)
+    t.point(ui.key("root").child("page").child("select").child("select").child("place").child("panel").child("card").child("lower"))
+    for _ in 0..12 { t.rest(60) }
+    let (at, most) = t.s.kit.rolled(open)
+    assert most > 0.0 && at == most && !t.s.menus.select.rolling
+}
+test "a menubar goes from menu to menu with the pointer and the arrow keys" {
+    let t = Stage.new("menus")
+    let names = body("Menubar").child("bar").child("bar")
+    t.click(names.index(0))
+    t.rest(300)
+    assert t.s.menus.bar.menu.open && t.s.menus.bar.which == 0
+    let assert .Some(list) = t.scene.rect_of(ui.key("root").child("page").child("bar").child("menus").child("menu0").child("place").child("panel").child("items"))
+    let assert .Some(name) = t.scene.rect_of(names.index(0))
+    assert list.x == name.x - 4.0 && list.y == name.y + name.h + 8.0 && list.w >= 192.0
+    t.point(names.index(2))
+    assert t.s.menus.bar.menu.open && t.s.menus.bar.which == 2 && t.s.menus.bar.menu.at == .None
+    t.press(.Left)
+    assert t.s.menus.bar.which == 1 && t.s.menus.bar.menu.at == .Some(0)
+    t.press(.Down)
+    t.press(.Down)
+    // Right opens a submenu, and from in there it goes to the next menu.
+    t.press(.Right)
+    assert t.s.menus.bar.which == 1 && t.s.menus.bar.menu.depth == 1
+    t.press(.Right)
+    assert t.s.menus.bar.which == 2 && t.s.menus.bar.menu.depth == 0
+    t.press(.Enter)
+    assert !t.s.menus.bar.menu.open && !t.s.menus.bookmarks && t.scene.focused() == names.index(2)
+    t.press(.Right)
+    assert !t.s.menus.bar.menu.open && t.scene.focused() == names.index(3)
 }

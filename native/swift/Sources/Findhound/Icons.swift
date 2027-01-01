@@ -45,6 +45,36 @@ final class Icons {
             .map { Image(decorative: $0, scale: 3) }
     }
 
+    /// The one-color mark that an app brings for the menu bar, or nil if it has none.
+    func mark(of place: String) -> Image? {
+        if let known = marks[place] { return known }
+        let found = Self.marks[place].flatMap { link, name -> Image? in
+            let apps = NSWorkspace.shared
+            let app = link.contains(":")
+                ? URL(string: link).flatMap(apps.urlForApplication(toOpen:))
+                : apps.urlForApplication(withBundleIdentifier: link)
+            return app.flatMap(Bundle.init(url:))?.image(forResource: name).map(Self.trimmed)
+        }
+        marks[place] = .some(found)
+        return found
+    }
+    private var marks: [String: Image?] = [:]
+    /// Menu bar images are 18 points. Claude's has an empty border around that.
+    private static func trimmed(_ mark: NSImage) -> Image {
+        let edge = (mark.size.width - 18) / 2
+        guard edge > 0, mark.size.width == mark.size.height else { return Image(nsImage: mark) }
+        return Image(nsImage: NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            mark.draw(in: NSRect(x: -edge, y: -edge, width: mark.size.width, height: mark.size.height))
+            return true
+        })
+    }
+    /// What opens each app, and what the app calls its mark.
+    private static let marks = [
+        "Rex": ("com.superlogical.rex", "RexieGlyph"),
+        "Claude": ("claude://", "TrayIconTemplate"),
+        "Codex": ("codex://", "chatgptTemplate"),
+    ]
+
     private static var folder: URL {
         if let path = ProcessInfo.processInfo.environment["RECALL_ICONS"] {
             return URL(fileURLWithPath: path)

@@ -8,12 +8,15 @@ pub struct Action {
     /// The palette explains the cases that need it, such as which tab Go to means.
     hint: str
 }
-/// Bytes of the title that matched the search.
+/// Bytes of a text that matched the search.
 @derive(Copy, Eq, Show)
 pub struct Mark { from: u64, to: u64 }
 pub struct Item {
     title: str
     marks: Vec<Mark> = []
+    /// The words around the match, when the title alone does not explain it.
+    excerpt: str = ""
+    excerpt_marks: Vec<Mark> = []
     source: str = ""
     /// Where it is open now, such as Rex.
     open: str = ""
@@ -29,19 +32,29 @@ fn at(list: Vec<str>, i: u64) -> str { if i < list.len() { list[i].clone() } els
 fn number(text: str) -> Option<u64> {
     try { .Some(std.text.parse_u64(text)?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
 }
-/// None when the line does not have the nine columns this version knows.
-pub fn parse(line: str) -> Option<Item> {
-    let v = std.text.split(line, "\t")
-    if v.len() != 9 { return .None }
-    let item = Item { title: v[0].clone(), key: v[5].clone(), missing: v[8].clone() }
-    // Four icon names, then the matched ranges, such as 3-7 12-15, then four hints.
-    let extra = std.text.split(v[7], ",")
-    for mark in std.text.split(at(extra, 4), " ") {
+fn ranges(list: str, text: str) -> Vec<Mark> {
+    let out: Vec<Mark> = []
+    for mark in std.text.split(list, " ") {
         let ends = std.text.split(mark, "-")
         if ends.len() != 2 { continue }
         let .Some(from) = number(ends[0]) else { continue }
         let .Some(to) = number(ends[1]) else { continue }
-        if from < to && to <= item.title.len() { item.marks.push(Mark { from, to }) }
+        if from < to && to <= text.len() { out.push(Mark { from, to }) }
+    }
+    out
+}
+/// None when the line does not have the columns this version knows. A finder from before
+/// December 31 leaves out the last two.
+pub fn parse(line: str) -> Option<Item> {
+    let v = std.text.split(line, "\t")
+    if v.len() != 9 && v.len() != 11 { return .None }
+    let item = Item { title: v[0].clone(), key: v[5].clone(), missing: v[8].clone() }
+    // Four icon names, then the matched ranges, such as 3-7 12-15, then four hints.
+    let extra = std.text.split(v[7], ",")
+    item.marks = ranges(at(extra, 4), item.title)
+    if v.len() == 11 {
+        item.excerpt = v[9].clone()
+        item.excerpt_marks = ranges(v[10], item.excerpt)
     }
     let columns: [u64; 4] = [2, 3, 4, 6]
     for i in 0..4 {
@@ -112,7 +125,11 @@ pub fn Item.says(item: Item, i: u64) -> str {
     if !action.hint.is_empty() && action.hint != action.label { return action.hint.clone() }
     match action.label {
         "App" => "Open in ${app(item, action)}"
-        "Web" => "Open on the web"
+        "Web" => match action.icon {
+            "web-claude" => "Open on claude.ai"
+            "web-chatgpt" | "web-codex" => "Open on chatgpt.com"
+            _ => "Open on the web"
+        }
         "Terminal" => if item.source == "Device" { "Connect in the terminal" } else { "Resume in the terminal" }
         "File" => "Open the file"
         "Folder" => "Show in Finder"
@@ -144,17 +161,30 @@ pub fn count(hits: Vec<Item>, blank: bool) -> str {
 
 /// Height of a row and of a heading, and the space around the list.
 pub const ROW: f32 = 50.0
+/// A row that also shows an excerpt.
+pub const TALL: f32 = 68.0
 pub const HEADER: f32 = 30.0
 pub const INSET: f32 = 8.0
 /// Placeholder rows while a search waits. The button takes the slot after them.
 pub const PLACEHOLDERS: u64 = 6
 
 @derive(Eq, Show)
-pub enum Entry { Header(str), Row(u64) }
-fn Entry.height(e: Entry) -> f32 { if e is .Header(_) { HEADER } else { ROW } }
+pub enum Entry { Header(str), Row(u64), Tall(u64) }
+fn Entry.height(e: Entry) -> f32 { match e { .Header(_) => HEADER, .Row(_) => ROW, .Tall(_) => TALL } }
+/// Which result this is, unless it is a heading.
+pub fn Entry.row(e: Entry) -> Option<u64> { match e { .Header(_) => .None, .Row(i) | .Tall(i) => .Some(i) } }
 /// Where each heading and row is. The list draws with these heights, so a press can be matched
 /// to a list that is no longer on screen.
 pub struct Layout { entries: Vec<Entry> = [] }
+/// Rows without headings.
+fn plain(hits: Vec<Item>) -> Layout {
+    let out = Layout {}
+    for i in 0..hits.len() { out.entries.push(hits[i].entry(i)) }
+    out
+}
+pub fn Item.height(item: Item) -> f32 { item.entry(0).height() }
+fn Item.entry(item: Item, i: u64) -> Entry { if item.excerpt.is_empty() { .Row(i) } else { .Tall(i) } }
+/// Rows that are all the same, for the placeholders.
 pub fn slots(n: u64) -> Layout {
     let out = Layout {}
     for i in 0..n { out.entries.push(.Row(i)) }
@@ -162,19 +192,19 @@ pub fn slots(n: u64) -> Layout {
 }
 /// Headings only help while the groups are in order. A ranked search has none.
 pub fn lay_out(hits: Vec<Item>, grouped: bool) -> Layout {
-    if !grouped { return slots(hits.len()) }
+    if !grouped { return plain(hits) }
     let out = Layout {}
     let seen: Vec<str> = []
     let leading = true
     for i in 0..hits.len() {
         let group = hits[i].group(leading)
         if seen.len() == 0 || group != seen[seen.len()-1] {
-            for name in seen { if name == group { return slots(hits.len()) } }
+            for name in seen { if name == group { return plain(hits) } }
             if group != "Needs you" && group != "Open now" { leading = false }
             seen.push(group.clone())
             out.entries.push(.Header(group))
         }
-        out.entries.push(.Row(i))
+        out.entries.push(hits[i].entry(i))
     }
     out
 }
@@ -183,7 +213,7 @@ pub fn Layout.grouped(l: Layout) -> bool { l.entries.len() > 0 && l.entries[0] i
 pub fn Layout.row_at(l: Layout, y: f32) -> Option<u64> {
     let top = INSET
     for entry in l.entries {
-        if y >= top && y < top + entry.height() { return if entry is .Row(i) { .Some(i) } else { .None } }
+        if y >= top && y < top + entry.height() { return entry.row() }
         top += entry.height()
     }
     .None
@@ -192,7 +222,7 @@ pub fn Layout.row_at(l: Layout, y: f32) -> Option<u64> {
 pub fn Layout.top_of(l: Layout, row: u64) -> f32 {
     let top = INSET
     for entry in l.entries {
-        if entry is .Row(i) { if i == row { return top } }
+        if entry.row() == .Some(row) { return top }
         top += entry.height()
     }
     top

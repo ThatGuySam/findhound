@@ -9,11 +9,25 @@ pub fn Look.named(name: str) -> Look { if name == "shadcn" { .Shadcn } else { .S
 /// A control that opened something, and where it was last.
 pub struct Anchor { id: ui.Id, rect: Option<ui.Rect>, tip: bool = false }
 /// A list whose place is watched: how far it is scrolled, how far it can be, and what to do next.
-pub struct Roll { id: ui.Id, at: f32 = 0.0, most: f32 = 0.0, by: f32 = 0.0, row: ui.Id = ui.NO_KEY }
+/// `of` is any id, which the list's style has as its `focus_for`.
+pub struct Roll { of: ui.Id, list: ui.Id = ui.NO_KEY, at: f32 = 0.0, most: f32 = 0.0, by: f32 = 0.0, row: Option<u64> = .None }
 
 /// Which control shows its tooltip, and the one under the pointer since when.
 @derive(Copy)
 pub struct Tip { id: ui.Id = ui.NO_KEY, over: ui.Id = ui.NO_KEY, since: u64 = 0, warm: u64 = 0, focus: ui.Id = ui.NO_KEY }
+
+/// Something around the focused control, or the control itself: its size, where the control is in
+/// it, and whether the pointer is over it.
+@derive(Copy, Eq)
+pub struct Around { id: ui.Id, size: ui.Size, x: f32 = 0.0, y: f32 = 0.0, hot: bool = false }
+
+/// What is selected in the field that has focus, in bytes, and how far its text slid to the left.
+@derive(Copy, Eq)
+pub struct Typing { anchor: u64, caret: u64, slide: f32 }
+
+/// A kit's own text controls ask for the clipboard here. Only the window can reach it.
+@derive(Eq)
+pub enum Clip { Idle, Paste, Copy(str) }
 
 /// Passed to every component.
 pub struct Kit {
@@ -24,14 +38,29 @@ pub struct Kit {
     /// The control that the keyboard reached, and its size. No control after a click.
     focus: ui.Id = ui.NO_KEY
     focus_size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
+    /// The control that is being dragged, also when the pointer has left it.
+    dragged: ui.Id = ui.NO_KEY
+    /// The control with focus, also after a click, then what it is in, from the inside out.
+    around: Vec<Around> = []
+    typing: Option<Typing> = .None
+    clip: Clip = .Idle
     anchors: Vec<Anchor> = []
     rolls: Vec<Roll> = []
     tip: Tip = Tip {}
     /// Gets focus back from a panel, so it shows no tooltip. After a click it shows no ring either.
     back: ui.Id = ui.NO_KEY
     quiet: bool = false
+    /// A panel just opened from this control, and the first one in it should get focus.
+    enters: ui.Id = ui.NO_KEY
 }
 pub fn Kit.focused(k: Kit, id: ui.Id) -> bool { k.focus == id && k.focus != ui.NO_KEY }
+/// Has focus, also after a click.
+pub fn Kit.held(k: Kit, id: ui.Id) -> bool { k.around.len() > 0 && k.around[0].id == id }
+/// This, if the focused control is in it.
+pub fn Kit.within(k: Kit, id: ui.Id) -> Option<Around> {
+    for a in k.around { if a.id == id { return .Some(a) } }
+    .None
+}
 /// Remember where a control is, because a panel is about to open from it.
 pub fn Kit.watch(mut k: Kit, id: ui.Id) {
     for a in mut k.anchors { if a.id == id { a.tip = false; return } }
@@ -49,21 +78,27 @@ pub fn Kit.pin(mut k: Kit, id: ui.Id, at: ui.Rect) {
 }
 /// Give focus back to the control that a panel opened from. The ring only shows if it did before.
 pub fn Kit.give_back<Msg>(mut k: Kit, id: ui.Id, mut cmds: ui.Cmds<Msg>) {
+    k.enters = ui.NO_KEY
     k.back = id
     k.quiet = !k.focused(id)
     cmds.focus(id)
 }
-fn roll_of(mut k: Kit, list: ui.Id) -> u64 {
-    for i in 0..k.rolls.len() { if k.rolls[i].id == list { return i } }
-    k.rolls.push(Roll { id: list })
+/// Focus the first control of the panel that is about to open. Blood keeps Tab inside of it.
+pub fn Kit.enter(mut k: Kit, from: ui.Id) {
+    k.enters = from
+    k.quiet = !k.focused(from)
+}
+fn roll_of(mut k: Kit, of: ui.Id) -> u64 {
+    for i in 0..k.rolls.len() { if k.rolls[i].of == of { return i } }
+    k.rolls.push(Roll { of })
     k.rolls.len() - 1
 }
-/// Scroll a list until this row is in view.
-pub fn Kit.reveal(mut k: Kit, list: ui.Id, row: ui.Id) { let i = roll_of(mut k, list); k.rolls[i].row = row }
-pub fn Kit.roll(mut k: Kit, list: ui.Id, by: f32) { let i = roll_of(mut k, list); k.rolls[i].by += by }
+/// Scroll a list until the row with this index is in view.
+pub fn Kit.reveal(mut k: Kit, of: ui.Id, row: u64) { let i = roll_of(mut k, of); k.rolls[i].row = .Some(row) }
+pub fn Kit.roll(mut k: Kit, of: ui.Id, by: f32) { let i = roll_of(mut k, of); k.rolls[i].by += by }
 /// How far a list is scrolled and how far it can be. Both are 0 before the first `reveal` or `roll`.
-pub fn Kit.rolled(k: Kit, list: ui.Id) -> (f32, f32) {
-    for r in k.rolls { if r.id == list { return (r.at, r.most) } }
+pub fn Kit.rolled(k: Kit, of: ui.Id) -> (f32, f32) {
+    for r in k.rolls { if r.of == of { return (r.at, r.most) } }
     (0.0, 0.0)
 }
 pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
@@ -72,15 +107,22 @@ pub fn Kit.anchor(k: Kit, id: ui.Id) -> Option<ui.Rect> {
 }
 /// Call before each draw. Notes what has focus and where the watched controls are.
 pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
-    if k.quiet && scene.focused() == k.back { scene.eph.pointer_focus = true }
-    k.quiet = false
+    if k.enters != ui.NO_KEY { step_in(mut scene, mut k) } else {
+        if k.quiet && scene.focused() == k.back { scene.eph.pointer_focus = true }
+        k.quiet = false
+    }
     let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
     let size = ui.Size { w: 0.0, h: 0.0 }
     if focus != ui.NO_KEY && scene.rect_of(focus) is .Some(r) { size = ui.Size { w: r.w, h: r.h } }
-    let changed = focus != k.focus || size != k.focus_size
+    let around = around(scene)
+    let typing = typing(scene)
+    let changed = focus != k.focus || size != k.focus_size || around != k.around || typing != k.typing || scene.drag_id() != k.dragged
     if tooltips(mut scene, mut k, focus) { changed = true }
+    k.around = move around
+    k.typing = typing
     k.focus = focus
     k.focus_size = size
+    k.dragged = scene.drag_id()
     for i in 0..k.anchors.len() {
         let now = scene.rect_of(k.anchors[i].id)
         // A control that is gone keeps its place while its panel fades out.
@@ -89,8 +131,23 @@ pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
     for i in 0..k.rolls.len() { if turn(mut scene, mut k.rolls[i]) { changed = true } }
     if changed { scene.invalidate() }
 }
-/// A tooltip shows after 250 ms, or at once when the last one is not gone for longer than 300 ms, or
-/// when the keyboard reaches its control. A press hides it until the pointer comes back.
+/// It waits until the panel is there, which takes the control it opened from out of the reach of Tab.
+fn step_in<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
+    if scene.routing.displayed.top_modal is .None { return }
+    skip_ornaments(mut scene)
+    for target in scene.routing.displayed.tabs { if target.owner.key == scene.focused().bits { return } }
+    if scene.routing.displayed.tabs.len() == 0 { return }
+    let owner = scene.routing.displayed.tabs[0].owner
+    k.enters = ui.NO_KEY
+    scene.eph.pointer_focus = k.quiet
+    k.quiet = false
+    scene.eph.focus = ui.Id { bits: owner.key }
+    scene.eph.focus_owner = .Some(owner)
+    let _ = ui.engine.place_field_focus(mut scene, scene.eph.focus)
+    scene.invalidate()
+}
+/// A tooltip shows after 250 ms, or 300 in the Swift look. It shows at once when the last one is not
+/// gone for longer than 300 ms, or when the keyboard reaches its control. A press hides it until the pointer comes back.
 fn tooltips<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit, focus: ui.Id) -> bool {
     let (was, over, now) = (k.tip.id, scene.hovered(), scene.now_ns)
     if over != k.tip.over {
@@ -106,7 +163,7 @@ fn tooltips<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit, focus: ui.Id) -> bool {
     k.tip.focus = scene.focused()
     if scene.pressed() != ui.NO_KEY || clicked { k.tip.id = ui.NO_KEY; k.tip.since = 0xffffffffffffffffu64 }
     let waits = over != ui.NO_KEY && k.tip.id != over && k.tip.since <= now
-    if waits && (now >= k.tip.since + 250000000 || now < k.tip.warm) { k.tip.id = over }
+    if waits && (now >= k.tip.since + (if k.look is .Shadcn { 250000000u64 } else { 300000000u64 }) || now < k.tip.warm) { k.tip.id = over }
     if k.tip.id != ui.NO_KEY && k.anchor(k.tip.id) is .None {
         // Only the last few are kept, for tooltips that still fade out.
         let tips: u64 = 0
@@ -118,20 +175,65 @@ fn tooltips<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit, focus: ui.Id) -> bool {
     waits || was != k.tip.id
 }
 fn turn<Msg>(mut scene: ui.Scene<Msg>, mut r: Roll) -> bool {
-    let .Some(range) = scene.scroll_range_of(r.id) else { return false }
+    if (r.by != 0.0 || r.row is .Some(_)) && scene.rect_of(r.list) is .None {
+        for i in 0..scene.slab.v.decl.len() {
+            if scene.slab.v.decl.kind[i] is .Scroll && scene.slab.v.decl.style_of(i).focus_for == r.of { r.list = scene.slab.v.decl.id[i] }
+        }
+    }
+    let .Some(range) = scene.scroll_range_of(r.list) else { return false }
     let by = r.by
-    r.by = 0.0
-    if r.row != ui.NO_KEY {
-        let (.Some(list), .Some(row)) = (scene.rect_of(r.id), scene.rect_of(r.row)) else { return false }
-        r.row = ui.NO_KEY
+    if r.row is .Some(ix) {
+        let (.Some(list), .Some(row)) = (scene.rect_of(r.list), scene.rect_of(r.list.index(ix))) else { return false }
         by = std.f32.min(0.0, row.y - list.y - 4.0) + std.f32.max(0.0, row.y + row.h + 4.0 - list.y - list.h)
     }
-    if by != 0.0 { let _ = scene.eph.scroll_by(r.id, by, range.most, scene.now_ns) }
-    let at = scene.scroll_of(r.id)
+    r.by = 0.0
+    r.row = .None
+    if by != 0.0 { let _ = scene.eph.scroll_by(r.list, by, range.most, scene.now_ns) }
+    let at = scene.scroll_of(r.list)
     let changed = at != r.at || range.most != r.most
     r.at = at
     r.most = range.most
     changed
+}
+/// Up to the next scroll view, so that scrolling changes nothing here.
+fn around<Msg>(scene: ui.Scene<Msg>) -> Vec<Around> {
+    let id = scene.focused()
+    let out: Vec<Around> = []
+    if id == ui.NO_KEY { return out }
+    let .Some(at) = scene.rect_of(id) else { return out }
+    let .Some(node) = scene.slab.v.decl.find(id) else { return out }
+    let (px, py) = (scene.eph.pointer_x, scene.eph.pointer_y)
+    while node != ui.NO_NODE {
+        let i = node.to_u64()
+        if scene.slab.v.decl.kind[i] is .Scroll { break }
+        let id = scene.slab.v.decl.id[i]
+        if scene.rect_of(id) is .Some(r) {
+            let hot = px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h
+            out.push(Around { id, size: ui.Size { w: r.w, h: r.h }, x: at.x - r.x, y: at.y - r.y, hot })
+        }
+        node = scene.slab.v.decl.parent[i]
+    }
+    out
+}
+fn typing<Msg>(scene: ui.Scene<Msg>) -> Option<Typing> {
+    let .Some(c) = scene.eph.caret else { return .None }
+    if c.field != scene.focused() { return .None }
+    let slide: f32 = 0.0
+    if scene.slab.v.decl.find(c.field) is .Some(node) {
+        for t in scene.slab.shown.field_slides { if t.node == node { slide = 0.0 - t.dx } }
+    }
+    let (anchor, caret) = if scene.eph.selection is .Some(s) { (s.anchor, s.head) } else { (c.at, c.at) }
+    .Some(Typing { anchor: anchor.to_u64(), caret: caret.to_u64(), slide })
+}
+/// Call after the window's input. Does what `clip` asks for, and returns text to paste. Send that
+/// as `ui.Input.Commit`.
+pub fn clipboard(mut k: Kit, host: u64) -> Option<str> needs { ui.WindowHost } {
+    let ask = std.mem.replace(mut k.clip, Clip.Idle)
+    match ask {
+        .Idle => .None
+        .Paste => ui.engine.host_clipboard_read(host)
+        .Copy(text) => { let _ = ui.engine.host_clipboard_write(host, text); .None }
+    }
 }
 /// Call between a step and its present. Blood draws a focus ring that can't be restyled, so
 /// ask for its other focus style, a tint, and make that invisible. The kits draw their own ring.
@@ -139,6 +241,18 @@ pub fn hide_focus_ring<Msg>(mut scene: ui.Scene<Msg>) {
     scene.slab.shown.focus_state_layer = true
     scene.slab.prev.focus_state_layer = true
     scene.slab.shown.focus_layer_alpha = 0.0
+    skip_ornaments(mut scene)
+}
+/// Blood lets Tab stop at everything that can be clicked. What is marked as decorative, such as the
+/// space around a panel, is only for the pointer.
+fn skip_ornaments<Msg>(mut scene: ui.Scene<Msg>) {
+    for mark in scene.slab.v.decl.marks {
+        if !mark.decorative { continue }
+        let id = scene.slab.v.decl.id[mark.node.to_u64()]
+        for i in 0..scene.routing.displayed.tabs.len() {
+            if scene.routing.displayed.tabs[i].owner.key == id.bits { let _ = scene.routing.displayed.tabs.try_remove(i); break }
+        }
+    }
 }
 
 /// Passes on what the `on` of a part asked for. Blood's own `cmds.scope` refuses messages with text in them.
@@ -258,29 +372,34 @@ pub fn cut<Msg>(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str
 
 /// An outline around a rounded box of this size, `gap` outside its edge. It takes no room, but
 /// has to be a child of a stack, which puts it at the box's top left corner. `radii` is for
-/// boxes whose corners differ.
-pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, gap: f32, width: f32, ink: ui.Color, overlay: bool = false, radii: Option<ui.CornerRadii> = .None) {
+/// boxes whose corners differ. `dash` is the length of a dash and the gap after it.
+pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, gap: f32, width: f32, ink: ui.Color, overlay: bool = false, radii: Option<ui.CornerRadii> = .None, dash: f32 = 0.0) {
     let look = v.style(ui.Style { overlay, blocks_input: false })
     v.canvas_static_styled(key, ui.Size { w: 0.0, h: 0.0 }, look) { mut c =>
         let out = gap + width / 2.0
         let half = std.f32.min(size.w, size.h) / 2.0
         let corners = radii ?? ui.CornerRadii.new(radius, radius, radius, radius)
-        let tl = std.f32.min(corners.tl, half) + out
-        let tr = std.f32.min(corners.tr, half) + out
-        let br = std.f32.min(corners.br, half) + out
-        let bl = std.f32.min(corners.bl, half) + out
+        // At a square corner the line above or below runs on to the edge, and the one beside it stops there.
+        let rounds: [f32; 4] = [corners.tl, corners.tr, corners.br, corners.bl]
+        let (along, beside): ([f32; 4], [f32; 4]) = ([0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0])
+        for i in 0..4 {
+            let r = std.f32.min(rounds[i], half) + out
+            along[i] = if rounds[i] > 0.0 { r } else { 0.0 - width / 2.0 }
+            beside[i] = if rounds[i] > 0.0 { r } else { width / 2.0 }
+        }
         let (l, t) = (0.0 - out, 0.0 - out)
         let (right, b) = (size.w + out, size.h + out)
-        let st = ui.canvas.StrokeStyle { width, ink }
-        c.line(ui.canvas.Pt.new(l + tl, t), ui.canvas.Pt.new(right - tr, t), st)
-        c.line(ui.canvas.Pt.new(l + bl, b), ui.canvas.Pt.new(right - br, b), st)
-        c.line(ui.canvas.Pt.new(l, t + tl), ui.canvas.Pt.new(l, b - bl), st)
-        c.line(ui.canvas.Pt.new(right, t + tr), ui.canvas.Pt.new(right, b - br), st)
-        let q: f32 = 1.5707964
-        c.arc(ui.canvas.Pt.new(right - br, b - br), br, 0.0, q, st)
-        c.arc(ui.canvas.Pt.new(l + bl, b - bl), bl, q, 2.0 * q, st)
-        c.arc(ui.canvas.Pt.new(l + tl, t + tl), tl, 2.0 * q, 3.0 * q, st)
-        c.arc(ui.canvas.Pt.new(right - tr, t + tr), tr, 3.0 * q, 4.0 * q, st)
+        let st = ui.canvas.StrokeStyle { width, ink, dash_period: dash, dash_duty: if dash > 0.0 { 0.5 } else { 1.0 } }
+        c.line(ui.canvas.Pt.new(l + along[0], t), ui.canvas.Pt.new(right - along[1], t), st)
+        c.line(ui.canvas.Pt.new(l + along[3], b), ui.canvas.Pt.new(right - along[2], b), st)
+        c.line(ui.canvas.Pt.new(l, t + beside[0]), ui.canvas.Pt.new(l, b - beside[3]), st)
+        c.line(ui.canvas.Pt.new(right, t + beside[1]), ui.canvas.Pt.new(right, b - beside[2]), st)
+        for i in 0..4 {
+            if rounds[i] <= 0.0 { continue }
+            let (r, from) = (along[i], (i.to_f32() + 2.0) * 1.5707964)
+            let at = ui.canvas.Pt.new(if i == 0 || i == 3 { l + r } else { right - r }, if i < 2 { t + r } else { b - r })
+            c.arc(at, r, from, from + 1.5707964, st)
+        }
     }
     v.decorative()
 }

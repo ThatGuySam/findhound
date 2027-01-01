@@ -18,7 +18,7 @@ fn key(mut w: ui.Scene<Msg>, mut s: State, k: ui.KeyIn, cmd: bool = false, opt: 
     s.target = ""
     let sh = ui.FakeShell {}
     // The search field needs a second frame before its window takes shortcuts.
-    for _ in 0..2 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); w.invalidate() }
+    for _ in 0..2 { let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
     w.input_with(mut s, ui.Input.Key { key: k, mods: ui.Mods { cmd: cmd, opt: opt } }, draw, on)
     s.target.clone()
 }
@@ -28,7 +28,13 @@ test "settings keys move, choose, flip and close" {
     assert key(mut w, mut s, .Right) == "set\tbrowser\tArc"
     assert key(mut w, mut s, .Left) == "set\tbrowser\tSystem default"
     assert key(mut w, mut s, .Up) == "" && s.setting == 1
-    assert key(mut w, mut s, .Space) == "set\tbrowser\tMore…"
+    // Space opens the list on the chosen option, and the same keys go through it.
+    assert key(mut w, mut s, .Space) == "" && s.menu.open
+    assert key(mut w, mut s, .Down) == "" && s.setting == 1
+    assert key(mut w, mut s, .Space) == "set\tbrowser\tArc" && !s.menu.open
+    assert key(mut w, mut s, .Enter) == "" && s.menu.open
+    assert key(mut w, mut s, .End) == "" && key(mut w, mut s, .Enter) == "set\tbrowser\tMore…"
+    assert key(mut w, mut s, .Space) == "" && key(mut w, mut s, .Escape) == "" && !s.menu.open && s.settings
     // Arrows stop at the last real choice instead of asking for more.
     s.rows[1].value = "Arc"
     assert key(mut w, mut s, .Right) == ""
@@ -55,45 +61,52 @@ test "typing goes back to the search after settings close" {
     let _ = key(mut w, mut s, .Char { ch: 98u32 })
     assert s.query == "b"
 }
-test "clicking an option or a switch queues its change" {
-    let w = ui.Scene.new<Msg>(750.0, 568.0)
-    let s = sample()
-    let _ = key(mut w, mut s, .Up)
-    let rows = ui.key("settings-page").child("rows")
-    let option = rows.child("group1").child("setting1").child("options").child("line0").child("option2")
-    let assert .Some(arc) = w.control(option)
-    w.dispatch_pick_with(mut s, arc, draw, on)
-    assert s.target == "set\tbrowser\tArc" && !s.keys
-    let _ = key(mut w, mut s, .Up)
-    let assert .Some(remember) = w.control(rows.child("group3").child("setting3").child("switch"))
-    w.dispatch_pick_with(mut s, remember, draw, on)
-    assert s.target == "set\tremember\toff" && !s.keys
+/// Press and release in the middle of a control.
+fn hit(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
+    let sh = ui.FakeShell {}
+    s.target = ""
+    // Let whatever opens or closes finish.
+    for i in 1..4 { w.input_with(mut s, ui.Input.Tick { now_ns: w.now_ns + i * 100000000 }, draw, on); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw); let _ = recall.look.follow(mut w, mut s.kit); w.invalidate() }
+    let assert .Some(r) = w.rect_of(id)
+    w.input_with(mut s, ui.Input.Down { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
+    w.input_with(mut s, ui.Input.Up { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, draw, on)
 }
-test "an option with an icon can be clicked" {
-    let w = ui.Scene.new<Msg>(750.0, 568.0)
-    let s = sample()
-    s.icon_names.push("b")
-    s.icon_images.push(ui.ImageId { raw: 1u32 })
-    let _ = key(mut w, mut s, .Up)
-    let option = ui.key("settings-page").child("rows").child("group1").child("setting1").child("options").child("line0").child("option2")
-    let assert .Some(arc) = w.control(option)
-    w.dispatch_pick_with(mut s, arc, draw, on)
-    assert s.target == "set\tbrowser\tArc"
+fn both() -> Vec<recall.look.Look> { [.Swift, .Shadcn] }
+/// A line of the open menu.
+fn line_of(s: State, i: u64) -> ui.Id {
+    let key = if shadcn(s) && s.lists is .Choice(_) { "options" } else { "menu" }
+    let root = ui.key("root").child(key)
+    if !shadcn(s) { return root.child("place").child("panel").child("menu").child("item${i}") }
+    let panel = root.child(key).child("place").child("panel")
+    (if s.lists is .Choice(_) { panel.child("card") } else { panel }).child("items").index(i)
+}
+test "clicking a choice opens its options, and a switch flips" {
+    for look in both() {
+        let w = ui.Scene.new<Msg>(760.0, 600.0)
+        let s = sample()
+        s.kit.look = look
+        hit(mut w, mut s, control_of(s, 1))
+        assert s.menu.open && s.target == ""
+        hit(mut w, mut s, line_of(s, 2))
+        assert !s.menu.open && s.target == "set\tbrowser\tArc" && !s.keys
+        hit(mut w, mut s, control_of(s, 3))
+        assert s.target == "set\tremember\toff" && !s.keys
+    }
 }
 test "settings scroll to keep the current row in view" {
     let w = ui.Scene.new<Msg>(750.0, 568.0)
     let s = sample()
     for i in 0..12 { s.rows.push(Setting { kind: "switch", id: "app${i}", label: "App ${i}", detail: "", value: "off", options: [], icons: [] }) }
-    let list = ui.key("settings-page").child("rows")
+    let list = settings_list()
     let _ = key(mut w, mut s, .Up)
     for _ in 0..14 { let _ = key(mut w, mut s, .Down); follow_setting(mut w, mut s) }
     let _ = key(mut w, mut s, .Right)
     let assert .Some(view) = w.rect_of(list)
-    let assert .Some(row) = w.rect_of(list.child("group3").child("setting${s.setting}"))
+    let assert .Some(row) = w.rect_of(setting_row(s, s.setting))
     assert s.setting == 16 && w.scroll_of(list) > 0.0 && row.y + row.h <= view.y + view.h + 0.01
     for _ in 0..14 { let _ = key(mut w, mut s, .Up); follow_setting(mut w, mut s) }
     let _ = key(mut w, mut s, .Up)
-    let assert .Some(first) = w.rect_of(list.child("group1").child("setting1"))
+    let assert .Some(first) = w.rect_of(setting_row(s, 1))
     assert s.setting == 1 && first.y >= view.y - 0.01
 }
 fn rows(n: u64, name: str) -> str {
@@ -118,10 +131,11 @@ test "clicking a result opens it, also on a highlighted word" {
     take(mut s, .Some("one two three\tDemo\tApp\tWeb\t\tk0\t\t,,,,4-7\t\n"))
     let w = fresh(mut s)
     let _ = key(mut w, mut s, .Up)
-    let item = results_list().child("row0").child("line").child("item0")
+    let item = results_list().child("row0")
     let assert .Some(whole) = w.rect_of(item)
-    let assert .Some(word) = w.rect_of(item.child("title").child("mark4"))
-    let spots = [(word.x + 2.0, word.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
+    let assert .Some(title) = w.rect_of(item.child("text").child("title"))
+    // Its second word is the highlighted one.
+    let spots = [(title.x + title.w / 2.0, title.y + 2.0), (whole.x + whole.w - 3.0, whole.y + whole.h - 3.0)]
     for i in 0..spots.len() {
         let (x, y) = spots[i]
         s.target = ""
@@ -130,25 +144,83 @@ test "clicking a result opens it, also on a highlighted word" {
         assert s.target == "1/0:0"
     }
 }
-test "pointing at a button names it inside the row and moves nothing" {
-    let s = State { now: 10 * LATE }
-    take(mut s, .Some("one\tDemo\tGo to\tApp\t\tk0\t\t,,,,,Go to its open tab in Rex,App,,\t\n"))
+test "pointing at a row lights it and its buttons show, without moving anything" {
+    for look in both() {
+        let s = found(3)
+        s.kit.look = look
+        let w = fresh(mut s)
+        let sh = ui.FakeShell {}
+        for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
+        let row = results_list().child("row1")
+        let text = row.child("text")
+        let assert .Some(was) = w.rect_of(text)
+        assert w.rect_of(row.child("end").child("action1")) is .None
+        w.input_with(mut s, ui.Input.Move { x: was.x + 5.0, y: was.y + 5.0 }, draw, on)
+        s.pointing = true
+        for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
+        let assert .Some(now) = w.rect_of(text)
+        assert w.rect_of(row.child("end").child("action1")) is .Some(_)
+        assert now.x == was.x && now.y == was.y && s.picked == 0
+    }
+}
+test "the menu of actions works with keys, numbers and clicks, and typing goes on after" {
+    for look in both() {
+        let s = found(3)
+        s.kit.look = look
+        let w = fresh(mut s)
+        let _ = key(mut w, mut s, .Down)
+        let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
+        assert s.menu.open && s.lists == .Row(1)
+        let _ = key(mut w, mut s, .Down)
+        let _ = key(mut w, mut s, .Down)
+        assert s.picked == 1 && key(mut w, mut s, .Enter) == "1/1:1" && !s.menu.open
+        let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
+        assert s.menu.open
+        assert key(mut w, mut s, .Char { ch: 49u32 }, true) == "1/1:0"
+        assert !s.menu.open
+        let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
+        hit(mut w, mut s, line_of(s, 1))
+        assert s.target == "1/1:1" && !s.menu.open
+        let _ = key(mut w, mut s, .Char { ch: 107u32 }, true)
+        assert key(mut w, mut s, .Escape) == "" && !s.menu.open && !w.quit
+        let _ = key(mut w, mut s, .Char { ch: 97u32 })
+        assert s.query == "a"
+    }
+}
+test "recent searches can be picked" {
+    for look in both() {
+        let s = found(3)
+        s.kit.look = look
+        let w = fresh(mut s)
+        assert key(mut w, mut s, .Char { ch: 121u32 }, true) == "recents"
+        s.recents = [("venue", "venue"), ("budget", "budget in:finance")]
+        ui.dispatch_with(mut w, mut s, .Recents, draw, on)
+        // The first line is the heading.
+        let _ = key(mut w, mut s, .Down)
+        let _ = key(mut w, mut s, .Down)
+        let _ = key(mut w, mut s, .Enter)
+        assert s.query == "budget in:finance" && s.dirty && !s.menu.open
+    }
+}
+test "Command and a number run that action of the picked row" {
+    let s = found(3)
     let w = fresh(mut s)
-    let sh = ui.FakeShell {}
-    for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
-    let line = results_list().child("row0").child("line")
-    let assert .Some(button) = w.rect_of(line.child("action0-0"))
-    let assert .Some(footer) = w.rect_of(ui.key("root").child("footer"))
-    assert w.rect_of(line.child("tip")) is .None
-    w.input_with(mut s, ui.Input.Move { x: button.x + 5.0, y: button.y + 5.0 }, draw, on)
-    for _ in 0..2 { w.invalidate(); let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw) }
-    let assert .Some(tip) = w.rect_of(line.child("tip"))
-    let assert .Some(row) = w.rect_of(line)
-    let assert .Some(now) = w.rect_of(line.child("action0-0"))
-    let assert .Some(after) = w.rect_of(ui.key("root").child("footer"))
-    assert tip.w > 40.0 && tip.x > row.x && tip.x + tip.w <= now.x + 0.01
-    assert tip.y >= row.y && tip.y + tip.h <= row.y + row.h
-    assert now.x == button.x && after.y == footer.y
+    assert key(mut w, mut s, .Char { ch: 50u32 }, true) == "1/0:1"
+    assert key(mut w, mut s, .Char { ch: 52u32 }, true) == ""
+}
+test "both looks put rows and bars in the same places" {
+    let places: Vec<ui.Rect> = []
+    for look in both() {
+        let s = found(9)
+        s.kit.look = look
+        let w = fresh(mut s)
+        let _ = key(mut w, mut s, .Up)
+        for id in [page().child("header"), results_list(), results_list().child("row3"), page().child("footer")] {
+            let assert .Some(r) = w.rect_of(id)
+            places.push(r)
+        }
+    }
+    for i in 0..4 { assert places[i].x == places[i+4].x && places[i].y == places[i+4].y && places[i].w == places[i+4].w && places[i].h == places[i+4].h }
 }
 test "typing, Backspace and the caret work in a fresh window" {
     let s = found(3)
@@ -258,20 +330,20 @@ test "placeholders and their button use the same slots as results" {
     change(mut s, "\tloading\t1\n")
     let _ = key(mut w, mut s, .Up)
     assert s.loading == Option<bool>.Some(true) && s.hits.len() == 0 && !s.failed
-    assert w.rect_of(ui.key("root").child("none")) is .None
+    assert w.rect_of(page().child("none")) is .None
     let places: Vec<ui.Rect> = []
     for i in 0..PLACEHOLDERS+1 {
         let assert .Some(r) = w.rect_of(results_list().child("wait${i}"))
         places.push(r)
     }
-    let assert .Some(hint) = w.rect_of(ui.key("root").child("footer"))
+    let assert .Some(hint) = w.rect_of(page().child("footer"))
     change(mut s, rows(9, "result"))
     let _ = key(mut w, mut s, .Up)
     for i in 0..PLACEHOLDERS+1 {
         let assert .Some(r) = w.rect_of(results_list().child("row${i}"))
         assert r.x == places[i].x && r.y == places[i].y && r.w == places[i].w && r.h == places[i].h
     }
-    let assert .Some(after) = w.rect_of(ui.key("root").child("footer"))
+    let assert .Some(after) = w.rect_of(page().child("footer"))
     assert hint.y == after.y
 }
 test "the button shows only when other computers are the reason" {

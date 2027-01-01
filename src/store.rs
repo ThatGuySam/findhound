@@ -508,7 +508,7 @@ fn read_all(db: &Connection, threads: usize) -> rusqlite::Result<(i64, Index)> {
 pub fn newest() -> Option<Index> {
     let db = open().ok()?;
     let lost = lost(&db);
-    let places = super::PLACES.map(|p| format!("'{p}'")).join(",");
+    let places = super::PLACES.map(|p| format!("'{p}'")).join(",") + ",'Files'";
     let copied = away("r.snapshot");
     // Copies of one conversation merge as they do in the catalog view in store.py.
     let sql = format!(

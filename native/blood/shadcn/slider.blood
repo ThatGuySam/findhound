@@ -59,7 +59,7 @@ pub fn slider<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, 
                     }
                 }
             }
-            let lit = recall.look.glide(mut v, "lit${i}", !spec.disabled && (v.hover_within(id) || k.focused(id)), 150.0, .Standard)
+            let lit = recall.look.glide(mut v, "lit${i}", !spec.disabled && (v.hover_within(id) || k.dragged == id || k.focused(id)), 150.0, .Standard)
             let at = way * ui.kit.slider_ratio(value, range)
             pile(mut v, "way${i}", spec.vertical, ui.Box { w: .Hug, h: .Hug, pad: if spec.vertical { ui.Insets { top: way - at } } else { ui.Insets { left: at } } }) { mut v =>
                 v.decorative()
