@@ -68,3 +68,59 @@ test "scrolling up holds the place while text comes in, and the button goes back
     let assert .Some(three) = w.rect_of(content)
     assert std.f32.abs(three.y + three.h - frame.y - frame.h) < 1.0
 }
+test "a questionnaire needs an answer, takes letters and arrows, and can go back" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let s = page(mut w)
+    let plan = part("Questionnaire").child("frame").child("ask").child("plan")
+    let first = plan.child("q0").child("choices")
+    let next = plan.child("actions").child("next")
+    click(mut w, mut s, next)
+    assert s.chat.asked.invalid && s.chat.asked.at == 0
+    click(mut w, mut s, first.child("i0"))
+    assert !s.chat.asked.invalid && s.chat.asked.answers[0].picked == 1
+    send(mut w, mut s, .Key { key: .Char { ch: 99 } })
+    assert s.chat.asked.answers[0].picked == 4 && w.focused() == first.child("i2")
+    // Down from the last choice leads to the field. What is typed there replaces the choice.
+    send(mut w, mut s, .Key { key: .Down })
+    assert w.focused() == recall.shadcn.field_of(first.child("i3"))
+    send(mut w, mut s, .Commit { text: "abc" })
+    assert s.chat.asked.answers[0].picked == 0 && s.chat.asked.answers[0].other == "abc"
+    send(mut w, mut s, .Key { key: .Enter })
+    assert s.chat.asked.at == 1 && w.focused() == plan.child("q1").child("choices").child("i0")
+    click(mut w, mut s, plan.child("actions").child("skip"))
+    assert s.chat.asked.at == 2
+    click(mut w, mut s, plan.child("actions").child("back"))
+    assert s.chat.asked.at == 1
+    let second = plan.child("q1").child("choices")
+    click(mut w, mut s, second.child("i1"))
+    click(mut w, mut s, second.child("i3"))
+    assert s.chat.asked.answers[1].picked == 10
+    click(mut w, mut s, next)
+    click(mut w, mut s, plan.child("q2").child("choices").child("i0"))
+    send(mut w, mut s, .Key { key: .Enter })
+    assert s.chat.saved
+}
+test "a code block copies its text and says so for two seconds" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let s = page(mut w)
+    let now: u64 = 1000000000
+    click(mut w, mut s, part("Code block").child("left").child("code1").child("over").child("copy").child("button"))
+    assert s.chat.blocks[1].copied && s.kit.clip is .Copy(_)
+    wait(mut w, mut s, mut now, 2500)
+    assert !s.chat.blocks[1].copied
+}
+test "a step of a trace closes and opens" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3600.0)
+    let s = page(mut w)
+    let now: u64 = 1000000000
+    let turn = part("Trace").child("left").child("turn")
+    let thought = turn.child("content").child("body").child("inner").child("line").child("parts").child("thought")
+    assert w.rect_of(thought.child("content")) is .None
+    click(mut w, mut s, thought.child("line"))
+    wait(mut w, mut s, mut now, 1000)
+    let assert .Some(r) = w.rect_of(thought.child("content"))
+    assert r.h > 40.0
+    click(mut w, mut s, turn.child("line"))
+    wait(mut w, mut s, mut now, 1000)
+    assert w.rect_of(turn.child("content")) is .None
+}
