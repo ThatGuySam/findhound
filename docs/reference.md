@@ -177,6 +177,11 @@ does not record it. Only files that a chat created have tags.
 | Claude exports | Rendered Markdown with a Project line only | None | None | None |
 
 Claude data exports list projects without saying which chats belong to them.
+
+Chats that a schedule or another agent started carry the label `automatic`. They have no
+date, so a search finds them but they stay out of the newest chats, which go by the last
+thing you wrote. `-label:automatic` leaves them out of a search.
+
 T3's own tags become labels. Rows passed to `sources.py --import` may include a
 `tags` object with the same keys. Tags are a snapshot, so refresh after changing
 a status. The rules live in [tags.py](../tags.py) and [src/tags.rs](../src/tags.rs).

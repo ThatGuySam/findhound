@@ -62,6 +62,11 @@ struct SearchField: NSViewRepresentable {
             MainActor.assumeIsolated { handle(key) }
         }
 
+        @MainActor private var atEnd: Bool {
+            guard let editor = Field.current?.currentEditor() else { return false }
+            return editor.selectedRange == NSRange(location: (editor.string as NSString).length, length: 0)
+        }
+
         @MainActor private func handle(_ key: Selector) -> Bool {
             let model = parent.model
             switch key {
@@ -73,10 +78,12 @@ struct SearchField: NSViewRepresentable {
             case #selector(NSResponder.moveToEndOfDocument(_:)): model.page(1000)
             case #selector(NSResponder.insertTab(_:)) where model.canComplete: model.enter(0)
             case #selector(NSResponder.insertNewline(_:)): model.enter(0)
+            // At the end of the words there is nothing to move over.
+            case #selector(NSResponder.moveRight(_:)) where atEnd && model.preview == nil: model.showPicked()
             // Option-Return.
             case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): model.enter(1)
             case #selector(NSResponder.cancelOperation(_:)):
-                if model.query.isEmpty { NSApp.hide(nil) } else { model.query = "" }
+                if model.preview != nil { model.closePreview() } else if model.query.isEmpty { NSApp.hide(nil) } else { model.query = "" }
             default: return false
             }
             return true

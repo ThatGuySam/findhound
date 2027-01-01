@@ -4,6 +4,8 @@ use std::ops::Range;
 
 /// Clients cut to their own width. Rows with several buttons fit about 45 characters.
 const WIDTH: usize = 60;
+/// Enough to fill a line of a wide window, where the client cuts it.
+const LONG: usize = 220;
 const RESUMED: &str = "This session is being continued from a previous conversation";
 const ROOTS: [&str; 8] = [
     "/Users/",
@@ -39,9 +41,15 @@ pub(super) fn tidy(text: &str) -> String {
         }
         if out.is_empty() || out.ends_with(|c: char| c.is_whitespace() || c == '(') {
             if let Some((path, after)) = path(rest) {
-                if !path.contains("/uploads/") {
-                    out.push_str(base(path));
+                // A file dropped in front of the words, rather than one they are about.
+                let dropped = clean(&out).is_empty() && !after.trim().is_empty() && attached(path);
+                if !path.contains("/uploads/") && !dropped {
+                    out.push_str(&plain(base(path)));
                 }
+                rest = after;
+                continue;
+            }
+            if let Some(after) = picture(rest) {
                 rest = after;
                 continue;
             }
@@ -51,6 +59,33 @@ pub(super) fn tidy(text: &str) -> String {
         rest = &rest[c.len_utf8()..];
     }
     clean(&out)
+}
+
+/// Terminals put a backslash before each space of a file that is dropped on them.
+fn attached(path: &str) -> bool {
+    let end = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    path.contains("\\ ")
+        || ["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff"].contains(&end.as_str())
+}
+
+/// A file name without those backslashes.
+fn plain(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut escaped = false;
+    for c in name.chars() {
+        escaped = c == '\\' && !escaped;
+        if !escaped {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// What follows a marker such as [Image #1], which stands for a pasted picture.
+fn picture(text: &str) -> Option<&str> {
+    let (number, after) = text.strip_prefix("[Image #")?.split_once(']')?;
+    let digits = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+    digits.then_some(after)
 }
 
 /// What follows the notice. Its summary starts with the request, which says the most.
@@ -66,19 +101,25 @@ fn resumed(text: &str) -> &str {
 /// A local path at the start of the text, and what follows it.
 fn path(text: &str) -> Option<(&str, &str)> {
     let bare = text.strip_prefix('@').unwrap_or(text);
-    let quoted = bare.strip_prefix('"');
-    let bare = quoted.unwrap_or(bare);
+    let quote = bare.chars().next().filter(|c| matches!(c, '"' | '\''));
+    let bare = quote.map_or(bare, |_| &bare[1..]);
     if !ROOTS.iter().any(|r| bare.starts_with(r)) {
         return None;
     }
-    let end = if quoted.is_some() {
-        bare.find('"')
-    } else {
-        bare.find(char::is_whitespace)
-    }
-    .unwrap_or(bare.len());
+    let mut escaped = false;
+    let end = bare
+        .find(|c: char| {
+            let ends = match quote {
+                Some(quote) => c == quote,
+                None => c.is_whitespace() && !escaped,
+            };
+            escaped = c == '\\' && !escaped;
+            ends
+        })
+        .unwrap_or(bare.len());
     let after = &bare[end..];
-    Some((&bare[..end], after.strip_prefix('"').unwrap_or(after)))
+    let after = quote.and_then(|q| after.strip_prefix(q)).unwrap_or(after);
+    Some((&bare[..end], after))
 }
 
 /// Sources without a title use the start of the first prompt, cut at 180 characters.
@@ -109,9 +150,10 @@ pub(super) fn name(title: &str, text: &str) -> String {
                     }
                     _ => file,
                 }
-                .to_owned()
+                .replace('\\', "")
             }
             None if resumed => "Continued session".into(),
+            None if picture(title).is_some() => "Picture".into(),
             None => clean(title),
         };
     }
@@ -206,28 +248,68 @@ fn around(text: &str, at: usize) -> &str {
     text[lead.map_or(at, |i| from + i)..].trim_start()
 }
 
-/// One line for a result, in pieces. True marks the words that matched.
-pub(super) fn line(doc: &Value, query: &str) -> Vec<(String, bool)> {
+/// Text in pieces. True marks the words that matched.
+pub(super) type Pieces = Vec<(String, bool)>;
+
+/// What a result is called.
+fn called(doc: &Value) -> String {
     let get = |k: &str| doc[k].as_str().unwrap_or("");
-    let mut title = clean(get("title"));
+    let title = clean(get("title"));
     // A site or device is named by its address, which is also its ID.
     let named = super::PLACES.contains(&get("source"));
     if title.is_empty() || (title == get("uid") && !named) {
-        title = format!("Untitled · {}", get("source"));
+        return format!("Untitled · {}", get("source"));
     }
-    let query = tags::parse(query).0.to_lowercase();
-    let terms: Vec<_> = words(&query).take(16).collect();
-    let (named, at) = densest(&matches(&title, &terms));
-    let mut distinct = terms.clone();
+    title
+}
+
+/// Where the text has more of the query close together than the title does.
+fn told(doc: &Value, title: &str, terms: &[&str]) -> Option<Range<usize>> {
+    let named = densest(&matches(title, terms)).0;
+    let mut distinct = terms.to_vec();
     distinct.sort_unstable();
     distinct.dedup();
-    let text = get("text");
-    let (told, there) = if named < distinct.len() {
-        densest(&matches(text, &terms))
+    if named >= distinct.len() {
+        return None;
+    }
+    let (told, at) = densest(&matches(doc["text"].as_str().unwrap_or(""), terms));
+    (told > named).then_some(at)
+}
+
+/// The whole title, and the words around the match when the title does not explain it.
+/// For clients that have a line for each.
+pub(super) fn both(doc: &Value, query: &str) -> (Pieces, Pieces) {
+    let query = tags::parse(query).0.to_lowercase();
+    let terms: Vec<_> = words(&query).take(16).collect();
+    let title = called(doc);
+    // A review result is about one passage, whatever was searched for.
+    let excerpt = if let Some(passage) = doc["excerpt"].as_str() {
+        cut(&clean(passage), LONG)
+    } else if let Some(at) = told(doc, &title, &terms) {
+        let text = doc["text"].as_str().unwrap_or("");
+        let quote = around(text, at.start);
+        let lead = if quote.len() < text.len() { "…" } else { "" };
+        let part: String = quote.chars().take(4 * LONG).collect();
+        format!("{lead}{}", cut(&clean(&part), LONG))
     } else {
-        (0, 0..0)
+        String::new()
     };
-    let shown = if told > named {
+    (pieces(&cut(&title, LONG), &terms), pieces(&excerpt, &terms))
+}
+
+/// One line for a result.
+pub(super) fn line(doc: &Value, query: &str) -> Pieces {
+    let get = |k: &str| doc[k].as_str().unwrap_or("");
+    let query = tags::parse(query).0.to_lowercase();
+    let terms: Vec<_> = words(&query).take(16).collect();
+    if let Some(passage) = doc["excerpt"].as_str() {
+        let shown = format!("{} · {}", get("rule"), clean(passage));
+        return pieces(&cut(&shown, WIDTH), &terms);
+    }
+    let title = called(doc);
+    let (named, at) = densest(&matches(&title, &terms));
+    let text = get("text");
+    let shown = if let Some(there) = told(doc, &title, &terms) {
         // The text explains the match better, so keep the start of the name and quote it.
         let head = cut(&title, 20);
         let quote = around(text, there.start);
@@ -246,9 +328,12 @@ pub(super) fn line(doc: &Value, query: &str) -> Vec<(String, bool)> {
     } else {
         cut(&title, WIDTH)
     };
-    let shown = clean(&shown);
+    pieces(&clean(&shown), &terms)
+}
+
+fn pieces(shown: &str, terms: &[&str]) -> Pieces {
     let mut marked: Vec<Range<usize>> = vec![];
-    for (r, _) in matches(&shown, &terms) {
+    for (r, _) in matches(shown, terms) {
         match marked.last_mut() {
             // Neighbouring words read as one match.
             Some(last) if shown[last.end..r.start].chars().count() == 1 => last.end = r.end,
@@ -353,6 +438,52 @@ fn names_skip_paths_and_notices() {
     let long = format!("{upload} {upload} {upload} Compare these");
     let title: String = long.chars().take(180).collect();
     assert_eq!(name(&title, &format!("Later. {long}")), "Compare these");
+}
+
+#[test]
+fn names_start_with_the_first_words() {
+    let plain = |t: &str| name(t, "");
+    let dropped = r"/Users/demo/Google\ Drive\ -\ mirror/Site\ plan.pdf";
+    assert_eq!(plain(&format!("{dropped} Compare these")), "Compare these");
+    assert_eq!(
+        plain(&format!("{dropped} {dropped} Compare these")),
+        "Compare these"
+    );
+    assert_eq!(plain(dropped), "Site plan.pdf");
+    assert_eq!(
+        plain(&format!("Look at {dropped} first")),
+        "Look at Site plan.pdf first"
+    );
+    assert_eq!(plain("'/tmp/two words.png' Why?"), "Why?");
+    assert_eq!(
+        plain("[Image #1] How do I turn this on?"),
+        "How do I turn this on?"
+    );
+    assert_eq!(plain("[Image #1] [Image #2] Compare"), "Compare");
+    assert_eq!(plain("See [Image #12] here"), "See here");
+    assert_eq!(plain("[Image #1]"), "Picture");
+    assert_eq!(plain("[Image of a dog]"), "[Image of a dog]");
+    // The title limit can cut a path. The words after it are in the text.
+    let long = format!("{dropped} {dropped} {dropped} {dropped} What changed?");
+    let title: String = long.chars().take(180).collect();
+    assert_eq!(name(&title, &format!("Later. {long}")), "What changed?");
+}
+
+#[test]
+fn a_title_stays_whole_beside_its_excerpt() {
+    let join = |p: Pieces| -> String {
+        p.into_iter()
+            .map(|(s, on)| if on { format!("[{s}]") } else { s })
+            .collect()
+    };
+    let doc = serde_json::json!({"source":"Codex","uid":"x","title":"Plan the whole spring conference",
+        "text":"Some earlier words. Then ask Anna whether the venue is free"});
+    let (title, excerpt) = both(&doc, "anna");
+    assert_eq!(join(title), "Plan the whole spring conference");
+    assert_eq!(join(excerpt), "…Then ask [Anna] whether the venue is free");
+    let (title, excerpt) = both(&doc, "spring");
+    assert_eq!(join(title), "Plan the whole [spring] conference");
+    assert!(excerpt.is_empty());
 }
 
 #[test]

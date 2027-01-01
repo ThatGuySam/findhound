@@ -83,13 +83,13 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     }
     v.col("settings", ui.Box { w: .Fixed(460.0), gap: 30.0 }) { mut v =>
         let g = t.group()
-        recall.swift.group(mut v, t, "opening", "Opening", "") { mut v =>
-            recall.swift.setting(mut v, t, "links", "Open links in", true, ui.ImageId.none()) { mut v => recall.swift.picker(mut v, k, g, "pick", "Open links in", chosen(s, 1), recall.swift.PickerSpec { plain: true }, s.open == .Some(1), .Open(1, v.scope_id().child("pick"))) }
-            recall.swift.setting(mut v, t, "sessions", "Open sessions in", false, ui.ImageId.none()) { mut v => recall.swift.picker(mut v, k, g, "pick", "Open sessions in", chosen(s, 2), recall.swift.PickerSpec { plain: true }, s.open == .Some(2), .Open(2, v.scope_id().child("pick"))) }
+        recall.swift.group(mut v, t, "opening", "Opening", "", false) { mut v =>
+            recall.swift.setting(mut v, t, "links", "Open links in", true, false, ui.ImageId.none()) { mut v => recall.swift.picker(mut v, k, g, "pick", "Open links in", chosen(s, 1), recall.swift.PickerSpec { plain: true }, s.open == .Some(1), .Open(1, v.scope_id().child("pick"))) }
+            recall.swift.setting(mut v, t, "sessions", "Open sessions in", false, false, ui.ImageId.none()) { mut v => recall.swift.picker(mut v, k, g, "pick", "Open sessions in", chosen(s, 2), recall.swift.PickerSpec { plain: true }, s.open == .Some(2), .Open(2, v.scope_id().child("pick"))) }
         }
-        recall.swift.group(mut v, t, "history", "Search history", "Findhound keeps your last searches on this Mac. Turn this off to forget them. Nothing leaves this Mac.") { mut v =>
-            recall.swift.setting(mut v, t, "remember", "Remember searches", true, ui.ImageId.none()) { mut v => recall.swift.switch(mut v, k, g, "on", "Remember searches", s.switches[3], .Small, false, .Switch(3)) }
-            recall.swift.setting(mut v, t, "saved", "12 saved searches", false, ui.ImageId.none()) { mut v => recall.swift.button(mut v, k, g, "clear", "Clear", recall.swift.ButtonSpec {}, .Press) }
+        recall.swift.group(mut v, t, "history", "Search history", "Findhound keeps your last searches on this Mac. Turn this off to forget them. Nothing leaves this Mac.", false) { mut v =>
+            recall.swift.setting(mut v, t, "remember", "Remember searches", true, false, ui.ImageId.none()) { mut v => recall.swift.switch(mut v, k, g, "on", "Remember searches", s.switches[3], .Small, false, .Switch(3)) }
+            recall.swift.setting(mut v, t, "saved", "12 saved searches", false, false, ui.ImageId.none()) { mut v => recall.swift.button(mut v, k, g, "clear", "Clear", recall.swift.ButtonSpec {}, .Press) }
         }
     }
 }

@@ -403,9 +403,9 @@ pub fn spinner<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str,
 /// For the controls in a box of settings.
 pub fn Theme.group(t: Theme) -> Theme { t.on(t.pick(0xf2f2f2, 0x2b2b2b)) }
 /// A box of settings with a title above it and a note below. Either can be empty. Fill it with
-/// `setting`, and give the controls in there the theme `t.group()`.
+/// `setting`, and give the controls in there the theme `t.group()`. With `bad` the note says what failed.
 @inline
-pub fn group<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, note: str, body: |mut ui.View<Msg>| -> ()) {
+pub fn group<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, note: str, bad: bool, body: |mut ui.View<Msg>| -> ()) {
     let look = v.style(ui.Style { bg: .Some(t.group().window), border_w: 0.5, border: .Some(t.pick(0xe0e0e0, 0x454545)), radius: 6.0, corners: .Squircle })
     v.col(key, ui.Box { h: .Hug }) { mut v =>
         if !title.is_empty() {
@@ -416,16 +416,17 @@ pub fn group<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, title: str, note: str
         }
         v.col("box", ui.Box { h: .Hug, style: look }) { mut v => body(mut v) }
         if !note.is_empty() {
-            v.col("foot", ui.Box { h: .Hug, pad: ui.Insets { top: 11.0 } }) { mut v => recall.look.words(mut v, "note", note, body_font(), t.secondary) }
+            v.col("foot", ui.Box { h: .Hug, pad: ui.Insets { top: 11.0 } }) { mut v => recall.look.words(mut v, "note", note, body_font(), if bad { t.red } else { t.secondary }) }
         }
     }
 }
 /// A line in such a box: what it is called, and its control at the right. There is a separator
-/// above all but the first. `image` is an app's icon without room at its sides, or none.
+/// above all but the first. `lit` marks the line that the arrow keys are on. `image` is an app's icon without room at its sides, or none.
 @inline
-pub fn setting<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, label: str, first: bool, image: ui.ImageId, body: |mut ui.View<Msg>| -> ()) {
+pub fn setting<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, label: str, first: bool, lit: bool, image: ui.ImageId, body: |mut ui.View<Msg>| -> ()) {
     let line = v.style(ui.Style { bg: .Some(t.pick(0xe7e7e7, 0x353535)) })
-    v.col(key, ui.Box { h: .Hug, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+    let back = v.style(ui.Style { bg: if lit { .Some(t.group().picked) } else { .None }, radius: 6.0, corners: .Squircle })
+    v.col(key, ui.Box { h: .Hug, pad: ui.Insets.xy(10.0, 0.0), style: back }) { mut v =>
         if !first { v.rect("line", ui.Box { h: .Fixed(1.0), style: line }); v.decorative() }
         v.row("row", ui.Box { h: .Fixed(if image.is_none() { 36.0 } else { 40.0 }), gap: 8.0, align: .Center }) { mut v =>
             if !image.is_none() { v.image("image", ui.Size { w: 20.0, h: 20.0 }, image); v.decorative() }

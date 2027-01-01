@@ -9,6 +9,8 @@ pub struct MenuItem {
     label: str = ""
     id: u64 = 0
     icon: Option<recall.lucide.Icon> = .None
+    /// Takes the place of the icon, such as an app's own.
+    image: ui.ImageId = ui.ImageId.none()
     shortcut: str = ""
     /// Start where the text of checkbox items starts.
     inset: bool = false
@@ -208,6 +210,7 @@ pub struct MenuSpec {
     side: recall.look.Side = .Below
     align: ui.Align = .Start
     gap: f32 = 4.0
+    shift: f32 = 0.0
     /// Without a width it fits its items, but is never under `least`.
     width: f32 = 0.0
     least: f32 = 128.0
@@ -221,12 +224,21 @@ pub fn opener<Msg>(mut v: ui.View<Msg>, open: bool, move msg: Msg) {
     v.describe(if open { ui.EXPANDED } else { 0u8 }, "")
     if !open { v.on_key(.Down, ui.Mods {}, move msg) }
 }
+/// The icon or image before a label. An image is 20 by 20, and `dim` is how much of it shows.
+fn lead<Msg>(mut v: ui.View<Msg>, icon: Option<recall.lucide.Icon>, image: ui.ImageId, ink: ui.Color, dim: f32, overlay: bool) {
+    if !image.is_none() {
+        v.image_styled("icon", ui.Size { w: 20.0, h: 20.0 }, image, v.style(ui.Style { overlay, blocks_input: false, opacity: dim }))
+        v.decorative()
+    } else if icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, ink, 0.0, overlay) }
+}
+/// How much room it takes, with the gap after it.
+fn lead_width(icon: Option<recall.lucide.Icon>, image: ui.ImageId) -> f32 { if !image.is_none() { 28.0 } else if icon is .Some(_) { 24.0 } else { 0.0 } }
 /// The size of the panel with these items.
 pub fn menu_size<Msg>(mut v: ui.View<Msg>, items: [MenuItem], least: f32) -> ui.Size {
     let (w, h): (f32, f32) = (least, 10.0)
     for i in items {
         let need: f32 = (if i.inset || i.kind == .Check || i.kind == .Radio { 32.0 } else { 8.0 }) + recall.look.width(mut v, i.label, font(14.0, if i.kind == .Label { ui.FACE_MEDIUM } else { ui.FACE_REGULAR })) + 19.0
-        if i.icon is .Some(_) { need += 24.0 }
+        need += lead_width(i.icon, i.image)
         if !i.shortcut.is_empty() { need += 16.0 + recall.look.width(mut v, i.shortcut, shortcut_font()) }
         if i.kind == .Sub { need += 24.0 }
         w = std.f32.max(w, std.f32.ceil(need))
@@ -243,7 +255,7 @@ fn menu_panel(mut v: ui.View<MenuMsg>, k: recall.look.Kit, t: Theme, key: str, m
     let width = if spec.width > 0.0 { spec.width } else { need.w }
     let height = std.f32.min(need.h, v.height() - 16.0)
     let open = m.open && level <= m.depth && (level == 0 || from != ui.NO_KEY)
-    let place = recall.look.Place { side: spec.side, align: spec.align, gap: spec.gap, width, height, shift: if level > 0 { -5.0 } else { 0.0 } }
+    let place = recall.look.Place { side: spec.side, align: spec.align, gap: spec.gap, width, height, shift: spec.shift }
     let list = v.scope_id().child(key).child("place").child("panel").child("items")
     recall.look.float(mut v, k, key, from, open, place, if level == 0 { Option.Some(MenuMsg.Close) } else { .None }) { mut v =>
         menu_list(mut v, t, m, items, level, ui.Size { w: width, h: height }, if need.h > height { from } else { ui.NO_KEY }, true)
@@ -252,7 +264,7 @@ fn menu_panel(mut v: ui.View<MenuMsg>, k: recall.look.Kit, t: Theme, key: str, m
     for i in 0..items.len() {
         if items[i].kind != .Sub { continue }
         let on = level < m.path.len() && m.path[level] == i
-        menu_panel(mut v, k, t, "${key}.${i}", m, items[i].items, level + 1, if on { list.index(i) } else { ui.NO_KEY }, MenuSpec { side: .Right, gap: 0.0 })
+        menu_panel(mut v, k, t, "${key}.${i}", m, items[i].items, level + 1, if on { list.index(i) } else { ui.NO_KEY }, MenuSpec { side: .Right, gap: 0.0, shift: -5.0 })
     }
 }
 fn menu_keys(mut v: ui.View<MenuMsg>, m: Menu, items: [MenuItem], level: u64, list: ui.Id, of: ui.Id) {
@@ -269,6 +281,11 @@ fn menu_keys(mut v: ui.View<MenuMsg>, m: Menu, items: [MenuItem], level: u64, li
             v.key(.Enter, none, .Pick { level, item, list })
             if m.typed.is_empty() { v.key(.Space, none, .Pick { level, item, list }) }
         }
+    }
+    for item in 0..items.len() {
+        // ⌘1 to ⌘9 also work while the menu is open. The sign for Command takes three bytes.
+        let data = std.bytes.of_str(items[item].shortcut)
+        if data.len() == 4 && items[item].shortcut.starts_with("⌘") && data[3] >= 49u8 && data[3] <= 57u8 { v.key(.Char { ch: data[3].to_u32() }, ui.Mods { cmd: true }, .Pick { level, item, list }) }
     }
     if !m.typed.is_empty() { v.key(.Space, none, .Type { ch: 32u32, of }) }
     for ch in 97u32..123u32 { v.key(.Char { ch }, none, .Type { ch, of }) }
@@ -334,11 +351,113 @@ fn menu_row(mut v: ui.View<MenuMsg>, t: Theme, i: MenuItem, ix: u64, lit: bool, 
         }
         v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: if i.inset || marked { 32.0 } else { 8.0 }, right: 8.0 } }) { mut v =>
             v.decorative()
-            if i.icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, if i.destructive || marked { ink } else { quiet }, 0.0, overlay) }
+            lead(mut v, i.icon, i.image, if i.destructive || marked { ink } else { quiet }, dim, overlay)
             recall.look.words(mut v, "label", i.label, font(14.0, if i.kind == .Label { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }), ink)
             if !i.shortcut.is_empty() || i.kind == .Sub { v.space() }
             if !i.shortcut.is_empty() { recall.look.words(mut v, "shortcut", i.shortcut, shortcut_font(), quiet) }
             if i.kind == .Sub { recall.look.lucide(mut v, "more", .ChevronRight, 16.0, quiet, 0.0, overlay) }
+        }
+    }
+}
+
+// Menubar
+
+pub struct BarMenu { label: str, items: Vec<MenuItem> }
+/// The menu that is open, or was last.
+pub struct Menubar { menu: Menu = Menu {}, which: u64 = 0, bar: ui.Id = ui.NO_KEY }
+@derive(Eq, Show)
+pub enum BarMsg {
+    /// A click on a name.
+    Toggle { which: u64, bar: ui.Id }
+    /// The pointer on another name while a menu is open.
+    Over(u64)
+    /// Left and right go to the next name, and open its menu if one is open.
+    Side { right: bool, which: u64, bar: ui.Id }
+    Menu(MenuMsg)
+}
+/// Call from `on`. Gives back the id of the chosen item.
+pub fn Menubar.on(mut b: Menubar, mut k: recall.look.Kit, menus: [BarMenu], msg: BarMsg, mut cmds: ui.Cmds<BarMsg>) -> Option<u64> {
+    match msg {
+        .Toggle { which, bar } => {
+            b.which = which
+            b.bar = bar
+            // The names keep getting the pointer while a menu covers the window, so their places matter.
+            for i in 0..menus.len() { k.watch(bar.index(i)) }
+            return cmds.scope(|move m: MenuMsg| -> BarMsg { .Menu(move m) }) { mut c => b.menu.on(mut k, menus[which].items, .Toggle(bar.index(which)), mut c) }
+        }
+        .Over(which) => b.turn_to(which)
+        .Side { right, which, bar } => {
+            let n = menus.len()
+            let to = if right { (which + 1) % n } else { (which + n - 1) % n }
+            if b.menu.open {
+                b.turn_to(to)
+                b.menu.at = menu_next(menus[to].items, .None, true, false)
+            } else { cmds.focus(bar.index(to)) }
+        }
+        .Menu(m) => return cmds.scope(|move m: MenuMsg| -> BarMsg { .Menu(move m) }) { mut c => b.menu.on(mut k, menus[b.which].items, m, mut c) }
+    }
+    .None
+}
+fn Menubar.turn_to(mut b: Menubar, which: u64) {
+    b.which = which
+    b.menu.back = b.bar.index(which)
+    b.menu.show(b.bar.index(which))
+}
+/// The bar with the names of the menus. `menubar_menus` draws what opens.
+pub fn menubar<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, b: Menubar, menus: [BarMenu], send: |move BarMsg| -> Msg) {
+    v.scope(key, |move m: BarMsg| -> Msg { send(move m) }) { mut v =>
+        let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: MD }))
+        v.row("bar", ui.Box { w: .Hug, h: .Fixed(36.0), gap: 4.0, align: .Center, pad: ui.Insets.xy(5.0, 4.0), style: look }) { mut v =>
+            let bar = v.scope_id()
+            for i in 0..menus.len() {
+                let open = b.menu.open && b.which == i && b.bar == bar
+                let lit = open || k.focused(bar.index(i))
+                let look = v.style(ui.Style { bg: .Some(if lit { t.accent } else { ui.Color.clear() }), radius: SM })
+                v.row_ix(i, ui.Box { w: .Hug, h: .Fixed(28.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: look }) { mut v =>
+                    v.on_click(.Toggle { which: i, bar })
+                    v.describe(if open { ui.EXPANDED } else { 0u8 }, "")
+                    v.describe_label(menus[i].label)
+                    if !b.menu.open {
+                        v.on_key(.Down, ui.Mods {}, .Toggle { which: i, bar })
+                        v.on_key(.Left, ui.Mods {}, .Side { right: false, which: i, bar })
+                        v.on_key(.Right, ui.Mods {}, .Side { right: true, which: i, bar })
+                    }
+                    recall.look.words(mut v, "label", menus[i].label, font(14.0, ui.FACE_MEDIUM), if lit { t.accent_foreground } else { t.foreground })
+                    v.decorative()
+                }
+            }
+        }
+    }
+}
+/// The menus of a menubar. Draw them at the end of the window's root. As in shadcn/ui, they fade in
+/// but are gone at once.
+pub fn menubar_menus<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, b: Menubar, menus: [BarMenu], send: |move BarMsg| -> Msg) {
+    v.scope(key, |move m: BarMsg| -> Msg { send(move m) }) { mut v =>
+        v.scope("menus", |move m: MenuMsg| -> BarMsg { .Menu(move m) }) { mut v =>
+            for i in 0..menus.len() {
+                if b.menu.open && b.which == i {
+                    menu_panel(mut v, k, t.on(t.card), "menu${i}", b.menu, menus[i].items, 0, b.menu.from, MenuSpec { gap: 8.0, least: 192.0, shift: -4.0 })
+                } else { let _ = recall.look.glide(mut v, "menu${i}.open", false, 150.0, .Ease) }
+            }
+        }
+        if b.menu.open {
+            let above = v.style(ui.Style { overlay: true, blocks_input: false })
+            for i in 0..menus.len() {
+                let .Some(at) = k.anchor(b.bar.index(i)) else { continue }
+                let here = b.which == i
+                v.col("spot${i}", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: at.x, top: at.y }, style: above }) { mut v =>
+                    if here {
+                        // A submenu takes these first. Keys have to be in front of the menu to work.
+                        let sub = if b.menu.at is .Some(i) { menu_part(menus[b.which].items, b.menu.path, b.menu.depth)[i].kind == .Sub } else { false }
+                        if b.menu.depth == 0 { v.key(.Left, ui.Mods {}, .Side { right: false, which: i, bar: b.bar }) }
+                        if !sub { v.key(.Right, ui.Mods {}, .Side { right: true, which: i, bar: b.bar }) }
+                    }
+                    v.rect("spot", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: v.style(ui.Style { overlay: true, bg: .Some(ui.Color.clear()) }) })
+                    v.on_click(.Toggle { which: i, bar: b.bar })
+                    v.decorative()
+                    v.on_input_masked(ui.InputMask.of(.Move)) { move _e => if here { .Pass } else { .Send(.Over(i)) } }
+                }
+            }
         }
     }
 }

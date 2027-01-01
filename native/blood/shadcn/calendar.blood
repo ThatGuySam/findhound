@@ -1,0 +1,372 @@
+/// Dates, calendars and date pickers.
+namespace recall.shadcn
+
+// Dates
+
+/// A day in the Gregorian calendar. Months and days count from 1.
+@derive(Copy, Eq, Show)
+pub struct Date { year: i64, month: i64, day: i64 }
+const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const WEEKDAYS: [str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+pub fn days_in(year: i64, month: i64) -> i64 {
+    if month == 2 { return if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { 29 } else { 28 } }
+    if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 }
+}
+/// Days since 1 January 1970. Years start in March here, so the leap day comes last.
+/// From Howard Hinnant's chrono-compatible date algorithms.
+pub fn Date.number(d: Date) -> i64 {
+    let y = if d.month <= 2 { d.year - 1 } else { d.year }
+    let era = (if y >= 0 { y } else { y - 399 }) / 400
+    let of_era = y - era * 400
+    let of_year = (153 * (if d.month > 2 { d.month - 3 } else { d.month + 9 }) + 2) / 5 + d.day - 1
+    era * 146097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719468
+}
+pub fn Date.from_number(n: i64) -> Date {
+    let z = n + 719468
+    let era = (if z >= 0 { z } else { z - 146096 }) / 146097
+    let of_era = z - era * 146097
+    let year = (of_era - of_era / 1460 + of_era / 36524 - of_era / 146096) / 365
+    let of_year = of_era - (365 * year + year / 4 - year / 100)
+    let m = (5 * of_year + 2) / 153
+    let month = if m < 10 { m + 3 } else { m - 9 }
+    Date { year: year + era * 400 + (if month <= 2 { 1 } else { 0 }), month, day: of_year - (153 * m + 2) / 5 + 1 }
+}
+pub fn Date.plus(d: Date, days: i64) -> Date { Date.from_number(d.number() + days) }
+/// The same day some months later, or the last one of a shorter month.
+pub fn Date.plus_months(d: Date, months: i64) -> Date {
+    let n = d.year * 12 + d.month - 1 + months
+    let (year, month) = (n / 12, n % 12 + 1)
+    let last = days_in(year, month)
+    Date { year, month, day: if d.day < last { d.day } else { last } }
+}
+/// Sunday is 0.
+pub fn Date.weekday(d: Date) -> i64 { ((d.number() + 4) % 7 + 7) % 7 }
+pub fn Date.before(d: Date, other: Date) -> bool { d.number() < other.number() }
+fn Date.first(d: Date) -> Date { Date { day: 1, ..d } }
+fn Date.same_month(d: Date, other: Date) -> bool { d.year == other.year && d.month == other.month }
+/// The week of the year, where week 1 has 1 January in it and weeks start on Sunday.
+pub fn Date.week(d: Date) -> i64 {
+    let sunday = d.plus(0 - d.weekday())
+    let year = sunday.plus(6).year
+    let first = Date { year, month: 1, day: 1 }
+    (sunday.number() - first.plus(0 - first.weekday()).number()) / 7 + 1
+}
+fn month_name(month: i64) -> str { MONTHS[(month - 1).to_u64()].clone() }
+fn short(name: str, letters: u64) -> str { name[0..letters] }
+fn ending(day: i64) -> str {
+    if day >= 11 && day <= 13 { return "th" }
+    match day % 10 { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" }
+}
+/// Such as June 12th, 2026.
+pub fn Date.long(d: Date) -> str { "${month_name(d.month)} ${d.day}${ending(d.day)}, ${d.year}" }
+/// Such as Jun 12, 2026.
+pub fn Date.brief(d: Date) -> str { "${short(month_name(d.month), 3)} ${if d.day < 10 { "0" } else { "" }}${d.day}, ${d.year}" }
+
+// Calendar
+
+@derive(Copy, Eq, Show)
+pub enum CalendarMode { Single, Multiple, Range }
+@derive(Copy)
+pub struct CalendarSpec {
+    mode: CalendarMode = .Single
+    today: Date
+    /// How many months lie side by side.
+    months: i64 = 1
+    /// Week numbers in front.
+    weeks: bool = false
+    /// Days of the months before and after.
+    outside: bool = true
+    /// The month and the year are buttons that open a list.
+    dropdown: bool = false
+    /// Days before this one and weekends can't be chosen.
+    from: Option<Date> = .None
+    weekdays_only: bool = false
+    /// Inside a panel.
+    overlay: bool = false
+}
+fn CalendarSpec.off(c: CalendarSpec, d: Date) -> bool {
+    if c.from is .Some(from) { if d.before(from) { return true } }
+    c.weekdays_only && (d.weekday() == 0 || d.weekday() == 6)
+}
+@derive(Eq, Show)
+pub enum CalendarMsg {
+    /// So many months on.
+    Turn(i64)
+    Pick(Date)
+    /// The arrow keys went to this day of the calendar with this id.
+    Move(Date, ui.Id)
+    /// The list of months, or of years.
+    List(bool, MenuMsg)
+}
+pub struct CalendarState {
+    /// The first month on show.
+    shown: Date
+    /// The day the keys go from.
+    cursor: Date
+    /// The chosen days. A range has its first and last day.
+    picked: Vec<Date> = []
+    list: Menu = Menu {}
+    years: bool = false
+}
+pub fn CalendarState.new(at: Date, move picked: Vec<Date>) -> CalendarState { CalendarState { shown: at.first(), cursor: at, picked: move picked } }
+fn CalendarState.shows(s: CalendarState, c: CalendarSpec, d: Date) -> bool {
+    !d.before(s.shown) && d.before(s.shown.plus_months(c.months))
+}
+pub fn CalendarState.on(mut s: CalendarState, c: CalendarSpec, mut k: recall.look.Kit, move msg: CalendarMsg, mut cmds: ui.Cmds<CalendarMsg>) {
+    match move msg {
+        .Turn(n) => s.turn(n)
+        .Pick(d) => {
+            if c.off(d) { return }
+            if s.shows(c, d) { s.cursor = d }
+            s.picked = match c.mode {
+                .Single => if s.picked == [d] { [] } else { [d] }
+                .Multiple => toggled(s.picked, d)
+                .Range => ranged(s.picked, d)
+            }
+        }
+        .Move(d, base) => {
+            s.cursor = d
+            if d.before(s.shown) { s.shown = d.first() }
+            if !s.shows(c, d) { s.shown = d.first().plus_months(1 - c.months) }
+            cmds.focus(day_id(base, s.shown, d))
+        }
+        .List(years, m) => {
+            if m is .Toggle(_) { s.years = years }
+            let chosen = cmds.scope(|move m: MenuMsg| -> CalendarMsg { .List(years, move m) }) { mut c => s.list.on(mut k, s.choices(), m, mut c) }
+            if chosen is .Some(i) { s.turn(s.offer(i)) }
+        }
+    }
+}
+fn CalendarState.turn(mut s: CalendarState, months: i64) { s.shown = s.shown.plus_months(months); s.cursor = s.cursor.plus_months(months) }
+/// How many months away line `i` of the open list is: the months of this year, or the years around it.
+fn CalendarState.offer(s: CalendarState, i: u64) -> i64 { if s.years { (i.to_i64() - 6) * 12 } else { i.to_i64() + 1 - s.shown.month } }
+fn CalendarState.choices(s: CalendarState) -> Vec<MenuItem> {
+    let out: Vec<MenuItem> = []
+    for i in 0..12u64 {
+        let to = s.shown.plus_months(s.offer(i))
+        out.push(MenuItem { kind: .Check, label: if s.years { "${to.year}" } else { month_name(to.month) }, id: i, on: to == s.shown })
+    }
+    out
+}
+fn toggled(list: Vec<Date>, d: Date) -> Vec<Date> {
+    let out: Vec<Date> = []
+    for x in list { if x != d { out.push(x) } }
+    if out.len() == list.len() { out.push(d) }
+    move out
+}
+/// The range after a click: the first one starts it, and later ones move the nearer end as
+/// react-day-picker does. A click on a range of one day clears it.
+fn ranged(list: Vec<Date>, d: Date) -> Vec<Date> {
+    if list.len() < 2 { return [d, d] }
+    let (from, to) = (list[0], list[1])
+    if from == to && d == from { [] } else if d == from || d == to { [d, d] } else if d.before(from) { [d, to] } else { [from, d] }
+}
+/// Where a day is: the month it belongs to, and its week in it.
+fn day_id(base: ui.Id, shown: Date, d: Date) -> ui.Id {
+    let month = d.year * 12 + d.month - shown.year * 12 - shown.month
+    let week = (d.first().weekday() + d.day - 1) / 7
+    base.child("months").child("month${month}").child("week${week}").child("d${d.number()}")
+}
+/// A ghost button that can lie in a panel, for what a calendar needs.
+fn calendar_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, label: str, icon: recall.lucide.Icon, over: bool, move msg: CalendarMsg) {
+    let id = v.scope_id().child(key)
+    let hot = hover(mut v, id, key)
+    let (rest, lit, ink, _) = paints(t, .Ghost)
+    let look = v.style(ui.Style { bg: .Some(recall.look.mix(rest, lit, hot)), radius: MD, border_w: if k.focused(id) { 1.0 } else { 0.0 }, border: .Some(t.ring), overlay: over, blocks_input: false })
+    v.stack(key, ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: look }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(label)
+        ring(mut v, k, t, id, MD, false, over)
+        v.col("face", ui.Box { pad: ui.Insets.all(8.0) }) { mut v => recall.look.lucide(mut v, "icon", icon, 16.0, ink, 0.0, over) }
+    }
+}
+/// Left and right or up and down move by days and weeks, Home and End in the week, Page Up and
+/// Page Down by months, and with Shift by years.
+fn moves(d: Date) -> [(ui.KeyIn, bool, Date); 10] {
+    [
+        (.Left, false, d.plus(0 - 1)), (.Right, false, d.plus(1)), (.Up, false, d.plus(0 - 7)), (.Down, false, d.plus(7))
+        (.Home, false, d.plus(0 - d.weekday())), (.End, false, d.plus(6 - d.weekday()))
+        (.PageUp, false, d.plus_months(0 - 1)), (.PageDown, false, d.plus_months(1))
+        (.PageUp, true, d.plus_months(0 - 12)), (.PageDown, true, d.plus_months(12))
+    ]
+}
+pub fn calendar(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, c: CalendarSpec, s: CalendarState) {
+    let base = v.scope_id().child(key)
+    v.col(key, ui.Box { w: .Hug, pad: ui.Insets.all(12.0) }) { mut v =>
+        // In a panel the arrow keys work before anything in it has focus.
+        if c.overlay { for (press, shift, to) in moves(s.cursor) { v.key(press, ui.Mods { shift }, .Move(to, base)) } }
+        v.row("months", ui.Box { w: .Hug, gap: 16.0 }) { mut v =>
+            for i in 0..c.months {
+                v.col("month${i}", ui.Box { w: .Hug }) { mut v => month(mut v, k, t, base, c, s, i) }
+            }
+        }
+    }
+}
+fn month(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id, c: CalendarSpec, s: CalendarState, i: i64) {
+    let at = s.shown.plus_months(i)
+    let wide: f32 = if c.weeks { 256.0 } else { 224.0 }
+    v.row("caption", ui.Box { w: .Fixed(wide), h: .Fixed(32.0), align: .Center, justify: .SpaceBetween }) { mut v =>
+        if i == 0 { calendar_button(mut v, k, t, "previous", "Go to the previous month", .ChevronLeft, c.overlay, .Turn(0 - 1)) } else { v.spacer("previous", .Fixed(32.0), .Fixed(1.0)) }
+        if c.dropdown {
+            v.row("lists", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
+                caption_button(mut v, k, t, "month", short(month_name(at.month), 3), c.overlay, false)
+                caption_button(mut v, k, t, "year", "${at.year}", c.overlay, true)
+            }
+        } else {
+            para(mut v, "title", "${month_name(at.month)} ${at.year}", 14.0, ui.FACE_MEDIUM, 20.0, t.foreground, .Hug, .Left, c.overlay)
+            v.describe_live_polite()
+        }
+        if i == c.months - 1 { calendar_button(mut v, k, t, "next", "Go to the next month", .ChevronRight, c.overlay, .Turn(1)) } else { v.spacer("next", .Fixed(32.0), .Fixed(1.0)) }
+    }
+    v.row("weekdays", ui.Box { w: .Hug, pad: ui.Insets { top: 16.0 } }) { mut v =>
+        if c.weeks { v.spacer("corner", .Fixed(32.0), .Fixed(1.0)) }
+        for d in 0..7 { para(mut v, "w${d}", short(WEEKDAYS[d], 2), 12.8, ui.FACE_REGULAR, 19.2, t.muted_foreground, .Fixed(32.0), .Center, c.overlay); v.describe_label(WEEKDAYS[d]) }
+    }
+    let start = at.plus(0 - at.weekday())
+    let weeks = (at.weekday() + days_in(at.year, at.month) + 6) / 7
+    for w in 0..weeks {
+        v.row("week${w}", ui.Box { w: .Hug, pad: ui.Insets { top: 8.0 } }) { mut v =>
+            if c.weeks {
+                let n = start.plus(w * 7).week()
+                v.col("number", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), justify: .Center }) { mut v =>
+                    para(mut v, "text", if n < 10 { "0${n}" } else { "${n}" }, 12.8, ui.FACE_REGULAR, 19.2, t.muted_foreground, .Fill, .Center, c.overlay)
+                }
+            }
+            for d in 0..7 {
+                let date = start.plus(w * 7 + d.to_i64())
+                if date.same_month(at) || c.outside { day(mut v, k, t, base, c, s, date, date.same_month(at)) } else { v.spacer("d${date.number()}", .Fixed(32.0), .Fixed(32.0)) }
+            }
+        }
+    }
+}
+fn day(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, base: ui.Id, c: CalendarSpec, s: CalendarState, d: Date, inside: bool) {
+    let key = "d${d.number()}"
+    let id = v.scope_id().child(key)
+    let off = c.off(d)
+    let ranging = c.mode == .Range && s.picked.len() == 2
+    let first = ranging && d == s.picked[0]
+    let last = ranging && d == s.picked[1]
+    let middle = ranging && s.picked[0].before(d) && d.before(s.picked[1])
+    let chosen = first || last || !ranging && s.picked.contains(d)
+    let hot = hover(mut v, id, key, false, off)
+    let back = if chosen { t.primary } else if middle { t.accent } else {
+        let (_, lit, _, _) = paints(t, .Ghost)
+        recall.look.mix(if d == c.today { t.accent } else { t.background }, lit, hot)
+    }
+    let ink = if chosen { t.primary_foreground } else if middle { t.accent_foreground } else if off || !inside { t.muted_foreground } else { t.foreground }
+    let focused = k.focused(id)
+    // The middle of a range is only round where a week starts or ends.
+    let (l, r): (f32, f32) = if !middle { (MD, MD) } else { (if d.weekday() == 0 { MD } else { 0.0 }, if d.weekday() == 6 { MD } else { 0.0 }) }
+    let look = v.style(ui.Style {
+        bg: if chosen || middle || hot > 0.0 || d == c.today { .Some(back) } else { .None }, radii: .Some(ui.CornerRadii.new(l, r, r, l))
+        border_w: if focused { 1.0 } else { 0.0 }, border: .Some(t.ring), overlay: c.overlay, blocks_input: false
+    })
+    v.stack(key, ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: look }) { mut v =>
+        // The arrow keys stop at blocked days too, as they would be stuck before them.
+        if !off || d == s.cursor && inside { v.on_click(.Pick(d)) }
+        if focused { for (press, shift, to) in moves(d) { v.on_key(press, ui.Mods { shift }, .Move(to, base)) } }
+        v.describe(if off { ui.DISABLED } else if chosen || middle { ui.SELECTED } else { 0u8 }, "")
+        v.describe_label("${if d == c.today { "Today, " } else { "" }}${WEEKDAYS[d.weekday().to_u64()]}, ${d.long()}")
+        // The accent runs on under the round corners of a range's ends.
+        if first && !last || last && !first {
+            v.row("under", ui.Box { h: .Fill, pad: ui.Insets { left: if first { 16.0 } else { 0.0 }, right: if last { 16.0 } else { 0.0 } } }) { mut v =>
+                v.rect("half", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(t.accent), overlay: c.overlay, blocks_input: false }) })
+            }
+            v.rect("end", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(t.primary), radius: MD, overlay: c.overlay, blocks_input: false }) })
+        }
+        ring(mut v, k, t, id, MD, false, c.overlay)
+        v.col("face", ui.Box { h: .Fill, justify: .Center }) { mut v =>
+            para(mut v, "text", "${d.day}", 14.0, ui.FACE_REGULAR, 20.0, if off { t.fade(ink, 0.5) } else { ink }, .Fill, .Center, c.overlay)
+        }
+    }
+}
+/// The month or the year, which opens a list.
+fn caption_button(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, text: str, over: bool, years: bool) {
+    let id = v.scope_id().child(key)
+    let look = v.style(shadow(.Xs, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD, overlay: over, blocks_input: false }))
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed(32.0), style: look }) { mut v =>
+        v.on_click(.List(years, .Toggle(id)))
+        v.describe_label("Choose the ${if years { "year" } else { "month" }}, now ${text}")
+        ring(mut v, k, t, id, MD, false, over)
+        v.row("face", ui.Box { w: .Hug, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets { left: 8.0, right: 4.0 } }) { mut v =>
+            para(mut v, "text", text, 14.0, ui.FACE_MEDIUM, 20.0, t.foreground, .Hug, .Left, over)
+            recall.look.lucide(mut v, "down", .ChevronDown, 14.0, t.muted_foreground, 0.0, over)
+        }
+    }
+}
+/// The open list of months or years. Draw it where the page draws its panels.
+pub fn calendar_lists(mut v: ui.View<CalendarMsg>, k: recall.look.Kit, t: Theme, key: str, s: CalendarState) {
+    let years = s.years
+    menu(mut v, k, t, key, s.list, s.choices(), MenuSpec {}) { move m => .List(years, move m) }
+}
+
+// Date picker
+
+@derive(Eq, Show)
+pub enum DateMsg { Toggle(ui.Id), Close, Calendar(CalendarMsg), Preset(i64) }
+pub struct DateState { calendar: CalendarState, open: ui.Id = ui.NO_KEY, last: ui.Id = ui.NO_KEY }
+pub fn DateState.on(mut s: DateState, c: CalendarSpec, mut k: recall.look.Kit, move msg: DateMsg, mut cmds: ui.Cmds<DateMsg>) {
+    match move msg {
+        .Toggle(id) => { k.watch(id); s.last = id; s.open = if s.open == id { ui.NO_KEY } else { id } }
+        .Close => { k.give_back(s.open, mut cmds); s.open = ui.NO_KEY }
+        .Calendar(m) => cmds.scope(|move m: CalendarMsg| -> DateMsg { .Calendar(move m) }) { mut c2 => s.calendar.on(c, mut k, move m, mut c2) }
+        .Preset(days) => s.calendar = CalendarState.new(c.today.plus(days), [c.today.plus(days)])
+    }
+}
+fn chosen_text(c: CalendarSpec, s: CalendarState) -> str {
+    if s.picked.is_empty() { "Pick a date" } else if c.mode == .Range { "${s.picked[0].brief()} - ${s.picked[1].brief()}" } else { s.picked[0].long() }
+}
+/// An outline button with the chosen date.
+pub fn date_picker(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: str, w: f32, c: CalendarSpec, s: DateState) {
+    let id = v.scope_id().child(key)
+    let text = chosen_text(c, s.calendar)
+    let hot = hover(mut v, id, key, s.open == id)
+    let (rest, lit, _, _) = paints(t, .Outline)
+    let look = v.style(shadow(.Xs, ui.Style { bg: .Some(recall.look.mix(rest, lit, hot)), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD }))
+    let ink = if s.calendar.picked.is_empty() { t.muted_foreground } else { t.foreground }
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(36.0), style: look }) { mut v =>
+        v.on_click(.Toggle(id))
+        v.describe(if s.open == id { ui.EXPANDED } else { 0u8 }, "")
+        v.describe_label(text)
+        ring(mut v, k, t, id, MD)
+        v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+            recall.look.lucide(mut v, "icon", .Calendar, 16.0, ink)
+            para(mut v, "text", text, 14.0, ui.FACE_REGULAR, 20.0, ink)
+        }
+    }
+}
+/// The calendar of a date picker. Draw it where the page draws its panels. `presets` are labels
+/// and how many days from today each of them is.
+pub fn date_panel(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, key: str, c: CalendarSpec, s: DateState, presets: [(str, i64)]) {
+    let on = t.on(t.card)
+    let some = presets.len() > 0
+    let wide = 24.0 + 240.0 * c.months.to_f32() - 16.0 + 2.0 + if some { 18.0 } else { 0.0 }
+    recall.look.float(mut v, k, key, s.last, s.open != ui.NO_KEY, recall.look.Place { width: wide, height: if some { 388.0 } else { 293.0 } }, .Some(.Close)) { mut v =>
+        let look = v.style(shadow(.Md, ui.Style { overlay: true, blocks_input: false, bg: .Some(on.background), border_w: 1.0, border: .Some(on.border), radius: MD }))
+        v.col("panel", ui.Box { style: look, pad: ui.Insets.all(if some { 9.0 } else { 1.0 }), gap: 8.0 }) { mut v =>
+            if some {
+                for half in 0..(presets.len() + 1) / 2 {
+                    v.row("presets${half}", ui.Box { gap: 8.0 }) { mut v =>
+                        for i in half * 2..half * 2 + 2 { if i < presets.len() { preset(mut v, k, on, presets[i].0, presets[i].1) } }
+                    }
+                }
+            }
+            let frame = v.style(ui.Style { overlay: true, blocks_input: false, border_w: if some { 1.0 } else { 0.0 }, border: .Some(on.border), radius: MD })
+            v.col("frame", ui.Box { w: .Hug, pad: ui.Insets.all(if some { 1.0 } else { 0.0 }), style: frame }) { mut v =>
+                v.scope("days", |move m: CalendarMsg| -> DateMsg { .Calendar(move m) }) { mut v => calendar(mut v, k, on, "calendar", CalendarSpec { overlay: true, ..c }, s.calendar) }
+            }
+        }
+    }
+}
+fn preset(mut v: ui.View<DateMsg>, k: recall.look.Kit, t: Theme, text: str, days: i64) {
+    let id = v.scope_id().child(text)
+    let hot = hover(mut v, id, text)
+    let (rest, lit, _, _) = paints(t, .Outline)
+    let look = v.style(ui.Style { bg: .Some(recall.look.mix(rest, lit, hot)), border_w: 1.0, border: .Some(if k.focused(id) { t.ring } else { t.input }), radius: MD, overlay: true, blocks_input: false })
+    v.stack(text, ui.Box { h: .Fixed(32.0), style: look }) { mut v =>
+        v.on_click(.Preset(days))
+        ring(mut v, k, t, id, MD, false, true)
+        v.col("face", ui.Box { h: .Fill, justify: .Center }) { mut v => para(mut v, "text", text, 14.0, ui.FACE_MEDIUM, 20.0, t.foreground, .Fill, .Center, true) }
+    }
+}

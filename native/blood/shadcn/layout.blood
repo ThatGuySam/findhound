@@ -1,0 +1,200 @@
+/// Scroll areas and panels whose sizes can be dragged.
+namespace recall.shadcn
+
+// Scroll area
+
+@derive(Copy)
+pub struct ScrollSpec {
+    size: ui.Size
+    /// What is inside. A bar shows for each side where it is bigger.
+    content: ui.Size
+}
+/// The offset that is furthest for content this long.
+fn reach(size: f32, content: f32) -> f32 { std.f32.max(0.0, content - size) }
+@derive(Copy, Eq, Show)
+pub enum ScrollMsg {
+    By(f32, f32)
+    /// A bar was pressed, the one that goes `down` or the other. `grip` is where on its thumb.
+    Grab { down: bool, grip: f32, to: f32 }
+    Pull(f32)
+    Drop
+}
+/// Starts at the top left. `hold` is the bar that the pointer holds.
+@derive(Copy)
+pub struct ScrollState { x: f32 = 0.0, y: f32 = 0.0, hold: Option<(bool, f32)> = .None }
+pub fn ScrollState.on(mut s: ScrollState, spec: ScrollSpec, msg: ScrollMsg) {
+    let (x, y) = (s.x, s.y)
+    match msg {
+        .By(by_x, by_y) => { x += by_x; y += by_y }
+        .Grab { down, grip, to } => { s.hold = .Some((down, grip)); if down { y = to } else { x = to } }
+        .Pull(to) => { if s.hold is .Some((true, _)) { y = to } else { x = to } }
+        .Drop => { s.hold = .None }
+    }
+    s.x = std.f32.clamp(x, 0.0, reach(spec.size.w, spec.content.w))
+    s.y = std.f32.clamp(y, 0.0, reach(spec.size.h, spec.content.h))
+}
+/// A thumb: where it starts, how long it is, and how far the content goes for each of its points.
+@derive(Copy)
+struct Thumb { start: f32, long: f32, pace: f32 }
+fn ScrollSpec.thumb(spec: ScrollSpec, down: bool, at: f32) -> Option<Thumb> {
+    let (w, h) = (reach(spec.size.w, spec.content.w), reach(spec.size.h, spec.content.h))
+    let (size, content, far): (f32, f32, f32) = if down { (spec.size.h, spec.content.h, h) } else { (spec.size.w, spec.content.w, w) }
+    if far == 0.0 { return .None }
+    // With two bars, neither goes into the corner.
+    let track = size - 2.0 - if w > 0.0 && h > 0.0 { 10.0 } else { 0.0 }
+    let long = std.f32.max(18.0, track * size / content)
+    let pace = far / (track - long)
+    .Some(Thumb { start: 1.0 + at / pace, long, pace })
+}
+/// What a press at this point of a bar does. Next to the thumb, the thumb comes to the pointer.
+fn Thumb.press(b: Thumb, down: bool, at: f32) -> ScrollMsg {
+    let grip = if at >= b.start && at < b.start + b.long { at - b.start } else { b.long / 2.0 }
+    .Grab { down, grip, to: (at - grip - 1.0) * b.pace }
+}
+/// Blood's own scroll view has no bar that could be styled and only goes up and down. The bars
+/// show while the pointer is in the area, or the keyboard.
+@inline
+pub fn scroll_area<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ScrollSpec, s: ScrollState, send: |ScrollMsg| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+    let id = v.scope_id().child(key)
+    let (w, h) = (spec.size.w, spec.size.h)
+    let (right, bottom) = (spec.thumb(true, s.y), spec.thumb(false, s.x))
+    let show = recall.look.glide(mut v, "${key}.bars", v.hover_within(id) || k.focused(id) || s.hold is .Some(_), 150.0, .Standard)
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        v.describe_label(label)
+        ring(mut v, k, t, id, MD)
+        v.col("view", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            // Content that is too big for the end of a box sticks out at its start.
+            v.col("down", ui.Box { w: .Fixed(w), h: .Fixed(spec.content.h - s.y), justify: .End }) { mut v =>
+                v.row("across", ui.Box { w: .Fixed(spec.content.w - s.x), h: .Fixed(spec.content.h), justify: .End }) { mut v =>
+                    v.col("content", ui.Box { w: .Fixed(spec.content.w), h: .Fixed(spec.content.h) }) { mut v => body(mut v) }
+                }
+            }
+        }
+        if show > 0.01 {
+            if right is .Some(b) { scroll_thumb(mut v, t, "right", ui.Rect { x: w - 8.0, y: b.start, w: 7.0, h: b.long }, show) }
+            if bottom is .Some(b) { scroll_thumb(mut v, t, "bottom", ui.Rect { x: b.start, y: h - 8.0, w: b.long, h: 7.0 }, show) }
+        }
+    }
+    v.on_input_masked(ui.InputMask.pointer().with(.Wheel).with(.Key)) { move e => if s.answer(spec, e) is .Some(m) { .Send(send(m)) } else { .Pass } }
+}
+/// What the wheel, the pointer and the keys mean here. None leaves them to what is inside or around the area.
+fn ScrollState.answer(s: ScrollState, spec: ScrollSpec, e: ui.InputEvent) -> Option<ScrollMsg> {
+    let (right, bottom) = (spec.thumb(true, s.y), spec.thumb(false, s.x))
+    match e.kind {
+        .Wheel { dx, dy, .. } => {
+            // At the end, the page scrolls on.
+            let moves = dx < 0.0 && s.x > 0.0 || dx > 0.0 && s.x < spec.content.w - spec.size.w || dy < 0.0 && s.y > 0.0 || dy > 0.0 && s.y < spec.content.h - spec.size.h
+            if moves { .Some(.By(dx, dy)) } else { .None }
+        }
+        .Down { button: .Left, .. } => {
+            if right is .Some(b) { if e.x >= spec.size.w - 10.0 { return .Some(b.press(true, e.y)) } }
+            if bottom is .Some(b) { if e.y >= spec.size.h - 10.0 { return .Some(b.press(false, e.x)) } }
+            .None
+        }
+        .Move => {
+            let (down, grip) = s.hold?
+            let b = (if down { right } else { bottom })?
+            .Some(.Pull((if down { e.y } else { e.x } - grip - 1.0) * b.pace))
+        }
+        .Up { .. } | .Cancel => if s.hold is .Some(_) { .Some(.Drop) } else { .None }
+        .Key { key, .. } => {
+            if e.mods.cmd || e.mods.opt || e.mods.ctrl { return .None }
+            let (page, all) = (spec.size.h * 0.9, spec.content.h)
+            let (x, y): (f32, f32) = match key {
+                .Up => (0.0, -40.0), .Down => (0.0, 40.0), .Left => (-40.0, 0.0), .Right => (40.0, 0.0)
+                .PageUp => (0.0, 0.0 - page), .PageDown => (0.0, page), .Home => (0.0, 0.0 - all), .End => (0.0, all)
+                _ => return .None
+            }
+            .Some(.By(x, y))
+        }
+        _ => .None
+    }
+}
+fn scroll_thumb<Msg: std.Storable>(mut v: ui.View<Msg>, t: Theme, key: str, at: ui.Rect, show: f32) {
+    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: at.x, top: at.y } }) { mut v =>
+        v.rect("thumb", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: v.style(ui.Style { bg: .Some(t.border), radius: 3.5, opacity: show }) })
+        v.decorative()
+    }
+}
+
+// Resizable
+
+@derive(Copy)
+pub struct ResizeSpec {
+    size: ui.Size
+    /// The panels lie below each other.
+    down: bool = false
+    /// Shows a grip on the line.
+    grip: bool = false
+    /// The smallest part of the whole that either panel can be.
+    least: f32 = 0.1
+}
+@derive(Copy, Eq, Show)
+pub enum ResizeMsg { Grab, Pull(f32), By(f32) }
+/// `at` is how much of the whole the first panel gets.
+@derive(Copy)
+pub struct ResizeState { at: f32 = 0.5, hold: f32 = 0.5 }
+pub fn ResizeState.on(mut s: ResizeState, spec: ResizeSpec, msg: ResizeMsg) {
+    let to = match msg {
+        .Grab => { s.hold = s.at; s.at }
+        .Pull(by) => s.hold + by
+        .By(by) => s.at + by
+    }
+    s.at = std.f32.clamp(to, spec.least, 1.0 - spec.least)
+}
+/// The sizes of both panels, without the line between them.
+pub fn ResizeSpec.parts(spec: ResizeSpec, s: ResizeState) -> (ui.Size, ui.Size) {
+    let (w, h) = (spec.size.w, spec.size.h)
+    let all = if spec.down { h } else { w } - 1.0
+    let one = std.f32.round(all * s.at)
+    if spec.down { (ui.Size { w, h: one }, ui.Size { w, h: all - one }) } else { (ui.Size { w: one, h }, ui.Size { w: all - one, h }) }
+}
+/// Two panels with a line between them that can be dragged, or moved with the arrow keys. A panel can hold another pair.
+@inline
+pub fn resizable<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, label: str, spec: ResizeSpec, s: ResizeState, send: |ResizeMsg| -> Msg, first: |mut ui.View<Msg>| -> (), second: |mut ui.View<Msg>| -> ()) {
+    let (a, b) = spec.parts(s)
+    v.stack(key, ui.Box { w: .Fixed(spec.size.w), h: .Fixed(spec.size.h) }) { mut v =>
+        pile(mut v, "panels", spec.down, ui.Box { w: .Fixed(spec.size.w), h: .Fixed(spec.size.h) }) { mut v =>
+            v.col("first", ui.Box { w: .Fixed(a.w), h: .Fixed(a.h), style: v.style(ui.Style { clip_children: true }) }) { mut v => first(mut v) }
+            separator(mut v, t, "line", !spec.down)
+            v.col("second", ui.Box { w: .Fixed(b.w), h: .Fixed(b.h), style: v.style(ui.Style { clip_children: true }) }) { mut v => second(mut v) }
+        }
+        resize_handle(mut v, k, t, label, spec, if spec.down { a.h } else { a.w }, send)
+    }
+}
+/// What the pointer can grab: 4 wide, or as wide as the grip.
+fn resize_handle<Msg: std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, label: str, spec: ResizeSpec, at: f32, send: |ResizeMsg| -> Msg) {
+    let down = spec.down
+    let wide: f32 = if spec.grip { 13.0 } else { 5.0 }
+    let (long, all): (f32, f32) = if down { (spec.size.w, spec.size.h) } else { (spec.size.h, spec.size.w) }
+    let start = at - (wide - 1.0) / 2.0
+    v.col("over", ui.Box { w: .Hug, h: .Hug, pad: if down { ui.Insets { top: start } } else { ui.Insets { left: start } } }) { mut v =>
+        let id = v.scope_id().child("handle")
+        v.stack("handle", if down { ui.Box { w: .Fixed(long), h: .Fixed(wide) } } else { ui.Box { w: .Fixed(wide), h: .Fixed(long) } }) { mut v =>
+            v.on_drag { e =>
+                match e.kind {
+                    .Start => .Some(send(.Grab))
+                    .Move => .Some(send(.Pull(if down { e.dy } else { e.dx } / (all - 1.0))))
+                    _ => .None
+                }
+            }
+            let (less, more): (ui.KeyIn, ui.KeyIn) = if down { (.Up, .Down) } else { (.Left, .Right) }
+            for (press, by) in [(less, -0.05f32), (more, 0.05f32), (ui.KeyIn.Home, -1.0f32), (ui.KeyIn.End, 1.0f32)] { v.on_key(press, ui.Mods {}, send(.By(by))) }
+            v.describe_label(label)
+            if k.focused(id) {
+                // One point around the line, one point away from it.
+                let line = if down { ui.Size { w: long, h: 1.0 } } else { ui.Size { w: 1.0, h: long } }
+                let side = (wide - 1.0) / 2.0
+                v.col("focus", ui.Box { w: .Hug, h: .Hug, pad: if down { ui.Insets { top: side } } else { ui.Insets { left: side } } }) { mut v => recall.look.outline(mut v, "ring", line, 0.0, 1.0, 1.0, t.ring) }
+            }
+            if spec.grip {
+                v.row("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    let (w, h): (f32, f32) = if down { (16.0, 12.0) } else { (12.0, 16.0) }
+                    v.row("grip", ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(t.border), border_w: 1.0, border: .Some(t.on(t.border).border), radius: XS }) }) { mut v =>
+                        recall.look.lucide(mut v, "icon", .GripVertical, 10.0, t.foreground, if down { 90.0 } else { 0.0 })
+                    }
+                }
+            }
+        }
+    }
+}

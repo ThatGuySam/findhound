@@ -122,7 +122,7 @@ build, add these repository secrets:
 
 ## Check search parity
 
-From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid.
+From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid. A client that starts `finder palette --excerpts` gets the whole title instead of a line cut to fit, and two more columns: the words around the match, when the title does not explain it, and their byte ranges.
 
 ## What a result shows
 
@@ -174,7 +174,8 @@ the icon for each action, and a test checks that every action has one.
 ## What is open now
 
 Results that are open on this Mac start their second line with where, such as
-Open in Rex. They come first until you type. [live.py](live.py) checks while the
+Open in Rex. The Swift app says Live in Rex. They come first until you type, in the
+order you last wrote in them. [live.py](live.py) checks while the
 palette is in use, at most every two seconds, and nothing is stored. Clearing the
 search after a pause waits for that check, about half a second and at most 1.5.
 Typing does not wait, so the first results after a pause can be missing the marks.

@@ -1,0 +1,106 @@
+namespace recall.gallery.controls
+
+fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        recall.look.follow(mut w, mut s.kit)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+    }
+}
+fn start(mut w: ui.Scene<recall.gallery.Msg>) -> recall.gallery.State {
+    let s = recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: 2 }
+    show(mut w, mut s)
+    s
+}
+fn part(title: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(title).child("body") }
+fn click(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, id: ui.Id) {
+    let assert .Some(r) = w.rect_of(id)
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    w.input_with(mut s, ui.Input.Down { x, y }, recall.gallery.draw, recall.gallery.on)
+    w.input_with(mut s, ui.Input.Up { x, y }, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+}
+fn press(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, key: ui.KeyIn) {
+    w.input_with(mut s, ui.Input.Key { key }, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+}
+test "a mixed checkbox turns off and then on, and a disabled one can't be clicked" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2400.0)
+    let s = start(mut w)
+    let bare = part("Checkbox").child("all").child("bare")
+    assert check(s.controls, 2) == .Mixed
+    click(mut w, mut s, bare.child("c2"))
+    assert check(s.controls, 2) == .Off
+    click(mut w, mut s, bare.child("c0"))
+    assert check(s.controls, 0) == .On
+    assert w.control(bare.child("c4")) is .None
+}
+test "arrows move the choice and the focus in a radio group, past what is disabled" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2400.0)
+    let s = start(mut w)
+    let group = part("Radio group").child("all").child("r0")
+    click(mut w, mut s, group.child("i2"))
+    assert s.controls.radios[0] == 2
+    press(mut w, mut s, .Down)
+    assert s.controls.radios[0] == 0 && w.focused() == group.child("i0")
+    press(mut w, mut s, .Up)
+    assert s.controls.radios[0] == 2 && w.focused() == group.child("i2")
+}
+test "arrows in a toggle group move only the focus" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2400.0)
+    let s = start(mut w)
+    let items = part("Toggle group").child("all").child("touching").child("g1").child("items")
+    click(mut w, mut s, items.child("i0"))
+    assert s.controls.groups[1] == 1
+    press(mut w, mut s, .Right)
+    assert s.controls.groups[1] == 1 && w.focused() == items.child("i1")
+    // One choice at a time, and a second click takes it back.
+    click(mut w, mut s, items.child("i2"))
+    assert s.controls.groups[1] == 4
+    click(mut w, mut s, items.child("i2"))
+    assert s.controls.groups[1] == 0
+}
+test "arrows open the next tab that isn't disabled" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2400.0)
+    let s = start(mut w)
+    let bar = part("Tabs").child("flat").child("t0")
+    click(mut w, mut s, bar.child("i1"))
+    press(mut w, mut s, .Right)
+    assert s.controls.tabs[0] == 3 && w.focused() == bar.child("i3")
+}
+test "keys move a slider by its step, and two thumbs stop at each other" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2400.0)
+    let s = start(mut w)
+    let flat = part("Slider").child("flat")
+    w.input_with(mut s, ui.Input.Focus { id: flat.child("steps").child("zone0").child("t") }, recall.gallery.draw, recall.gallery.on)
+    press(mut w, mut s, .Right)
+    assert s.controls.slides[1] == 75.0
+    w.input_with(mut s, ui.Input.Focus { id: flat.child("two").child("zone1").child("t") }, recall.gallery.draw, recall.gallery.on)
+    press(mut w, mut s, .Home)
+    assert s.controls.slides[2] == 25.0 && s.controls.slides[3] == 25.0
+}
+test "an accordion closes one section when another opens, unless it holds many" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2400.0)
+    let s = start(mut w)
+    let both = part("Accordion").child("both")
+    click(mut w, mut s, both.child("a0").child("i1").child("title"))
+    assert s.controls.folds[0].open == 2
+    click(mut w, mut s, both.child("a0").child("i1").child("title"))
+    assert s.controls.folds[0].open == 0
+    click(mut w, mut s, both.child("a1").child("i0").child("title"))
+    assert s.controls.folds[1].open == 3
+}
+test "a dragged slider follows the pointer, also away from the slider" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 2400.0)
+    let s = start(mut w)
+    let volume = part("Slider").child("flat").child("one").child("zone0").child("t")
+    let assert .Some(r) = w.rect_of(volume)
+    w.input_with(mut s, ui.Input.Down { x: r.x + r.w / 2.0, y: r.y + 8.0 }, recall.gallery.draw, recall.gallery.on)
+    w.input_with(mut s, ui.Input.Move { x: r.x + r.w, y: r.y + 200.0 }, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+    assert s.controls.slides[0] == 100.0 && s.kit.dragged == volume
+    w.input_with(mut s, ui.Input.Up { x: r.x + r.w, y: r.y + 200.0 }, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+    assert s.kit.dragged == ui.NO_KEY
+}

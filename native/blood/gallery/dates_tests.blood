@@ -1,0 +1,103 @@
+namespace recall.gallery.dates
+
+fn at(year: i64, month: i64, day: i64) -> recall.shadcn.Date { recall.shadcn.Date { year, month, day } }
+test "day numbers go both ways, across leap years and before 1970" {
+    assert at(1970, 1, 1).number() == 0
+    assert at(1969, 12, 31).number() == 0 - 1
+    assert at(2000, 2, 29).number() == 11016
+    assert at(2026, 6, 12).number() == 20616
+    let n = at(1899, 12, 30).number()
+    let before = at(1899, 12, 29)
+    while n < at(2101, 1, 2).number() {
+        let d = recall.shadcn.Date.from_number(n)
+        assert d.number() == n
+        // Each day follows the one before it.
+        assert if d.day > 1 { d.day == before.day + 1 && d.month == before.month } else { before.day == recall.shadcn.days_in(before.year, before.month) }
+        before = d
+        n += 1
+    }
+}
+test "months have the right length" {
+    assert recall.shadcn.days_in(2024, 2) == 29 && recall.shadcn.days_in(2026, 2) == 28
+    assert recall.shadcn.days_in(2000, 2) == 29 && recall.shadcn.days_in(1900, 2) == 28
+    assert recall.shadcn.days_in(2026, 4) == 30 && recall.shadcn.days_in(2026, 12) == 31
+}
+test "adding months keeps the day, or takes the last one of a shorter month" {
+    assert at(2026, 1, 31).plus_months(1) == at(2026, 2, 28)
+    assert at(2024, 2, 29).plus_months(12) == at(2025, 2, 28)
+    assert at(2026, 1, 15).plus_months(0 - 1) == at(2025, 12, 15)
+    assert at(2026, 12, 1).plus_months(1) == at(2027, 1, 1)
+}
+test "weekdays and weeks of the year" {
+    assert at(2026, 6, 12).weekday() == 5 && at(1970, 1, 1).weekday() == 4 && at(1969, 12, 28).weekday() == 0
+    assert at(2026, 1, 1).week() == 1 && at(2026, 1, 4).week() == 2 && at(2026, 6, 12).week() == 24
+    // The last days of 2025 lie in the week of 1 January.
+    assert at(2025, 12, 27).week() == 52 && at(2025, 12, 28).week() == 1
+}
+test "dates in words" {
+    assert at(2026, 6, 1).long() == "June 1st, 2026" && at(2026, 6, 12).long() == "June 12th, 2026"
+    assert at(2026, 6, 22).long() == "June 22nd, 2026" && at(2026, 2, 3).brief() == "Feb 03, 2026"
+}
+fn pick(mut s: recall.shadcn.CalendarState, mode: recall.shadcn.CalendarMode, d: recall.shadcn.Date) {
+    let cmds = ui.Cmds.new<recall.shadcn.CalendarMsg>()
+    let k = recall.look.Kit {}
+    s.on(recall.shadcn.CalendarSpec { mode, today: june(12), from: .Some(june(2)) }, mut k, .Pick(d), mut cmds)
+}
+test "a single day, several days, and days that are blocked" {
+    let s = recall.shadcn.CalendarState.new(june(12), [])
+    pick(mut s, .Single, june(5)); pick(mut s, .Single, june(6))
+    assert s.picked == [june(6)]
+    pick(mut s, .Single, june(1))
+    assert s.picked == [june(6)]
+    pick(mut s, .Single, june(6))
+    assert s.picked.is_empty()
+    pick(mut s, .Multiple, june(5)); pick(mut s, .Multiple, june(9)); pick(mut s, .Multiple, june(5))
+    assert s.picked == [june(9)]
+}
+test "a range grows at either end" {
+    let s = recall.shadcn.CalendarState.new(june(12), [])
+    pick(mut s, .Range, june(10))
+    assert s.picked == [june(10), june(10)]
+    pick(mut s, .Range, june(20))
+    assert s.picked == [june(10), june(20)]
+    pick(mut s, .Range, june(5)); pick(mut s, .Range, june(15))
+    assert s.picked == [june(5), june(15)]
+    pick(mut s, .Range, june(15))
+    assert s.picked == [june(15), june(15)]
+    pick(mut s, .Range, june(15))
+    assert s.picked.is_empty()
+}
+fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        recall.look.follow(mut w, mut s.kit)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+    }
+}
+fn press(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, key: ui.KeyIn, shift: bool = false) {
+    w.input_with(mut s, ui.Input.Key { key, mods: ui.Mods { shift } }, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+}
+test "the keys move through days, weeks, months and years, and Enter picks" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 1400.0)
+    let s = recall.gallery.State { page: recall.gallery.page_named(.Shadcn, "dates"), kit: recall.look.Kit { look: .Shadcn } }
+    show(mut w, mut s)
+    let base = ui.key("root").child("window").child("scroll").child("page").child("Single, multiple and range").child("body").child("frame0").child("days").child("calendar")
+    let next = base.child("months").child("month0").child("caption").child("next")
+    for _ in 0..20 { if w.focused() != next { press(mut w, mut s, .Tab) } }
+    // The next button, 31 May, then 1 June.
+    press(mut w, mut s, .Tab); press(mut w, mut s, .Tab)
+    for _ in 0..15 { press(mut w, mut s, .Right) }
+    press(mut w, mut s, .Right)
+    assert s.dates.calendars[0].cursor == june(17)
+    press(mut w, mut s, .Up)
+    press(mut w, mut s, .Home)
+    assert s.dates.calendars[0].cursor == june(7)
+    press(mut w, mut s, .End)
+    press(mut w, mut s, .PageDown)
+    assert s.dates.calendars[0].cursor == at(2026, 7, 13) && s.dates.calendars[0].shown == at(2026, 7, 1)
+    press(mut w, mut s, .PageUp, true)
+    press(mut w, mut s, .Enter)
+    assert s.dates.calendars[0].picked == [at(2025, 7, 13)]
+}

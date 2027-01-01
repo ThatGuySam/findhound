@@ -2,8 +2,8 @@
 namespace recall.gallery.buttons
 
 @derive(Eq, Show)
-pub enum Msg { Press, Toggle(ui.Id), Close }
-pub struct State { presses: u64 = 0, open: ui.Id = ui.NO_KEY, last: ui.Id = ui.NO_KEY }
+pub enum Msg { Press, Toggle(ui.Id), Close, Write(str) }
+pub struct State { presses: u64 = 0, open: ui.Id = ui.NO_KEY, last: ui.Id = ui.NO_KEY, text: str = "" }
 /// The page itself.
 pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let t = recall.shadcn.theme(k.dark)
@@ -28,6 +28,72 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
         let id = v.scope_id().child("open")
         recall.shadcn.button(mut v, k, t, "open", "Open", recall.shadcn.ButtonSpec { variant: .Outline, open: s.open == id }, .Toggle(id))
     }
+    groups(k, t, s, mut v)
+}
+/// Buttons with a border that touch. One without a label takes the next icon.
+fn touching(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, key: str, names: [str], icons: [recall.lucide.Icon], sizes: (recall.shadcn.Size, recall.shadcn.Size), column: bool = false) {
+    recall.shadcn.button_group(mut v, k, t, key, key, recall.shadcn.GroupSpec { column }) { mut v =>
+        let next: u64 = 0
+        for i in 0..names.len {
+            let only = names[i].is_empty()
+            let spec = recall.shadcn.ButtonSpec { variant: .Outline, size: if only { sizes.1 } else { sizes.0 }, icon: if only { .Some(icons[next]) } else { .None }, place: recall.shadcn.place_of(i, names.len, column), wide: column && !only }
+            recall.shadcn.button(mut v, k, t, "b${i}", if only { "More" } else { names[i] }, spec, .Press)
+            if only { next += 1 }
+        }
+    }
+}
+fn groups(k: recall.look.Kit, t: recall.shadcn.Theme, s: State, mut v: ui.View<Msg>) {
+    recall.gallery.section(mut v, k, "Button group", "Groups in a row are 8 apart") { mut v =>
+        v.row("nested", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            touching(mut v, k, t, "Back", [""], [.ArrowLeft], (.Default, .Icon))
+            touching(mut v, k, t, "File", ["Archive", "Report"], [], (.Default, .Icon))
+            touching(mut v, k, t, "Later", ["Snooze", ""], [.Ellipsis], (.Default, .Icon))
+        }
+        v.row("pages", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            touching(mut v, k, t, "Pages", ["1", "2", "3", "4", "5"], [], (.Sm, .IconSm))
+            touching(mut v, k, t, "Step", ["", ""], [.ArrowLeft, .ArrowRight], (.Sm, .IconSm))
+        }
+        touching(mut v, k, t, "Zoom", ["", ""], [.Plus, .Minus], (.Default, .Icon), true)
+    }
+    recall.gallery.section(mut v, k, "Group sizes", "") { mut v =>
+        touching(mut v, k, t, "Small", ["Small", "Group", ""], [.Plus], (.Sm, .IconSm))
+        touching(mut v, k, t, "Default", ["Default", "Group", ""], [.Plus], (.Default, .Icon))
+        touching(mut v, k, t, "Large", ["Large", "Group", ""], [.Plus], (.Lg, .IconLg))
+        touching(mut v, k, t, "Column", ["Top", "Center", "Bottom"], [], (.Default, .Icon), true)
+    }
+    recall.gallery.section(mut v, k, "Group parts", "A separator, text and an input") { mut v =>
+        recall.shadcn.button_group(mut v, k, t, "split", "Split button", recall.shadcn.GroupSpec {}) { mut v =>
+            recall.shadcn.button(mut v, k, t, "first", "Button", recall.shadcn.ButtonSpec { variant: .Secondary, place: .First }, .Press)
+            recall.shadcn.button_group_separator(mut v, t, "line")
+            recall.shadcn.button(mut v, k, t, "more", "More", recall.shadcn.ButtonSpec { variant: .Secondary, size: .Icon, icon: .Some(.ChevronDown), place: .Last }, .Press)
+        }
+        recall.shadcn.button_group(mut v, k, t, "search", "Search", recall.shadcn.GroupSpec {}) { mut v =>
+            v.col("box", ui.Box { w: .Fixed(150.0) }) { mut v => recall.shadcn.input(mut v, k, t, "text", "Search", "Search...", s.text, recall.shadcn.InputSpec { place: .First }, { move x => Msg.Write(move x) }) }
+            recall.shadcn.button(mut v, k, t, "go", "Search", recall.shadcn.ButtonSpec { variant: .Outline, size: .Icon, icon: .Some(.Search), place: .Last }, .Press)
+        }
+        recall.shadcn.button_group(mut v, k, t, "site", "Site", recall.shadcn.GroupSpec {}) { mut v =>
+            recall.shadcn.button_group_text(mut v, t, "before", "https://", .First)
+            v.col("box", ui.Box { w: .Fixed(150.0) }) { mut v => recall.shadcn.input(mut v, k, t, "text", "Site", "example.com", s.text, recall.shadcn.InputSpec { place: .Last }, { move x => Msg.Write(move x) }) }
+        }
+    }
+    recall.gallery.section(mut v, k, "More group parts", "A select and an input group") { mut v =>
+        v.row("money", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            recall.shadcn.button_group(mut v, k, t, "price", "Price", recall.shadcn.GroupSpec {}) { mut v =>
+                recall.shadcn.native_select(mut v, k, t, "currency", "Currency", "$$", recall.shadcn.InputSpec { place: .First }, false, .Press)
+                v.col("box", ui.Box { w: .Fixed(120.0) }) { mut v => recall.shadcn.input(mut v, k, t, "text", "Price", "10.00", s.text, recall.shadcn.InputSpec { place: .Last }, { move x => Msg.Write(move x) }) }
+            }
+            touching(mut v, k, t, "Send", [""], [.ArrowRight], (.Default, .Icon))
+        }
+        v.row("message", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            recall.shadcn.button(mut v, k, t, "add", "Add", recall.shadcn.ButtonSpec { variant: .Outline, size: .Icon, icon: .Some(.Plus), round: true }, .Press)
+            v.col("box", ui.Box { w: .Fixed(220.0) }) { mut v => recall.shadcn.input_group(mut v, k, t, "group", "Message", false, recall.shadcn.InputSpec { radius: 18.0 }) { mut v =>
+                recall.shadcn.input(mut v, k, t.inside(), "text", "Message", "Send a message...", s.text, recall.shadcn.InputSpec { bare: true, height: 34.0 }, { move x => Msg.Write(move x) })
+                recall.shadcn.addon(mut v, k, t.inside(), "voice", recall.shadcn.AddonSpec { side: .End, nudge: recall.shadcn.NUDGE_BUTTON }, .Press) { mut v =>
+                    recall.shadcn.button(mut v, k, t.inside(), "voice", "Voice", recall.shadcn.ButtonSpec { variant: .Ghost, size: .IconXs, icon: .Some(.AudioLines), inner: true, round: true }, .Press)
+                }
+            } }
+        }
+    }
 }
 /// Panels that lie above the page.
 pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
@@ -44,6 +110,7 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
     match move msg {
         .Press => { s.presses += 1 }
         .Toggle(id) => { k.watch(id); s.last = id; s.open = if s.open == id { ui.NO_KEY } else { id } }
+        .Write(text) => { s.text = move text }
         .Close => { cmds.focus(s.open); s.open = ui.NO_KEY }
     }
 }

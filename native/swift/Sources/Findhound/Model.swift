@@ -57,6 +57,11 @@ final class Model {
     var settings: [Setting] = []
     var settingsFailed = false
     @ObservationIgnored let icons = Icons()
+    @ObservationIgnored let labels = Labels()
+    /// What is shown next to the list. See Preview.swift.
+    var preview: Preview?
+    @ObservationIgnored var reading: Process?
+    @ObservationIgnored var following: Task<Void, Never>?
     private(set) var iconsLoaded = 0
 
     @ObservationIgnored var offset: CGFloat = 0
@@ -155,6 +160,7 @@ final class Model {
         picked = 0
         offset = 0
         toTop += 1
+        follow()
         if case .loading = next.phase {
             askAgain()
         } else if let action = queued {
@@ -190,7 +196,9 @@ final class Model {
     private func pick(_ row: Int) {
         picked = row
         pointing = false
+        labels.leave()
         reveal += 1
+        follow()
     }
 
     /// Return always means the latest search, so it waits if the results are not there yet.
@@ -220,10 +228,25 @@ final class Model {
     func click(row: Int, button: Int? = nil) {
         let aim = aim(takePress(), row: row, button: button)
         switch aim {
-        case .open(let number, let row, let action): open(number: number, row: row, action: action)
+        case .open(let number, let row, let action):
+            let list = past.last { $0.number == number } ?? now
+            // A click shows what it is about. A second one opens it, as Return does.
+            if button == nil, list.hits.indices.contains(row), list.hits[row].readable,
+                Self.clicks < 2
+            {
+                if number == now.number { picked = row }
+                return show(number: number, row: row, item: list.hits[row])
+            }
+            open(number: number, row: row, action: action)
         case .thisDevice: thisDevice()
         case .nothing: break
         }
+    }
+
+    /// Only mouse events have a count. Asking any other kind, such as a key, throws.
+    private static var clicks: Int {
+        guard let event = NSApp?.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return 1 }
+        return event.clickCount
     }
 
     /// A click on Search this device only.

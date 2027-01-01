@@ -16,6 +16,19 @@ pub struct Roll { of: ui.Id, list: ui.Id = ui.NO_KEY, at: f32 = 0.0, most: f32 =
 @derive(Copy)
 pub struct Tip { id: ui.Id = ui.NO_KEY, over: ui.Id = ui.NO_KEY, since: u64 = 0, warm: u64 = 0, focus: ui.Id = ui.NO_KEY }
 
+/// Something around the focused control, or the control itself: its size, where the control is in
+/// it, and whether the pointer is over it.
+@derive(Copy, Eq)
+pub struct Around { id: ui.Id, size: ui.Size, x: f32 = 0.0, y: f32 = 0.0, hot: bool = false }
+
+/// What is selected in the field that has focus, in bytes, and how far its text slid to the left.
+@derive(Copy, Eq)
+pub struct Typing { anchor: u64, caret: u64, slide: f32 }
+
+/// A kit's own text controls ask for the clipboard here. Only the window can reach it.
+@derive(Eq)
+pub enum Clip { Idle, Paste, Copy(str) }
+
 /// Passed to every component.
 pub struct Kit {
     look: Look = .Swift
@@ -25,6 +38,12 @@ pub struct Kit {
     /// The control that the keyboard reached, and its size. No control after a click.
     focus: ui.Id = ui.NO_KEY
     focus_size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
+    /// The control that is being dragged, also when the pointer has left it.
+    dragged: ui.Id = ui.NO_KEY
+    /// The control with focus, also after a click, then what it is in, from the inside out.
+    around: Vec<Around> = []
+    typing: Option<Typing> = .None
+    clip: Clip = .Idle
     anchors: Vec<Anchor> = []
     rolls: Vec<Roll> = []
     tip: Tip = Tip {}
@@ -33,6 +52,13 @@ pub struct Kit {
     quiet: bool = false
 }
 pub fn Kit.focused(k: Kit, id: ui.Id) -> bool { k.focus == id && k.focus != ui.NO_KEY }
+/// Has focus, also after a click.
+pub fn Kit.held(k: Kit, id: ui.Id) -> bool { k.around.len() > 0 && k.around[0].id == id }
+/// This, if the focused control is in it.
+pub fn Kit.within(k: Kit, id: ui.Id) -> Option<Around> {
+    for a in k.around { if a.id == id { return .Some(a) } }
+    .None
+}
 /// Remember where a control is, because a panel is about to open from it.
 pub fn Kit.watch(mut k: Kit, id: ui.Id) {
     for a in mut k.anchors { if a.id == id { a.tip = false; return } }
@@ -78,10 +104,15 @@ pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
     let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
     let size = ui.Size { w: 0.0, h: 0.0 }
     if focus != ui.NO_KEY && scene.rect_of(focus) is .Some(r) { size = ui.Size { w: r.w, h: r.h } }
-    let changed = focus != k.focus || size != k.focus_size
+    let around = around(scene)
+    let typing = typing(scene)
+    let changed = focus != k.focus || size != k.focus_size || around != k.around || typing != k.typing || scene.drag_id() != k.dragged
     if tooltips(mut scene, mut k, focus) { changed = true }
+    k.around = move around
+    k.typing = typing
     k.focus = focus
     k.focus_size = size
+    k.dragged = scene.drag_id()
     for i in 0..k.anchors.len() {
         let now = scene.rect_of(k.anchors[i].id)
         // A control that is gone keeps its place while its panel fades out.
@@ -138,6 +169,46 @@ fn turn<Msg>(mut scene: ui.Scene<Msg>, mut r: Roll) -> bool {
     r.at = at
     r.most = range.most
     changed
+}
+/// Up to the next scroll view, so that scrolling changes nothing here.
+fn around<Msg>(scene: ui.Scene<Msg>) -> Vec<Around> {
+    let id = scene.focused()
+    let out: Vec<Around> = []
+    if id == ui.NO_KEY { return out }
+    let .Some(at) = scene.rect_of(id) else { return out }
+    let .Some(node) = scene.slab.v.decl.find(id) else { return out }
+    let (px, py) = (scene.eph.pointer_x, scene.eph.pointer_y)
+    while node != ui.NO_NODE {
+        let i = node.to_u64()
+        if scene.slab.v.decl.kind[i] is .Scroll { break }
+        let id = scene.slab.v.decl.id[i]
+        if scene.rect_of(id) is .Some(r) {
+            let hot = px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h
+            out.push(Around { id, size: ui.Size { w: r.w, h: r.h }, x: at.x - r.x, y: at.y - r.y, hot })
+        }
+        node = scene.slab.v.decl.parent[i]
+    }
+    out
+}
+fn typing<Msg>(scene: ui.Scene<Msg>) -> Option<Typing> {
+    let .Some(c) = scene.eph.caret else { return .None }
+    if c.field != scene.focused() { return .None }
+    let slide: f32 = 0.0
+    if scene.slab.v.decl.find(c.field) is .Some(node) {
+        for t in scene.slab.shown.field_slides { if t.node == node { slide = 0.0 - t.dx } }
+    }
+    let (anchor, caret) = if scene.eph.selection is .Some(s) { (s.anchor, s.head) } else { (c.at, c.at) }
+    .Some(Typing { anchor: anchor.to_u64(), caret: caret.to_u64(), slide })
+}
+/// Call after the window's input. Does what `clip` asks for, and returns text to paste. Send that
+/// as `ui.Input.Commit`.
+pub fn clipboard(mut k: Kit, host: u64) -> Option<str> needs { ui.WindowHost } {
+    let ask = std.mem.replace(mut k.clip, Clip.Idle)
+    match ask {
+        .Idle => .None
+        .Paste => ui.engine.host_clipboard_read(host)
+        .Copy(text) => { let _ = ui.engine.host_clipboard_write(host, text); .None }
+    }
 }
 /// Call between a step and its present. Blood draws a focus ring that can't be restyled, so
 /// ask for its other focus style, a tint, and make that invisible. The kits draw their own ring.
@@ -264,29 +335,34 @@ pub fn cut<Msg>(mut v: ui.View<Msg>, text: str, font: ui.Font, room: f32) -> str
 
 /// An outline around a rounded box of this size, `gap` outside its edge. It takes no room, but
 /// has to be a child of a stack, which puts it at the box's top left corner. `radii` is for
-/// boxes whose corners differ.
-pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, gap: f32, width: f32, ink: ui.Color, overlay: bool = false, radii: Option<ui.CornerRadii> = .None) {
+/// boxes whose corners differ. `dash` is the length of a dash and the gap after it.
+pub fn outline<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, radius: f32, gap: f32, width: f32, ink: ui.Color, overlay: bool = false, radii: Option<ui.CornerRadii> = .None, dash: f32 = 0.0) {
     let look = v.style(ui.Style { overlay, blocks_input: false })
     v.canvas_static_styled(key, ui.Size { w: 0.0, h: 0.0 }, look) { mut c =>
         let out = gap + width / 2.0
         let half = std.f32.min(size.w, size.h) / 2.0
         let corners = radii ?? ui.CornerRadii.new(radius, radius, radius, radius)
-        let tl = std.f32.min(corners.tl, half) + out
-        let tr = std.f32.min(corners.tr, half) + out
-        let br = std.f32.min(corners.br, half) + out
-        let bl = std.f32.min(corners.bl, half) + out
+        // At a square corner the line above or below runs on to the edge, and the one beside it stops there.
+        let rounds: [f32; 4] = [corners.tl, corners.tr, corners.br, corners.bl]
+        let (along, beside): ([f32; 4], [f32; 4]) = ([0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0])
+        for i in 0..4 {
+            let r = std.f32.min(rounds[i], half) + out
+            along[i] = if rounds[i] > 0.0 { r } else { 0.0 - width / 2.0 }
+            beside[i] = if rounds[i] > 0.0 { r } else { width / 2.0 }
+        }
         let (l, t) = (0.0 - out, 0.0 - out)
         let (right, b) = (size.w + out, size.h + out)
-        let st = ui.canvas.StrokeStyle { width, ink }
-        c.line(ui.canvas.Pt.new(l + tl, t), ui.canvas.Pt.new(right - tr, t), st)
-        c.line(ui.canvas.Pt.new(l + bl, b), ui.canvas.Pt.new(right - br, b), st)
-        c.line(ui.canvas.Pt.new(l, t + tl), ui.canvas.Pt.new(l, b - bl), st)
-        c.line(ui.canvas.Pt.new(right, t + tr), ui.canvas.Pt.new(right, b - br), st)
-        let q: f32 = 1.5707964
-        c.arc(ui.canvas.Pt.new(right - br, b - br), br, 0.0, q, st)
-        c.arc(ui.canvas.Pt.new(l + bl, b - bl), bl, q, 2.0 * q, st)
-        c.arc(ui.canvas.Pt.new(l + tl, t + tl), tl, 2.0 * q, 3.0 * q, st)
-        c.arc(ui.canvas.Pt.new(right - tr, t + tr), tr, 3.0 * q, 4.0 * q, st)
+        let st = ui.canvas.StrokeStyle { width, ink, dash_period: dash, dash_duty: if dash > 0.0 { 0.5 } else { 1.0 } }
+        c.line(ui.canvas.Pt.new(l + along[0], t), ui.canvas.Pt.new(right - along[1], t), st)
+        c.line(ui.canvas.Pt.new(l + along[3], b), ui.canvas.Pt.new(right - along[2], b), st)
+        c.line(ui.canvas.Pt.new(l, t + beside[0]), ui.canvas.Pt.new(l, b - beside[3]), st)
+        c.line(ui.canvas.Pt.new(right, t + beside[1]), ui.canvas.Pt.new(right, b - beside[2]), st)
+        for i in 0..4 {
+            if rounds[i] <= 0.0 { continue }
+            let (r, from) = (along[i], (i.to_f32() + 2.0) * 1.5707964)
+            let at = ui.canvas.Pt.new(if i == 0 || i == 3 { l + r } else { right - r }, if i < 2 { t + r } else { b - r })
+            c.arc(at, r, from, from + 1.5707964, st)
+        }
     }
     v.decorative()
 }

@@ -7,6 +7,8 @@ pub struct SelectSpec {
     /// Without a width it hugs its text.
     width: f32 = 0.0
     icon: Option<recall.lucide.Icon> = .None
+    /// Takes the place of the icon.
+    image: ui.ImageId = ui.ImageId.none()
     disabled: bool = false
     invalid: bool = false
     /// Looks like the browser's own select.
@@ -31,10 +33,10 @@ pub fn select_trigger<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t
         ring(mut v, k, t, id, MD, spec.invalid)
         v.row("face", ui.Box { w, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, right: if spec.native { 14.0 } else { 13.0 } } }) { mut v =>
             v.decorative()
-            if spec.icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, recall.look.over(back, t.muted_foreground, dim)) }
+            lead(mut v, spec.icon, spec.image, recall.look.over(back, t.muted_foreground, dim), dim, false)
             let face = font(14.0, ui.FACE_REGULAR)
             let words = if text.is_empty() { hint } else { text }
-            let room = if spec.width > 0.0 { spec.width - 50.0 - (if spec.icon is .Some(_) { 24.0 } else { 0.0 }) } else { 1000.0 }
+            let room = if spec.width > 0.0 { spec.width - 50.0 - lead_width(spec.icon, spec.image) } else { 1000.0 }
             recall.look.words(mut v, "text", recall.look.cut(mut v, words, face, room), face, recall.look.over(back, if empty { t.muted_foreground } else { t.foreground }, dim))
             if spec.width > 0.0 { v.space() }
             recall.look.lucide(mut v, "more", .ChevronDown, 16.0, recall.look.over(back, t.muted_foreground, 0.5 * dim))
@@ -68,7 +70,7 @@ fn select_panel(mut v: ui.View<MenuMsg>, k: recall.look.Kit, t: Theme, key: str,
     let (width, full, spot): (f32, f32, f32) = (std.f32.max(128.0, at.w), 10.0, 5.0)
     for i in items {
         let face = font(if i.kind == .Label { 12.0 } else { 14.0 }, ui.FACE_REGULAR)
-        width = std.f32.max(width, std.f32.ceil(recall.look.width(mut v, i.label, face)) + 51.0 + (if i.icon is .Some(_) { 24.0 } else { 0.0 }))
+        width = std.f32.max(width, std.f32.ceil(recall.look.width(mut v, i.label, face)) + 51.0 + lead_width(i.icon, i.image))
         if i.kind == .Item && chosen == .Some(i.id) { spot = full - 5.0 }
         full += choice_height(i)
     }
@@ -132,7 +134,7 @@ fn choice<Msg: std.Clone>(mut v: ui.View<Msg>, t: Theme, i: MenuItem, ix: u64, l
         if press is .Some(msg) { v.on_click(msg.clone()) }
         v.describe_label(i.label)
         v.describe(if i.disabled { ui.DISABLED } else if heading { 0u8 } else if chosen { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
-        if i.icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, quiet, 0.0, overlay) }
+        lead(mut v, i.icon, i.image, quiet, dim, overlay)
         recall.look.words(mut v, "label", i.label, font(if heading { 12.0 } else { 14.0 }, ui.FACE_REGULAR), if heading { quiet } else { recall.look.over(back, if lit { t.accent_foreground } else { t.foreground }, dim) })
         v.decorative()
         if chosen {
