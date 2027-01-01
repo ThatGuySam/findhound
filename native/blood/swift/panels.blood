@@ -146,13 +146,14 @@ pub fn menu_size<Msg>(mut v: ui.View<Msg>, items: [Item]) -> ui.Size {
     ui.Size { w: std.f32.ceil(w) + 10.0 + 2.0 * PAD, h }
 }
 /// A menu that opened from the control `from`. `open` has to call `k.watch(from)` when it
-/// becomes true. Apply what `send` gets with `Menu.on`. Width and height in `place` are ignored.
+/// becomes true. Apply what `send` gets with `Menu.on`. It is at least as wide as `place`.
 ///
 /// It appears at once and fades out, like those of macOS. The arrow keys, Home, End, Return and
 /// Escape work, and typing goes to the item that starts with it.
 pub fn menu<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, from: ui.Id, open: bool, items: [Item], m: Menu, place: recall.look.Place, move close: Msg, send: |MenuAct| -> Msg) {
     if items.len() == 0 { return }
     let size = menu_size(mut v, items)
+    size.w = std.f32.max(size.w, place.width)
     let shape = recall.look.Place { width: size.w, height: size.h, ms: 0.0, from: 1.0, slide: 0.0, ..place }
     let lit = v.scope_id().child(key).child("place").child("panel").child("menu").child("item${m.at ?? 0}")
     recall.look.float(mut v, k, key, from, open, shape, .Some(move close)) { mut v =>
@@ -247,58 +248,18 @@ fn sheet<Msg>(mut v: ui.View<Msg>, t: Theme, items: [Item], at: Option<u64>, wid
 
 // Tooltips
 
-/// Which control shows its tooltip. Keep one for the whole window.
-pub struct Tip {
-    /// The control under the pointer, and the one that had the last tooltip.
-    id: ui.Id = ui.NO_KEY
-    from: ui.Id = ui.NO_KEY
-    text: str = ""
-    shown: bool = false
-    /// The last one went away just now.
-    warm: bool = false
-}
-@derive(Eq, Show)
-pub enum TipAct { Enter(ui.Id, str), Leave(ui.Id), Show(ui.Id), Cool }
-/// Gives the control before it a tooltip. Also hide it when the control is pressed, with Tip.hide.
-pub fn help<Msg>(mut v: ui.View<Msg>, tip: Tip, id: ui.Id, text: str, send: |move TipAct| -> Msg) {
-    let here = tip.id == id
-    v.on_input_masked(ui.InputMask.of(if here { .Leave } else { .Move })) { move _e => .Send(send(if here { .Leave(id) } else { .Enter(id, text.clone()) })) }
-}
-pub fn Tip.hide(mut tip: Tip) { tip.shown = false }
-/// It comes after 250 ms, or at once when the last one just went away.
-pub fn Tip.on<Msg>(mut tip: Tip, mut k: recall.look.Kit, move act: TipAct, mut cmds: ui.Cmds<Msg>, wrap: |move TipAct| -> Msg) {
-    match move act {
-        .Enter(id, text) => {
-            k.watch(id)
-            tip.shown = tip.warm
-            tip.id = id
-            tip.from = id
-            tip.text = move text
-            cmds.after(std.time.millis(250), wrap(.Show(id)))
-        }
-        .Leave(id) => {
-            if tip.id != id { return }
-            tip.warm = tip.shown
-            tip.shown = false
-            tip.id = ui.NO_KEY
-            cmds.after(std.time.millis(300), wrap(.Cool))
-        }
-        .Show(id) => { if tip.id == id { tip.shown = true } }
-        .Cool => { tip.warm = false }
-    }
-}
-pub fn tooltip<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, tip: Tip) {
-    if tip.text.is_empty() { return }
+/// What a control does. It shows while the pointer or the keyboard is on the control `of`.
+/// Draw it with the other panels.
+pub fn tooltip<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, of: ui.Id, text: str) {
     let t = t.panel()
     let font = ui.Font.sized(11.0, ui.FACE_REGULAR)
-    let wide = std.f32.ceil(v.measure_text(tip.text, font)) + 14.0
-    // The last one stays where it was while it fades.
-    let place = recall.look.Place { align: .Center, gap: 6.0, width: wide, height: 20.0, ms: 0.0, from: 1.0, slide: 0.0 }
-    recall.look.float(mut v, k, key, tip.from, tip.shown, place, .None) { mut v =>
-        let look = v.style(ui.Style { shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: recall.look.black(0.16), ..panel_style(t, 5.0) })
+    let place = recall.look.Place { align: .Center, gap: 6.0, width: std.f32.ceil(v.measure_text(text, font)) + 14.0, height: 20.0, ms: 0.0, from: 1.0, slide: 0.0 }
+    recall.look.float(mut v, k, "tip${of.bits}", of, k.tip.id == of, place, .None) { mut v =>
+        // `focus_for` is how the kit knows that this control has a tooltip.
+        let look = v.style(ui.Style { shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: recall.look.black(0.16), focus_for: of, ..panel_style(t, 5.0) })
         v.row("tip", ui.Box { h: .Fixed(20.0), align: .Center, justify: .Center, style: look }) { mut v =>
             v.decorative()
-            recall.look.words(mut v, "text", tip.text, font, t.primary)
+            recall.look.words(mut v, "text", text, font, t.primary)
         }
     }
 }
