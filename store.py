@@ -20,6 +20,11 @@ import time
 CHECKOUT = Path(__file__).resolve().parent / "local"
 
 
+def packaged():
+    """Whether this runs inside the app, and not from a checkout."""
+    return Path(__file__).resolve().parents[1].name == "Resources"
+
+
 def home():
     """Keep in step with home() in src/store.rs."""
     # A schedule from before the new name still passes the second one.
@@ -28,7 +33,10 @@ def home():
             return Path(os.environ[key])
     if sys.platform == "darwin":
         data = Path.home() / "Library/Application Support"
-        old, new = data / "Recall/local", data / "Findhound"
+        if packaged():
+            return data / "Findhound"
+        # A build from a checkout can sit beside the app, so it has its own data.
+        old, new = data / "Recall/local", data / "Findhound Dev"
     else:
         data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
         old, new = data / "recall", data / "findhound"
@@ -50,8 +58,10 @@ def schedule():
     """The background schedule's file. One from before the new name counts until it is
     stopped, and the next one gets the new name."""
     agents = Path.home() / "Library/LaunchAgents"
+    if packaged():
+        return agents / "lc.sam.findhound.index.plist"
     old = agents / "lc.sam.recall.index.plist"
-    return old if old.exists() else agents / "lc.sam.findhound.index.plist"
+    return old if old.exists() else agents / "lc.sam.findhound.dev.index.plist"
 
 
 def overrides():

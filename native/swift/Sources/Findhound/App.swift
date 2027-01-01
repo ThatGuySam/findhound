@@ -58,6 +58,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        // The first launch prepares icons, and the terminal it came from can stay in front.
+        NSApp.activate()
         let kinds: NSEvent.EventTypeMask = [
             .leftMouseDown, .leftMouseUp, .rightMouseDown, .mouseMoved, .scrollWheel, .keyDown,
         ]

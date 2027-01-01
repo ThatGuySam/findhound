@@ -39,8 +39,8 @@ class Settings(unittest.TestCase):
         return [r[1] for r, _ in self.rows(opened=opened) if r[1] in settings.SOURCES]
 
     def finder(self, *found):
-        """Stand in for recall-apps with a fixed answer."""
-        tool = self.root / "recall-apps"
+        """Stand in for findhound-apps with a fixed answer."""
+        tool = self.root / "findhound-apps"
         tool.write_text("#!/bin/sh\ncat <<'END'\n" + json.dumps(found) + "\nEND\n")
         tool.chmod(0o700)
         self.enterContext(patch.object(settings, "FINDER", tool))
@@ -174,6 +174,7 @@ class Settings(unittest.TestCase):
             other.unlink(missing_ok=True)
             other.write_text("other")
             self.assertIn("another copy", self.row("link")[2])
+            self.assertIn("find-that-dev", self.row("command")[3])
             self.assertEqual(len(self.row("link")), 5)  # No button.
             for key in ("link", "unlink"):
                 settings.change(key, "")

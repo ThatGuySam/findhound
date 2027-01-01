@@ -74,7 +74,7 @@ class Store(unittest.TestCase):
         here = sys.platform
         mac = "Library/Application Support/"
         for system, old, new in (
-            ("darwin", mac + "Recall/local", mac + "Findhound"),
+            ("darwin", mac + "Recall/local", mac + "Findhound Dev"),
             ("linux", ".local/share/recall", ".local/share/findhound"),
         ):
             with tempfile.TemporaryDirectory() as tmp:
@@ -86,6 +86,12 @@ class Store(unittest.TestCase):
                     self.assertEqual(store.home(), Path(tmp) / new)
                     (Path(tmp) / old).mkdir(parents=True)
                     self.assertEqual(store.home(), Path(tmp) / old)
+                    # The app from Homebrew leaves data of a build from a checkout alone.
+                    if system == "darwin":
+                        with patch.object(store, "packaged", lambda: True):
+                            self.assertEqual(
+                                store.home(), Path(tmp) / mac / "Findhound"
+                            )
                     # An old schedule names the folder itself.
                     with patch.dict(os.environ, {"RECALL_HOME": tmp}):
                         self.assertEqual(store.home(), Path(tmp))
@@ -114,10 +120,12 @@ class Store(unittest.TestCase):
         self.enterContext(patch.object(store.Path, "home", lambda: home))
         agents = home / "Library/LaunchAgents"
         agents.mkdir(parents=True)
-        self.assertEqual(store.schedule().stem, "lc.sam.findhound.index")
+        self.assertEqual(store.schedule().stem, "lc.sam.findhound.dev.index")
         old = agents / "lc.sam.recall.index.plist"
         old.touch()
         self.assertEqual(store.schedule(), old)
+        with patch.object(store, "packaged", lambda: True):
+            self.assertEqual(store.schedule().stem, "lc.sam.findhound.index")
 
     def test_unreadable_items_keep_old_copies(self):
         with store.opened() as db:

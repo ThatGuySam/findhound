@@ -31,7 +31,11 @@ pub fn home() -> PathBuf {
     let user = PathBuf::from(set("HOME").unwrap_or_default());
     let (old, new) = if cfg!(target_os = "macos") {
         let data = user.join("Library/Application Support");
-        (data.join("Recall/local"), data.join("Findhound"))
+        if packaged().is_some() {
+            return data.join("Findhound");
+        }
+        // A build from a checkout can sit beside the app, so it has its own data.
+        (data.join("Recall/local"), data.join("Findhound Dev"))
     } else {
         let data = set("XDG_DATA_HOME").map_or(user.join(".local/share"), PathBuf::from);
         (data.join("recall"), data.join("findhound"))

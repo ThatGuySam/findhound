@@ -122,10 +122,13 @@ pub fn icon_dir() -> std::path::PathBuf {
     let support = std::path::PathBuf::from(std::env::var_os("HOME").unwrap())
         .join("Library/Application Support");
     let old = support.join("Recall/local");
-    if old.is_dir() {
+    let beside = std::env::current_exe().map(|p| p.with_file_name("finder"));
+    if beside.is_ok_and(|p| p.is_file()) {
+        support.join("Findhound/icons")
+    } else if old.is_dir() {
         old.join("icons")
     } else {
-        support.join("Findhound/icons")
+        support.join("Findhound Dev/icons")
     }
 }
 impl Item {

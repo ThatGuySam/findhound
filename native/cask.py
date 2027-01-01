@@ -14,7 +14,7 @@ cask "{token}" do
   homepage "{home}"
 
   depends_on arch: :arm64
-  depends_on macos: :sonoma
+  depends_on macos: :sequoia
 
   app "{name}.app"
   binary "#{{appdir}}/{name}.app/Contents/MacOS/finder", target: "{token}"
@@ -23,14 +23,14 @@ cask "{token}" do
 
   # Only the index and its schedule. The conversations belong to other apps.
   # The schedule is not under uninstall, because upgrades run that too.
-  zap launchctl: "lc.sam.recall.index",
+  zap launchctl: "lc.sam.findhound.index",
       trash:     "~/Library/Application Support/Findhound"
 end
 """
 
 
 def token(name):
-    """The name people type, such as recall or find-that-thread."""
+    """The name people type, such as findhound or find-that-thread."""
     return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("'", "")).strip("-")
 
 

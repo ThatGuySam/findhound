@@ -1,21 +1,23 @@
 # Build the app and its command and install them with Homebrew on clean Macs.
-# It publishes only when someone runs it by hand with "publish" on. See native/README.md.
+# It publishes only when someone gives it a passed run. See native/README.md.
 name: CLI
 on:
   push:
+    branches: [main]
     paths: [Cargo.toml]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the tested download as a release
-        type: boolean
-        default: false
+        description: Publish the download that this passed run tested (its ID)
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: ${{ !inputs.publish }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -86,26 +88,48 @@ jobs:
           running
           codesign --verify --deep --strict /Applications/Findhound.app
           test "$(find /Applications -maxdepth 1 -name '.Findhound*' | wc -l)" -eq 0
-  publish:
-    needs: install
-    if: inputs.publish && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
+      - name: Type, search and open a result
+        run: native/try-window.sh
+
+  # A Mac that already has an older copy, a blocked link and data under the old name.
+  crowded:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: homebrew
           path: dist
+      - run: native/try-crowded.sh
+  publish:
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.publish }}
+    steps:
+      - name: Check that the run passed
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" -q '[.conclusion, .path, .head_sha] | @tsv' | tee run
+          grep -q "^success	.github/workflows/cli.yml" run
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: homebrew
+          path: dist
+          run-id: ${{ inputs.publish }}
+          github-token: ${{ github.token }}
       - name: Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           file=$(basename dist/*.tar.gz)
           name=${file%.tar.gz}
-          gh release create "$name" dist/* --target "$GITHUB_SHA" --title "Findhound ${name##*-}" \
+          gh release create "$name" dist/* --target "$(cut -f3 run)" --title "Findhound ${name##*-}" \
             --notes "Install with: brew install thatguysam/tap/findhound
 
           Don't open the download by hand. macOS blocks it, because it isn't signed with Apple."

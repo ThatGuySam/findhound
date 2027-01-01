@@ -11,7 +11,8 @@ was built from.
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/Findhound` |
+| macOS, from Homebrew | `~/Library/Application Support/Findhound` |
+| macOS, built from a checkout | `~/Library/Application Support/Findhound Dev` |
 | Linux | `~/.local/share/findhound`. `XDG_DATA_HOME` moves both |
 | Any, for tests | The folder in `FINDHOUND_HOME` |
 

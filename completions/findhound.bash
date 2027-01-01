@@ -13,4 +13,4 @@ _findhound() {
         COMPREPLY+=("${option#"$strip"}")
     done < <("${COMP_WORDS[0]}" complete "${words[@]:1}")
 }
-complete -F _findhound findhound finder
+complete -F _findhound findhound findhound-dev finder
