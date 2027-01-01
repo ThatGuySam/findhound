@@ -1,5 +1,5 @@
-//! Every component of both kits on one page, opened with RECALL_VIEW=kit.
-//! RECALL_GALLERY names the group to start on.
+//! Every component of both kits on one page, opened with FINDHOUND_VIEW=kit.
+//! FINDHOUND_GALLERY names the group to start on.
 use crate::{Model, kit};
 use kit::Look;
 use rune::{Cx, El, ScrollSpec, col, row, text};
@@ -54,7 +54,7 @@ groups! {
 }
 /// The page for one kit: its groups on the left, the open group on the right.
 pub fn page(s: &State, look: Look, dark: bool, cx: &mut Cx<Model>, layer: &mut Vec<El>) -> El {
-    let asked = std::env::var("RECALL_GALLERY").ok();
+    let asked = std::env::var("FINDHOUND_GALLERY").ok();
     let mine: Vec<_> = GROUPS.iter().filter(|g| g.0 == look).collect();
     let is = |id: Option<&str>| mine.iter().find(|g| Some(g.1) == id);
     let open = is(s.open).or_else(|| is(asked.as_deref())).unwrap_or(&mine[0]);

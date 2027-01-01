@@ -5,8 +5,8 @@ set -e
 cd "$(dirname "$0")/rune"
 part=$(mktemp -d)
 for look in light dark; do
-    RECALL_DEMO=1 RECALL_VIEW=kit RECALL_KIT=$1 RECALL_GALLERY=$2 RECALL_LOOK=$look \
-        target/debug/recall-rune --snap "$part/$look.png" --scale 2 --size "${4:-900x800}" \
+    FINDHOUND_DEMO=1 FINDHOUND_VIEW=kit FINDHOUND_KIT=$1 FINDHOUND_GALLERY=$2 FINDHOUND_LOOK=$look \
+        target/debug/findhound-rune --snap "$part/$look.png" --scale 2 --size "${4:-900x800}" \
         ${5:+--script "$5" --at "$6"} 2>"$part/log" || { cat "$part/log"; exit 1; }
     grep -iE 'warn|duplicate|panick' "$part/log" || true
 done

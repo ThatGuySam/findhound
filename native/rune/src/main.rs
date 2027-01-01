@@ -42,8 +42,8 @@ fn create() -> Model {
         edit,
         search: search.into(),
         icons: icons("index.txt", "sheet.rgba"),
-        look: kit::Look::named(&std::env::var("RECALL_KIT").unwrap_or_default()),
-        showcase: std::env::var("RECALL_VIEW").as_deref() == Ok("kit"),
+        look: kit::Look::named(&std::env::var("FINDHOUND_KIT").unwrap_or_default()),
+        showcase: std::env::var("FINDHOUND_VIEW").as_deref() == Ok("kit"),
         gallery: Default::default(),
     };
     app_icons(&mut s);
@@ -336,9 +336,9 @@ fn placeholders(data: &search::Search, loading: search::Loading) -> Vec<El> {
 fn shade(rgb: u32) -> rune::Color {
     rune::hex(&format!("#{rgb:06x}")).unwrap()
 }
-/// The system's appearance, or the one RECALL_LOOK asks for.
+/// The system's appearance, or the one FINDHOUND_LOOK asks for.
 fn is_dark(cx: &Cx<Model>) -> bool {
-    match std::env::var("RECALL_LOOK").as_deref() {
+    match std::env::var("FINDHOUND_LOOK").as_deref() {
         Ok("light") => false,
         Ok("dark") => true,
         _ => cx.system_dark(),
