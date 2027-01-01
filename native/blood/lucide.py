@@ -16,14 +16,14 @@ from pathlib import Path
 NAMES = """
 align-center align-justify align-left align-right app-window archive arrow-down arrow-left
 arrow-right arrow-up arrow-up-down arrow-up-right audio-lines badge-check bell bold bookmark
-bot calculator calendar chart-column chart-line check chevron-down chevron-left chevron-right
+bot brain calculator calendar chart-column chart-line check chevron-down chevron-left chevron-right
 chevron-up chevrons-up-down circle circle-alert circle-check circle-plus circle-x clock command
-copy corner-down-left credit-card download ellipsis external-link eye eye-off file file-question-mark
+copy corner-down-left credit-card download ellipsis external-link eye eye-off file file-code file-question-mark
 file-text files folder folder-open frame globe grip-vertical heart history house image inbox info
 italic keyboard layers link list loader-circle lock log-out mail map menu message-square mic minus
-monitor moon octagon-x palette panel-left paperclip pencil play plus puzzle refresh-cw search send
+monitor moon octagon-x palette panel-left paperclip pencil play plus puzzle refresh-cw rotate-cw search send
 settings settings-2 share slash smartphone smile square square-terminal star sun tag terminal trash-2
-trending-down trending-up triangle-alert underline upload user users x zap
+trending-down trending-up triangle-alert underline upload user users wrap-text x zap
 """.split()
 
 LINE, ARC, CURVE = 0, 1, 2
