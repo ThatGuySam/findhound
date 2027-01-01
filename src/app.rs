@@ -83,18 +83,39 @@ fn install(from: &Path, folder: &Path) -> io::Result<(PathBuf, bool)> {
     Ok((to, true))
 }
 
+/// The first app that native/install built from a checkout, in order of preference.
+fn built(folder: &Path) -> Option<PathBuf> {
+    ["Swift", "GPUI", "Rune", "Blood"]
+        .iter()
+        .map(|name| {
+            (
+                folder.join(format!("Findhound {name}.app")),
+                format!("lc.sam.findhound.{}", name.to_lowercase()),
+            )
+        })
+        .find(|(app, wanted)| id(app).as_ref() == Some(wanted))
+        .map(|(app, _)| app)
+}
+
 pub fn open() -> io::Result<()> {
-    let bundle = store::packaged()
+    let own = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join("Applications");
+    let packaged = store::packaged();
+    if packaged.is_none() {
+        if let Some(app) = built(&own) {
+            return run("/usr/bin/open", &[&app]);
+        }
+    }
+    let bundle = packaged
         .and_then(|resources| Some(resources.parent()?.parent()?.to_path_buf()))
         .filter(|path| path.extension().is_some_and(|end| end == "app"))
         .ok_or_else(|| {
             io::Error::other(
-                "This copy of the command came without the app. Install it with Homebrew.",
+                "This copy of the command came without the app. Install it with Homebrew, \
+                 or build it with native/install.",
             )
         })?;
     let mut place = bundle.clone();
     if bundle.components().any(|part| part.as_os_str() == "Cellar") {
-        let own = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join("Applications");
         let (to, changed) = match install(&bundle, Path::new("/Applications")) {
             // Only an administrator may write to the shared folder.
             Err(err) if err.kind() == io::ErrorKind::PermissionDenied => {
@@ -125,6 +146,24 @@ mod tests {
         fs::write(app.join("Contents/_CodeSignature/CodeResources"), "").unwrap();
         fs::write(app.join("Contents/MacOS/Trial"), program).unwrap();
         app
+    }
+
+    #[test]
+    fn a_checkout_opens_an_app_it_built() {
+        let root = env::temp_dir().join(format!("findhound-built-{}", std::process::id()));
+        let add = |name: &str, id: &str| {
+            let to = root.join(format!("Findhound {name}.app"));
+            fs::rename(app(&root, id, "one"), &to).unwrap();
+            to
+        };
+        fs::create_dir_all(&root).unwrap();
+        assert_eq!(built(&root), None);
+        let blood = add("Blood", "lc.sam.findhound.blood");
+        add("Rune", "org.other");
+        assert_eq!(built(&root), Some(blood));
+        let swift = add("Swift", "lc.sam.findhound.swift");
+        assert_eq!(built(&root), Some(swift));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

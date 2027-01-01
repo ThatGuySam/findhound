@@ -163,7 +163,11 @@ impl Search {
             let new = home.join("findhound/target/release/finder");
             // Where the checkout was before the new name.
             let old = home.join("Library/Application Support/Recall/target/release/finder");
-            if old.is_file() && !new.is_file() { old } else { new }
+            if old.is_file() && !new.is_file() {
+                old
+            } else {
+                new
+            }
         });
         let mut process = Command::new(path)
             .args(["palette", "--retry"])
@@ -363,8 +367,17 @@ impl Search {
         self.pos = self.pos.saturating_add_signed(d).min(last);
     }
     /// The look to draw, Swift or shadcn. Ask before the first window. See docs/looks.md.
+    /// A finder from before this question says nothing to it, and waiting for it would take
+    /// forever. So ask something after it that every finder answers at once.
     pub fn kit(&mut self) -> String {
-        self.exchange("kit").trim().into()
+        let _ = writeln!(self.process.stdin.as_mut().unwrap(), "\tkit");
+        let first = self.exchange("show:0/0");
+        if first.trim().is_empty() {
+            return "Swift".into();
+        }
+        let mut rest = vec![];
+        let _ = self.reply.read_until(0, &mut rest);
+        first.trim().into()
     }
     /// Earlier searches, newest first: the name to show and the search itself.
     pub fn recents(&mut self) -> Vec<(String, String)> {

@@ -22,7 +22,7 @@ NO_CACHE = "PYTHONDONTWRITEBYTECODE"
 KINDS = ("codex", "claude-code", "opencode", "t3", "antigravity")
 # Raise this when a reader learns a new format, so files that seemed empty to the
 # older reader are read again.
-READER = 3
+READER = 4
 LIMIT = 2000
 # Settings of the apps that move their data. A scheduled job doesn't get them from
 # the shell, so they are saved when the schedule is turned on.

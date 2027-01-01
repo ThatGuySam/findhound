@@ -163,8 +163,9 @@ PLACES = ("Files", "Projects", "Sections", "Sites", "Devices")
 
 # How sources.py and background.py date a conversation. Raise it when that changes, so
 # that a refresh accepts dates earlier than the ones it saved before. 2: the user's last
-# message. Before that it was the last change to the file.
-DATES = 2
+# message. Before that it was the last change to the file. 3: without scripted runs and
+# the summaries that apps write.
+DATES = 3
 
 
 def sudden(gone, had):
