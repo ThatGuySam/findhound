@@ -55,11 +55,25 @@ final class Engine: @unchecked Sendable {
         let lock = NSLock()
         var waiting = true
         var reply: Reply??
+        var text: String?
     }
 
     /// Ask for something other than a search, such as the settings.
     func ask(_ line: String, then: @escaping (String?) -> Void) {
         queue.async { then(self.exchange("\t" + line)) }
+    }
+
+    /// The same for what the window needs before it is drawn. Nil if that takes too long.
+    func ask(_ line: String, within seconds: Double) -> String? {
+        let state = Early()
+        let ready = DispatchSemaphore(value: 0)
+        queue.async {
+            let reply = self.exchange("\t" + line)
+            state.lock.withLock { state.text = reply }
+            ready.signal()
+        }
+        _ = ready.wait(timeout: .now() + seconds)
+        return state.lock.withLock { state.text }
     }
 
     /// Open a result. This has no reply.

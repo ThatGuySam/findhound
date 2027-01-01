@@ -3,6 +3,8 @@ import SwiftUI
 /// The rows come from native/settings.py. This page only draws them, as standard controls.
 struct SettingsView: View {
     let model: Model
+    /// Menus that open above this window in the shadcn look.
+    @State private var popups = Popups()
 
     private struct Part: Identifiable {
         let id: Int
@@ -37,13 +39,86 @@ struct SettingsView: View {
                     ProgressView().controlSize(.small)
                 }
             } else {
-                form
+                if model.look.shad { cards } else { form }
             }
         }
         .frame(width: 500)
         .frame(minHeight: 420, idealHeight: 560, maxHeight: .infinity)
+        .background { if model.look.shad { Shad.background.ignoresSafeArea() } }
+        .shadPopups(popups)
+        .environment(\.look, model.look)
         .onAppear { model.loadSettings() }
     }
+
+    // MARK: The shadcn look
+
+    private var cards: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                ForEach(parts) { part in
+                    ShadCard(spacing: 16) {
+                        if let head = part.head {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(head.label).font(Shad.sm.weight(.semibold))
+                                if !head.detail.isEmpty {
+                                    Text(head.detail)
+                                        .font(Shad.sm)
+                                        .lineSpacing(3)
+                                        .foregroundStyle(head.kind == "error" ? Shad.destructive : Shad.onMuted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                        VStack(spacing: 12) {
+                            ForEach(Array(part.rows.enumerated()), id: \.offset) { i, row in
+                                if i > 0 { ShadSeparator() }
+                                field(row)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .id(model.iconsLoaded)
+    }
+
+    @ViewBuilder private func field(_ row: Setting) -> some View {
+        ShadField {
+            HStack(spacing: 8) {
+                if row.kind == "switch", let image = model.icons.app(row.icon(0)) { image }
+                Text(row.label).fixedSize(horizontal: false, vertical: true)
+            }
+        } control: {
+            switch row.kind {
+            case "choice" where row.name == "kit":
+                ShadToggleGroup(
+                    options: row.options, value: Binding(get: { row.value }, set: { model.set(row, to: $0) }),
+                    size: .sm, name: row.label)
+            case "choice":
+                ShadSelect(
+                    options: row.options.enumerated().map { i, option in
+                        .init(name: option, image: model.icons.app(row.icon(i)), asks: option.hasSuffix("…"))
+                    },
+                    value: row.value, size: .sm, name: row.label
+                ) { model.set(row, to: $0) }
+            case "switch":
+                ShadSwitch(
+                    on: Binding(get: { row.value == "on" }, set: { model.set(row, to: $0 ? "on" : "off") }),
+                    name: row.label)
+            default:
+                if model.applying == row.id {
+                    ShadSpinner()
+                } else if let label = row.options.first {
+                    Button(label) { model.set(row, to: "") }
+                        .buttonStyle(.shad(.outline, .sm))
+                        .disabled(model.applying != nil)
+                }
+            }
+        }
+    }
+
+    // MARK: The Swift look
 
     private var form: some View {
         Form {
@@ -78,7 +153,11 @@ struct SettingsView: View {
                     Label {
                         Text(option)
                     } icon: {
-                        if let image = model.icons.app(row.icon(i)) { image } else { Image(systemName: "globe") }
+                        if let image = model.icons.app(row.icon(i)) {
+                            image
+                        } else if !row.icon(i).isEmpty {
+                            Image(systemName: "globe")
+                        }
                     }
                     .tag(option)
                 }

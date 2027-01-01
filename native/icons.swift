@@ -228,12 +228,12 @@ if listing {
     }
     // Drawn again here, because these can be installed after the build.
     for (name, mark) in [
-        ("codex", codex), ("claude", claude), ("opencode", opencode), ("t3", t3),
-        ("antigravity", antigravity),
+        ("codex", codex), ("chatgpt", chatgpt), ("claude", claude), ("opencode", opencode),
+        ("t3", t3), ("antigravity", antigravity),
     ] {
         icons.append(("app-" + name, mark))
         if let app = mark.app {
-            found.append(["kind": "ai", "name": name, "used": opened(app)])
+            found.append(["kind": "ai", "name": name, "path": app.path, "used": opened(app)])
         }
     }
 } else {

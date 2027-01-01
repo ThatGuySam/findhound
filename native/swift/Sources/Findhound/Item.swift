@@ -174,6 +174,8 @@ extension Item.Action {
 /// One row of the settings, as native/settings.py describes it.
 struct Setting: Equatable {
     let kind, id, label, detail, value: String
+    /// The ID can start with which lists are open.
+    var name: Substring { id.split(separator: ":").last ?? "" }
     let options, icons: [String]
 
     init?(line: Substring) {

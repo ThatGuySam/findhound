@@ -53,6 +53,33 @@ import XCTest
         XCTAssertEqual(Item(line: "Reading your conversations\tCodex\tApp\t\t\tk\t\t,,,,\t")?.isFirstRead, false)
     }
 
+    func testWhatANewChatGets() {
+        let model = model()
+        wait(model) { !$0.chatApps.isEmpty }
+        XCTAssertEqual(model.chatApps.first?.id, "claude")
+        XCTAssertEqual(model.chatApps.filter(\.pinned).count, 1)
+        XCTAssertEqual(model.background.map { [$0.rows.count, $0.found ? 1 : 0] }, [1, 0])
+        model.query = "venue"
+        wait(model) { $0.background?.found == true }
+        let background = model.background!
+        XCTAssertLessThanOrEqual(background.rows.count, Model.most)
+        XCTAssertTrue(background.rows.allSatisfy { model.hits[$0].readable })
+        let copied = ChatApp(id: "x", name: "Other", icon: "", fills: false)
+        XCTAssertTrue(background.title(copied).hasPrefix("Copy "))
+        // Sample data opens nothing.
+        model.start(model.chatApps[0], with: background)
+        XCTAssertEqual(model.starting, "claude")
+        wait(model) { $0.starting == nil }
+    }
+
+    func testLucideDrawsInsideItsBox() {
+        for name in Lucide.shapes.keys {
+            let box = Lucide.path(name).boundingRect
+            XCTAssertGreaterThan(box.width + box.height, 4, name)
+            XCTAssertTrue(CGRect(x: 0, y: 0, width: 24, height: 24).contains(box), "\(name) \(box)")
+        }
+    }
+
     func testHeadingsOnlyWhenInOrder() {
         func item(_ age: String) -> Item { Item(line: "T\tCodex  ·  \(age)\t\t\t\tk\t\t,,,,\t")! }
         let sorted = Layout([item("today"), item("2d"), item("3d")], grouped: true)

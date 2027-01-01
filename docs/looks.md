@@ -216,7 +216,7 @@ The list itself is a Command, whose items change color at once.
 | Row | Command item: radius sm, selected accent, under the pointer accent/50% |
 | Title and details | 14 medium in foreground, 12 regular in muted-foreground |
 | Tile | Item media, icon variant: radius sm, 1 px border, muted, icon 16 |
-| Open badge | Badge secondary with a 6 wide dot in `#22c55e`. 18 high here |
+| Open badge | Badge secondary with the app's one-color mark, 11, or a 6 wide dot, in `#22c55e`. 18 high here. On the selected row its background is the row buttons' hover |
 | File missing badge | Badge outline, text in destructive, icon `triangle-alert` 12 |
 | Mark | primary/15% in light and /25% in dark, radius 4. shadcn has none, so this keeps to its neutral colors |
 | Row buttons | Button ghost, icon-sm: 32 × 32, 2 apart. On the selected row the hover is `#0a0a0a/8%` or `#ffffff/10%`, because accent would not show on accent |
@@ -224,6 +224,7 @@ The list itself is a Command, whose items change color at once.
 | Key caps | Kbd: 20 high, at least 20 wide, 4 at the sides, radius sm, muted, 12 medium, muted-foreground. Kbd group: 4 apart |
 | ⌘K, ⌘Y, right click | Dropdown menu, with the number keys as shortcuts and a label on top |
 | Tooltips | Tooltip with its arrow, after 250 ms, at once when moving on to the next button |
+| Preview (Swift app only) | Behind a border line. Title 14 semibold, details 12 muted-foreground. Places to open it: Button outline, sm, with the app's icon. Close and next match: ghost, icon-sm. The best match has accent/50% behind it and a 3 wide bar in primary |
 | Placeholders | Skeleton: accent. The square has radius md, bars are 12 and 10 high with radius md |
 | Search this device only | Button outline, sm |
 | Empty and failed | Empty: icon on a 40 × 40 muted tile with radius lg, title 18 medium, text 14 muted-foreground, 8 apart, button 24 below |

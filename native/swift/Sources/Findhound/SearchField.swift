@@ -6,11 +6,11 @@ import SwiftUI
 struct SearchField: NSViewRepresentable {
     @Binding var text: String
     let model: Model
+    @Environment(\.look) private var look
 
     func makeNSView(context: Context) -> NSTextField {
         let field = Field()
-        field.placeholderString = "Search conversations, projects and files"
-        field.font = .systemFont(ofSize: 18, weight: .regular)
+        dress(field)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -26,7 +26,18 @@ struct SearchField: NSViewRepresentable {
         return field
     }
 
+    private func dress(_ field: NSTextField) {
+        let font = NSFont.systemFont(ofSize: look.shad ? 16 : 18, weight: .regular)
+        if field.font == font && field.placeholderAttributedString != nil { return }
+        let hint = look.shad ? NSColor(Shad.onMuted) : .placeholderTextColor
+        field.font = font
+        field.textColor = look.shad ? NSColor(Shad.foreground) : .labelColor
+        field.placeholderAttributedString = NSAttributedString(
+            string: "Search conversations, projects and files", attributes: [.font: font, .foregroundColor: hint])
+    }
+
     func updateNSView(_ field: NSTextField, context: Context) {
+        dress(field)
         guard field.stringValue != text else { return }
         field.stringValue = text
         field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
