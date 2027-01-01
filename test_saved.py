@@ -295,13 +295,19 @@ class Saved(Start):
                 child = self.palette()
                 self.loaded(child, "")
                 # The window notices by itself, uses the right results and repairs the file.
-                self.wait_for(
-                    lambda: self.path.exists() and self.path.read_bytes() != data
-                )
+                self.wait_for(lambda: self.replaced(data))
                 self.assertEqual([self.loaded(child, q) for q in SEARCHES], want)
                 child.stdin.close()
                 child.wait()
         self.same(0)
+
+    def replaced(self, data):
+        try:
+            return self.path.read_bytes() != data
+        except (
+            FileNotFoundError
+        ):  # A wrong file is removed before the new one is written.
+            return False
 
     def test_files_that_no_longer_fit_are_not_used(self):
         self.catalog()
