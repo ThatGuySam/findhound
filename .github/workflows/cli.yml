@@ -91,9 +91,14 @@ jobs:
       - name: Type, search and open a result
         run: native/try-window.sh
 
-  # A Mac that already has an older copy, a blocked link and data under the old name.
-  crowded:
+  # crowded: a Mac that already has an older copy, a blocked link and old data.
+  # update: a Mac with the last public version, whose network name changed.
+  used:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [crowded, update]
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -102,7 +107,7 @@ jobs:
         with:
           name: homebrew
           path: dist
-      - run: native/try-crowded.sh
+      - run: native/try-${{ matrix.mac }}.sh
   publish:
     if: ${{ inputs.publish }}
     runs-on: ubuntu-latest
