@@ -347,8 +347,13 @@ pub(super) fn with_trigger(
 }
 
 /// The cross in the corner of a dialog or a sheet.
-pub(super) fn corner_close(door: &Door, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    let id = ElementId::from("close");
+pub(super) fn corner_close(
+    of: &ElementId,
+    door: &Door,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
+    let id = part_id(of, "close");
     let focus = own_focus(id.clone(), window, cx);
     let (state, now) = feel(id.clone(), Some(&focus), window, cx);
     let t = cx.theme().clone();
@@ -515,7 +520,9 @@ impl RenderOnce for Dialog {
                     .into_any_element(),
             );
         }
-        let close = o.close_button.then(|| corner_close(&door, window, cx));
+        let close = o
+            .close_button
+            .then(|| corner_close(&o.id, &door, window, cx));
         let panel = div()
             .id("panel")
             .relative()

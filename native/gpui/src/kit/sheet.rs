@@ -266,7 +266,9 @@ impl RenderOnce for Sheet {
             let buttons = build(door.clone(), window, cx);
             foot(&t, buttons)
         });
-        let close = o.close_button.then(|| corner_close(&door, window, cx));
+        let close = o
+            .close_button
+            .then(|| corner_close(&o.id, &door, window, cx));
         let panel = panel
             .id("panel")
             .map(|el| {

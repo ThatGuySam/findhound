@@ -852,7 +852,10 @@ impl Toaster {
         let buttons = buttons.into_iter().flatten().map(|((label, run), main)| {
             let toasts = toasts.clone();
             small_button(
-                ElementId::from(if main { "action" } else { "cancel" }),
+                ElementId::from((
+                    if main { "toast-action" } else { "toast-cancel" },
+                    id.0 as usize,
+                )),
                 label,
                 main,
                 move |window, cx| {
@@ -952,7 +955,7 @@ fn close_button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let key = ElementId::from("close");
+    let key = ElementId::from(("toast-close", id.0 as usize));
     let focus = own_focus(key.clone(), window, cx);
     let (state, now) = feel(key.clone(), Some(&focus), window, cx);
     let t = cx.theme().clone();
