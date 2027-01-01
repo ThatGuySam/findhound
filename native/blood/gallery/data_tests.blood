@@ -1,52 +1,55 @@
 namespace recall.gallery.data
 
-fn send(mut s: recall.shadcn.TableState, move msg: recall.shadcn.TableMsg) -> ui.Id {
+fn send(mut s: recall.shadcn.TableState, move msg: recall.shadcn.TableMsg) -> Option<u64> {
     let k = recall.look.Kit {}
-    let cmds = ui.Cmds.new<Msg>()
+    let cmds = ui.Cmds.new<recall.shadcn.TableMsg>()
     s.on(payments(), mut k, move msg, mut cmds)
-    if cmds.pop() is .Some(.Focus { key }) { key } else { ui.NO_KEY }
 }
 test "a data table sorts by text and by amount, then the other way" {
     let s = recall.shadcn.TableState {}
-    send(mut s, .Sort(1))
+    let _ = send(mut s, .Sort(1))
     assert s.matches(payments())[0] == 1
-    send(mut s, .Sort(2))
+    let _ = send(mut s, .Sort(2))
     // $33.00 is the smallest and $1,204.00 the largest, though not as text.
     assert s.matches(payments())[0] == 9 && s.matches(payments())[11] == 6
-    send(mut s, .Sort(2))
+    let _ = send(mut s, .Sort(2))
     assert s.matches(payments())[0] == 6
 }
 test "a filter ignores case and goes back to the first page" {
     let s = recall.shadcn.TableState {}
-    send(mut s, .Next)
+    let _ = send(mut s, .Next)
     assert s.page == 1
-    send(mut s, .Filter("KEN"))
+    let _ = send(mut s, .Filter("KEN"))
     assert s.page == 0 && s.matches(payments()) == [0]
-    send(mut s, .Filter("nobody"))
+    let _ = send(mut s, .Filter("nobody"))
     assert s.matches(payments()).is_empty()
 }
 test "pages stop at both ends" {
     let s = recall.shadcn.TableState {}
-    send(mut s, .Previous)
+    let _ = send(mut s, .Previous)
     assert s.page == 0
-    for _ in 0..5 { send(mut s, .Next) }
+    for _ in 0..5 { let _ = send(mut s, .Next) }
     assert s.page == 2
 }
 test "select all takes the rows of this page, and again lets go of them" {
     let s = recall.shadcn.TableState {}
-    send(mut s, .Row(2))
-    send(mut s, .AllRows)
+    let _ = send(mut s, .Row(2))
+    let _ = send(mut s, .AllRows)
     assert s.picked.len() == 5
-    send(mut s, .Next)
-    send(mut s, .AllRows)
+    let _ = send(mut s, .Next)
+    let _ = send(mut s, .AllRows)
     assert s.picked.len() == 10
-    send(mut s, .AllRows)
+    let _ = send(mut s, .AllRows)
     assert s.picked.len() == 5
 }
-test "a closed menu gives focus back to its button" {
+test "a row's menu gives back the action, and the menu of columns hides them" {
     let s = recall.shadcn.TableState {}
     let id = ui.key("a button")
-    send(mut s, .Menu(3, id))
-    assert s.open == id && s.row == .Some(3)
-    assert send(mut s, .Act(0)) == id && s.open == ui.NO_KEY
+    let _ = send(mut s, .Menu(.Some(3), .Toggle(id)))
+    assert s.menu.open && s.row == .Some(3)
+    assert send(mut s, .Menu(.Some(3), .Pick { level: 0, item: 3, list: id })) == .Some(2)
+    assert !s.menu.open && s.row == .Some(3)
+    let _ = send(mut s, .Menu(.None, .Toggle(id)))
+    assert send(mut s, .Menu(.None, .Pick { level: 0, item: 1, list: id })) == .None
+    assert s.hidden == [1]
 }
