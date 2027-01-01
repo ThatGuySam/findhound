@@ -38,6 +38,7 @@ pub struct ScrollArea {
     handle: Option<ScrollHandle>,
     bordered: bool,
     fade: Option<Hsla>,
+    focusable: bool,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -51,6 +52,7 @@ pub fn scroll_area(id: impl Into<ElementId>) -> ScrollArea {
         handle: None,
         bordered: false,
         fade: None,
+        focusable: true,
         style: Default::default(),
         children: vec![],
     }
@@ -76,6 +78,11 @@ impl ScrollArea {
     /// Fade the content into this color at the ends where there is more of it.
     pub fn fade(mut self, background: Hsla) -> Self {
         self.fade = Some(background);
+        self
+    }
+    /// Whether Tab stops at the area itself. Turn it off when everything in it can be reached.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
         self
     }
 }
@@ -296,7 +303,7 @@ impl RenderOnce for ScrollArea {
             .min_h_0()
             .w_full()
             .track_scroll(&handle)
-            .track_focus(&focus)
+            .when(self.focusable, |el| el.track_focus(&focus))
             .map(|el| match self.axis {
                 ScrollAxis::Vertical => el.overflow_y_scroll(),
                 ScrollAxis::Horizontal => el.overflow_x_scroll(),
