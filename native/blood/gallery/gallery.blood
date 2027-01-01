@@ -141,6 +141,7 @@ pub fn window(mut s: State, w: f32, h: f32, move play: recall.look.Play) -> u8 n
         if !(kind is ui.engine.FrameKind.Idle) { let _ = sh.present(mut scene, kind, scene.wants_frame()) }
         let into: [ui.engine.HostEvent] = std.buf.slice_mut<ui.engine.HostEvent>(mut ev, 0u64, 16u64)
         open = sh.poll_inputs_with(16u64, mut into, mut scene, mut s, ui.OutlineText {}, draw, on)
+        if recall.look.clipboard(mut s.kit, sh.host_handle()) is .Some(text) { scene.input_with(mut s, ui.Input.Commit { text }, draw, on) }
     }
     0u8
 }
