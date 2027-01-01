@@ -8,7 +8,16 @@ struct MainView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            Results(model: model)
+            GeometryReader { space in
+                HStack(spacing: 0) {
+                    Results(model: model)
+                        .frame(width: model.preview == nil ? space.size.width : Self.list(space.size.width))
+                    if let preview = model.preview {
+                        Divider()
+                        PreviewPane(model: model, preview: preview)
+                    }
+                }
+            }
             Divider()
             Footer(model: model)
         }
@@ -16,6 +25,9 @@ struct MainView: View {
         .showsLabels(model.labels)
         .ignoresSafeArea()
     }
+
+    /// How wide the list stays beside a preview.
+    static func list(_ width: CGFloat) -> CGFloat { min(max(width * 0.38, 240), 380) }
 
     private var header: some View {
         HStack(spacing: 10) {
@@ -192,7 +204,8 @@ struct Row: View {
                 details
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            trailing.frame(width: Self.buttons, alignment: .trailing)
+            // The preview has the buttons, and the list is narrow beside it.
+            if model.preview == nil { trailing.frame(width: Self.buttons, alignment: .trailing) }
         }
         .padding(.horizontal, 10)
         .frame(height: item.excerpt.isEmpty ? Layout.row : Layout.tall)
@@ -204,8 +217,12 @@ struct Row: View {
         .onTapGesture { model.click(row: i) }
         .tooltip(item.missing)
         .contextMenu {
+            let number = model.now.number
+            if item.readable {
+                Button("Preview") { model.show(number: number, row: i, item: item) }
+                Divider()
+            }
             ForEach(Array(item.actions.enumerated()), id: \.offset) { n, action in
-                let number = model.now.number
                 Button(action.title(for: item)) { model.open(number: number, row: i, action: n) }
             }
         }
@@ -213,6 +230,7 @@ struct Row: View {
         .accessibilityLabel("\(item.title), \(item.source)")
         .accessibilityAddTraits(picked ? .isSelected : [])
         .accessibilityAction { model.open(number: model.now.number, row: i, action: 0) }
+        .accessibilityAction(named: "Preview") { model.show(number: model.now.number, row: i, item: item) }
     }
 
     private var details: some View {
