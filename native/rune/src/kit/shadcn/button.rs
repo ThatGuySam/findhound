@@ -160,6 +160,11 @@ impl Button {
         self.acts.press_tx(f);
         self
     }
+    /// [`Self::on_press`] with a handler that is already made. The last one set runs.
+    pub fn on_press_handler(mut self, f: rune::TxHandler) -> Self {
+        self.acts.press_handler(f);
+        self
+    }
     /// Only the drawing, without focus or presses, for a headless part that adds its own.
     pub fn look(&mut self, t: &Theme) -> El {
         // Height, side padding, side padding with an icon, gap, icon, text.
