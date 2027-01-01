@@ -118,6 +118,8 @@ pub enum Shadow {
     Md,
     Lg,
     Xl,
+    /// Under a toast.
+    Toast,
 }
 
 #[derive(Clone, Debug)]
@@ -259,12 +261,13 @@ impl Theme {
             (Kit::Shadcn, Shadow::Md) => vec![one(4., 6., -1., 0.1), one(2., 4., -2., 0.1)],
             (Kit::Shadcn, Shadow::Lg) => vec![one(10., 15., -3., 0.1), one(4., 6., -4., 0.1)],
             (Kit::Shadcn, Shadow::Xl) => vec![one(20., 25., -5., 0.1), one(8., 10., -6., 0.1)],
+            (Kit::Shadcn, Shadow::Toast) => vec![one(4., 12., 0., 0.1)],
             // macOS draws a hairline of shadow under buttons, and a wide soft one under
             // menus and panels.
             (Kit::Swift, Shadow::Xs | Shadow::Sm) => {
                 vec![one(0.5, 1.5, 0., self.mode(0.14, 0.3))]
             }
-            (Kit::Swift, Shadow::Md) => vec![
+            (Kit::Swift, Shadow::Md | Shadow::Toast) => vec![
                 one(6., 18., 0., self.mode(0.18, 0.4)),
                 one(0., 1., 0.5, self.mode(0.1, 0.5)),
             ],
