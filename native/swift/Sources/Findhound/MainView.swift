@@ -132,7 +132,7 @@ struct Results: View {
                         Button("Search This Device Only") { model.clickThisDevice() }.controlSize(.large)
                     }
                 }
-                    .frame(height: Layout.row)
+                .frame(height: Layout.row)
             }
             Spacer(minLength: 0)
         }

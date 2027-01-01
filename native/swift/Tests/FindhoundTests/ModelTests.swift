@@ -53,6 +53,14 @@ import XCTest
         XCTAssertEqual(Item(line: "Reading your conversations\tCodex\tApp\t\t\tk\t\t,,,,\t")?.isFirstRead, false)
     }
 
+    func testLucideDrawsInsideItsBox() {
+        for name in Lucide.shapes.keys {
+            let box = Lucide.path(name).boundingRect
+            XCTAssertGreaterThan(box.width + box.height, 4, name)
+            XCTAssertTrue(CGRect(x: 0, y: 0, width: 24, height: 24).contains(box), "\(name) \(box)")
+        }
+    }
+
     func testHeadingsOnlyWhenInOrder() {
         func item(_ age: String) -> Item { Item(line: "T\tCodex  ·  \(age)\t\t\t\tk\t\t,,,,\t")! }
         let sorted = Layout([item("today"), item("2d"), item("3d")], grouped: true)
