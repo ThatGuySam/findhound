@@ -57,6 +57,7 @@ final class Model {
     var settings: [Setting] = []
     var settingsFailed = false
     @ObservationIgnored let icons = Icons()
+    @ObservationIgnored let labels = Labels()
     private(set) var iconsLoaded = 0
 
     @ObservationIgnored var offset: CGFloat = 0
@@ -190,6 +191,7 @@ final class Model {
     private func pick(_ row: Int) {
         picked = row
         pointing = false
+        labels.leave()
         reveal += 1
     }
 

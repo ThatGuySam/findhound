@@ -48,7 +48,7 @@ What each part shows:
   only count at the top. An open result further down goes by its date. If the groups
   are not in order, show none.
 - **Row.** The icon of the app the result comes from. A project, section, site, device
-  or file gets a symbol on a tile. Details start with a badge for Open in … or File
+  or file gets a symbol on a tile. Details start with a badge for Live in … (the palette calls it Open in …) or File
   missing, then source and tags joined by `  ·  `.
 - **End of a row.** The date, as Today, Yesterday or 3 days ago. The selected row and
   the row under the pointer show their buttons there instead. Under the Today
@@ -101,7 +101,7 @@ at 15%.
 
 | Component | Shape and states |
 | --- | --- |
-| Row | Radius 10, no border |
+| Row | Radius 10, no border. 50 high, or 68 when words around the match stand between title and details, 12 regular |
 | Icon button | 30 × 28, radius 7, 2 apart. Clear, then control on hover, pressed while down |
 | Bottom bar button | 28 high, 6 at the sides, radius 7, same states |
 | Key cap | At least 20 × 20, radius 5, control background. One cap per key |
@@ -110,7 +110,8 @@ at 15%.
 | Placeholder | control color. The square has radius 6.5, bars are 9 and 7 high with round ends, 7 apart |
 | Mark | Radius 3.5, sticks out 1.5 at the sides and 0.5 above and below |
 | Empty and failed | Large symbol, title 17 bold, one line of text, then a button if there is something to do |
-| Menus, tooltips, settings | Standard macOS controls. Where a toolkit has none, draw them like macOS: menu radius 6 to 10, 24 high items, accent color behind the item under the pointer |
+| Button label | 24 high, 8 at the sides, radius 7, 11.5 medium, thick material, 1 wide border in primary × 12%, 4 under the button and inside the window |
+| Menus, settings | Standard macOS controls. Where a toolkit has none, draw them like macOS: menu radius 6 to 10, 24 high items, accent color behind the item under the pointer |
 
 All corners are continuous (superellipse), like macOS draws them.
 
@@ -118,7 +119,7 @@ All corners are continuous (superellipse), like macOS draws them.
 | --- | --- |
 | Button hover | 160 ms, `cubic-bezier(0.23, 1, 0.32, 1)` |
 | Placeholders | Opacity 1 to 0.45 and back, 700 ms each way, ease in and out |
-| Tooltip | After 250 ms |
+| Button label | After 300 ms, at once when moving on to the next button. Fades in 160 ms, 2 lower to its place |
 
 Rows change color at once, in both directions. So do pressed buttons.
 

@@ -21,6 +21,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import locate
+import sources
 
 REX = Path(
     "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current"
@@ -242,9 +243,44 @@ def app_items():
     ]
 
 
+def last_words(items):
+    """Note when the user last wrote in each open chat.
+
+    The store is a few minutes behind, and the chats open now are the ones in use.
+    """
+    home = Path.home()
+    logs = {}
+    for folder in locate.claude_folders(home):
+        for item in items:
+            if item["source"] == "Claude Code" and re.fullmatch(UUID, item["uid"]):
+                for path in folder.glob(f"*/{item['uid']}.jsonl"):
+                    logs[item["uid"]] = path
+    found = locate.codex_folders(locate.codex_home(home))
+    databases = sorted(
+        (p for f in found for p in f.glob("thread_history_*.sqlite")),
+        key=locate.number,
+        reverse=True,
+    )
+    for item in items:
+        when = 0
+        if path := logs.get(item["uid"]):
+            when = sources.last_said(path)
+        elif item["source"] == "Codex" and databases:
+            found = rows(
+                databases[0],
+                "SELECT max(created_at_ms) FROM thread_items"
+                " WHERE thread_id=? AND item_type='userMessage'",
+                (item["uid"],),
+            )
+            when = locate.seconds(found[0][0]) if found else 0
+        if when:
+            item["said"] = when
+    return items
+
+
 def items():
     """Rex tabs come first, because Findhound can go straight to them."""
-    return rex_items() + app_items()
+    return last_words(rex_items() + app_items())
 
 
 def go(target):

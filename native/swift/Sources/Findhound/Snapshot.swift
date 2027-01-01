@@ -29,6 +29,13 @@ import SwiftUI
             model.hovered = row
             model.pointing = true
         }
+        // The label of a button, with its middle in points from the window's top left.
+        if let label = env["RECALL_LABEL"]?.split(separator: ",", maxSplits: 2), label.count == 3,
+            let x = Double(label[0]), let y = Double(label[1])
+        {
+            let frame = CGRect(x: x - 15, y: y - 14, width: 30, height: 28)
+            model.labels.point(at: .init(id: UUID(), text: String(label[2]), frame: frame))
+        }
         settle(page ? 2 : 0.4)
         let view = host.superview ?? host
         let scale = CGFloat(2)

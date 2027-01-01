@@ -46,8 +46,10 @@ pub fn name(reviews: &mut [Value], index: &Catalog) {
 fn reviews_are_named_after_their_chat() {
     use serde_json::json;
     let mut index = super::Index::default();
-    index.add(json!({"source":"Claude Code","uid":"a","title":"Site plan","text":"","updated":1,
-        "links":{"Claude app":"claude://x"},"tags":{"project":"site"}}));
+    index.add(
+        json!({"source":"Claude Code","uid":"a","title":"Site plan","text":"","updated":1,
+        "links":{"Claude app":"claude://x"},"tags":{"project":"site"}}),
+    );
     let index = Catalog::Loaded(std::sync::Arc::new(index));
     let doc = |uid: &str| json!({"source":"Claude Code","uid":uid,"title":"omission · I skipped it","excerpt":"I skipped it","rule":"omission","links":{}});
     let mut found = [doc("a"), doc("b")];

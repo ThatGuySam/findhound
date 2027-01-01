@@ -62,7 +62,9 @@ class Collection(unittest.TestCase):
         self.assertEqual(len(self.rows()), 1)
         self.assertIn("search here", self.rows()[0]["text"])
 
-    def claude(self, *entries, uid="11111111-1111-4111-8111-111111111111", folder="demo"):
+    def claude(
+        self, *entries, uid="11111111-1111-4111-8111-111111111111", folder="demo"
+    ):
         path = self.home / ".claude/projects" / folder / f"{uid}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(map(json.dumps, entries)))
@@ -97,6 +99,8 @@ class Collection(unittest.TestCase):
             row = self.claude(self.said("Fix it", 5, "human"), entry, uid=uid)
             self.assertEqual(row["updated"], start + minute * 60, entry)
             self.assertNotIn("label", row.get("tags", {}))
+            path = self.home / f".claude/projects/demo/{uid}.jsonl"
+            self.assertEqual(sources.last_said(path), start + minute * 60)
 
     def test_chats_nobody_wrote_in_have_no_date(self):
         row = self.claude(

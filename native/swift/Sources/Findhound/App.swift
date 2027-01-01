@@ -39,8 +39,6 @@ final class Delegate: NSObject, NSApplicationDelegate {
         query: ProcessInfo.processInfo.environment["RECALL_QUERY"] ?? "")
 
     func applicationWillFinishLaunching(_ note: Notification) {
-        // The buttons are icons, so their names show quickly.
-        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
@@ -59,6 +57,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
             let point = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
             model.press(down: event.type == .leftMouseDown, at: point, time: event.timestamp)
         default:
+            // A label would stay behind when its button scrolls away.
+            if event.type == .scrollWheel { model.labels.leave() }
             // Rows that move under a resting pointer do not light up.
             if !model.pointing { model.pointing = true }
         }
