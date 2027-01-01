@@ -7,7 +7,7 @@ use gpui::{
 use std::time::{Duration, Instant};
 
 /// How long the pointer has to rest, and how soon after one tooltip the next comes at once.
-const WAIT: Duration = Duration::from_millis(250);
+const WAIT: (Duration, Duration) = (Duration::from_millis(300), Duration::from_millis(250));
 const WARM: Duration = Duration::from_millis(300);
 
 /// When a tooltip was last seen, in any window.
@@ -64,7 +64,7 @@ pub struct Tooltip {
     content: Vec<AnyElement>,
     side: Option<PopupSide>,
     align: PopupAlign,
-    wait: Duration,
+    wait: Option<Duration>,
     disabled: bool,
 }
 
@@ -77,7 +77,7 @@ pub fn tooltip(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Toolt
         content: vec![],
         side: None,
         align: PopupAlign::Center,
-        wait: WAIT,
+        wait: None,
         disabled: false,
     }
 }
@@ -97,7 +97,7 @@ impl Tooltip {
         self
     }
     pub fn wait(mut self, wait: Duration) -> Self {
-        self.wait = wait;
+        self.wait = Some(wait);
         self
     }
     /// Shows nothing, for example while the trigger's menu is open.
@@ -143,7 +143,8 @@ impl RenderOnce for Tooltip {
             .side
             .unwrap_or(t.pick(PopupSide::Bottom, PopupSide::Top));
         let (text, extra) = (self.text.clone(), self.content);
-        let (gap, font) = (t.pick(px(5.), px(10.)), t.text.xs);
+        let gap = t.pick(px(4.), px(10.));
+        let size = t.pick(px(11.5), t.text.xs.size);
         let popup = floating("tip")
             .open(tip.read(cx).open && !self.disabled)
             .side(side)
@@ -152,30 +153,31 @@ impl RenderOnce for Tooltip {
             .without_focus()
             .through()
             .role(Role::Tooltip)
-            .radius(t.pick(px(5.), t.radius.md))
-            .slide(t.pick(px(0.), px(8.)))
+            .radius(t.radius.md)
+            .slide(t.pick(px(2.), px(8.)))
             .arrow((!swift).then_some(PopupArrow::Diamond))
             .shadow(t.pick(Shadow::Sm, Shadow::None));
         let popup = if swift {
-            popup.colors(c.popover, c.border, c.popover_foreground)
+            popup.colors(c.popover, c.foreground.opacity(0.12), c.popover_foreground)
         } else {
             popup.colors(c.foreground, clear(), c.background)
         };
+        let wait = self.wait.unwrap_or(t.pick(WAIT.0, WAIT.1));
         let popup = popup.content(move |_, _, _| {
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .max_w(px(320.))
-                .px(t.pick(px(7.), px(12.)))
-                .py(t.pick(px(3.), px(6.)))
-                .text_size(font.size)
-                .line_height(font.line)
+                .px(t.pick(px(8.), px(12.)))
+                .py(t.pick(px(4.), px(6.)))
+                .text_size(size)
+                .line_height(px(16.))
+                .font_weight(t.pick(MEDIUM, gpui::FontWeight::NORMAL))
                 .children(text)
                 .children(extra)
         });
         let (over, press, keys) = (tip.clone(), tip.clone(), tip);
-        let wait = self.wait;
         self.base
             .id(self.id)
             .relative()

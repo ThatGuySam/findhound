@@ -149,7 +149,7 @@ impl RenderOnce for Badge {
         });
         let now = touch.as_ref().map(|t| t.2).unwrap_or_default();
         let (mut background, mut text, mut line) = skin(&t, self.variant, now.over);
-        let mut amount = f32::from((now.ring || self.invalid) as u8);
+        let mut amount = f32::from(now.ring as u8);
         if let Some(id) = &id {
             let quick = t.quick();
             background = toward(id.clone(), "bg", background, quick.clone(), window, cx);

@@ -3,8 +3,8 @@
 use super::dropdown_menu::{MenuStyle, menu_popup};
 use super::*;
 use gpui::{
-    App, ElementId, IntoElement, MouseButton, Pixels, RenderOnce, Role, SharedString, Window, div,
-    prelude::*, px,
+    AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, RenderOnce, Role, SharedString,
+    Window, div, prelude::*, px,
 };
 use std::rc::Rc;
 
@@ -14,6 +14,7 @@ pub struct SelectOption<T> {
     value: T,
     label: SharedString,
     icon: Option<Icon>,
+    picture: Option<Rc<dyn Fn() -> AnyElement>>,
     disabled: bool,
 }
 pub fn select_option<T>(value: T, label: impl Into<SharedString>) -> SelectOption<T> {
@@ -21,12 +22,18 @@ pub fn select_option<T>(value: T, label: impl Into<SharedString>) -> SelectOptio
         value,
         label: label.into(),
         icon: None,
+        picture: None,
         disabled: false,
     }
 }
 impl<T> SelectOption<T> {
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+    /// Something else in the place of the icon, such as an app's own.
+    pub fn picture<E: IntoElement>(mut self, draw: impl Fn() -> E + 'static) -> Self {
+        self.picture = Some(Rc::new(move || draw().into_any_element()));
         self
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -195,6 +202,10 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Select<T> {
                         Some(icon) => item.icon(icon),
                         None => item,
                     };
+                    let item = match option.picture.clone() {
+                        Some(draw) => item.picture(move || draw()),
+                        None => item,
+                    };
                     let (change, value) = (self.change.clone(), option.value.clone());
                     menu.item(item.on_select(move |window, cx| {
                         if let Some(run) = change.as_ref().filter(|_| !on) {
@@ -234,7 +245,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Select<T> {
         let small = self.size == SelectSize::Sm;
         let height = if small { t.height.sm } else { t.height.md };
         let quick = t.quick();
-        let lit = f32::from((now.ring || self.invalid && !swift) as u8);
+        let lit = f32::from(now.ring as u8);
         let amount = toward(self.id.clone(), "ring", lit, quick.clone(), window, cx);
         let (ring_color, ring_width) = ring(&t, self.invalid, amount);
         let border = match (self.invalid, now.ring) {
@@ -276,6 +287,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Select<T> {
                 (chosen.as_ref().and_then(|o| o.icon))
                     .map(|icon| icon.draw(glyph, t.pick(c.foreground, c.muted_foreground))),
             )
+            .children(chosen.as_ref().and_then(|o| Some(o.picture.as_ref()?())))
             .child(
                 div()
                     .min_w_0()

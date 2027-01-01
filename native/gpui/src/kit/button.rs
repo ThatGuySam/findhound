@@ -45,6 +45,7 @@ pub struct Button {
     invalid: bool,
     open: Option<bool>,
     quiet: bool,
+    picked: bool,
     corners: Option<Corners<Pixels>>,
     borders: Option<Edges<Pixels>>,
     tight: bool,
@@ -68,6 +69,7 @@ pub fn button(id: impl Into<ElementId>) -> Button {
         invalid: false,
         open: None,
         quiet: false,
+        picked: false,
         corners: None,
         borders: None,
         tight: false,
@@ -124,6 +126,11 @@ impl Button {
     /// Gray until the pointer is over it, for icons that should not stand out.
     pub fn quiet(mut self) -> Self {
         self.quiet = true;
+        self
+    }
+    /// On a picked row, where the usual color under the pointer would not show.
+    pub fn on_picked(mut self, picked: bool) -> Self {
+        self.picked = picked;
         self
     }
     /// For joined buttons: the corners that stay round, and the sides with a border.
@@ -317,6 +324,13 @@ impl RenderOnce for Button {
         if self.quiet && self.variant == ButtonVariant::Ghost && !now.over && !open {
             skin.text = t.color.muted_foreground;
         }
+        if self.picked && self.variant == ButtonVariant::Ghost && (now.over || open) {
+            skin.background = if now.down {
+                t.color.pressed
+            } else {
+                t.color.control
+            };
+        }
         let (height, mut wide, mut tight, mut gap, mut glyph) = metrics(&t, self.size);
         if self.tight {
             (wide, tight, gap) = t.pick((8., 8., 3.), (10., 10., 4.));
@@ -353,7 +367,8 @@ impl RenderOnce for Button {
             window,
             cx,
         );
-        let lit = now.ring || self.invalid;
+        // As in the shadcn source, an invalid control has a red border and a ring with the focus.
+        let lit = now.ring;
         let amount = toward(
             self.id.clone(),
             "ring",

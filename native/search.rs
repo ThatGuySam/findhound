@@ -28,6 +28,7 @@ pub struct Item {
     pub info: list::Info,
     key: String,
 }
+#[derive(Clone, Default)]
 pub struct Setting {
     pub kind: String,
     pub id: String,

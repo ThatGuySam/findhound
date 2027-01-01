@@ -84,10 +84,7 @@ fn draw(window: &mut Window, cx: &mut App) -> AnyElement {
             .text_size(px(24.))
             .line_height(px(24.))
             .font_weight(value);
-        let small = div()
-            .text_size(px(12.))
-            .line_height(px(16.))
-            .opacity(0.6);
+        let small = div().text_size(px(12.)).line_height(px(16.)).opacity(0.6);
         let both = div().relative().flex().flex_col().items_center();
         let both = both.child(big.child("Aa")).child(small.child(name));
         weight = weight.item(toggle_item(name).tile(px(64.), both));
