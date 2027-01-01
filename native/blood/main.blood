@@ -126,7 +126,7 @@ fn app_icon(s: State, name: str) -> ui.ImageId {
 }
 /// The icon of one option on the settings page, or of the whole row.
 fn setting_icon(s: State, i: u64, n: u64) -> ui.ImageId {
-    if n < s.rows[i].icons.len() { named_icon(s, s.rows[i].icons[n]) } else { ui.ImageId.none() }
+    if n < s.rows[i].icons.len() { app_icon(s, s.rows[i].icons[n]) } else { ui.ImageId.none() }
 }
 // Icons are 24 by 20 points at 3x, stacked in one RGBA sheet by icons.swift.
 fn load_icons(mut s: State, mut sh: ui.Window, index: str, sheet_path: str) needs { ui.WindowHost, std.sys.Fs } {
@@ -377,7 +377,7 @@ fn menu_items(s: State) -> Vec<recall.shadcn.MenuItem> {
             let options = s.rows[row].options
             for i in 0..options.len() {
                 if i > 0 && asks(options[i]) && !asks(options[i-1]) { out.push(recall.shadcn.menu_line()) }
-                out.push(recall.shadcn.MenuItem { label: options[i].clone(), id: i })
+                out.push(recall.shadcn.MenuItem { label: options[i].clone(), id: i, image: setting_icon(s, row, i) })
             }
         }
     }

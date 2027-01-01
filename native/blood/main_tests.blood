@@ -82,11 +82,11 @@ test "clicking a choice opens its options, and a switch flips" {
         let w = ui.Scene.new<Msg>(760.0, 600.0)
         let s = sample()
         s.kit.look = look
-        hit(mut w, mut s, setting_row(s, 1).child("control"))
+        hit(mut w, mut s, control_of(s, 1))
         assert s.menu.open && s.target == ""
         hit(mut w, mut s, line_of(s, 2))
         assert !s.menu.open && s.target == "set\tbrowser\tArc" && !s.keys
-        hit(mut w, mut s, setting_row(s, 3).child("control"))
+        hit(mut w, mut s, control_of(s, 3))
         assert s.target == "set\tremember\toff" && !s.keys
     }
 }

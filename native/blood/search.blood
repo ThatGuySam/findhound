@@ -49,23 +49,18 @@ fn on_spot(s: State) -> bool { s.menu.from == results_list().child("spot") }
 fn swift_menu(s: State, items: [recall.shadcn.MenuItem], mut v: ui.View<Msg>) {
     let chosen: Option<u64> = if s.lists is .Choice(row) && row < s.rows.len() { chosen_option(s, row) } else { .None }
     let out: Vec<recall.swift.Item> = []
-    let above: f32 = 5.0
-    let past = false
+    let first: u64 = 0
     for i in items {
         let kind: recall.swift.Kind = match i.kind { .Label => .Header, .Separator => .Line, _ => .Action }
         let on = i.kind == .Item && chosen == .Some(i.id)
-        if on { past = true }
-        if !past { above += if kind is .Line { 11.0 } else { 24.0 } }
-        out.push(recall.swift.Item { title: i.label.clone(), kind, keys: i.shortcut.clone(), on })
+        if on { first = out.len() }
+        out.push(recall.swift.Item { title: i.label.clone(), kind, keys: i.shortcut.clone(), image: i.image, on })
     }
+    let none = recall.look.Place { width: 0.0, height: 0.0 }
     let place = match s.lists {
-        .Row(_) => if on_spot(s) { recall.look.Place { side: .Right, gap: 0.0, width: 0.0, height: 0.0 } } else { recall.look.Place { side: .Above, align: .End, gap: 6.0, width: 0.0, height: 0.0 } }
-        .Recents => recall.look.Place { align: .End, gap: 6.0, width: 0.0, height: 0.0 }
-        // The chosen option lies over the control.
-        .Choice(_) => {
-            let at = s.kit.anchor(s.menu.from) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-            recall.look.Place { side: .Right, gap: 0.0 - at.w, width: 0.0, height: 0.0, shift: at.h / 2.0 - 12.0 - (if past { above } else { 5.0 }) }
-        }
+        .Row(_) => if on_spot(s) { recall.look.Place { side: .Right, gap: 0.0, ..none } } else { recall.look.Place { side: .Above, align: .End, gap: 6.0, ..none } }
+        .Recents => recall.look.Place { align: .End, gap: 6.0, ..none }
+        .Choice(_) => recall.swift.picker_place(s.kit, s.menu.from, out, first)
     }
     let (at, of) = (s.menu.at, s.menu.from)
     recall.swift.menu(mut v, s.kit, recall.swift.theme(s.kit.dark), "menu", of, s.menu.open, out, recall.swift.Menu { at }, place, Msg.Menu(.Close)) { act =>
@@ -95,6 +90,7 @@ fn tips(s: State, mut v: ui.View<Msg>) {
 }
 fn tip(s: State, mut v: ui.View<Msg>, of: ui.Id, text: str, keys: str) {
     if shadcn(s) { recall.shadcn.tooltip(mut v, s.kit, recall.shadcn.theme(s.kit.dark), of, text, keys) }
+    else { recall.swift.tooltip(mut v, s.kit, recall.swift.theme(s.kit.dark), of, if keys.is_empty() { text } else { "${text}  ${keys}" }) }
 }
 fn draw_search(s: State, mut v: ui.View<Msg>) {
     let cmd = ui.Mods { cmd: true }
@@ -333,7 +329,7 @@ fn placeholders(s: State, others: bool, mut v: ui.View<Msg>) {
 }
 fn push_button(s: State, mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
     if shadcn(s) { recall.shadcn.button(mut v, s.kit, recall.shadcn.theme(s.kit.dark), key, label, recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, move msg) }
-    else { recall.shadcn.button(mut v, s.kit, recall.shadcn.theme(s.kit.dark), key, label, recall.shadcn.ButtonSpec { variant: .Outline, size: .Sm }, move msg) }
+    else { recall.swift.button(mut v, s.kit, recall.swift.theme(s.kit.dark), key, label, recall.swift.ButtonSpec { size: .Large }, move msg) }
 }
 /// In place of the list when there is nothing to show.
 fn nothing(s: State, mut v: ui.View<Msg>) {
