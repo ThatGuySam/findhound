@@ -146,8 +146,8 @@ on the line below.
 ## Destination icons
 
 Each action is a button with only an icon: the app it opens, inside a shape that
-says where. Point at a button to see its name. Blood writes the name in the row,
-beside the buttons. In Rune and Blood, Tab reaches the buttons too. Screen
+says where. Point at a button to see its name. In Rune and Blood, Tab reaches the
+buttons too. Screen
 readers get the same name. Go to says whether it shows a Rex tab or a Claude
 session, and Launch says that it only opens the app. The selected row, or the
 footer in Blood, names the actions for Return and Option-Return. Pointing
@@ -215,6 +215,25 @@ All three offscreen renders showed readable labels and actions. Live title-bar o
 
 Rune and GPUI also accept `RECALL_QUERY` for a starting search and `RECALL_KEYS`
 for key names to press, such as `down down`.
+
+### Both looks in Blood
+
+Blood has two component kits. [blood/swift](blood/swift) follows the Swift app and
+[blood/shadcn](blood/shadcn) follows shadcn/ui. [look.blood](blood/look.blood) holds
+what they share, such as animation, focus and where a panel opens. Settings switches
+the open window between them. [Two looks](../docs/looks.md) lists the sizes and colors.
+
+A gallery shows every component of a kit. Open it with `RECALL_VIEW=kit ./recall-blood`,
+or add `--headless-render kit.png --frames 20` for a picture without a window.
+These variables work for the gallery and for the app:
+
+| Variable | Does |
+| --- | --- |
+| `RECALL_KIT` | `Swift` or `shadcn`, whatever Settings says |
+| `RECALL_LOOK` | `light` or `dark`, whatever the Mac uses |
+| `RECALL_PAGE` | Gallery page, by the name of its file, such as `menus` |
+| `RECALL_SIZE` | Window size, such as `900x1200` |
+| `RECALL_PLAY` | Steps before the picture, such as `click:600,350 wait:200 type:hello cmd+k` |
 
 
 ## Mac controls and verification
