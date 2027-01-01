@@ -11,19 +11,39 @@ sudo cp /tmp/claude /usr/local/bin/claude || { sudo mkdir -p /usr/local/bin; sud
 mkdir -p ~/.claude/projects/y ~/Code/demo
 echo '{"type":"user","cwd":"/tmp","message":{"content":"Compare calendar imports"}}' > ~/.claude/projects/y/22222222-2222-4222-8222-222222222222.jsonl
 echo "# Venue notes" > ~/Code/demo/venue.md
+crash() {
+  sleep 8
+  for f in ~/Library/Logs/DiagnosticReports/Findhound*.ips; do
+    [[ -e $f ]] || continue
+    python3 - "$f" <<'P'
+import json,sys
+head,body=open(sys.argv[1]).read().split("\n",1); d=json.loads(body)
+print("CRASH",d.get("exception"),d.get("termination"),d.get("asi"),d.get("ktriageinfo"))
+im=d["usedImages"]
+for t in d["threads"]:
+    if t.get("triggered"):
+        print("queue",t.get("queue"))
+        for x in t["frames"][:40]: print("  ",im[x["imageIndex"]].get("name"),x.get("symbol"),x.get("symbolLocation"),x.get("sourceFile"),x.get("sourceLine"))
+P
+    rm "$f"
+  done
+  pgrep -fl "MacOS/Findhound" || echo "NOT running after: $1"
+}
 pkill -f Findhound.app; sleep 1
-# As new: nothing drawn or read yet.
 rm -rf "$HOME/Library/Application Support/Findhound"
-findhound app; sleep 4; shot first
-sleep 20; shot first-later
+APP=${APP:-/Applications/Findhound.app}
+open "$APP"; sleep 15; crash "first launch"
 osascript -e 'tell application "System Events" to name of first process whose frontmost is true'
-open -a Findhound; sleep 1
-type 'keystroke "venue visit"'; sleep 3; shot search
-type 'key code 36'; sleep 6; shot opened
+open -a "$APP"; crash "open again"
+open -a "$APP"; sleep 2
+type 'keystroke "v"'; crash "one letter"
+open -a "$APP"; sleep 2
+type 'keystroke "venue visit"'; sleep 3; shot search; crash "typing"
+type 'key code 36'; sleep 6; shot opened; crash "return"
 sleep 15; shot opened-later
 osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' || true
 sleep 6; shot allowed
 cat /tmp/claude-ran
-pkill -f Findhound.app; sleep 1; findhound app; sleep 5; shot second
+pkill -f Findhound.app; sleep 1; open "$APP"; sleep 5; shot second
 type 'keystroke "," using command down'; sleep 5; shot settings
 pgrep -fl Findhound

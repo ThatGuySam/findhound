@@ -1,0 +1,27 @@
+# Temporary: find out why the Swift app quits on GitHub's Macs. It publishes nothing.
+name: Trial
+on:
+  push:
+    branches: [claude/project-thread-2blntz]
+    paths: [trial/**, .github/workflows/trial.yml]
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          command -v uv || brew install uv
+          xcrun swiftc --version
+          sed -i '' 's/^strip .*//' native/package.sh
+          native/package.sh 2>&1 | grep -v "replacing existing\|Compiling"
+          mkdir -p /tmp/a && tar -xzf dist/*.tar.gz -C /tmp/a
+          APP=$(echo /tmp/a/*/Findhound.app) trial/window.sh
