@@ -8,6 +8,16 @@ pub enum Msg {
     /// A select and which one.
     Pick(u64, recall.shadcn.MenuMsg)
     Bar(recall.shadcn.BarMsg)
+    /// A Combobox and which one.
+    Combo(u64, recall.shadcn.ComboMsg)
+    Command(recall.shadcn.CommandMsg)
+    /// The Command that covers the window, and the one in a popover.
+    Palette(ui.Id)
+    PaletteMsg(recall.shadcn.CommandMsg)
+    PaletteClose
+    Finder(ui.Id)
+    FinderMsg(recall.shadcn.CommandMsg)
+    FinderClose
 }
 pub struct State {
     drop: recall.shadcn.Menu = recall.shadcn.Menu {}
@@ -20,6 +30,15 @@ pub struct State {
     select: recall.shadcn.Menu = recall.shadcn.Menu {}
     which: u64 = 0
     chosen: [Option<u64>; 5] = [.None, .None, .Some(7), .Some(2), .Some(3)]
+    combos: Vec<recall.shadcn.Combobox> = [recall.shadcn.Combobox {}, recall.shadcn.Combobox {}, recall.shadcn.Combobox { chosen: [2] }, recall.shadcn.Combobox { many: true, chosen: [1, 3] }]
+    command: recall.shadcn.Command = recall.shadcn.Command {}
+    /// What was chosen in a Command last.
+    ran: str = ""
+    palette: recall.shadcn.Panel = recall.shadcn.Panel {}
+    asked: recall.shadcn.Command = recall.shadcn.Command {}
+    finder: recall.shadcn.Panel = recall.shadcn.Panel {}
+    sought: recall.shadcn.Command = recall.shadcn.Command {}
+    framework: Option<u64> = .None
 }
 fn item(move label: str, move shortcut: str) -> recall.shadcn.MenuItem { recall.shadcn.MenuItem { label: move label, shortcut: move shortcut } }
 fn account() -> Vec<recall.shadcn.MenuItem> {
@@ -126,6 +145,27 @@ fn options(which: u64) -> Vec<recall.shadcn.MenuItem> {
         _ => [option("Todo", 1), option("In Progress", 2), option("Done", 3), recall.shadcn.MenuItem { label: "Cancelled", id: 4, disabled: true }]
     }
 }
+fn commands() -> Vec<recall.shadcn.MenuItem> {
+    [
+        heading("Suggestions")
+        recall.shadcn.MenuItem { label: "Calendar", icon: .Some(.Calendar), id: 1 }
+        recall.shadcn.MenuItem { label: "Search Emoji", icon: .Some(.Smile), id: 2 }
+        recall.shadcn.MenuItem { label: "Calculator", icon: .Some(.Calculator), id: 3, disabled: true }
+        recall.shadcn.menu_line()
+        heading("Settings")
+        recall.shadcn.MenuItem { label: "Profile", icon: .Some(.User), shortcut: "⌘P", id: 4 }
+        recall.shadcn.MenuItem { label: "Billing", icon: .Some(.CreditCard), shortcut: "⌘B", id: 5 }
+        recall.shadcn.MenuItem { label: "Settings", icon: .Some(.Settings), shortcut: "⌘S", id: 6 }
+    ]
+}
+const FRAMEWORKS: [str; 5] = ["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]
+/// `chosen` gets a check, for a list that doesn't do that itself.
+fn frameworks(chosen: Option<u64>) -> Vec<recall.shadcn.MenuItem> {
+    let out: Vec<recall.shadcn.MenuItem> = []
+    for i in 0..FRAMEWORKS.len() { out.push(recall.shadcn.MenuItem { label: FRAMEWORKS[i].clone(), id: i + 1, on: chosen == .Some(i + 1) }) }
+    out
+}
+fn combo_items(which: u64) -> Vec<recall.shadcn.MenuItem> { if which == 1 { options(1) } else { frameworks(.None) } }
 fn pick(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, s: State, which: u64, name: str, hint: str, spec: recall.shadcn.SelectSpec) {
     let key = "select${which}"
     let id = v.scope_id().child(key)
@@ -171,11 +211,34 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
         recall.shadcn.select_trigger(mut v, k, t, "native off", "Disabled", "", "Disabled", false, recall.shadcn.SelectSpec { native: true, disabled: true }, Msg.Drop(.Halt))
         recall.shadcn.select_trigger(mut v, k, t, "native wrong", "Invalid", "", "Invalid", false, recall.shadcn.SelectSpec { native: true, invalid: true }, Msg.Drop(.Halt))
     }
+    recall.gallery.section(mut v, k, "Combobox", "One, with groups, with an x, disabled") { mut v =>
+        let off = recall.shadcn.Combobox {}
+        combo(mut v, k, t, s.combos[0], 0, "Framework", "Select a framework", 200.0, recall.shadcn.ComboSpec {})
+        combo(mut v, k, t, s.combos[1], 1, "Timezone", "Select a timezone", 230.0, recall.shadcn.ComboSpec {})
+        combo(mut v, k, t, s.combos[2], 2, "Framework", "Select a framework", 170.0, recall.shadcn.ComboSpec { clear: true })
+        combo(mut v, k, t, off, 8, "Disabled", "Disabled", 120.0, recall.shadcn.ComboSpec { disabled: true })
+    }
+    recall.gallery.section(mut v, k, "Combobox with chips, a Command in a popover, and an invalid Combobox", "") { mut v =>
+        recall.shadcn.combobox_chips(mut v, k, t, "combo3", "Frameworks", "Add a framework", 320.0, s.combos[3], frameworks(.None), recall.shadcn.ComboSpec {}) { move m => .Combo(3, move m) }
+        let id = v.scope_id().child("finder")
+        let name = recall.shadcn.chosen_label(frameworks(.None), s.framework)
+        recall.shadcn.button(mut v, k, t, "finder", if name.is_empty() { "Select framework..." } else { name }, recall.shadcn.ButtonSpec { variant: .Outline, after: .Some(.ChevronsUpDown), open: s.finder.open }, .Finder(id))
+        combo(mut v, k, t, recall.shadcn.Combobox {}, 9, "Invalid", "Invalid", 120.0, recall.shadcn.ComboSpec { invalid: true })
+    }
+    recall.gallery.section(mut v, k, "Command", if s.ran.is_empty() { "⌘J opens one over the window" } else { "${s.ran} was chosen" }) { mut v =>
+        recall.shadcn.command(mut v, k, t, "command", s.command, commands(), recall.shadcn.CommandSpec { width: 450.0 }) { move m => .Command(move m) }
+        let id = v.scope_id().child("palette")
+        recall.shadcn.button(mut v, k, t, "palette", "Open dialog", recall.shadcn.ButtonSpec { variant: .Outline }, .Palette(id))
+        v.key(.Char { ch: 106 }, ui.Mods { cmd: true }, .Palette(id))
+    }
     recall.gallery.section(mut v, k, "Every kind of item", "") { mut v =>
         still(mut v, t, "icons", icons(), 0)
         still(mut v, t, "danger", icons(), 4)
         still(mut v, t, "page", page_menu(s), 5)
     }
+}
+fn combo(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, c: recall.shadcn.Combobox, which: u64, label: str, hint: str, width: f32, spec: recall.shadcn.ComboSpec) {
+    v.col("box${which}", ui.Box { w: .Fixed(width) }) { mut v => recall.shadcn.combobox(mut v, k, t, "combo", label, hint, c, combo_items(which), spec) { move m => .Combo(which, move m) } }
 }
 fn dashes(mut v: ui.View<Msg>, size: ui.Size, ink: ui.Color) {
     v.canvas_static("dashes", ui.Size { w: 0.0, h: 0.0 }) { mut c =>
@@ -192,29 +255,61 @@ pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     recall.shadcn.menu(mut v, k, t, "context", s.context, page_menu(s), recall.shadcn.MenuSpec { width: 208.0, ..recall.shadcn.CONTEXT }) { move m => .Context(move m) }
     recall.shadcn.menubar_menus(mut v, k, t, "bar", s.bar, bar(s)) { move m => .Bar(move m) }
     recall.shadcn.select(mut v, k, t, "select", s.select, options(s.which), s.chosen[s.which], s.which == 2 || s.which == 4) { move m => .Pick(s.which, move m) }
+    for i in 0..s.combos.len() { recall.shadcn.combobox_list(mut v, k, t, "list${i}", s.combos[i], combo_items(i), "No items found.") { move m => .Combo(i, move m) } }
+    recall.shadcn.popover(mut v, k, t, "finder", s.finder, recall.shadcn.PopoverSpec { align: .Start, width: 200.0, pad: 0.0 }, .FinderClose) { mut v, move t =>
+        recall.shadcn.command(mut v, k, t, "command", s.sought, frameworks(s.framework), recall.shadcn.CommandSpec { hint: "Search framework...", empty: "No framework found.", framed: false }) { move m => .FinderMsg(move m) }
+    }
+    recall.shadcn.command_dialog(mut v, k, t, "palette", s.palette, s.asked, commands(), recall.shadcn.CommandSpec {}, .PaletteClose) { move m => .PaletteMsg(move m) }
 }
 pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         .Drop(m) => {
-            let _ = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Drop(move m) }) { mut c => s.drop.on(mut k, account(), m, mut c) }
+            let child: ui.Cmds<recall.shadcn.MenuMsg> = ui.Cmds.new()
+            let _ = s.drop.on(mut k, account(), m, mut child)
+            recall.look.relay(mut cmds, move child, |move m| { .Drop(move m) })
         }
         .Pick(which, m) => {
             s.which = which
-            let out = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Pick(which, move m) }) { mut c => s.select.choose(mut k, options(which), s.chosen[which], m, mut c) }
+            let child: ui.Cmds<recall.shadcn.MenuMsg> = ui.Cmds.new()
+            let out = s.select.choose(mut k, options(which), s.chosen[which], m, mut child)
+            recall.look.relay(mut cmds, move child, |move m| { .Pick(which, move m) })
             if out is .Some(_) { s.chosen[which] = out }
         }
         .Context(m) => {
             let items = page_menu(s)
-            let chosen = cmds.scope(|move m: recall.shadcn.MenuMsg| -> Msg { .Context(move m) }) { mut c => s.context.on(mut k, items, m, mut c) }
+            let child: ui.Cmds<recall.shadcn.MenuMsg> = ui.Cmds.new()
+            let chosen = s.context.on(mut k, items, m, mut child)
+            recall.look.relay(mut cmds, move child, |move m| { .Context(move m) })
             s.choose(chosen)
         }
         .Bar(m) => {
             let menus = bar(s)
-            let chosen = cmds.scope(|move m: recall.shadcn.BarMsg| -> Msg { .Bar(move m) }) { mut c => s.bar.on(mut k, menus, m, mut c) }
+            let child: ui.Cmds<recall.shadcn.BarMsg> = ui.Cmds.new()
+            let chosen = s.bar.on(mut k, menus, m, mut child)
+            recall.look.relay(mut cmds, move child, |move m| { .Bar(move m) })
             s.choose(chosen)
         }
+        .Combo(which, m) => {
+            let child: ui.Cmds<recall.shadcn.ComboMsg> = ui.Cmds.new()
+            s.combos[which].on(mut k, combo_items(which), move m, mut child)
+            recall.look.relay(mut cmds, move child, |move m| { .Combo(which, move m) })
+        }
+        .Command(m) => s.run(s.command.on(mut k, commands(), move m, mut cmds))
+        .Palette(id) => { s.asked = recall.shadcn.Command {}; s.palette.toggle(mut k, id, mut cmds) }
+        .PaletteMsg(m) => {
+            let out = s.asked.on(mut k, commands(), move m, mut cmds)
+            if out is .Some(_) { s.run(out); s.palette.close(mut k, mut cmds) }
+        }
+        .PaletteClose => s.palette.close(mut k, mut cmds)
+        .Finder(id) => { s.sought = recall.shadcn.Command {}; s.finder.toggle(mut k, id, mut cmds) }
+        .FinderMsg(m) => {
+            let out = s.sought.on(mut k, frameworks(.None), move m, mut cmds)
+            if out is .Some(_) { s.framework = if out == s.framework { .None } else { out }; s.finder.close(mut k, mut cmds) }
+        }
+        .FinderClose => s.finder.close(mut k, mut cmds)
     }
 }
+fn State.run(mut s: State, out: Option<u64>) { if out is .Some(_) { s.ran = recall.shadcn.chosen_label(commands(), out) } }
 fn State.choose(mut s: State, chosen: Option<u64>) {
     match chosen {
         .Some(10) => { s.bookmarks = !s.bookmarks }

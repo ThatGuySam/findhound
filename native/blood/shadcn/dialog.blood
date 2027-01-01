@@ -50,6 +50,7 @@ fn close_button<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, inset: f
 pub struct DialogSpec {
     width: f32 = 512.0
     pad: f32 = 24.0
+    gap: f32 = 16.0
     /// The x in the corner.
     x: bool = true
 }
@@ -60,7 +61,7 @@ pub fn dialog<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme,
     if !p.open && shown < 0.01 { return }
     cover(mut v, key, p, close, true) { mut v =>
         dialog_box(mut v, t, name, shown, spec.width) { mut v =>
-            v.col("content", ui.Box { gap: 16.0, pad: ui.Insets.all(spec.pad + 1.0) }) { mut v => body(mut v) }
+            v.col("content", ui.Box { gap: spec.gap, pad: ui.Insets.all(spec.pad + 1.0) }) { mut v => body(mut v) }
             if spec.x { close_button(mut v, k, t, 17.0, close.clone()) }
         }
     }

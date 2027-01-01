@@ -167,3 +167,102 @@ test "a menubar goes from menu to menu with the pointer and the arrow keys" {
     t.press(.Right)
     assert !t.s.menus.bar.menu.open && t.scene.focused() == names.index(3)
 }
+fn Stage.write(mut t: Stage, text: str) {
+    t.scene.input_with(mut t.s, ui.Input.Commit { text: text.clone() }, recall.gallery.draw, recall.gallery.on)
+    t.rest(60)
+}
+fn combo_row(list: u64, item: u64) -> ui.Id { ui.key("root").child("page").child("list${list}").child("place").child("panel").child("card").child("items").index(item) }
+
+test "finding puts the best first and keeps the headings" {
+    let items = commands()
+    assert recall.shadcn.found(items, "", true).len() == items.len()
+    // "Settings" starts with it, "Search Emoji" too, and the others don't have it.
+    assert recall.shadcn.found(items, "S", true) == [0u64, 2u64, 5u64, 8u64]
+    assert recall.shadcn.found(items, "emo", true) == [0u64, 2u64]
+    assert recall.shadcn.found(items, "clr", true) == [0u64, 1u64, 3u64]
+    assert recall.shadcn.found(items, "clr", false).len() == 0
+    assert recall.shadcn.found(items, "zzz", true).len() == 0
+}
+test "a command filters, its highlight stays on something that shows, and Enter chooses it" {
+    let t = Stage.new("menus", 1300.0)
+    let of = body("Command").child("command")
+    t.click(recall.shadcn.command_field(of))
+    t.press(.Down)
+    assert t.s.menus.command.at == .Some(2)
+    // Calculator is disabled.
+    t.press(.Down)
+    assert t.s.menus.command.at == .Some(6)
+    t.write("bill")
+    t.press(.Enter)
+    assert t.s.menus.ran == "Billing"
+    t.click(recall.shadcn.command_field(of))
+    t.write("zzzz")
+    t.press(.Enter)
+    assert t.s.menus.ran == "Billing"
+}
+test "a combobox opens, filters, chooses and closes, and keeps the focus in its text" {
+    let t = Stage.new("menus", 1300.0)
+    let of = body("Combobox").child("box0").child("combo")
+    let text = recall.shadcn.combobox_field(of)
+    t.click(text)
+    t.rest(200)
+    assert t.s.menus.combos[0].open && t.scene.focused() == text
+    t.write("nu")
+    t.press(.Down)
+    t.press(.Enter)
+    t.rest(200)
+    assert !t.s.menus.combos[0].open && t.s.menus.combos[0].chosen == [3u64]
+    assert t.scene.focused() == text
+    // Its arrow opens and closes it.
+    let more = of.child("parts").child("more")
+    t.click(more)
+    t.rest(200)
+    assert t.s.menus.combos[0].open && t.scene.focused() == text
+    t.click(combo_row(0, 4))
+    t.rest(200)
+    assert !t.s.menus.combos[0].open && t.s.menus.combos[0].chosen == [5u64]
+    t.click(more)
+    t.rest(200)
+    t.click(more)
+    t.rest(200)
+    assert !t.s.menus.combos[0].open
+    t.click(more)
+    t.rest(200)
+    // A press elsewhere.
+    t.click(recall.shadcn.command_field(body("Command").child("command")))
+    t.rest(200)
+    assert !t.s.menus.combos[0].open
+}
+test "chips are added, and taken away with Backspace or their x" {
+    let t = Stage.new("menus", 1300.0)
+    let of = body("Combobox with chips, a Command in a popover, and an invalid Combobox").child("combo3")
+    t.click(recall.shadcn.combobox_field(of))
+    t.rest(200)
+    t.click(combo_row(3, 3))
+    t.rest(200)
+    assert t.s.menus.combos[3].open && t.s.menus.combos[3].chosen == [1u64, 3u64, 4u64]
+    t.press(.Backspace)
+    assert t.s.menus.combos[3].chosen == [1u64, 3u64]
+    t.click(of.child("chips").index(0).child("chip1").child("drop"))
+    assert t.s.menus.combos[3].chosen == [3u64]
+}
+test "a command over the window takes the keys, and Tab skips its items" {
+    let t = Stage.new("menus", 1300.0)
+    let open = body("Command").child("palette")
+    t.click(open)
+    t.rest(400)
+    let field = t.scene.focused()
+    assert field != open
+    t.write("prof")
+    t.press(.Tab)
+    t.press(.Tab)
+    assert t.scene.focused() == field
+    t.press(.Enter)
+    assert t.s.menus.ran == "Profile" && !t.s.menus.palette.open && t.scene.focused() == open
+    t.rest(300)
+    t.click(open)
+    t.rest(400)
+    let items = ui.key("root").child("page").child("palette").child("middle").child("panel").child("content").child("command").child("items")
+    t.click(items.index(2))
+    assert t.s.menus.ran == "Search Emoji" && !t.s.menus.palette.open && t.scene.focused() == open
+}
