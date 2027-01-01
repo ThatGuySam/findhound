@@ -9,6 +9,8 @@ pub struct MenuItem {
     label: str = ""
     id: u64 = 0
     icon: Option<recall.lucide.Icon> = .None
+    /// Takes the place of the icon, such as an app's own.
+    image: ui.ImageId = ui.ImageId.none()
     shortcut: str = ""
     /// Start where the text of checkbox items starts.
     inset: bool = false
@@ -221,12 +223,21 @@ pub fn opener<Msg>(mut v: ui.View<Msg>, open: bool, move msg: Msg) {
     v.describe(if open { ui.EXPANDED } else { 0u8 }, "")
     if !open { v.on_key(.Down, ui.Mods {}, move msg) }
 }
+/// The icon or image before a label. An image is 20 by 20, and `dim` is how much of it shows.
+fn lead<Msg>(mut v: ui.View<Msg>, icon: Option<recall.lucide.Icon>, image: ui.ImageId, ink: ui.Color, dim: f32, overlay: bool) {
+    if !image.is_none() {
+        v.image_styled("icon", ui.Size { w: 20.0, h: 20.0 }, image, v.style(ui.Style { overlay, blocks_input: false, opacity: dim }))
+        v.decorative()
+    } else if icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, ink, 0.0, overlay) }
+}
+/// How much room it takes, with the gap after it.
+fn lead_width(icon: Option<recall.lucide.Icon>, image: ui.ImageId) -> f32 { if !image.is_none() { 28.0 } else if icon is .Some(_) { 24.0 } else { 0.0 } }
 /// The size of the panel with these items.
 pub fn menu_size<Msg>(mut v: ui.View<Msg>, items: [MenuItem], least: f32) -> ui.Size {
     let (w, h): (f32, f32) = (least, 10.0)
     for i in items {
         let need: f32 = (if i.inset || i.kind == .Check || i.kind == .Radio { 32.0 } else { 8.0 }) + recall.look.width(mut v, i.label, font(14.0, if i.kind == .Label { ui.FACE_MEDIUM } else { ui.FACE_REGULAR })) + 19.0
-        if i.icon is .Some(_) { need += 24.0 }
+        need += lead_width(i.icon, i.image)
         if !i.shortcut.is_empty() { need += 16.0 + recall.look.width(mut v, i.shortcut, shortcut_font()) }
         if i.kind == .Sub { need += 24.0 }
         w = std.f32.max(w, std.f32.ceil(need))
@@ -334,7 +345,7 @@ fn menu_row(mut v: ui.View<MenuMsg>, t: Theme, i: MenuItem, ix: u64, lit: bool, 
         }
         v.row("face", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: if i.inset || marked { 32.0 } else { 8.0 }, right: 8.0 } }) { mut v =>
             v.decorative()
-            if i.icon is .Some(icon) { recall.look.lucide(mut v, "icon", icon, 16.0, if i.destructive || marked { ink } else { quiet }, 0.0, overlay) }
+            lead(mut v, i.icon, i.image, if i.destructive || marked { ink } else { quiet }, dim, overlay)
             recall.look.words(mut v, "label", i.label, font(14.0, if i.kind == .Label { ui.FACE_MEDIUM } else { ui.FACE_REGULAR }), ink)
             if !i.shortcut.is_empty() || i.kind == .Sub { v.space() }
             if !i.shortcut.is_empty() { recall.look.words(mut v, "shortcut", i.shortcut, shortcut_font(), quiet) }
