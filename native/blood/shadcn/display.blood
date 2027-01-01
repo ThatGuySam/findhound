@@ -1,0 +1,128 @@
+/// Small parts that show something: badges, key caps, separators and placeholders.
+namespace recall.shadcn
+
+/// Text in a line box as high as on the web, so that stacked lines keep their distance.
+fn lines(size: f32, line: f32, face: u8, align: ui.TextAlign = .Left) -> ui.Font {
+    ui.Font { line_height: line, trim_line_height: false, ..ui.Font.aligned(size, face, align) }
+}
+
+// Badge
+
+@derive(Copy)
+pub struct BadgeSpec {
+    variant: Variant = .Default
+    icon: Option<recall.lucide.Icon> = .None
+    after: Option<recall.lucide.Icon> = .None
+    /// Turns the icon.
+    spin: bool = false
+    /// A dot before the text, 6 wide.
+    dot: Option<ui.Color> = .None
+    /// A count: 20 high, at least as wide, with digits of one width.
+    number: bool = false
+    height: f32 = 22.0
+    invalid: bool = false
+    /// Replace the variant's colors.
+    fill: Option<ui.Color> = .None
+    ink: Option<ui.Color> = .None
+}
+pub fn badge<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, text: str, spec: BadgeSpec) {
+    let id = v.scope_id().child(key)
+    chip(mut v, k, t, id, key, text, spec, false)
+}
+/// A badge to click. It reacts to the pointer at once, without a transition.
+pub fn badge_link<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, text: str, spec: BadgeSpec, move msg: Msg) {
+    let id = v.scope_id().child(key)
+    let hot = v.hover_within(id)
+    chip(mut v, k, t, id, key, text, spec, hot)
+    v.on_click(move msg)
+    v.describe_label(text)
+}
+fn chip<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, id: ui.Id, key: str, text: str, spec: BadgeSpec, hot: bool) {
+    let white = recall.look.rgb(0xffffffu32)
+    let (fill, ink): (Option<ui.Color>, ui.Color) = match spec.variant {
+        .Default => (.Some(if hot { t.fade(t.primary, 0.9) } else { t.primary }), t.primary_foreground)
+        .Secondary => (.Some(if hot { t.fade(t.accent, 0.9) } else { t.accent }), t.accent_foreground)
+        .Destructive => (.Some(if hot { t.fade(t.destructive, 0.9) } else if t.dark { t.fade(t.destructive, 0.6) } else { t.destructive }), white)
+        .Outline | .Ghost => if hot { (.Some(t.accent), t.accent_foreground) } else { (.None, t.foreground) }
+        .Link => (.None, t.primary)
+    }
+    fill = if spec.fill is .Some(_) { spec.fill } else { fill }
+    ink = spec.ink ?? ink
+    let focused = k.focused(id)
+    let style = v.style(ui.Style {
+        bg: fill, radius: 99.0, border_w: if spec.variant == .Outline || focused || spec.invalid { 1.0 } else { 0.0 }
+        border: .Some(if spec.invalid { t.destructive } else if focused { t.ring } else { t.border })
+    })
+    let face = if spec.number { ui.FACE_TABULAR_MONO } else { ui.FACE_MEDIUM }
+    let side: f32 = if spec.number { 5.0 } else { 9.0 }
+    let height: f32 = if spec.number { 20.0 } else { spec.height }
+    v.stack(key, ui.Box { w: .Hug, h: .Fixed(height), min_w: height, style }) { mut v =>
+        ring(mut v, k, t, id, 99.0, spec.invalid || spec.variant == .Destructive)
+        v.row("face", ui.Box { w: .Hug, h: .Fill, min_w: height, gap: 4.0, align: .Center, justify: .Center, pad: ui.Insets.xy(side, 0.0) }) { mut v =>
+            if spec.dot is .Some(c) {
+                v.rect("dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: v.style(ui.Style { bg: .Some(c), radius: 3.0 }) })
+                v.decorative()
+            }
+            if spec.icon is .Some(icon) {
+                if spec.spin { spinner(mut v, k, "icon", 12.0, ink) } else { recall.look.lucide(mut v, "icon", icon, 12.0, ink) }
+            }
+            recall.look.words(mut v, "text", text, font(12.0, face), ink)
+            if spec.variant == .Link && hot { underline(mut v, v.measure_text(text, font(12.0, face)), 4.0, 8.0, ink) }
+            if spec.after is .Some(icon) { recall.look.lucide(mut v, "after", icon, 12.0, ink) }
+        }
+    }
+}
+
+// Kbd
+
+@derive(Copy)
+pub struct KbdSpec {
+    /// Inside a tooltip, whose color `t` has to be on.
+    tip: bool = false
+    overlay: bool = false
+}
+/// A key as it is printed on the keyboard.
+pub fn kbd<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str, spec: KbdSpec) {
+    // A tooltip has the colors of the other mode, so its text is the window's background.
+    let page = theme(t.dark).background
+    let fill = if spec.tip { t.fade(page, if t.dark { 0.1 } else { 0.2 }) } else { t.accent }
+    let style = v.style(ui.Style { bg: .Some(fill), radius: SM, overlay: spec.overlay, blocks_input: false })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), min_w: 20.0, align: .Center, justify: .Center, pad: ui.Insets.xy(4.0, 0.0), style }) { mut v =>
+        recall.look.words(mut v, "key", text, font(12.0, ui.FACE_MEDIUM), if spec.tip { page } else { t.muted_foreground })
+    }
+}
+/// The keys of a shortcut, 4 apart. A "+" stands between keys without a cap.
+pub fn kbd_group<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, keys: [str], spec: KbdSpec) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), gap: 4.0, align: .Center }) { mut v =>
+        for i in 0..keys.len() {
+            if keys[i] == "+" { recall.look.words(mut v, "k${i}", "+", font(14.0, ui.FACE_REGULAR), if spec.tip { theme(t.dark).background } else { t.muted_foreground }) }
+            else { kbd(mut v, t, "k${i}", keys[i], spec) }
+        }
+    }
+}
+
+// Separator
+
+/// A line across the whole width, or the whole height when `vertical`.
+pub fn separator<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, vertical: bool = false) {
+    let style = v.style(ui.Style { bg: .Some(t.border) })
+    v.rect(key, ui.Box { w: if vertical { .Fixed(1.0) } else { .Fill }, h: if vertical { .Fill } else { .Fixed(1.0) }, style })
+    v.decorative()
+}
+/// A line with words in its middle, as between two ways to sign in.
+pub fn separator_text<Msg>(mut v: ui.View<Msg>, t: Theme, key: str, text: str) {
+    v.row(key, ui.Box { h: .Fixed(20.0), gap: 8.0, align: .Center }) { mut v =>
+        separator(mut v, t, "before")
+        recall.look.words(mut v, "text", text, font(14.0, ui.FACE_REGULAR), t.muted_foreground)
+        separator(mut v, t, "after")
+    }
+}
+
+// Skeleton
+
+/// A placeholder that pulses while something loads. All of them pulse together.
+pub fn skeleton<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, w: ui.Sizing, h: f32, radius: f32 = 8.0) {
+    let low = if k.still { 0.0 } else { recall.look.wave(recall.look.loop_at(mut v, "${key}.pulse", 2000.0)) }
+    v.rect(key, ui.Box { w, h: .Fixed(h), style: v.style(ui.Style { bg: .Some(t.fade(t.accent, 1.0 - 0.5 * low)), radius }) })
+    v.decorative()
+}
