@@ -3,7 +3,7 @@ namespace recall.shadcn
 
 /// Text with lines as high as on the web. Blood puts most of the extra height above the text
 /// and the web puts half of it there, so half is added here as padding.
-fn lines<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, line: f32, face: u8, ink: ui.Color) {
+pub fn lines<Msg>(mut v: ui.View<Msg>, key: str, text: str, size: f32, line: f32, face: u8, ink: ui.Color) {
     // How high the system font is without extra height.
     let extra = line - size * 1.193
     let roomy = extra > 0.0
