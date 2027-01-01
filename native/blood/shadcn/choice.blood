@@ -267,8 +267,11 @@ fn marked<Msg>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, labe
             if !spec.bare {
                 v.col("text", ui.Box { w, h: .Hug, gap: if card { 6.0 } else { 8.0 } }) { mut v =>
                     v.decorative()
-                    recall.look.words(mut v, "label", label, if detail.is_empty() { font(14.0, ui.FACE_MEDIUM) } else { lines(14.0, if tight { 14.0 } else { 19.0 }, ui.FACE_MEDIUM) }, here.fade(t.foreground, dim))
-                    if !detail.is_empty() { recall.look.words(mut v, "detail", detail, lines(14.0, if tight { 20.0 } else { 21.0 }, ui.FACE_REGULAR), here.fade(t.muted_foreground, dim)) }
+                    let ink = here.fade(t.foreground, dim)
+                    if detail.is_empty() { recall.look.words(mut v, "label", label, font(14.0, ui.FACE_MEDIUM), ink) } else {
+                        lines(mut v, "label", label, 14.0, if tight { 14.0 } else { 19.0 }, ui.FACE_MEDIUM, ink)
+                        lines(mut v, "detail", detail, 14.0, if tight { 20.0 } else { 21.0 }, ui.FACE_REGULAR, here.fade(t.muted_foreground, dim))
+                    }
                 }
             }
             if card && round { mark(mut v, k, here, id, state, round, spec) }

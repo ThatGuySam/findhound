@@ -1,0 +1,46 @@
+namespace recall.gallery.display
+
+fn show(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State) {
+    let sh = ui.FakeShell {}
+    for _ in 0..3 {
+        recall.look.follow(mut w, mut s.kit)
+        w.invalidate()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, recall.gallery.draw)
+    }
+}
+fn click(mut w: ui.Scene<recall.gallery.Msg>, mut s: recall.gallery.State, id: ui.Id) {
+    let assert .Some(control) = w.control(id)
+    w.dispatch_pick_with(mut s, control, recall.gallery.draw, recall.gallery.on)
+    show(mut w, mut s)
+}
+fn part(title: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(title).child("body").child("all") }
+test "page numbers keep the ends and the neighbors, in at most 7 parts" {
+    assert recall.shadcn.page_numbers(1, 3) == [1, 2, 3]
+    assert recall.shadcn.page_numbers(7, 7) == [1, 2, 3, 4, 5, 6, 7]
+    assert recall.shadcn.page_numbers(4, 20) == [1, 2, 3, 4, 5, 0, 20]
+    assert recall.shadcn.page_numbers(5, 20) == [1, 0, 4, 5, 6, 0, 20]
+    assert recall.shadcn.page_numbers(17, 20) == [1, 0, 16, 17, 18, 19, 20]
+    for at in 1..=8 {
+        let shown = recall.shadcn.page_numbers(at, 8)
+        assert shown.len() == 7 && shown.contains(at) && shown[6] == 8
+    }
+}
+test "pagination steps, jumps and stops at the ends" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3000.0)
+    let s = recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: 3 }
+    show(mut w, mut s)
+    let many = part("Pagination").child("many")
+    click(mut w, mut s, many.child("previous"))
+    assert s.display.page == 1 && w.control(many.child("previous")) is .None
+    click(mut w, mut s, many.child("n20"))
+    assert s.display.page == 20 && w.control(many.child("next")) is .None
+}
+test "the dots of a breadcrumb show what they left out" {
+    let w = ui.Scene.new<recall.gallery.Msg>(1000.0, 3000.0)
+    let s = recall.gallery.State { kit: recall.look.Kit { look: .Shadcn }, page: 3 }
+    show(mut w, mut s)
+    let trail = part("Breadcrumb").child("dots")
+    assert w.control(trail.child("i3")) is .None
+    click(mut w, mut s, trail.child("i1"))
+    assert s.display.whole && w.control(trail.child("i2")) is .Some(_)
+}

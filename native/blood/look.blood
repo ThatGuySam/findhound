@@ -25,6 +25,8 @@ pub struct Kit {
     /// The control that the keyboard reached, and its size. No control after a click.
     focus: ui.Id = ui.NO_KEY
     focus_size: ui.Size = ui.Size { w: 0.0, h: 0.0 }
+    /// The control that is being dragged, also when the pointer has left it.
+    held: ui.Id = ui.NO_KEY
     anchors: Vec<Anchor> = []
     rolls: Vec<Roll> = []
     tip: Tip = Tip {}
@@ -78,10 +80,11 @@ pub fn follow<Msg>(mut scene: ui.Scene<Msg>, mut k: Kit) {
     let focus = if scene.focus_visible() { scene.focused() } else { ui.NO_KEY }
     let size = ui.Size { w: 0.0, h: 0.0 }
     if focus != ui.NO_KEY && scene.rect_of(focus) is .Some(r) { size = ui.Size { w: r.w, h: r.h } }
-    let changed = focus != k.focus || size != k.focus_size
+    let changed = focus != k.focus || size != k.focus_size || scene.drag_id() != k.held
     if tooltips(mut scene, mut k, focus) { changed = true }
     k.focus = focus
     k.focus_size = size
+    k.held = scene.drag_id()
     for i in 0..k.anchors.len() {
         let now = scene.rect_of(k.anchors[i].id)
         // A control that is gone keeps its place while its panel fades out.
