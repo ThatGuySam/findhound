@@ -34,7 +34,7 @@ The main uncertainty is how fast macOS delivers these events.
 
 ## Ranking can stay identical
 
-Many engines drift because [deleted documents still count in their statistics](https://www.elastic.co/guide/en/elasticsearch/reference/8.19/consistent-scoring.html). Recall's `ranked()` uses no collection-wide statistics, so a score is the same in any segment. These need care:
+Many engines drift because [deleted documents still count in their statistics](https://www.elastic.co/guide/en/elasticsearch/reference/8.19/consistent-scoring.html). Findhound's `ranked()` uses no collection-wide statistics, so a score is the same in any segment. These need care:
 
 - Ties fall back to document position. Compare `(rank, snapshot, id)` instead, across segments.
 - A changed copy can change which duplicate wins. Recompute that conversation.
@@ -58,7 +58,7 @@ Many engines drift because [deleted documents still count in their statistics](h
 - `fseventsd` has open bugs: one report shows [notifications passing 8 seconds](https://developer.apple.com/forums/thread/849819).
 - Sending differences may not fix the 55 s. The other computer still scans everything, and nobody has split scan time from transfer time.
 - Live updates require something running there. Today's scanner leaves nothing behind.
-- Recall indexes prompts from these logs, not replies.
+- Findhound indexes prompts from these logs, not replies.
 
 ## Smallest checks, on a Mac
 
@@ -69,4 +69,4 @@ Many engines drift because [deleted documents still count in their statistics](h
 
 ## Receipt
 
-51 links and 29 code files read (8 are Recall's); see [the log](2-live-changes-sources.md). Skill: chat edition of ae2ec0c. Counting script not used. Code came from default branches, not pinned commits. Saved, not committed.
+51 links and 29 code files read (8 are Findhound's); see [the log](2-live-changes-sources.md). Skill: chat edition of ae2ec0c. Counting script not used. Code came from default branches, not pinned commits. Saved, not committed.

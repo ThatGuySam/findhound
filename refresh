@@ -16,6 +16,6 @@ python3 store.py peers | while read -r host flags; do
   ./peer "$host" $flags </dev/null || echo "$host not updated" >&2
 done
 # Save the search index now, so that the next window opens at once.
-finder=${RECALL_FINDER:-target/release/finder}
+finder=${FINDHOUND_FINDER:-target/release/finder}
 [ ! -x "$finder" ] || "$finder" index || echo "Search index not saved" >&2
 exit "$status"

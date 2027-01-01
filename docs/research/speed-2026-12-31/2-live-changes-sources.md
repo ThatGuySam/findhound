@@ -80,7 +80,7 @@ Read December 31, 2026. Code is the default branch that day, because commit look
 | 74 | code | read | [tgrep: live.rs](https://github.com/microsoft/tgrep/blob/main/tgrep-core/src/live.rs) | Overlay | Upsert removes the old entry; deletions are a path set |
 | 75 | code | read | [tgrep: hybrid.rs](https://github.com/microsoft/tgrep/blob/main/tgrep-core/src/hybrid.rs) | Overlay | Filters overridden base entries, then adds live ones; reader swapped by Arc |
 | 76 | code | read | [tantivy: log_merge_policy.rs](https://github.com/quickwit-oss/tantivy/blob/main/src/indexer/log_merge_policy.rs) | Overlay | Merges at 8 segments; deletions ignored by default |
-| 77 | code | read | [tantivy: bm25.rs](https://github.com/quickwit-oss/tantivy/blob/main/src/query/bm25.rs) | Ranking | Scores depend on collection totals, unlike Recall |
+| 77 | code | read | [tantivy: bm25.rs](https://github.com/quickwit-oss/tantivy/blob/main/src/query/bm25.rs) | Ranking | Scores depend on collection totals, unlike Findhound |
 | 78 | code | read | [lucene: SearcherManager.java](https://github.com/apache/lucene/blob/main/lucene/core/src/java/org/apache/lucene/search/SearcherManager.java) | Adopt | Refresh in the background, not in the query |
 | 79 | code | read | [lucene: ControlledRealTimeReopenThread.java](https://github.com/apache/lucene/blob/main/lucene/core/src/java/org/apache/lucene/search/ControlledRealTimeReopenThread.java) | Adopt | A search can wait for a specific generation |
 | 80 | code | read | [lucene: PendingDeletes.java](https://github.com/apache/lucene/blob/main/lucene/core/src/java/org/apache/lucene/index/PendingDeletes.java) | Overlay | Copy-on-write deletion bits keep old readers valid |
@@ -99,11 +99,11 @@ Read December 31, 2026. Code is the default branch that day, because commit look
 | 93 | code | fetched | [sqlite: sqlite3session.c](https://github.com/sqlite/sqlite/blob/master/ext/session/sqlite3session.c) | Sync | Not read beyond the header |
 | 94 | code | fetched | [cr-sqlite: changes_vtab.rs](https://github.com/vlcn-io/cr-sqlite/blob/main/core/rs/core/src/changes_vtab.rs) | Sync | Opening lines only |
 | 95 | code | fetched | [zoekt: merge.go](https://github.com/sourcegraph/zoekt/blob/main/index/merge.go) | Overlay | Not opened |
-| 96 | code | read | [Recall: src/store.rs](file:///home/claude/sams-thread-search/src/store.rs) at 7010e61 | Overlay | Polls each second and rebuilds everything |
-| 97 | code | read | [Recall: src/main.rs](file:///home/claude/sams-thread-search/src/main.rs) at 7010e61 | Ranking | Scores per document; ties by position |
-| 98 | code | read | [Recall: src/palette.rs](file:///home/claude/sams-thread-search/src/palette.rs) at 7010e61 | Adopt | Keeps copies of the list on screen; new index used by the next search |
-| 99 | code | read | [Recall: src/live.rs](file:///home/claude/sams-thread-search/src/live.rs) at 7010e61 | Adopt | Open tabs merged at query time |
-| 100 | code | read | [Recall: src/missing.rs](file:///home/claude/sams-thread-search/src/missing.rs) at 7010e61 | Ranking | Marks and score penalties depend on files outside the store |
-| 101 | code | read | [Recall: store.py](file:///home/claude/sams-thread-search/store.py) at 7010e61 | Sync | Version rises on every change() call, even with no changed rows; updates keep the row ID |
-| 102 | code | read | [Recall: sources.py](file:///home/claude/sams-thread-search/sources.py) at 7010e61 | Tail | Prompts only, newest first, 6,000 characters |
-| 103 | code | read | [Recall: peer](file:///home/claude/sams-thread-search/peer) at 7010e61 | Sync | Sends the scanner over SSH and returns every record |
+| 96 | code | read | [Findhound: src/store.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/store.rs) at 7010e61 | Overlay | Polls each second and rebuilds everything |
+| 97 | code | read | [Findhound: src/main.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/main.rs) at 7010e61 | Ranking | Scores per document; ties by position |
+| 98 | code | read | [Findhound: src/palette.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/palette.rs) at 7010e61 | Adopt | Keeps copies of the list on screen; new index used by the next search |
+| 99 | code | read | [Findhound: src/live.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/live.rs) at 7010e61 | Adopt | Open tabs merged at query time |
+| 100 | code | read | [Findhound: src/missing.rs](https://github.com/ThatGuySam/findhound/blob/7010e61/src/missing.rs) at 7010e61 | Ranking | Marks and score penalties depend on files outside the store |
+| 101 | code | read | [Findhound: store.py](https://github.com/ThatGuySam/findhound/blob/7010e61/store.py) at 7010e61 | Sync | Version rises on every change() call, even with no changed rows; updates keep the row ID |
+| 102 | code | read | [Findhound: sources.py](https://github.com/ThatGuySam/findhound/blob/7010e61/sources.py) at 7010e61 | Tail | Prompts only, newest first, 6,000 characters |
+| 103 | code | read | [Findhound: peer](https://github.com/ThatGuySam/findhound/blob/7010e61/peer) at 7010e61 | Sync | Sends the scanner over SSH and returns every record |

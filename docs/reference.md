@@ -13,7 +13,7 @@ was built from.
 | --- | --- |
 | macOS | `~/Library/Application Support/Findhound`, or `Recall/local` there if you have it from before the new name |
 | Linux | `~/.local/share/findhound`, or `recall` there if you have it from before the new name. `XDG_DATA_HOME` moves both |
-| Any, for tests | The folder in `RECALL_HOME` |
+| Any, for tests | The folder in `FINDHOUND_HOME` |
 
 [store.py](../store.py) does all the writing and [src/store.rs](../src/store.rs) all
 the reading. Preferences, search history, embeddings, approved keys and
@@ -33,7 +33,7 @@ stay in the checkout.
   would take longer than the search. Until then, results can be wrong. It takes about as much room as the
   store and holds the same private text, readable only by you. `findhound index`
   writes it now, `findhound same` checks that it gives the same results, and
-  `RECALL_SAVED=0` does without it. See [src/saved.rs](../src/saved.rs).
+  `FINDHOUND_SAVED=0` does without it. See [src/saved.rs](../src/saved.rs).
 - **A failed scan does not remove anything.** Every source is replaced in one
   transaction, and only after its scan finishes. If a scan stops, comes back
   empty or cannot read a file or folder, the last good records stay. See
@@ -320,7 +320,7 @@ your setup.
 | `places` | Folders of apps that moved, set by Choose folder or `findhound config locate` |
 | `archive` | A folder of ChatGPT and Claude exports to read on each refresh |
 | `queue` | A folder of cloud task launch receipts |
-| `vector_index` | Name of your Vectorize index. The default is `recall-v1` |
+| `vector_index` | Name of your Vectorize index. The default is `findhound-v1` |
 
 ## Tests
 

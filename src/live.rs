@@ -42,7 +42,7 @@ impl Open {
     pub fn refresh(&self, wait: bool) {
         // Sample data and result comparisons leave out what is really open.
         let off = |key: &str, value: &str| env::var(key).as_deref() == Ok(value);
-        if !cfg!(target_os = "macos") || off("RECALL_LIVE", "0") || off("RECALL_DEMO", "1") {
+        if !cfg!(target_os = "macos") || off("FINDHOUND_LIVE", "0") || off("FINDHOUND_DEMO", "1") {
             return;
         }
         let mut state = self.0 .0.lock().unwrap();

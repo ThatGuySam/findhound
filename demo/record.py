@@ -17,25 +17,25 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent
-RUNE = APP / "native/rune/target/debug/recall-rune"
+RUNE = APP / "native/rune/target/debug/findhound-rune"
 
 
 def typing(text, start=0, hold=1400):
     """One frame per letter, then a pause on the result."""
-    steps = [(dict(RECALL_QUERY=text[:n]), 90) for n in range(start + 1, len(text))]
-    return steps + [(dict(RECALL_QUERY=text), hold)]
+    steps = [(dict(FINDHOUND_QUERY=text[:n]), 90) for n in range(start + 1, len(text))]
+    return steps + [(dict(FINDHOUND_QUERY=text), hold)]
 
 
 def settings(keys, hold):
     # Sample settings, so the real ones are neither shown nor changed.
-    return dict(RECALL_DEMO="1", RECALL_VIEW="settings", RECALL_KEYS=keys), hold
+    return dict(FINDHOUND_DEMO="1", FINDHOUND_VIEW="settings", FINDHOUND_KEYS=keys), hold
 
 
 STEPS = [
     ({}, 1500),
     *typing("venue"),
-    (dict(RECALL_QUERY="venue", RECALL_KEYS="down"), 350),
-    (dict(RECALL_QUERY="venue", RECALL_KEYS="down down"), 1500),
+    (dict(FINDHOUND_QUERY="venue", FINDHOUND_KEYS="down"), 350),
+    (dict(FINDHOUND_QUERY="venue", FINDHOUND_KEYS="down down"), 1500),
     *typing("venue status:settled", start=5, hold=2000),
     *typing("repo:calendar", hold=2000),
     settings("", 1500),
@@ -57,11 +57,9 @@ def main():
         sys.exit("This checkout holds a real index. Record from a fresh clone.")
     with tempfile.TemporaryDirectory() as tmp:
         home = Path(tmp)
-        support = home / "Library/Application Support"
-        support.mkdir(parents=True)
-        (support / "Recall").symlink_to(APP)  # Where search.rs looks for the finder.
-        env = {k: v for k, v in os.environ.items() if not k.startswith("RECALL_")}
-        env.update(HOME=tmp, RECALL_HOME=str(home / "store"))
+        (home / "findhound").symlink_to(APP)  # Where search.rs looks for the finder.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("FINDHOUND_", "RECALL_"))}
+        env.update(HOME=tmp, FINDHOUND_HOME=str(home / "store"))
         rows = []
         for line in (HERE / "sample.jsonl").read_text().splitlines():
             row = json.loads(line)

@@ -51,9 +51,9 @@ class Start(unittest.TestCase):
             stdout=subprocess.PIPE,
             env={
                 **os.environ,
-                "RECALL_HOME": str(self.home),
+                "FINDHOUND_HOME": str(self.home),
                 "HOME": str(self.home),
-                "RECALL_LIVE": "0",
+                "FINDHOUND_LIVE": "0",
                 **env,
             },
         )
@@ -98,7 +98,7 @@ class Start(unittest.TestCase):
         # The first reply can come from either, so compare it with a run that waits.
         first = self.ask(self.palette(), "")
         self.assertEqual(len(first), 80)
-        self.assertEqual(first, self.ask(self.palette(RECALL_WAIT="1"), ""))
+        self.assertEqual(first, self.ask(self.palette(FINDHOUND_WAIT="1"), ""))
 
     def test_older_stores_get_the_index_they_need(self):
         self.fill(local_Codex=[record(1)])
@@ -123,7 +123,7 @@ class Start(unittest.TestCase):
         self.assertEqual(sorted(titles("calendar -device:this")), others)
 
     def test_loading_says_when_other_computers_are_the_reason(self):
-        child = self.palette("--retry", RECALL_DEMO="1", RECALL_SLOW="600")
+        child = self.palette("--retry", FINDHOUND_DEMO="1", FINDHOUND_SLOW="600")
         self.assertEqual(self.ask(child, "conference"), ["\tloading\t1"])
         self.assertEqual(self.ask(child, "conference device:this"), ["\tloading\t0"])
         self.assertTrue(self.loaded(child, "conference device:this"))
@@ -131,12 +131,12 @@ class Start(unittest.TestCase):
         self.assertTrue(self.loaded(child, "conference"))
 
     def test_clients_without_placeholders_get_whole_replies(self):
-        child = self.palette(RECALL_DEMO="1", RECALL_SLOW="200")
+        child = self.palette(FINDHOUND_DEMO="1", FINDHOUND_SLOW="200")
         rows = self.ask(child, "conference")
         self.assertTrue(rows and len(rows[0].split("\t")) == 9)
 
     def test_settings_do_not_wait(self):
-        child = self.palette(RECALL_DEMO="1", RECALL_SLOW="60000")
+        child = self.palette(FINDHOUND_DEMO="1", FINDHOUND_SLOW="60000")
         self.assertTrue(self.ask(child, "\tsettings"))
 
 

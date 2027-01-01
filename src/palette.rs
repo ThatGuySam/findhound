@@ -389,8 +389,8 @@ fn history() -> Vec<String> {
 
 /// The look all native apps share. native/settings.py lists and saves the choices.
 fn kit() -> &'static str {
-    let sample = std::env::var("RECALL_DEMO").as_deref() == Ok("1");
-    let chosen = std::env::var("RECALL_KIT").ok().or_else(|| {
+    let sample = std::env::var("FINDHOUND_DEMO").as_deref() == Ok("1");
+    let chosen = std::env::var("FINDHOUND_KIT").ok().or_else(|| {
         let saved = if sample { Value::Null } else { preferences() };
         saved["kit"].as_str().map(String::from)
     });
@@ -455,7 +455,7 @@ fn catch_up() -> io::Result<Option<std::process::Child>> {
     let Some(resources) = store::packaged() else {
         return Ok(None);
     };
-    if std::env::var_os("RECALL_DEMO").is_some() {
+    if std::env::var_os("FINDHOUND_DEMO").is_some() {
         return Ok(None);
     }
     // The reply to the app goes to standard output, so helpers must not write there.
@@ -481,7 +481,7 @@ fn catch_up() -> io::Result<Option<std::process::Child>> {
 /// Add new conversations while an app is open. The reload in store.rs picks them up.
 fn keep_current() {
     let set = |key: &str| std::env::var_os(key).is_some();
-    if set("RECALL_DEMO") || set("RECALL_PROBE") {
+    if set("FINDHOUND_DEMO") || set("FINDHOUND_PROBE") {
         return;
     }
     std::thread::spawn(|| {
@@ -516,7 +516,7 @@ pub(super) fn run(live: Live) -> io::Result<()> {
     let retries = asked("--retry");
     let print = if asked("--excerpts") { tall } else { row };
     // Tests and comparisons need the full results from the start.
-    let whole = ["RECALL_WAIT", "RECALL_PROBE", "RECALL_TEST"]
+    let whole = ["FINDHOUND_WAIT", "FINDHOUND_PROBE", "FINDHOUND_TEST"]
         .iter()
         .any(|key| std::env::var_os(key).is_some());
     if whole {

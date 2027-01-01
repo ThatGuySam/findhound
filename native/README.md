@@ -22,12 +22,12 @@ the shadcn look and the setting that switches between them.
 
 It takes the rules in [Opening and loading](#opening-and-loading) from
 [Model.swift](swift/Sources/Findhound/Model.swift). To draw it off-screen, run
-`RECALL_DEMO=1 swift/.build/release/Findhound --snap swift.png`. RECALL_LOOK=light and
-RECALL_HOVER=2 change the scene, besides the variables below.
+`FINDHOUND_DEMO=1 swift/.build/release/Findhound --snap swift.png`. FINDHOUND_LOOK=light and
+FINDHOUND_HOVER=2 change the scene, besides the variables below.
 
 ## Build and install
 
-Use the Findhound checkout under `~/Library/Application Support/Recall`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood Swift`. Both accept a subset of the names, and the build does all four without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
+Use the Findhound checkout under `~/findhound`. Run `./build-macos.sh` here with Xcode, rustup Rust 1.100.1 and a refreshed index, then `./install Rune GPUI Blood Swift`. Both accept a subset of the names, and the build does all four without any. This checks the apps, signs the bundles locally and registers them under the user's Applications folder. Quit and reopen older running instances to pick up updates. GPUI requires the platform's font-kit feature. Without it macOS can render the window but omit all content text.
 
 ## Packaged app and releases
 
@@ -122,7 +122,7 @@ build, add these repository secrets:
 
 ## Check search parity
 
-From this directory, run `RECALL_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit RECALL_INSTALLED to test build products. RECALL_CASES accepts newline-separated extra queries. RECALL_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid. A client that starts `finder palette --excerpts` gets the whole title instead of a line cut to fit, and two more columns: the words around the match, when the title does not explain it, and their byte ranges.
+From this directory, run `FINDHOUND_INSTALLED=1 python3 parity.py` to compare the installed apps against the regular search command, persistent CLI and a temporary loopback web server. Omit FINDHOUND_INSTALLED to test build products. FINDHOUND_CASES accepts newline-separated extra queries. FINDHOUND_TARGET optionally reports the rank of a known catalog key. Keep private queries and keys out of Git and shared logs. Each client sends a line per query and receives a NUL-terminated batch of tab-separated rows. Each row contains a display title, source, three action labels, the key, a fourth label and the four icon names, each followed by a comma. After the icons come the byte ranges of the title that matched, such as `3-7 12-15`. Empty batches are valid. A client that starts `finder palette --excerpts` gets the whole title instead of a line cut to fit, and two more columns: the words around the match, when the title does not explain it, and their byte ranges.
 
 ## What a result shows
 
@@ -165,10 +165,10 @@ anywhere on a row lights up the whole row, buttons included.
 
 `build-macos.sh` runs [icons.swift](icons.swift), which combines the icons of
 the apps installed on this Mac with the [shapes](icons/) and saves the result
-in local/icons. It is compiled to target/release/recall-apps. No app artwork is
+in the `icons` folder beside the index. It is compiled to target/release/recall-apps. No app artwork is
 stored in Git. Run the build again after changing a default app or updating
 Findhound. An app that is missing gets a colored letter. A button whose icon is not
-in local/icons shows its name instead. [The palette](../src/palette.rs) picks
+there shows its name instead. [The palette](../src/palette.rs) picks
 the icon for each action, and a test checks that every action has one.
 
 ## What is open now
@@ -199,21 +199,21 @@ closed since the list was drawn, Go to resumes the conversation.
   a tab, and asking Safari or Chrome would make macOS request permission.
 - The browser version of Findhound does not show open items.
 
-Set `RECALL_LIVE=0` to turn the check off. Sample data always leaves it off.
+Set `FINDHOUND_LIVE=0` to turn the check off. Sample data always leaves it off.
 
 ## Inspect without taking focus
 
 These checks use synthetic records. Run from this directory after building. GPUI's snapshot feature enables its test renderer. Use a successful feature build before executing the snapshot binary.
 
 ```sh
-RECALL_DEMO=1 rune/target/debug/recall-rune --snap rune-demo.png
-RECALL_DEMO=1 ./recall-blood --headless-render blood-demo.png --frames 1
-RECALL_DEMO=1 RECALL_SNAP=gpui-demo.png cargo run --locked --features snap --manifest-path gpui/Cargo.toml
+FINDHOUND_DEMO=1 rune/target/debug/findhound-rune --snap rune-demo.png
+FINDHOUND_DEMO=1 ./findhound-blood --headless-render blood-demo.png --frames 1
+FINDHOUND_DEMO=1 FINDHOUND_SNAP=gpui-demo.png cargo run --locked --features snap --manifest-path gpui/Cargo.toml
 ```
 
 All three offscreen renders showed readable labels and actions. Live title-bar overlap, keyboard input, app switching and destination launches still need interactive verification.
 
-Rune and GPUI also accept `RECALL_QUERY` for a starting search and `RECALL_KEYS`
+Rune and GPUI also accept `FINDHOUND_QUERY` for a starting search and `FINDHOUND_KEYS`
 for key names to press, such as `down down`.
 
 
@@ -283,12 +283,12 @@ names the list it came from as well as the row, as in `3/0:1` for the second
 action of the first row in the third reply. [search.rs](search.rs) holds these
 rules for Rune and GPUI, and [main.blood](blood/main.blood) repeats them in Blood.
 
-To see it with sample data, add `RECALL_SLOW=2000 RECALL_QUERY=conference` to the
+To see it with sample data, add `FINDHOUND_SLOW=2000 FINDHOUND_QUERY=conference` to the
 demo commands above. Each half of the data then takes that many milliseconds.
-`RECALL_DEMO=1 RECALL_SLOW=400 cargo test -- --test-threads=1` in `rune` presses
-real buttons while it loads. `RECALL_DEMO=1 RECALL_SLOW=400 RECALL_LOADS=1 ./recall-blood`
+`FINDHOUND_DEMO=1 FINDHOUND_SLOW=400 cargo test -- --test-threads=1` in `rune` presses
+real buttons while it loads. `FINDHOUND_DEMO=1 FINDHOUND_SLOW=400 FINDHOUND_LOADS=1 ./findhound-blood`
 checks without a window that a waiting search gets its results, but not under a
-pressed button. It exits with 0 if that works. `RECALL_WAIT=1` makes the palette
+pressed button. It exits with 0 if that works. `FINDHOUND_WAIT=1` makes the palette
 load everything before its first reply.
 
 ## Settings page
@@ -304,7 +304,7 @@ The lists show only what is on this Mac, last opened first.
   left out. More shows those, and Other app picks anything else.
 - **Terminals.** The ones that can be told to run a command: Rex, Ghostty, iTerm,
   Warp, WezTerm, kitty, Alacritty, Rio and Terminal. Warp needs the command in a
-  file, so Findhound keeps one at ~/.warp/tab_configs/recall.toml. Hyper and cmux
+  file, so Findhound keeps one at ~/.warp/tab_configs/findhound.toml. Hyper and cmux
   do not accept commands from other apps. Add a terminal in
   [actions.py](actions.py) and [icons.swift](icons.swift).
 - **AI apps.** The ones Findhound can read, found by their history, app or command.
@@ -324,10 +324,10 @@ browsers without icons.
 answers `settings` and `set` with every row as it now stands, so a refused
 change shows its real state and a message. To add a setting, add its row there.
 
-To inspect it off-screen, add `RECALL_VIEW=settings` to the demo commands above.
-Add `RECALL_QUERY=conference` instead to see a search.
+To inspect it off-screen, add `FINDHOUND_VIEW=settings` to the demo commands above.
+Add `FINDHOUND_QUERY=conference` instead to see a search.
 Run `../toolchain/toolchains/v0.0.28/blood test` in `blood` for its key and
-click tests. `RECALL_DEMO=1 RECALL_TEST=1 ./recall-blood` also changes a sample
+click tests. `FINDHOUND_DEMO=1 FINDHOUND_TEST=1 ./findhound-blood` also changes a sample
 setting and searches again, to check that replies stay in step.
 
 ## When Findhound needs you

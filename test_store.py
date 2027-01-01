@@ -86,6 +86,9 @@ class Store(unittest.TestCase):
                     self.assertEqual(store.home(), Path(tmp) / new)
                     (Path(tmp) / old).mkdir(parents=True)
                     self.assertEqual(store.home(), Path(tmp) / old)
+                    # An old schedule names the folder itself.
+                    with patch.dict(os.environ, {"RECALL_HOME": tmp}):
+                        self.assertEqual(store.home(), Path(tmp))
                     if here == system and FINDER.exists():
                         run = [FINDER, "store"]  # The finder agrees with store.py.
                         said = subprocess.run(run, capture_output=True, text=True)
@@ -102,7 +105,7 @@ class Store(unittest.TestCase):
         self.assertFalse(new.exists())
         if FINDER.exists():  # The finder reads the same file.
             run = [FINDER, "search", "Kept"]
-            env = {**os.environ, "RECALL_HOME": str(store.ROOT)}
+            env = {**os.environ, "FINDHOUND_HOME": str(store.ROOT)}
             said = subprocess.run(run, capture_output=True, text=True, env=env)
             self.assertIn("Kept", said.stdout)
 
@@ -277,7 +280,7 @@ class Clients(unittest.TestCase):
 
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        self.env = {**os.environ, "RECALL_HOME": str(self.home)}
+        self.env = {**os.environ, "FINDHOUND_HOME": str(self.home)}
         # An installed copy has real files beside the code. Mark them as already
         # imported, so only the synthetic records reach this store.
         old = store.CHECKOUT.resolve()

@@ -485,8 +485,8 @@ fn main() {
         return;
     }
     #[cfg(feature = "snap")]
-    if let Ok(path) = std::env::var("RECALL_SNAP") {
-        assert_eq!(std::env::var("RECALL_DEMO").unwrap(), "1");
+    if let Ok(path) = std::env::var("FINDHOUND_SNAP") {
+        assert_eq!(std::env::var("FINDHOUND_DEMO").unwrap(), "1");
         let mut cx = gpui::HeadlessAppContext::with_platform(
             gpui_platform::current_platform(true).text_system(),
             std::sync::Arc::new(()),

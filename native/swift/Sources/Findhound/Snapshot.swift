@@ -2,43 +2,43 @@ import AppKit
 import SwiftUI
 
 /// Draws the window into a PNG without showing it: `Findhound --snap out.png`.
-/// RECALL_QUERY, RECALL_KEYS, RECALL_VIEW=settings and RECALL_LOOK=light set the scene.
-/// RECALL_PREVIEW previews that row, and RECALL_SIZE=1000x680 sets the size.
+/// FINDHOUND_QUERY, FINDHOUND_KEYS, FINDHOUND_VIEW=settings and FINDHOUND_LOOK=light set the scene.
+/// FINDHOUND_PREVIEW previews that row, and FINDHOUND_SIZE=1000x680 sets the size.
 @MainActor enum Snapshot {
     static func write(to path: String) {
         let env = ProcessInfo.processInfo.environment
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
-        app.appearance = NSAppearance(named: env["RECALL_LOOK"] == "light" ? .aqua : .darkAqua)
-        let model = Model(query: env["RECALL_QUERY"] ?? "")
-        let page = env["RECALL_VIEW"] == "settings"
-        let sides = (env["RECALL_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
+        app.appearance = NSAppearance(named: env["FINDHOUND_LOOK"] == "light" ? .aqua : .darkAqua)
+        let model = Model(query: env["FINDHOUND_QUERY"] ?? "")
+        let page = env["FINDHOUND_VIEW"] == "settings"
+        let sides = (env["FINDHOUND_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
         let size = sides.count == 2 ? NSSize(width: sides[0], height: sides[1]) : NSSize(width: 760, height: 600)
         let window = page
             ? window(SettingsView(model: model), size: NSSize(width: 500, height: 640), tall: false)
             : window(MainView(model: model), size: size, tall: true)
         let host = window.contentView!
         settle(0.4)
-        if env["RECALL_SLOW"] == nil {
+        if env["FINDHOUND_SLOW"] == nil {
             for _ in 0..<100 {
                 if case .loading = model.phase { settle(0.05) } else { break }
             }
         }
-        for key in (env["RECALL_KEYS"] ?? "").split(separator: " ") {
+        for key in (env["FINDHOUND_KEYS"] ?? "").split(separator: " ") {
             if key == "down" { model.move(1) }
             if key == "up" { model.move(-1) }
         }
-        if let row = env["RECALL_PREVIEW"].flatMap(Int.init), model.hits.indices.contains(row) {
+        if let row = env["FINDHOUND_PREVIEW"].flatMap(Int.init), model.hits.indices.contains(row) {
             model.picked = row
             model.showPicked()
             for _ in 0..<100 where model.preview?.passage == nil { settle(0.05) }
         }
-        if let row = env["RECALL_HOVER"].flatMap(Int.init) {
+        if let row = env["FINDHOUND_HOVER"].flatMap(Int.init) {
             model.hovered = row
             model.pointing = true
         }
         // The label of a button, with its middle in points from the window's top left.
-        if let label = env["RECALL_LABEL"]?.split(separator: ",", maxSplits: 2), label.count == 3,
+        if let label = env["FINDHOUND_LABEL"]?.split(separator: ",", maxSplits: 2), label.count == 3,
             let x = Double(label[0]), let y = Double(label[1])
         {
             let frame = CGRect(x: x - 15, y: y - 14, width: 30, height: 28)
