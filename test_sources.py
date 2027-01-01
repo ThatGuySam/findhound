@@ -90,6 +90,8 @@ class Collection(unittest.TestCase):
             (5, self.said("<scheduled-task>Check</scheduled-task>", 9, "human")),
             (5, self.said([{"type": "tool_result", "content": "ok"}], 9)),
             (5, self.said("Notes", 9, isMeta=True)),
+            (5, self.said("Run", 9, entrypoint="sdk-cli", promptSource="sdk")),
+            (9, self.said("Go on", 9, entrypoint="claude-desktop")),
             (9, self.said("Go on", 9, "human")),
             (9, self.said("<command-name>/clear</command-name>", 9)),
             (9, {**self.said("", 9), "type": "attachment", "attachment": queued}),

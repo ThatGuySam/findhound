@@ -308,8 +308,9 @@ impl Index {
                 }
                 continue;
             }
-            // Recent lists work. A project is as new as its last chat and would repeat it.
-            if d.place && terms.is_empty() && source.is_empty() && filters.is_empty() {
+            // The newest are chats. A project is as new as its last chat and would repeat it,
+            // and agents write far more files than anyone wants to see here.
+            if (d.place || !thread) && terms.is_empty() && source.is_empty() && filters.is_empty() {
                 continue;
             }
             let strict = !thread || d.place;
