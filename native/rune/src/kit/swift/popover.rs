@@ -26,28 +26,23 @@ fn lifted(e: El, t: &Theme) -> El {
     e.box_shadow(ring).box_shadow(shade(8., 24., 0., if t.dark { 0.42 } else { 0.2 }))
 }
 
-/// The macOS tooltip for `cx.help_look`. It shows after 250 ms, or at once when the pointer
-/// goes on to the next button.
+/// The name under a button, for `cx.help_look`. It shows after 300 ms, or at once when the
+/// pointer comes from another one. Rune can't move it while it fades in.
 pub fn tooltip(t: &Theme) -> HelpLook {
-    let (fill, edge) = if t.dark {
-        (rgb(0x2d2d2d), Color::WHITE.alpha(0.16))
-    } else {
-        (rgb(0xf0f0f0), Color::BLACK.alpha(0.16))
-    };
     HelpLook::system(t.dark)
-        .fill(fill)
+        .fill(if t.dark { rgb(0x343434) } else { rgb(0xf7f7f7) })
         .ink(t.primary)
-        .ring(0.5, edge)
-        .radius(3.)
-        .padding(5., 2.5)
-        .font(font(11., 14., 400.))
+        .ring(1., t.primary.alpha(0.12))
+        .radius(7.)
+        .padding(8., 5.)
+        .font(font(11.5, 14., 500.))
         .max_width(Some(260.))
-        .gap(6.)
+        .gap(4.)
         .margin(4.)
-        .delay(0.25)
+        .delay(0.3)
         .skip_delay(0.3)
         .on_focus(false)
-        .fade(0., 0.12, 1.)
+        .fade(0.16, 0.12, 1.)
         .shadows([shade(1., 4., 0., if t.dark { 0.4 } else { 0.16 })])
 }
 

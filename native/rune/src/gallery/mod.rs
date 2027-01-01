@@ -70,7 +70,7 @@ pub fn page(s: &State, look: Look, dark: bool, cx: &mut Cx<Model>, layer: &mut V
     };
     cx.foreground(ink);
     let small = kit::font(12., 16., 500.);
-    let mut side = col().w(170.).h_full().px(8.).pt(60.).gap(2.);
+    let mut side = col().w(190.).h_full().px(8.).pt(60.).gap(2.);
     for g in &mine {
         let id = g.1;
         let on = id == open.1;
