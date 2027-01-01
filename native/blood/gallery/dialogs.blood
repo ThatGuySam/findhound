@@ -8,11 +8,18 @@ pub enum Msg {
     Pop(u64, ui.Id)
     PopClose
     Hover(recall.shadcn.HoverMsg)
+    /// A dialog, sheet or drawer and which one.
+    Cover(u64, ui.Id)
+    CoverClose
+    Flip
 }
 pub struct State {
-    pop: recall.shadcn.Popover = recall.shadcn.Popover {}
+    pop: recall.shadcn.Panel = recall.shadcn.Panel {}
     which: u64 = 0
     hover: recall.shadcn.HoverCard = recall.shadcn.HoverCard {}
+    cover: recall.shadcn.Panel = recall.shadcn.Panel {}
+    kind: u64 = 0
+    on: bool = true
 }
 const SIDES: [recall.look.Side; 4] = [.Above, .Right, .Below, .Left]
 const SIDE_NAMES: [str; 4] = ["Top", "Right", "Bottom", "Left"]
@@ -20,6 +27,15 @@ const POPS: [str; 4] = ["Open popover", "Aligned left", "Right", "Above"]
 const POP_SPECS: [recall.shadcn.PopoverSpec; 4] = [
     recall.shadcn.PopoverSpec {}, recall.shadcn.PopoverSpec { align: .Start }, recall.shadcn.PopoverSpec { side: .Right }, recall.shadcn.PopoverSpec { side: .Above }
 ]
+const COVERS: [str; 13] = ["Edit profile", "Without x", "Alert", "With icon", "Small", "Right", "Left", "Top", "Bottom", "Bottom", "Right", "Left", "Top"]
+/// A row of buttons that open `COVERS[from..to]`.
+fn covers(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, from: u64, to: u64) {
+    for i in from..to {
+        let key = "cover${i}"
+        let id = v.scope_id().child(key)
+        recall.shadcn.button(mut v, k, t, key, COVERS[i], recall.shadcn.ButtonSpec { variant: .Outline }, .Cover(i, id))
+    }
+}
 fn part(section: str) -> ui.Id { ui.key("root").child("window").child("scroll").child("page").child(section).child("body") }
 /// The page itself.
 pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
@@ -38,6 +54,59 @@ pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
         recall.shadcn.button(mut v, k, t, "card", "@findhound", recall.shadcn.ButtonSpec { variant: .Link }, .Nothing)
         recall.shadcn.hover_target(mut v, s.hover, id) { move m => .Hover(move m) }
     }
+    recall.gallery.section(mut v, k, "Dialog and alert dialog", "") { mut v => covers(mut v, k, t, 0, 5) }
+    recall.gallery.section(mut v, k, "Sheet", "") { mut v => covers(mut v, k, t, 5, 9) }
+    recall.gallery.section(mut v, k, "Drawer", "") { mut v => covers(mut v, k, t, 9, 13) }
+}
+fn close_buttons(mut v: ui.View<Msg>, k: recall.look.Kit, t: recall.shadcn.Theme, wide: bool) {
+    recall.shadcn.button(mut v, k, t, "save", "Save changes", recall.shadcn.ButtonSpec { wide }, .CoverClose)
+    recall.shadcn.button(mut v, k, t, "cancel", "Cancel", recall.shadcn.ButtonSpec { variant: .Outline, wide }, .CoverClose)
+}
+const SHEET_SIDES: [recall.look.Side; 8] = [.Right, .Left, .Above, .Below, .Below, .Right, .Left, .Above]
+/// Draws them all, since each has its own motion, but only one is open.
+fn draw_covers(k: recall.look.Kit, s: State, mut v: ui.View<Msg>, t: recall.shadcn.Theme) {
+    for i in 0..COVERS.len() {
+        let none = recall.shadcn.Panel {}
+        let p = if s.kind == i { s.cover } else { none }
+        let key = "cover${i}"
+        if i < 2 {
+            recall.shadcn.dialog(mut v, k, t, key, p, "Edit profile", recall.shadcn.DialogSpec { width: 425.0, x: i == 0 }, .CoverClose) { mut v =>
+                recall.shadcn.dialog_header(mut v, t, "Edit profile", "Make changes to your profile here. Click save when you're done.")
+                v.row("public", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                    recall.look.words(mut v, "label", "Show my profile to everyone", recall.shadcn.font(14.0, ui.FACE_MEDIUM), t.foreground)
+                    recall.shadcn.switch(mut v, k, t, "switch", "Show my profile to everyone", s.on, recall.shadcn.SwitchSpec {}, .Flip)
+                }
+                recall.shadcn.dialog_footer(mut v) { mut v =>
+                    recall.shadcn.button(mut v, k, t, "cancel", "Cancel", recall.shadcn.ButtonSpec { variant: .Outline }, .CoverClose)
+                    recall.shadcn.button(mut v, k, t, "save", "Save changes", recall.shadcn.ButtonSpec {}, .CoverClose)
+                }
+            }
+        } else if i < 5 {
+            let spec = match i {
+                2 => recall.shadcn.AlertDialogSpec {}
+                3 => recall.shadcn.AlertDialogSpec { icon: .Some(.Trash2), action: .Destructive }
+                _ => recall.shadcn.AlertDialogSpec { small: true, icon: .Some(.Link) }
+            }
+            if i < 4 {
+                recall.shadcn.alert_dialog(mut v, k, t, key, p, "Are you absolutely sure?", "This action cannot be undone. This will permanently delete your account and remove your data from our servers.", "Cancel", if i == 3 { "Delete" } else { "Continue" }, spec, .CoverClose, .CoverClose)
+            } else {
+                recall.shadcn.alert_dialog(mut v, k, t, key, p, "Allow accessory to connect?", "Do you want to allow the USB accessory to connect to this device?", "Don't allow", "Allow", spec, .CoverClose, .CoverClose)
+            }
+        } else {
+            let side = SHEET_SIDES[i-5]
+            let drawer = i >= 9
+            let beside = side == .Left || side == .Right
+            recall.shadcn.sheet(mut v, k, t, key, p, "Edit profile", recall.shadcn.SheetSpec { side, drawer, x: !drawer }, .CoverClose) { mut v =>
+                recall.shadcn.sheet_header(mut v, t, "Edit profile", "Make changes to your profile here. Click save when you're done.", drawer && !beside)
+                v.row("public", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+                    recall.look.words(mut v, "label", "Show my profile to everyone", recall.shadcn.font(14.0, ui.FACE_MEDIUM), t.foreground)
+                    recall.shadcn.switch(mut v, k, t, "switch", "Show my profile to everyone", s.on, recall.shadcn.SwitchSpec {}, .Flip)
+                }
+                if beside { v.space() }
+                recall.shadcn.sheet_footer(mut v) { mut v => close_buttons(mut v, k, t, true) }
+            }
+        }
+    }
 }
 /// Panels that lie above the page.
 pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
@@ -45,6 +114,7 @@ pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
     let tips = part("Tooltip")
     for i in 0..4 { recall.shadcn.tooltip(mut v, k, t, tips.child("tip${i}"), "Add to library", "", recall.shadcn.TooltipSpec { side: SIDES[i] }) }
     recall.shadcn.tooltip(mut v, k, t, tips.child("keys"), "Save Changes", "S")
+    draw_covers(k, s, mut v, t)
     recall.shadcn.popover(mut v, k, t, "pop", s.pop, POP_SPECS[s.which], .PopClose) { mut v, move t =>
         v.col("parts", ui.Box { gap: 16.0 }) { mut v =>
             recall.shadcn.popover_header(mut v, t, "Dimensions", "Set the dimensions for the layer.")
@@ -70,6 +140,9 @@ pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds
     match move msg {
         .Nothing => {}
         .Pop(which, id) => { s.which = which; s.pop.toggle(mut k, id, mut cmds) }
+        .Cover(kind, id) => { s.kind = kind; s.cover.toggle(mut k, id, mut cmds) }
+        .CoverClose => s.cover.close(mut k, mut cmds)
+        .Flip => { s.on = !s.on }
         .PopClose => s.pop.close(mut k, mut cmds)
         .Hover(m) => cmds.scope(|move m: recall.shadcn.HoverMsg| -> Msg { .Hover(move m) }) { mut c => s.hover.on(mut k, m, mut c) }
     }

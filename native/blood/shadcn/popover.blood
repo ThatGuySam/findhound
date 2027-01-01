@@ -55,20 +55,6 @@ fn arrow<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, dx: f32, dy: f32, ink: ui.Col
 
 // Popover
 
-/// An open or closed panel, and the control it opened from.
-pub struct Popover { open: bool = false, from: ui.Id = ui.NO_KEY }
-/// Call from `on` when its control is pressed.
-pub fn Popover.toggle<Msg>(mut p: Popover, mut k: recall.look.Kit, from: ui.Id, mut cmds: ui.Cmds<Msg>) {
-    if p.open { p.close(mut k, mut cmds); return }
-    k.watch(from)
-    k.enter(from)
-    p.open = true
-    p.from = from
-}
-pub fn Popover.close<Msg>(mut p: Popover, mut k: recall.look.Kit, mut cmds: ui.Cmds<Msg>) {
-    p.open = false
-    k.give_back(p.from, mut cmds)
-}
 @derive(Copy)
 pub struct PopoverSpec {
     side: recall.look.Side = .Below
@@ -80,7 +66,7 @@ pub struct PopoverSpec {
 }
 /// Draw it at the end of the window's root. A click elsewhere or Escape sends `close`. `body` gets
 /// the theme for things on the panel.
-pub fn popover<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, p: Popover, spec: PopoverSpec, move close: Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
+pub fn popover<Msg: std.Clone>(mut v: ui.View<Msg>, k: recall.look.Kit, t: Theme, key: str, p: Panel, spec: PopoverSpec, move close: Msg, body: |mut ui.View<Msg>, move Theme| -> ()) {
     recall.look.float(mut v, k, key, p.from, p.open, popover_place(spec), .Some(move close)) { mut v => popover_card(mut v, t, spec, p.open, body) }
 }
 fn popover_place(s: PopoverSpec) -> recall.look.Place { recall.look.Place { side: s.side, align: s.align, width: s.width, height: s.height } }
