@@ -1,16 +1,78 @@
-/// Gallery page: Dates.
+/// Gallery page: calendars and date pickers. Today is always June 12, 2026.
 namespace recall.gallery.dates
 
-@derive(Eq, Show)
-pub enum Msg { Nothing }
-pub struct State { }
+@derive(Copy, Eq, Show)
+pub enum Msg { Days(u64, recall.shadcn.CalendarMsg), Picker(u64, recall.shadcn.DateMsg) }
+pub struct State {
+    calendars: Vec<recall.shadcn.CalendarState> = calendars()
+    pickers: Vec<recall.shadcn.DateState> = pickers()
+}
+fn june(day: i64) -> recall.shadcn.Date { recall.shadcn.Date { year: 2026, month: 6, day } }
+/// One example each of single, multiple and range, week numbers and lists, blocked days, and two months.
+fn calendars() -> Vec<recall.shadcn.CalendarState> {
+    [
+        recall.shadcn.CalendarState.new(june(16), [june(16)])
+        recall.shadcn.CalendarState.new(june(12), [june(3), june(9), june(18)])
+        recall.shadcn.CalendarState.new(june(9), [june(9), june(24)])
+        recall.shadcn.CalendarState.new(june(23), [june(23)])
+        recall.shadcn.CalendarState.new(june(18), [june(18)])
+        recall.shadcn.CalendarState.new(june(15), [june(15), recall.shadcn.Date { year: 2026, month: 7, day: 8 }])
+    ]
+}
+fn pickers() -> Vec<recall.shadcn.DateState> {
+    [
+        recall.shadcn.DateState { calendar: recall.shadcn.CalendarState.new(june(12), []) }
+        recall.shadcn.DateState { calendar: recall.shadcn.CalendarState.new(june(15), [june(15)]) }
+        recall.shadcn.DateState { calendar: recall.shadcn.CalendarState.new(june(15), [june(15), recall.shadcn.Date { year: 2026, month: 7, day: 8 }]) }
+    ]
+}
+fn spec(i: u64) -> recall.shadcn.CalendarSpec {
+    let plain = recall.shadcn.CalendarSpec { today: june(12) }
+    match i {
+        0 => plain
+        1 => recall.shadcn.CalendarSpec { choice: .Multiple, ..plain }
+        2 => recall.shadcn.CalendarSpec { choice: .Range, ..plain }
+        3 => recall.shadcn.CalendarSpec { dropdown: true, weeks: true, ..plain }
+        4 => recall.shadcn.CalendarSpec { from: .Some(june(12)), weekdays_only: true, outside: false, ..plain }
+        _ => recall.shadcn.CalendarSpec { choice: .Range, months: 2, ..plain }
+    }
+}
+/// The third date picker takes a range from two months.
+fn picker_spec(i: u64) -> recall.shadcn.CalendarSpec { spec(if i == 2 { 5 } else { 0 }) }
 /// The page itself.
-pub fn draw(k: recall.look.Kit, _s: State, mut v: ui.View<Msg>) {
+pub fn draw(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+    recall.gallery.section(mut v, k, "Single, multiple and range", "") { mut v => for i in 0..3 { framed(mut v, k, s, i) } }
+    recall.gallery.section(mut v, k, "Week numbers and lists, and blocked days", "") { mut v => for i in 3..5 { framed(mut v, k, s, i) } }
+    recall.gallery.section(mut v, k, "Two months", "") { mut v => framed(mut v, k, s, 5) }
+    recall.gallery.section(mut v, k, "Date picker", "One day, with presets, and a range") { mut v =>
+        for i in 0..3 {
+            v.scope("picker${i}", |move m: recall.shadcn.DateMsg| -> Msg { .Picker(i, m) }) { mut v =>
+                recall.shadcn.date_picker(mut v, k, recall.shadcn.theme(k.dark), "open", if i == 2 { 250.0 } else { 220.0 }, picker_spec(i), s.pickers[i])
+            }
+        }
+    }
+}
+fn framed(mut v: ui.View<Msg>, k: recall.look.Kit, s: State, i: u64) {
     let t = recall.shadcn.theme(k.dark)
-    recall.look.words(mut v, "todo", "Not built yet", recall.shadcn.font(14.0, ui.FACE_REGULAR), t.foreground)
+    let look = v.style(recall.shadcn.shadow(.Sm, ui.Style { bg: .Some(t.background), border_w: 1.0, border: .Some(t.border), radius: recall.shadcn.MD }))
+    v.col("frame${i}", ui.Box { w: .Hug, pad: ui.Insets.all(1.0), style: look }) { mut v =>
+        v.scope("days", |move m: recall.shadcn.CalendarMsg| -> Msg { .Days(i, m) }) { mut v => recall.shadcn.calendar(mut v, k, t, "calendar", spec(i), s.calendars[i]) }
+    }
 }
 /// Panels that lie above the page.
-pub fn float(_k: recall.look.Kit, _s: State, mut _v: ui.View<Msg>) { }
-pub fn on(mut _k: recall.look.Kit, mut _s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
-    match move msg { .Nothing => {} }
+pub fn float(k: recall.look.Kit, s: State, mut v: ui.View<Msg>) {
+    let t = recall.shadcn.theme(k.dark)
+    v.scope("lists", |move m: recall.shadcn.CalendarMsg| -> Msg { .Days(3, m) }) { mut v => recall.shadcn.calendar_lists(mut v, k, t, "list", s.calendars[3]) }
+    let presets: [(str, i64); 4] = [("Today", 0), ("Tomorrow", 1), ("In 3 days", 3), ("In a week", 7)]
+    for i in 0..3 {
+        v.scope("panel${i}", |move m: recall.shadcn.DateMsg| -> Msg { .Picker(i, m) }) { mut v =>
+            recall.shadcn.date_panel(mut v, k, t, "panel", picker_spec(i), s.pickers[i], if i == 1 { presets[0..4] } else { presets[0..0] })
+        }
+    }
+}
+pub fn on(mut k: recall.look.Kit, mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match msg {
+        .Days(i, m) => s.calendars[i].on(spec(i), mut k, m, mut cmds)
+        .Picker(i, m) => s.pickers[i].on(picker_spec(i), mut k, m, mut cmds)
+    }
 }
