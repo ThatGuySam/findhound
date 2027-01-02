@@ -1,0 +1,20 @@
+n,sql,id,parent,unused,plan
+1000,"SELECT id,uid,identity,source,updated,length(text) FROM records WHERE snapshot='local:Claude Code'",3,0,62,SEARCH records USING INDEX sqlite_autoindex_records_1 (snapshot=?)
+1000,SELECT * FROM catalog,3,0,0,MATERIALIZE copies
+1000,SELECT * FROM catalog,6,3,0,CO-ROUTINE (subquery-5)
+1000,SELECT * FROM catalog,9,6,0,CO-ROUTINE (subquery-6)
+1000,SELECT * FROM catalog,12,9,0,CO-ROUTINE (subquery-7)
+1000,SELECT * FROM catalog,16,12,107,SEARCH records USING INDEX by_identity (identity=?)
+1000,SELECT * FROM catalog,20,12,0,LIST SUBQUERY 4
+1000,SELECT * FROM catalog,26,20,209,SCAN records USING COVERING INDEX by_identity
+1000,SELECT * FROM catalog,88,12,0,USE TEMP B-TREE FOR LAST 4 TERMS OF ORDER BY
+1000,SELECT * FROM catalog,118,9,95,SCAN (subquery-7)
+1000,SELECT * FROM catalog,228,9,0,USE TEMP B-TREE FOR ORDER BY
+1000,SELECT * FROM catalog,254,6,95,SCAN (subquery-6)
+1000,SELECT * FROM catalog,357,6,0,USE TEMP B-TREE FOR ORDER BY
+1000,SELECT * FROM catalog,379,3,95,SCAN (subquery-5)
+1000,SELECT * FROM catalog,433,0,216,SCAN r
+1000,SELECT * FROM catalog,439,0,0,BLOOM FILTER ON c (id=?)
+1000,SELECT * FROM catalog,451,0,48,SEARCH c USING AUTOMATIC COVERING INDEX (id=?) LEFT-JOIN
+1000,SELECT * FROM catalog,462,0,45,SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+1000,SELECT id FROM records WHERE identity='example',2,0,53,SEARCH records USING COVERING INDEX by_identity (identity=?)

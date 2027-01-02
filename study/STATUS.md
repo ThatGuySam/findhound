@@ -528,3 +528,22 @@ verification handshake and cyclic positions used in exact1.
 
 The labels rows and links here denote positions in the schedule only.
 Verify all three hashes are identical before reading the calibration.
+
+## Transfer assignments in progress
+
+The residency session owns the family1 publication and both kernel
+transfer jobs on the Rust and Blood branches. Do not submit duplicates.
+The main trace session should collect the two transfer usage counts
+with the same accounting as for q33057 and q33058.
+
+Transfer workers q33155 Rust and q33156 Blood each have a 20 minute
+and 12,000 generated token ceiling. Same model and effort. See ignored
+local/study/{rust,blood}-transfer.txt. Check their exact commits and
+compare with family1 using the same host plus the new collision stress
+case. The host now forces 4,096 distinct colliding query samples and a
+4,096-fold duplicate. Check both after cross-transfer. No source from
+these kernel branches is linked to production Findhound.
+
+q33101 passed 45 tests and q33102 passed 47, each with one ignored
+study harness. q33157 repeats build_cost.py for 474b280 rustLinks1.
+See evidence/rustBase1, family1, projection10k and combined-1000.

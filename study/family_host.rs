@@ -149,6 +149,19 @@ fn main() {
                 check(&keys[..n], &[q]);
             }
         }
+        // Adversarial query set. Vary only bytes between the three sampled
+        // words, so a hash tag alone cannot distinguish any of the keys.
+        let collisions: Vec<_> = (0..4096)
+            .map(|id| format!("{id:04x}{}", "z".repeat(64)))
+            .collect();
+        let keys: Vec<_> = collisions.iter().map(|s| ("Codex", s.as_str())).collect();
+        let mut runs = keys[..32].to_vec();
+        runs.extend([keys[4095], keys[0], keys[4095]]);
+        check(&runs, &keys);
+        check(&runs, &vec![keys[4095]; 4096]);
+        for key in [keys[0], keys[31], keys[32], keys[4094], keys[4095]] {
+            check(&runs, &[key]);
+        }
         println!("n,workload,lookups,round,position,variant,wall_ns,output,bytes");
     }
     for n in [1000, 10000, 100000, 200000] {

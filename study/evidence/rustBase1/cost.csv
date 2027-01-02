@@ -1,0 +1,8 @@
+stage,command,exit,wall_ns,user_s,system_s,peak_kib,in_blocks,out_blocks
+build-first,cargo build --offline --locked -j2 --release,0,103488060468,113.366004,3.310701,450372,376320,249064
+build-unchanged,cargo build --offline --locked -j2 --release,0,76779160,0.023474,0.018661999999999998,23288,5072,16
+check-first,cargo check --offline --locked -j2,0,13551882154,16.164015,1.70404,344456,10296,193368
+check-unchanged,cargo check --offline --locked -j2,0,45205717,0.023878999999999997,0.010556999999999999,23572,0,8
+test-first,cargo test --offline --locked -j2 --no-run,0,10930602100,13.206088,1.574747,341816,16040,358400
+test-unchanged,cargo test --offline --locked -j2 --no-run,0,34520418,0.019728,0.014868,23724,0,8
+test-run,cargo test --locked --offline -j2 -- --test-threads=1,0,1559674219,0.059178999999999995,0.137302,23836,0,46632

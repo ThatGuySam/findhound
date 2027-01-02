@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 554" width="960" height="554" font-family="DejaVu Sans, sans-serif">
+<title>Trace lookup with 200,000 sessions</title>
+<rect width="960" height="554" fill="#fafbf9"/>
+<text x="36" y="46" font-size="26" font-weight="700" fill="#132f45" text-anchor="start">Trace lookup with 200,000 sessions</text>
+<text x="36" y="76" font-size="16" font-weight="400" fill="#4a6476" text-anchor="start">80 lookups per call   /   24 rounds   /   2.42 other CPU cores in use on average</text>
+<text x="34" y="119" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Variant</text>
+<text x="736" y="119" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">Median ms</text>
+<text x="923" y="119" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">Min – max ms</text>
+<text x="34" y="155" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Rust native map</text>
+<rect x="235.000" y="141" width="178.713" height="15" fill="#132f45"/>
+<text x="736" y="155" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">13.99</text>
+<text x="923" y="155" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">12.92 – 18.38</text>
+<text x="34" y="193" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Rust plain</text>
+<rect x="235.000" y="179" width="249.968" height="15" fill="#26599c"/>
+<text x="736" y="193" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">19.57</text>
+<text x="923" y="193" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">18.78 – 27.94</text>
+<text x="34" y="231" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Blood plain</text>
+<rect x="235.000" y="217" width="390.000" height="15" fill="#c67220"/>
+<text x="736" y="231" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">30.53</text>
+<text x="923" y="231" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">28.04 – 36.00</text>
+<text x="34" y="283" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Rust optimized</text>
+<rect x="235.000" y="269" width="37.682" height="15" fill="#26599c"/>
+<text x="736" y="283" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">2.95</text>
+<text x="923" y="283" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">2.61 – 3.31</text>
+<text x="34" y="321" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Blood optimized</text>
+<rect x="235.000" y="307" width="60.169" height="15" fill="#c67220"/>
+<text x="736" y="321" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">4.71</text>
+<text x="923" y="321" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">4.28 – 6.48</text>
+<text x="34" y="373" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Pack only</text>
+<rect x="235.000" y="359" width="34.068" height="15" fill="#4a6476"/>
+<text x="736" y="373" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">2.67</text>
+<text x="923" y="373" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">2.33 – 3.04</text>
+<text x="34" y="411" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Rust with packing</text>
+<rect x="235.000" y="397" width="70.819" height="15" fill="#087f74"/>
+<text x="736" y="411" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">5.54</text>
+<text x="923" y="411" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">5.13 – 6.72</text>
+<text x="34" y="449" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Blood with packing</text>
+<rect x="235.000" y="435" width="96.460" height="15" fill="#087f74"/>
+<text x="736" y="449" font-size="16" font-weight="700" fill="#132f45" text-anchor="end">7.55</text>
+<text x="923" y="449" font-size="16" font-weight="400" fill="#4a6476" text-anchor="end">6.58 – 8.86</text>
+<text x="34" y="501" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Plain and optimized calls use prepacked input. Native Rust borrows the original pairs.</text>
+<text x="34" y="526" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">The last two bars include packing and optimized lookup. These times exclude SQLite and ranking.</text>
+</svg>
