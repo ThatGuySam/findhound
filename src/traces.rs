@@ -110,7 +110,7 @@ struct Reader {
     file: (u64, u64, u32, u32, u32),
     db: Connection,
     version: Option<i64>,
-    rows: Vec<Run>,
+    family: Family,
 }
 
 thread_local! {
@@ -130,43 +130,81 @@ fn reader(path: &Path) -> Option<Reader> {
         file,
         db,
         version: None,
-        rows: vec![],
+        family: Family::default(),
     })
 }
 
 /// All sessions, and which of them started which.
-struct Family<'a> {
-    runs: &'a [Run],
-    known: HashMap<(&'a str, &'a str), usize>,
+#[derive(Default)]
+struct Family {
+    runs: Vec<Run>,
+    // Only helper sessions need parent lookup. Keep row numbers, not a
+    // second copy of every UID and source string, between keystrokes.
+    parents: HashMap<usize, usize>,
+    helpers: Vec<usize>,
 }
 
-impl<'a> Family<'a> {
-    fn new(runs: &'a [Run]) -> Self {
-        let each = runs.iter().enumerate();
-        let known = each.map(|(i, r)| ((r.source.as_str(), r.uid.as_str()), i));
+impl Family {
+    fn new(runs: Vec<Run>) -> Self {
+        let mut parents = HashMap::new();
+        let mut helpers = Vec::new();
+        if runs.iter().any(|r| !r.parent.is_empty()) {
+            let known: HashMap<_, _> = runs
+                .iter()
+                .enumerate()
+                .map(|(i, r)| ((r.source.as_str(), r.uid.as_str()), i))
+                .collect();
+            for (i, r) in runs
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| !r.parent.is_empty())
+            {
+                let source = r.source.as_str();
+                if let Some(&parent) = known.get(&(source, r.parent.as_str())) {
+                    parents.insert(i, parent);
+                }
+                // A later row for this UID supersedes its earlier role.
+                if known.get(&(source, r.uid.as_str())) == Some(&i) {
+                    helpers.push(i);
+                }
+            }
+            helpers.sort_unstable_by_key(|&i| (&runs[i].source, &runs[i].uid));
+        }
         Self {
             runs,
-            known: known.collect(),
+            parents,
+            helpers,
         }
     }
-    /// The conversation that a session belongs to, and whether a person wrote in it.
-    fn top(&self, i: usize) -> (&'a str, bool) {
-        let run = &self.runs[i];
-        let (mut top, mut uid) = (Some(i), run.uid.as_str());
-        let mut seen = HashSet::from([uid]);
-        while let Some(parent) = top.map(|t| self.runs[t].parent.as_str()) {
-            if parent.is_empty() || !seen.insert(parent) {
-                break;
+
+    fn top(&self, mut i: usize) -> (&str, bool) {
+        let mut seen = HashSet::new();
+        loop {
+            let run = &self.runs[i];
+            if run.parent.is_empty() {
+                return (&run.uid, run.person);
             }
-            uid = parent;
-            top = self.known.get(&(run.source.as_str(), uid)).copied();
+            seen.insert(run.uid.as_str());
+            if seen.contains(run.parent.as_str()) {
+                return (&run.uid, run.person);
+            }
+            let Some(&parent) = self.parents.get(&i) else {
+                return (&run.parent, false);
+            };
+            i = parent;
         }
-        (uid, top.is_some_and(|t| self.runs[t].person))
     }
-    /// The conversation that started this helper agent. None if it is no helper.
-    fn starter(&self, source: &str, uid: &str) -> Option<&'a str> {
-        let i = *self.known.get(&(source, uid))?;
-        Some(self.top(i).0).filter(|top| *top != uid)
+
+    fn starter(&self, source: &str, uid: &str) -> Option<&str> {
+        let pos = self
+            .helpers
+            .binary_search_by(|&i| {
+                let run = &self.runs[i];
+                (run.source.as_str(), run.uid.as_str()).cmp(&(source, uid))
+            })
+            .ok()?;
+        let top = self.top(self.helpers[pos]).0;
+        (top != uid).then_some(top)
     }
 }
 
@@ -178,7 +216,7 @@ fn matches(
     ask: &str,
     until: Instant,
 ) -> rusqlite::Result<Vec<Match>> {
-    let runs = family.runs;
+    let runs = &family.runs;
     let mut steps =
         db.prepare("SELECT rowid FROM words WHERE words MATCH ? ORDER BY rowid DESC")?;
     let mut found: HashMap<usize, i64> = HashMap::new();
@@ -380,7 +418,7 @@ fn join(
     if time != TYPING {
         let Some(db) = open(path) else { return docs };
         let Ok(rows) = runs(&db) else { return docs };
-        return complete(&db, &rows, request, docs, find);
+        return complete(&db, &Family::new(rows), request, docs, find);
     }
     let Some(mut r) = reader(path) else {
         return docs;
@@ -395,14 +433,19 @@ fn join(
     };
     #[cfg(all(test, feature = "engine-study"))]
     crate::probe::mark(crate::probe::Step::Open);
-    if r.version != Some(version) {
+    let changed = if r.version != Some(version) {
         let Ok(rows) = runs(&tx) else { return docs };
-        r.rows = rows;
-        r.version = Some(version);
-    }
+        Some(rows)
+    } else {
+        None
+    };
     #[cfg(all(test, feature = "engine-study"))]
     crate::probe::mark(crate::probe::Step::Runs);
-    let result = complete(&tx, &r.rows, request, docs, find);
+    if let Some(rows) = changed {
+        r.family = Family::new(rows);
+        r.version = Some(version);
+    }
+    let result = complete(&tx, &r.family, request, docs, find);
     if tx.commit().is_ok() {
         READER.set(Some(r));
     }
@@ -419,7 +462,7 @@ struct Request {
 
 fn complete(
     db: &Connection,
-    rows: &[Run],
+    family: &Family,
     request: Request,
     mut docs: Vec<Value>,
     find: impl Fn(&str, &str) -> Option<Value>,
@@ -433,10 +476,9 @@ fn complete(
     } = request;
     let lower = text.to_lowercase();
     let terms: Vec<_> = words(&lower).take(16).collect();
-    let family = Family::new(rows);
     #[cfg(all(test, feature = "engine-study"))]
     crate::probe::mark(crate::probe::Step::Family);
-    docs = gather(docs, &family, |from, uid| {
+    docs = gather(docs, family, |from, uid| {
         find(from, uid).filter(|d| filters.iter().all(|f| f.accepts(d)))
     });
     // With one word, whatever is listed holds it.
@@ -457,7 +499,7 @@ fn complete(
             stop.interrupt();
         }
     });
-    let found = matches(db, &family, &ask, until).unwrap_or_default();
+    let found = matches(db, family, &ask, until).unwrap_or_default();
     drop(done);
     // A late interrupt must not cancel a later query on the same connection.
     if time == TYPING {
@@ -623,6 +665,87 @@ mod tests {
         assert_eq!(ids(&read()), ["third"]);
         fs::remove_file(file).unwrap();
         assert!(read().is_empty());
+    }
+
+    #[test]
+    fn typing_keeps_one_wal_snapshot_during_parent_resolution() {
+        let root = index(
+            "snapshot",
+            &[
+                ("owner", "", 1, 1, &[("prompt", "garden")]),
+                ("agent", "owner", 0, 2, &[("reply", "garden")]),
+                ("match", "", 1, 3, &[("reply", "alder")]),
+            ],
+        );
+        let path = root.0.join("traces.sqlite");
+        let writer = Connection::open(&path).unwrap();
+        writer.pragma_update(None, "journal_mode", "WAL").unwrap();
+        writer.busy_timeout(Duration::ZERO).unwrap();
+        let lookup = || join(&path, "alder", vec![], 80, TYPING, |_, _| None);
+        assert_eq!(ids(&lookup()), ["match"]);
+        // gather calls find after validating the cache and before FTS.
+        let result = join(
+            &path,
+            "alder",
+            vec![chat("agent", "alder")],
+            80,
+            TYPING,
+            |_, uid| {
+                if uid != "owner" {
+                    return None;
+                }
+                writer
+                    .execute_batch(
+                        "BEGIN;
+                UPDATE runs SET parent='' WHERE uid='agent';
+                DELETE FROM words WHERE rowid=3;
+                COMMIT;",
+                    )
+                    .unwrap();
+                Some(chat(uid, "garden"))
+            },
+        );
+        assert_eq!(ids(&result), ["owner", "match"]);
+        assert!(lookup().is_empty());
+        let result = join(
+            &path,
+            "alder",
+            vec![chat("agent", "alder")],
+            80,
+            TYPING,
+            |_, uid| Some(chat(uid, "garden")),
+        );
+        assert_eq!(ids(&result), ["agent"]);
+    }
+
+    #[test]
+    fn parent_resolution_handles_duplicate_keys_cycles_and_missing_parents() {
+        let run = |source: &str, uid: &str, parent: &str, person| Run {
+            id: 0,
+            last: 1,
+            ended: 0,
+            source: source.into(),
+            uid: uid.into(),
+            parent: parent.into(),
+            person,
+        };
+        let family = Family::new(vec![
+            run("A", "one", "missing", false),
+            run("A", "child", "one", false),
+            run("A", "one", "", true),
+            run("B", "one", "child", false),
+            run("B", "child", "one", true),
+            run("A", "self", "self", true),
+            run("A", "leaf", "absent", true),
+        ]);
+        assert_eq!(family.top(0), ("missing", false));
+        assert_eq!(family.top(1), ("one", true));
+        assert_eq!(family.starter("A", "one"), None);
+        assert_eq!(family.starter("A", "child"), Some("one"));
+        assert_eq!(family.top(3), ("child", true));
+        assert_eq!(family.top(4), ("one", false));
+        assert_eq!(family.starter("A", "self"), None);
+        assert_eq!(family.top(6), ("absent", false));
     }
 
     fn chat(uid: &str, text: &str) -> Value {
