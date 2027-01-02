@@ -371,3 +371,17 @@ q33028 gates q33096, q33097, q33098 and q33099 in order. Run
 set STUDY_BINARY and STUDY_SHA256 to the new path and matching digest.
 Check local/study/combined-SIZE and job exit. Each includes 40 fresh
 launches. q33082 is the worker trial, q33088 and q33089 test projection.
+
+## Kernel job and trace test handoff
+
+The residency session queued **q33100** with the two agent revisions.
+Do not duplicate family1. Check local/study/family1/cost.csv and the
+stage logs, then trials.csv and summary.csv. Reproduce with
+
+    python3 -B study/family_build.py family1 7d542efd8406ebbbf3942f317e2e615780a31360 84a3b7ed4faeaf956cc8a90cc2323ba86f48b8a8 24
+
+Both trace candidate test builds q33061 and q33073 failed E0505 in
+the replacement test. The closure borrows file again after remove_file.
+The trace owner should borrow &file there on both branches, rerun release
+tests, and replace the failed dependent comparisons. No release tests
+passed in those jobs. Treat q33078 as a separate experiment.
