@@ -41,6 +41,23 @@ unknown model. Review the original request before drawing conclusions.
 The local index keeps offsets and metadata. It skips changed files until
 the next scan. Search results can include private excerpts.
 
+## Search what agents did
+
+Chat search finds a conversation by what you wrote. `findhound traces` looks inside
+Claude Code and Codex sessions, at every prompt, reply, tool call and result.
+
+```sh
+findhound traces --scan
+findhound traces --kind call --tool WebSearch calendar import
+findhound traces --sessions --follow-ups 2 calendar
+findhound traces --show SESSION_ID
+```
+
+`--sessions` lists whole sessions with their steps, tokens and helper agents.
+`--follow-ups 2` keeps the ones where you wrote at least two more messages after
+the first. `--show` lists what you asked, what each request took and how it ended.
+See [the reference](docs/reference.md#agent-steps).
+
 ## Everywhere it looks
 
 | | Place |

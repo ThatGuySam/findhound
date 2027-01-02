@@ -191,6 +191,37 @@ T3's own tags become labels. Rows passed to `sources.py --import` may include a
 `tags` object with the same keys. Tags are a snapshot, so refresh after changing
 a status. The rules live in [tags.py](../tags.py) and [src/tags.rs](../src/tags.rs).
 
+## Agent steps
+
+`findhound traces --scan` reads Claude Code and Codex sessions, including the helper
+agents they started. Later scans read only new and changed files. Results can
+include private excerpts.
+
+| Option | What it does |
+| --- | --- |
+| WORDS | Every word must appear in the step, or in the session with `--sessions`. Quote a "phrase" |
+| `--kind` | `prompt` (a person), `brief` (an agent, script or reminder), `reply`, `call` or `result` |
+| `--tool`, `--model`, `--folder` | Part of the name |
+| `--source` | `claude` or `codex` |
+| `--since`, `--until` | A date, such as 2026-12-31 |
+| `--follow-ups N` | Sessions where a person wrote N or more messages after the first |
+| `--json` | Every field, for scripts and agents |
+
+Fresh tokens are input read for the first time plus output. Cached input is listed
+apart as `cached` in the JSON. A session's own numbers leave out its helper agents,
+which `--sessions` and `--show` count separately.
+
+- The index is `traces.sqlite` in Findhound's data folder. It holds search words, times,
+  counts, titles and file positions. Excerpts are read from the original file.
+- The first 20,000 characters of a message, 4,000 of a tool call and 1,000 of a
+  result are searchable. Thinking is left out.
+- Passages that look like they hold a password or key are hidden when shown. Their
+  words are still in the index, so treat it like the transcripts themselves.
+- A session continued from another can repeat its history, and both are counted.
+- Compressed Codex sessions need zstd.
+
+The rules live in [steps.py](../steps.py).
+
 ## Configure additional sources
 
 The CLI saves a private snapshot per name in the shared store. The browser

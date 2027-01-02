@@ -488,6 +488,8 @@ Find your AI conversations and jump back into them.
   findhound completions SHELL   Print Bash or Zsh completion definitions
   findhound audit --scan        Check local Claude Code transcripts
   findhound search audit:claude  Review flagged replies and edits
+  findhound traces WORDS        Search tool calls, replies and results in sessions
+  findhound traces --help       Read new sessions, filter, or outline one session
 
 Search lists 10 results. These options go before the words:
   --limit N                  List up to N results, at most 80. --all is 80
@@ -608,12 +610,13 @@ fn run() -> io::Result<()> {
     }
     if matches!(
         cmd,
-        "config" | "store" | "resume" | "audit" | "preview" | "handoff"
+        "config" | "store" | "resume" | "audit" | "traces" | "preview" | "handoff"
     ) {
         let script = match cmd {
             "preview" => "native/preview.py", // For the apps. See palette::preview.
             "handoff" => "native/handoff.py", // For the Swift app.
             "audit" => "review.py",
+            "traces" => "steps.py",
             "config" => "configure.py",
             "store" => "store.py",
             _ => "resume.py",

@@ -12,6 +12,24 @@ const RULES: &[(&str, &str)] = &[
     ("substitution", "Placeholders or substitutes"),
 ];
 
+const TRACES: &[&str] = &[
+    "--scan",
+    "--sessions",
+    "--show",
+    "--source",
+    "--kind",
+    "--tool",
+    "--model",
+    "--folder",
+    "--since",
+    "--until",
+    "--follow-ups",
+    "--limit",
+    "--chars",
+    "--json",
+    "--help",
+];
+
 // Only complete a leading shortcut. Keep typed searches and completed filters intact.
 pub fn suggestions(query: &str) -> Vec<Value> {
     let q = query.trim_start().to_ascii_lowercase();
@@ -43,7 +61,7 @@ pub fn suggestions(query: &str) -> Vec<Value> {
 fn candidates(before: &[String]) -> Vec<&'static str> {
     let rules = || RULES.iter().map(|r| r.0).collect();
     match before {
-        [] => vec!["search", "audit", "completions", "help"],
+        [] => vec!["search", "audit", "traces", "completions", "help"],
         [cmd] if cmd == "search" => vec![BASE],
         [cmd, preset] if cmd == "search" && preset.eq_ignore_ascii_case(BASE) => rules(),
         [cmd] if cmd == "completions" => vec!["bash", "zsh"],
@@ -52,6 +70,7 @@ fn candidates(before: &[String]) -> Vec<&'static str> {
             options.extend(["--scan", "--all", "--help"]);
             options
         }
+        [cmd, ..] if cmd == "traces" => TRACES.to_vec(),
         _ => vec![],
     }
 }
