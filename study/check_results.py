@@ -11,7 +11,28 @@ def expected(n, mode):
         return [i for i in reversed(range(0, n, step)) if i%4 != 3 and i >= skip
                 and (step != 101 or i%8 != 4)][:limit]
 
+    # At all four study sizes at least 80 short conversations have the
+    # exact title word or prefix. They outrank files and long transcripts.
+    # Age bonuses are zero for the fixed 2023 timestamps. Updated time
+    # breaks remaining ties, with the three edits below the top 80.
+    def top(match):
+        hits = []
+        for i in reversed(range(n)):
+            if i%4 != 3 and i%100 and match(i):
+                hits.append(i)
+                if len(hits) == 80:
+                    return hits
+        raise ValueError("fixture too small for common-term ranking checks")
+
+    calendar = top(lambda i: i%7 == 0)
     return {
+        **dict.fromkeys(("c", "ca", "cal", "cale", "calen", "calendar", "calendar import"), calendar),
+        "calendar -status:archived": top(lambda i: i%7 == 0 and i%5),
+        "東京": top(lambda i: i%7 == 2),
+        "réunion": top(lambda i: i%7 == 3),
+        "overlapping": top(lambda i: i%10 == 0),
+        "calnedar": [],
+        "move appointments between accounts": [],
         "zznomatch": [],
         "ignoredzircon": [],
         "calltanzanite": [4],
@@ -44,6 +65,8 @@ def decode(identity, n):
 def verify(folder, n, rounds, queries, reference=None):
     for mode in ("initial", "delta"):
         oracle = expected(n, mode)
+        if set(queries) - oracle.keys():
+            raise ValueError("missing fixture expectation")
         first = {}
         if reference:
             with (reference/f"{mode}.csv").open() as f:
@@ -60,16 +83,8 @@ def verify(folder, n, rounds, queries, reference=None):
                     ids = [decode(k, n) for k in r["ids"].split("|") if k]
                     if len(ids) > 80 or len(ids) != len(set(ids)):
                         raise ValueError(f"limit or duplicate failure {q}")
-                    if q in oracle and ids != oracle[q]:
+                    if ids != oracle[q]:
                         raise ValueError(f"{mode} {t} {q}: got {ids}, expected {oracle[q]}")
-                    if q in ("calendar", "calendar import", "calendar -status:archived", "réunion", "東京"):
-                        topic = {"東京": 2, "réunion": 3}.get(q, 0)
-                        if not ids or any(i%7 != topic for i in ids):
-                            raise ValueError(f"unexpected topic {q}")
-                    if q == "calendar -status:archived" and any(i%5 == 0 for i in ids):
-                        raise ValueError("returned archived item")
-                    if q == "overlapping" and (not ids or any(i%10 for i in ids)):
-                        raise ValueError("preferred snapshot text was lost or misattributed")
                     if first.setdefault(q, r["ids"]) != r["ids"]:
                         raise ValueError(f"result order changed {mode} {t} {q}")
             if next(rows, None) is not None:

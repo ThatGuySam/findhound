@@ -15,6 +15,19 @@ def fingerprint(query, docs):
              "helperagate": "In a helper agent's reply"}
     if query in kinds and (len(docs) != 1 or docs[0].get("found") != kinds[query]):
         raise ValueError(f"wrong trace attribution for {query}")
+    # A deadline can truncate excerpts without changing any result IDs.
+    # Reject that outcome even when the reference also ran out of time.
+    if query == "promptberyl":
+        if len(docs) != 2 or "found" in docs[0] or docs[1].get("found") != "In a reply":
+            raise ValueError("prompt must precede the trace-only reply")
+    if query in kinds or query in ("tracequartz", "promptberyl"):
+        if not docs or any(query not in d.get("text", "") for d in docs):
+            raise ValueError(f"incomplete evidence for {query}")
+    if query == "tracequartz" and any(d.get("found") != "In a reply" for d in docs):
+        raise ValueError("expected trace reply")
+    if query == "audit:claude" and any(d.get("rule") != "omission" or
+                                        "skipped" not in d.get("excerpt", "") for d in docs):
+        raise ValueError("wrong audit rule or missing excerpt")
     return hashlib.sha256(payload.encode()).hexdigest()
 
 

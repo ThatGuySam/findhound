@@ -161,3 +161,18 @@ all for the noise-screened population when it contains both phases.
 
 The separate baseline attribution chart and raw data are in
 [evidence/smoke1](evidence/smoke1/README.md).
+
+### Oracle sensitivity
+
+Run `python3 -B study/check_oracle.py` via mq2. It verifies all ordered
+pilot results, then consistently reverses or changes the expected hits
+for one query at a time in a scratch copy. Each altered run must fail.
+For the four specified corpus sizes, short matching conversations fill
+the 80 slots before file and long-transcript matches are needed. Fixed
+dates give these conversations equal age bonuses. The fixture therefore
+determines the exact order for all common prefixes and phrase queries.
+
+Full responses are verified in a separate pass. The comparison rejects
+blank excerpts on the trace-only targets even if both variants lost
+them. Timed replies carry IDs and audit rules only. This cannot detect
+a transient excerpt loss confined to a timed request.
