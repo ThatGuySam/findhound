@@ -118,3 +118,31 @@ implementations use eight workers while the plain ones use one. Comparing
 plain with optimized therefore combines changes to code and concurrency.
 These are published measurements from other workloads, outside the Tiki
 results. See method.md for the corresponding source changes.
+
+## Preliminary SQL evidence
+
+At 9ac6d4b, run `python3 -B study/planner.py > study/empty-plans.csv`.
+Python SQLite 3.54.1, in-memory schema, no application imports, no records
+or optimizer statistics. This shows plan shape only. Confirm against
+populated data and the bundled SQLite before attributing elapsed time.
+A temporary B-tree does not prove disk traffic. The SQLite plan for an
+FTS virtual table uses the word SCAN even for its MATCH access path.
+
+* The trace join reads and sorts the runs table before querying FTS.
+  Even a common word that already fills the result list can incur this
+  work because helper threads must first collapse into their parents.
+  Separate the family lookup from FTS and excerpt reads in the profile.
+* The saved build orders the catalog once, then asks each worker to read
+  an ID range. Each plan materializes copies and scans the identity index
+  to identify duplicates. The row ID restriction applies to the outer
+  records read. Compare one and multiple workers with different overlap.
+* One-record hydration uses a primary-key seek and indexed identity
+  lookups. It still includes two possible temporary sorts. Compare this
+  with the bulk catalog work before changing individual row lookup.
+* store.replace reads every entry in a snapshot, including length(text).
+  Catching up the saved index instead seeks by change number. Time these
+  phases separately when only three transcripts change.
+* Local semantic search scans embeddings, then walks the catalog for
+  active keys and again for displayed results when scores are present
+  and FINDER_KEYS is unset. Both walks use the duplicate-aware view.
+  Compare catalog time with vector math before choosing a kernel.
