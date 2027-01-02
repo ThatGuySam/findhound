@@ -334,3 +334,25 @@ byte-identical JSON including metadata. Check FINDER_KEYS and a
 second identity sharing a key, deleted documents and no vectors.
 The workload uses valid catalog data. The projected queries no longer
 decode unrelated malformed JSON, a possible change in error behavior.
+
+## MiniLM indexing
+
+The semantic1 run (q33019) found 236 distinct model input strings in
+1,000 synthetic documents. This is deliberate repetition, not an estimate
+of real-world reuse. It retrieved the expected topic for all 12 slots on
+calendar import, 東京, réunion and مواعيد العمل, and none on calnedar,
+move appointments between accounts and fix compilation errors. Scores
+and ordering matched the exact fixture calculation on all seven prompts.
+Keep those misses visible when comparing performance.
+
+    local/study/minilm/local/env/bin/python -B study/embed.py 1000 reuse1 4
+
+Use mq2 with the pinned local model. This session owns embed.py and
+embed.patch. Compare exact input reuse inside one embed invocation with
+the original. Defer loading the encoder on empty batches. Measure the
+default limit separately from a full pass and include all-unique input
+and approved-only controls. The unchanged phase isolates skipped model
+setup. Three changes exercise cache lifetime. Require equal printed counts,
+keys, order, timestamps and every vector byte. A no-op can now succeed
+without model files, an observable change in error handling. No change
+to the live app or cloud paths. Keep this separate from projection.py.

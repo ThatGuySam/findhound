@@ -1,0 +1,15 @@
+--- a/vectors.py
++++ b/vectors.py
+@@ -84,7 +84,11 @@
+         and (approved is None or r["key"] in approved)
+     )
+     batch = heapq.nlargest(count, fresh, key=lambda r: r["updated"])
+-    encode = encoder()
++    if batch:
++        from functools import lru_cache
++
++        # Share exact model inputs only within this invocation.
++        encode = lru_cache(maxsize=256)(encoder())
+     db.isolation_level = "DEFERRED"
+     for i, row in enumerate(batch):
+         vec = encode(row["title"] + " " + row["text"][:1200])
