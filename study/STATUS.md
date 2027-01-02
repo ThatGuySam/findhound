@@ -229,3 +229,12 @@ semantic.py 10000 semantic10k1 3, which gates q33069 and q33070 with
 fixtures reuse inference for identical input strings only. Retain quality,
 resource and profile CSVs separately. Check timing noise before comparing
 with any candidate. No production Python query changes in this checkout.
+
+## Physical file indexing
+
+At d27f62b, q33071 runs the file_scan.py workload for 1000 files1k
+and 10000 files10k. On success q33072 runs 100000 files100k and
+200000 files200k. Verify check.csv and resources.csv in each directory.
+The fixture tests Files discovery, exclusions and metadata-only sources
+under the same storage conditions as text files. Its three changes are
+independent of the trace and semantic refreshes.
