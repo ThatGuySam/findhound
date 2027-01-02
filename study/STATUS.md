@@ -404,3 +404,33 @@ The trace owner still handles publishing exact1 and exact10k, scheduling
 larger checkpoints, and any further candidate changes. Do not duplicate
 the release test jobs or the verified 10k run. The older ID-only paired
 jobs did not run. Separate them from these fully verified observations.
+
+## Full trace fixtures and first comparison
+
+The independent fixture review q33024 matched all 156 ordered lists.
+It flagged a shared delta marker, project substrings, excerpt timeout,
+tied helpers and limited semantic labels. See the ignored verify-fixtures.md.
+The positive excerpt controls and full response verification now cover
+more cases. Still exercise independent edits and refreshes before shipping.
+
+Published raw q33078 results in study/evidence/exact1, q33022 profiles
+in tracecpu1 and q33083 reader trials in literals1. q33110 draws charts
+for exact1. There is no complete idle post-edit block in that run.
+Checkpoint smoke q33084 passed both replays and finished cleanup.
+
+q33104 through q33109 are a dependency chain, in this order for
+N=100000 then N=200000, each with 2200 MB reserved.
+
+    python3 -B study/checkpoint.py N seedN prepare
+    python3 -B study/checkpoint.py N seedN trace
+    python3 -B study/checkpoint.py N seedN audit
+
+q33111 follows q33106 with 3200 MB. Keep study/run.py and fixture
+dependencies unchanged until both checkpoints finish. Check for trace
+deadline failures and do not relax the reference to admit missing hits.
+
+    STUDY_SEED=seed100000 bash study/baseline.sh 100000 exact100k 2 6 3 --verified base=local/study/certified1/base rows=local/study/certified1/rows links=local/study/certified1/links
+    python3 -B study/paired_report.py local/study/exact100k 6 3
+
+After validation schedule the 200k comparison. Retain the seeds until
+all trials pass, then use checkpoint.py finish with the trial labels.

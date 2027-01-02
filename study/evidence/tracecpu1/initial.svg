@@ -1,0 +1,1576 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 851" font-family="monospace" font-size="12">
+<rect width="100%" height="100%" fill="#fffaf1"/>
+<text x="16" y="28" font-size="18">Findhound • initial • 787 CPU samples • 2000 µs interval</text>
+<text x="16" y="49">Width shows inclusive CPU samples. Callers below, callees above. Hover for details.</text>
+<g><title>All samples (787 samples, 100.00%)</title><rect x="16.00" y="821" width="1468.00" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="20.00" y="835">All samples</text>
+</g>
+<g><title>__clone (787 samples, 100.00%)</title><rect x="16.00" y="800" width="1468.00" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="20.00" y="814">__clone</text>
+</g>
+<g><title>pthread_condattr_setpshared (787 samples, 100.00%)</title><rect x="16.00" y="779" width="1468.00" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="20.00" y="793">pthread_condattr_setpshared</text>
+</g>
+<g><title>core::mem::size_of_val_raw::&lt;dyn core::ops::function::FnOnce&lt;(), Output = ()&gt; + core::marker::Send&gt; (787 samples, 100.00%)</title><rect x="16.00" y="758" width="1468.00" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="20.00" y="772">core::mem::size_of_val_raw::&lt;dyn core::ops::function::FnOnce&lt;(), Output = ()&gt; + core::marker::Send&gt;</text>
+</g>
+<g><title>std::thread::lifecycle::spawn_unchecked::&lt;finder::traces::join&lt;finder::probe::engine_study::{closure#2}&gt;::{closure#2}, ()&gt;::{closure#1} (1 samples, 0.13%)</title><rect x="16.00" y="737" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>std::sys::backtrace::__rust_begin_short_backtrace::&lt;std::thread::lifecycle::spawn_unchecked&lt;finder::traces::join&lt;finder::traces::tests::search::{closure#0}&gt;::{closure#2}, ()&gt;::{closure#1}::{closure#0}::{closure#0}, ()&gt; (1 samples, 0.13%)</title><rect x="16.00" y="716" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::sys::thread_local::native::eager::Storage&lt;core::cell::Cell&lt;std::thread::spawnhook::SpawnHooks&gt;&gt;&gt;::get_or_init_slow (1 samples, 0.13%)</title><rect x="16.00" y="695" width="1.87" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__cxa_thread_atexit_impl (1 samples, 0.13%)</title><rect x="16.00" y="674" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_find_dso_for_object (1 samples, 0.13%)</title><rect x="16.00" y="653" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount (1 samples, 0.13%)</title><rect x="16.00" y="632" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>std::thread::lifecycle::spawn_unchecked::&lt;test::run_test::{closure#1}, ()&gt;::{closure#1} (786 samples, 99.87%)</title><rect x="17.87" y="737" width="1466.13" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="21.87" y="751">std::thread::lifecycle::spawn_unchecked::&lt;test::run_test::{closure#1}, ()&gt;::{closure#1}</text>
+</g>
+<g><title>&lt;std::sync::poison::Flag&gt;::done (786 samples, 99.87%)</title><rect x="17.87" y="716" width="1466.13" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="21.87" y="730">&lt;std::sync::poison::Flag&gt;::done</text>
+</g>
+<g><title>std::panicking::catch_unwind::do_call::&lt;core::panic::unwind_safe::AssertUnwindSafe&lt;test::run_test_in_process::{closure#0}&gt;, core::result::Result&lt;(), alloc::string::String&gt;&gt; (786 samples, 99.87%)</title><rect x="17.87" y="695" width="1466.13" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="21.87" y="709">std::panicking::catch_unwind::do_call::&lt;core::panic::unwind_safe::AssertUnwindSafe&lt;test::run_test_in_process::{closure#0}&gt;, core::result::Result&lt;(), alloc::string::String&gt;&gt;</text>
+</g>
+<g><title>test::__rust_begin_short_backtrace::&lt;core::result::Result&lt;(), alloc::string::String&gt;, fn() -&gt; core::result::Result&lt;(), alloc::string::String&gt;&gt; (786 samples, 99.87%)</title><rect x="17.87" y="674" width="1466.13" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="21.87" y="688">test::__rust_begin_short_backtrace::&lt;core::result::Result&lt;(), alloc::string::String&gt;, fn() -&gt; core::result::Result&lt;(), alloc::string::String&gt;&gt;</text>
+</g>
+<g><title>test::assert_test_result::&lt;()&gt; (786 samples, 99.87%)</title><rect x="17.87" y="653" width="1466.13" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="21.87" y="667">test::assert_test_result::&lt;()&gt;</text>
+</g>
+<g><title>&lt;alloc::collections::btree::map::IntoIter&lt;alloc::string::String, serde_json::value::Value&gt;&gt;::dying_next (3 samples, 0.38%)</title><rect x="17.87" y="632" width="5.60" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::node::Handle&lt;alloc::collections::btree::node::NodeRef&lt;alloc::collections::btree::node::marker::Dying, alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrInternal&gt;, alloc::collections::btree::node::marker::KV&gt;&gt;::drop_key_val (1 samples, 0.13%)</title><rect x="17.87" y="611" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__libc_free (1 samples, 0.13%)</title><rect x="17.87" y="590" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="19.73" y="611" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__libc_free (1 samples, 0.13%)</title><rect x="21.60" y="611" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::node::Handle&lt;alloc::collections::btree::node::NodeRef&lt;alloc::collections::btree::node::marker::Dying, alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrInternal&gt;, alloc::collections::btree::node::marker::KV&gt;&gt;::drop_key_val (3 samples, 0.38%)</title><rect x="23.46" y="632" width="5.60" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (3 samples, 0.38%)</title><rect x="23.46" y="611" width="5.60" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="23.46" y="590" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::vec::Vec&lt;alloc::string::String&gt; as alloc::vec::spec_from_iter_nested::SpecFromIterNested&lt;alloc::string::String, core::iter::adapters::map::Map&lt;core::slice::iter::Iter&lt;serde_json::value::Value&gt;, finder::probe::engine_study::{closure#3}&gt;&gt;&gt;::from_iter (1 samples, 0.13%)</title><rect x="29.06" y="632" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::option::Option&lt;&amp;serde_json::value::Value&gt;&gt;::unwrap_or (1 samples, 0.13%)</title><rect x="29.06" y="611" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as core::slice::cmp::SliceOrd&gt;::compare (1 samples, 0.13%)</title><rect x="29.06" y="590" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="29.06" y="569" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(), core::io::error::Error&gt;&gt;::unwrap (7 samples, 0.89%)</title><rect x="30.92" y="632" width="13.06" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::io::write::default_write_fmt::&lt;std::fs::File&gt; (7 samples, 0.89%)</title><rect x="30.92" y="611" width="13.06" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(), core::fmt::Error&gt; as core::ops::try_trait::Try&gt;::branch (7 samples, 0.89%)</title><rect x="30.92" y="590" width="13.06" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::io::write::default_write_fmt::Adapter&lt;std::fs::File&gt; as core::fmt::Write&gt;::write_str (3 samples, 0.38%)</title><rect x="30.92" y="569" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::fs::File as core::io::write::Write&gt;::write_all (3 samples, 0.38%)</title><rect x="30.92" y="548" width="5.60" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::sys::fd::unix::FileDesc&gt;::write (3 samples, 0.38%)</title><rect x="30.92" y="527" width="5.60" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__write (3 samples, 0.38%)</title><rect x="30.92" y="506" width="5.60" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (3 samples, 0.38%)</title><rect x="30.92" y="485" width="5.60" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u128 as core::fmt::Display&gt;::fmt (1 samples, 0.13%)</title><rect x="36.52" y="569" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::io::write::default_write_fmt::Adapter&lt;std::fs::File&gt; as core::fmt::Write&gt;::write_str (1 samples, 0.13%)</title><rect x="36.52" y="548" width="1.87" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::fs::File as core::io::write::Write&gt;::write_all (1 samples, 0.13%)</title><rect x="36.52" y="527" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::sys::fd::unix::FileDesc&gt;::write (1 samples, 0.13%)</title><rect x="36.52" y="506" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__write (1 samples, 0.13%)</title><rect x="36.52" y="485" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="36.52" y="464" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u64 as core::fmt::Display&gt;::fmt (3 samples, 0.38%)</title><rect x="38.38" y="569" width="5.60" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::io::write::default_write_fmt::Adapter&lt;std::fs::File&gt; as core::fmt::Write&gt;::write_str (3 samples, 0.38%)</title><rect x="38.38" y="548" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::fs::File as core::io::write::Write&gt;::write_all (3 samples, 0.38%)</title><rect x="38.38" y="527" width="5.60" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::sys::fd::unix::FileDesc&gt;::write (3 samples, 0.38%)</title><rect x="38.38" y="506" width="5.60" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__write (3 samples, 0.38%)</title><rect x="38.38" y="485" width="5.60" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (3 samples, 0.38%)</title><rect x="38.38" y="464" width="5.60" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;bool, core::io::error::Error&gt;&gt;::unwrap_or (2 samples, 0.25%)</title><rect x="43.98" y="632" width="3.73" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;*const u8&gt;::add (1 samples, 0.13%)</title><rect x="43.98" y="611" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="43.98" y="590" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::copy_nonoverlapping::&lt;u8&gt; (1 samples, 0.13%)</title><rect x="45.84" y="611" width="1.87" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::store::Catalog&gt;::docs::&lt;core::iter::adapters::map::Map&lt;alloc::vec::into_iter::IntoIter&lt;(usize, i64, usize)&gt;, finder::probe::engine_study::{closure#1}&gt;&gt; (63 samples, 8.01%)</title><rect x="47.71" y="632" width="117.51" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="51.71" y="646">&lt;finder::stor…</text>
+</g>
+<g><title>core::ptr::drop_glue::&lt;core::result::Result&lt;rusqlite::transaction::Transaction, rusqlite::error::Error&gt;&gt; (63 samples, 8.01%)</title><rect x="47.71" y="611" width="117.51" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="51.71" y="625">core::ptr::dr…</text>
+</g>
+<g><title>&lt;alloc::vec::Vec&lt;core::option::Option&lt;serde_json::value::Value&gt;&gt; as alloc::vec::spec_from_iter_nested::SpecFromIterNested&lt;core::option::Option&lt;serde_json::value::Value&gt;, core::iter::adapters::map::Map&lt;core::iter::adapters::map::Map&lt;alloc::vec::into_iter::IntoIter&lt;(usize, i64, usize)&gt;, finder::probe::engine_study::{closure#1}&gt;, &lt;finder::saved::Saved&gt;::docs&lt;core::iter::adapters::map::Map&lt;alloc::vec::into_iter::IntoIter&lt;(usize, i64, usize)&gt;, finder::probe::engine_study::{closure#1}&gt;&gt;::{closure#1}&gt;&gt;&gt;::from_iter (63 samples, 8.01%)</title><rect x="47.71" y="590" width="117.51" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="51.71" y="604">&lt;alloc::vec::…</text>
+</g>
+<g><title>&lt;core::ptr::non_null::NonNull&lt;(usize, i64, usize)&gt;&gt;::add (63 samples, 8.01%)</title><rect x="47.71" y="569" width="117.51" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="51.71" y="583">&lt;core::ptr::n…</text>
+</g>
+<g><title>&lt;core::result::Result&lt;core::option::Option&lt;finder::store::Found&gt;, rusqlite::error::Error&gt;&gt;::ok (33 samples, 4.19%)</title><rect x="47.71" y="548" width="61.56" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="51.71" y="562">&lt;core:…</text>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVec&lt;u8&gt; as core::ops::drop::Drop&gt;::drop (1 samples, 0.13%)</title><rect x="47.71" y="527" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(), core::fmt::Error&gt;&gt;::expect (1 samples, 0.13%)</title><rect x="47.71" y="506" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(), core::fmt::Error&gt; as core::ops::try_trait::Try&gt;::branch (1 samples, 0.13%)</title><rect x="47.71" y="485" width="1.87" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::reserve (1 samples, 0.13%)</title><rect x="47.71" y="464" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::ptr::non_null::NonNull&lt;[u8]&gt;, alloc::collections::TryReserveError&gt; as core::ops::try_trait::Try&gt;::branch (1 samples, 0.13%)</title><rect x="47.71" y="443" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::ptr::non_null::NonNull&lt;[u8]&gt;, core::alloc::AllocError&gt;&gt;::map_err::&lt;alloc::collections::TryReserveError, &lt;alloc::raw_vec::RawVecInner&gt;::finish_grow::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="47.71" y="422" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>realloc (1 samples, 0.13%)</title><rect x="47.71" y="401" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="47.71" y="380" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="47.71" y="359" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;finder::store::Found, rusqlite::error::Error&gt; as rusqlite::OptionalExtension&lt;finder::store::Found&gt;&gt;::optional (29 samples, 3.68%)</title><rect x="49.58" y="527" width="54.09" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="53.58" y="541">&lt;core…</text>
+</g>
+<g><title>&lt;core::result::Result&lt;(), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (19 samples, 2.41%)</title><rect x="49.58" y="506" width="35.44" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="53.58" y="520">&lt;c…</text>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::step (19 samples, 2.41%)</title><rect x="49.58" y="485" width="35.44" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="53.58" y="499">&lt;r…</text>
+</g>
+<g><title>sqlite3Step (19 samples, 2.41%)</title><rect x="49.58" y="464" width="35.44" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="53.58" y="478">sq…</text>
+</g>
+<g><title>out2Prerelease (1 samples, 0.13%)</title><rect x="49.58" y="443" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeBeginTrans (1 samples, 0.13%)</title><rect x="51.44" y="443" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (17 samples, 2.16%)</title><rect x="53.31" y="443" width="31.71" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="57.31" y="457">sq…</text>
+</g>
+<g><title>countStep (1 samples, 0.13%)</title><rect x="53.31" y="422" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeCreateTable (1 samples, 0.13%)</title><rect x="55.17" y="422" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeIndexMoveto (5 samples, 0.64%)</title><rect x="57.04" y="422" width="9.33" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (1 samples, 0.13%)</title><rect x="57.04" y="401" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (1 samples, 0.13%)</title><rect x="57.04" y="380" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1FetchNoMutex (1 samples, 0.13%)</title><rect x="57.04" y="359" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>vdbeRecordCompareString (2 samples, 0.25%)</title><rect x="58.90" y="401" width="3.73" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (2 samples, 0.25%)</title><rect x="58.90" y="380" width="3.73" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeInsert (1 samples, 0.13%)</title><rect x="66.36" y="422" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeOpen (1 samples, 0.13%)</title><rect x="68.23" y="422" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerSetPagesize (1 samples, 0.13%)</title><rect x="68.23" y="401" width="1.87" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (2 samples, 0.25%)</title><rect x="70.09" y="422" width="3.73" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (2 samples, 0.25%)</title><rect x="70.09" y="401" width="3.73" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="70.09" y="380" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1InitBulk (1 samples, 0.13%)</title><rect x="71.96" y="380" width="1.87" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VarintValue (2 samples, 0.25%)</title><rect x="73.82" y="422" width="3.73" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeMemGrow (1 samples, 0.13%)</title><rect x="77.56" y="422" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;finder::store::Row, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (5 samples, 0.64%)</title><rect x="85.02" y="506" width="9.33" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;alloc::string::String, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (4 samples, 0.51%)</title><rect x="85.02" y="485" width="7.46" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::try_allocate_in (1 samples, 0.13%)</title><rect x="85.02" y="464" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>malloc (1 samples, 0.13%)</title><rect x="85.02" y="443" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::row::Row&gt;::get::&lt;usize, alloc::string::String&gt; (3 samples, 0.38%)</title><rect x="86.88" y="464" width="5.60" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;*const _&gt;::is_null::runtime (2 samples, 0.25%)</title><rect x="86.88" y="443" width="3.73" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>columnMem (1 samples, 0.13%)</title><rect x="86.88" y="422" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_bytes (1 samples, 0.13%)</title><rect x="88.75" y="422" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ValueBytes (1 samples, 0.13%)</title><rect x="88.75" y="401" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::value_ref (1 samples, 0.13%)</title><rect x="90.61" y="443" width="1.87" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_type (1 samples, 0.13%)</title><rect x="90.61" y="422" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_leave (1 samples, 0.13%)</title><rect x="90.61" y="401" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::store::Row&gt;::new (1 samples, 0.13%)</title><rect x="92.48" y="485" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::try_allocate_in (1 samples, 0.13%)</title><rect x="92.48" y="464" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>std::sys::alloc::unix::alloc (1 samples, 0.13%)</title><rect x="92.48" y="443" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::query_row::&lt;finder::store::Found, [i64, 1], finder::store::record::{closure#0}&gt; (5 samples, 0.64%)</title><rect x="94.34" y="506" width="9.33" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::reset (5 samples, 0.64%)</title><rect x="94.34" y="485" width="9.33" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeReset (5 samples, 0.64%)</title><rect x="94.34" y="464" width="9.33" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>closeCursorsInFrame (5 samples, 0.64%)</title><rect x="94.34" y="443" width="9.33" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeCloseCursor (5 samples, 0.64%)</title><rect x="94.34" y="422" width="9.33" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>freeTempSpace (1 samples, 0.13%)</title><rect x="94.34" y="401" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_free (1 samples, 0.13%)</title><rect x="94.34" y="380" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="94.34" y="359" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="94.34" y="338" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeClose (3 samples, 0.38%)</title><rect x="96.21" y="401" width="5.60" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3EndBenignMalloc (2 samples, 0.25%)</title><rect x="96.21" y="380" width="3.73" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pagerUnlockAndRollback (1 samples, 0.13%)</title><rect x="96.21" y="359" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pager_unlock (1 samples, 0.13%)</title><rect x="98.07" y="359" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerClose (1 samples, 0.13%)</title><rect x="99.94" y="380" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1Destroy (1 samples, 0.13%)</title><rect x="99.94" y="359" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_free (1 samples, 0.13%)</title><rect x="99.94" y="338" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="99.94" y="317" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="99.94" y="296" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>timer_settime (1 samples, 0.13%)</title><rect x="99.94" y="275" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeLeave (1 samples, 0.13%)</title><rect x="101.80" y="401" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeLeave (1 samples, 0.13%)</title><rect x="101.80" y="380" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unlockBtreeIfUnused (1 samples, 0.13%)</title><rect x="101.80" y="359" width="1.87" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;rusqlite::cache::CachedStatement, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (1 samples, 0.13%)</title><rect x="103.67" y="527" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::raw_statement::RawStatement&gt;::set_statement_cache_key::&lt;&amp;str&gt; (1 samples, 0.13%)</title><rect x="103.67" y="506" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::sync::Weak&lt;str, &amp;alloc::alloc::Global&gt; as core::ops::drop::Drop&gt;::drop (1 samples, 0.13%)</title><rect x="103.67" y="485" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::store::record (2 samples, 0.25%)</title><rect x="105.53" y="527" width="3.73" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__libc_free (1 samples, 0.13%)</title><rect x="105.53" y="506" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::saved::Saved&gt;::doc (30 samples, 3.81%)</title><rect x="109.27" y="548" width="55.96" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="113.27" y="562">&lt;find…</text>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::try_allocate_in (4 samples, 0.51%)</title><rect x="109.27" y="527" width="7.46" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (3 samples, 0.38%)</title><rect x="109.27" y="506" width="5.60" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="109.27" y="485" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__rustc::__rust_alloc (1 samples, 0.13%)</title><rect x="114.86" y="506" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::option::Option&lt;&amp;serde_json::value::Value&gt;&gt;::unwrap_or (3 samples, 0.38%)</title><rect x="116.73" y="527" width="5.60" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as core::slice::cmp::SliceOrd&gt;::compare (3 samples, 0.38%)</title><rect x="116.73" y="506" width="5.60" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (3 samples, 0.38%)</title><rect x="116.73" y="485" width="5.60" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;serde_json::value::Value, serde_json::error::Error&gt;&gt;::unwrap (2 samples, 0.25%)</title><rect x="122.32" y="527" width="3.73" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;serde_json::value::Value as serde_core::ser::Serialize&gt;::serialize::&lt;serde_json::value::ser::Serializer&gt; (2 samples, 0.25%)</title><rect x="122.32" y="506" width="3.73" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;serde_json::value::ser::SerializeMap as serde_core::ser::SerializeMap&gt;::serialize_value::&lt;serde_json::value::Value&gt; (1 samples, 0.13%)</title><rect x="122.32" y="485" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;serde_json::value::ser::Serializer as serde_core::ser::Serializer&gt;::serialize_str (1 samples, 0.13%)</title><rect x="122.32" y="464" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::drop_glue::&lt;core::option::Option&lt;serde_json::value::Value&gt;&gt; (1 samples, 0.13%)</title><rect x="124.19" y="485" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::map::BTreeMap&lt;alloc::string::String, serde_json::value::Value&gt;&gt;::insert (1 samples, 0.13%)</title><rect x="124.19" y="464" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;serde_json::value::Value, serde_json::error::Error&gt;&gt;::unwrap_or_default (3 samples, 0.38%)</title><rect x="126.05" y="527" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>serde_json::de::from_trait::&lt;serde_json::read::StrRead, serde_json::value::Value&gt; (3 samples, 0.38%)</title><rect x="126.05" y="506" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;&amp;mut serde_json::de::Deserializer&lt;serde_json::read::StrRead&gt; as serde_core::de::Deserializer&gt;::deserialize_any::&lt;&lt;serde_json::value::Value as serde_core::de::Deserialize&gt;::deserialize::ValueVisitor&gt; (2 samples, 0.25%)</title><rect x="126.05" y="485" width="3.73" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;serde_json::de::MapAccess&lt;serde_json::read::StrRead&gt; as serde_core::de::MapAccess&gt;::next_entry_seed::&lt;core::marker::PhantomData&lt;alloc::string::String&gt;, core::marker::PhantomData&lt;serde_json::value::Value&gt;&gt; (1 samples, 0.13%)</title><rect x="126.05" y="464" width="1.87" height="20" fill="hsl(47,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;&amp;mut serde_json::de::Deserializer&lt;serde_json::read::StrRead&gt; as serde_core::de::Deserializer&gt;::deserialize_any::&lt;&lt;serde_json::value::Value as serde_core::de::Deserialize&gt;::deserialize::ValueVisitor&gt; (1 samples, 0.13%)</title><rect x="126.05" y="443" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>malloc (1 samples, 0.13%)</title><rect x="126.05" y="422" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::drop_glue::&lt;core::option::Option&lt;serde_json::value::Value&gt;&gt; (1 samples, 0.13%)</title><rect x="127.92" y="464" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::map::BTreeMap&lt;alloc::string::String, serde_json::value::Value&gt;&gt;::insert (1 samples, 0.13%)</title><rect x="127.92" y="443" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::map::entry::VacantEntry&lt;alloc::string::String, serde_json::value::Value&gt;&gt;::insert_entry (1 samples, 0.13%)</title><rect x="127.92" y="422" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;serde_json::read::SliceRead as serde_json::read::Read&gt;::peek (1 samples, 0.13%)</title><rect x="129.78" y="485" width="1.87" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::store::Row&gt;::record (1 samples, 0.13%)</title><rect x="131.65" y="527" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__rustc::__rust_dealloc (1 samples, 0.13%)</title><rect x="131.65" y="506" width="1.87" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>alloc::alloc::alloc (1 samples, 0.13%)</title><rect x="133.51" y="527" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="133.51" y="506" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="133.51" y="485" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::drop_glue::&lt;core::option::Option&lt;serde_json::value::Value&gt;&gt; (9 samples, 1.14%)</title><rect x="135.38" y="527" width="16.79" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::map::BTreeMap&lt;alloc::string::String, serde_json::value::Value&gt;&gt;::insert (4 samples, 0.51%)</title><rect x="135.38" y="506" width="7.46" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::boxed::Box&lt;alloc::collections::btree::node::LeafNode&lt;alloc::string::String, serde_json::value::Value&gt;&gt;&gt;::new_uninit_in (1 samples, 0.13%)</title><rect x="135.38" y="485" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="135.38" y="464" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="135.38" y="443" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::borrow::DormantMutRef&lt;alloc::collections::btree::map::BTreeMap&lt;alloc::string::String, serde_json::value::Value&gt;&gt;&gt;::reborrow (2 samples, 0.25%)</title><rect x="137.25" y="485" width="3.73" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::collections::btree::node::Handle&lt;alloc::collections::btree::node::NodeRef&lt;alloc::collections::btree::node::marker::Mut, alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::Leaf&gt;, alloc::collections::btree::node::marker::Edge&gt;&gt;::insert_fit (1 samples, 0.13%)</title><rect x="137.25" y="464" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::mem::maybe_uninit::MaybeUninit&lt;alloc::string::String&gt;&gt;::write (1 samples, 0.13%)</title><rect x="139.11" y="464" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="139.11" y="443" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;isize as core::cmp::Ord&gt;::cmp (1 samples, 0.13%)</title><rect x="142.84" y="506" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as core::slice::cmp::SliceOrd&gt;::compare (4 samples, 0.51%)</title><rect x="144.71" y="506" width="7.46" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (3 samples, 0.38%)</title><rect x="144.71" y="485" width="5.60" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::tidy (6 samples, 0.76%)</title><rect x="152.17" y="527" width="11.19" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVec&lt;u8&gt; as core::ops::drop::Drop&gt;::drop (1 samples, 0.13%)</title><rect x="152.17" y="506" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;&amp;str&gt; (1 samples, 0.13%)</title><rect x="152.17" y="485" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;&amp;str&gt; (1 samples, 0.13%)</title><rect x="152.17" y="464" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::ptr::non_null::NonNull&lt;[u8]&gt;, alloc::collections::TryReserveError&gt; as core::ops::try_trait::Try&gt;::branch (1 samples, 0.13%)</title><rect x="152.17" y="443" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::ptr::non_null::NonNull&lt;[u8]&gt;, core::alloc::AllocError&gt;&gt;::map_err::&lt;alloc::collections::TryReserveError, &lt;alloc::raw_vec::RawVecInner&gt;::finish_grow::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="152.17" y="422" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>realloc (1 samples, 0.13%)</title><rect x="152.17" y="401" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="152.17" y="380" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="152.17" y="359" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>timer_settime (1 samples, 0.13%)</title><rect x="152.17" y="338" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as core::slice::cmp::SliceOrd&gt;::compare (1 samples, 0.13%)</title><rect x="154.03" y="506" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="154.03" y="485" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__rustc::__rust_dealloc (1 samples, 0.13%)</title><rect x="155.90" y="506" width="1.87" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::preview::name (3 samples, 0.38%)</title><rect x="157.76" y="506" width="5.60" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVec&lt;u8&gt; as core::ops::drop::Drop&gt;::drop (2 samples, 0.25%)</title><rect x="157.76" y="485" width="3.73" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::current_memory (1 samples, 0.13%)</title><rect x="157.76" y="464" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::slice::index::get_offset_len_noubcheck::&lt;u8&gt; (1 samples, 0.13%)</title><rect x="157.76" y="443" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;&amp;str&gt; (1 samples, 0.13%)</title><rect x="159.63" y="464" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::vec::Vec&lt;&amp;str&gt; as alloc::vec::spec_from_iter_nested::SpecFromIterNested&lt;&amp;str, core::str::iter::SplitWhitespace&gt;&gt;::from_iter (1 samples, 0.13%)</title><rect x="159.63" y="443" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;u8&gt; (1 samples, 0.13%)</title><rect x="161.49" y="485" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::store::Catalog&gt;::ranked (8 samples, 1.02%)</title><rect x="165.22" y="632" width="14.92" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;(usize, i64, usize)&gt; (8 samples, 1.02%)</title><rect x="165.22" y="611" width="14.92" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;(usize, i64, usize) as core::cmp::PartialOrd&gt;::lt (1 samples, 0.13%)</title><rect x="165.22" y="590" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;*mut (u16, i64, u32)&gt;::add (1 samples, 0.13%)</title><rect x="167.09" y="590" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::slice::iter::Iter&lt;u16&gt; as core::iter::traits::iterator::Iterator&gt;::fold::&lt;bool, &lt;finder::fast::Fast&gt;::ranked::{closure#11}&gt; (1 samples, 0.13%)</title><rect x="168.96" y="590" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::fast::Fast&gt;::ranked (1 samples, 0.13%)</title><rect x="170.82" y="590" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::fast::Fast&gt;::ranked::{closure#11} (1 samples, 0.13%)</title><rect x="172.69" y="590" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::fast::Fast&gt;::ranked::{closure#5} (1 samples, 0.13%)</title><rect x="174.55" y="590" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::fast::Fast&gt;::range (1 samples, 0.13%)</title><rect x="174.55" y="569" width="1.87" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as core::slice::cmp::SliceOrd&gt;::compare (1 samples, 0.13%)</title><rect x="174.55" y="548" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="174.55" y="527" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::slice::sort::unstable::sort::&lt;(u16, i64, u32), &lt;[(u16, i64, u32)]&gt;::sort_unstable_by&lt;&lt;finder::fast::Fast&gt;::ranked::{closure#20}&gt;::{closure#0}&gt; (2 samples, 0.25%)</title><rect x="176.42" y="590" width="3.73" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::copy::&lt;(u16, i64, u32)&gt; (1 samples, 0.13%)</title><rect x="176.42" y="569" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::slice::sort::unstable::quicksort::quicksort::&lt;(u16, i64, u32), &lt;[(u16, i64, u32)]&gt;::sort_unstable_by&lt;&lt;finder::fast::Fast&gt;::ranked::{closure#20}&gt;::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="178.28" y="569" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::slice::sort::unstable::quicksort::quicksort::&lt;(u16, i64, u32), &lt;[(u16, i64, u32)]&gt;::sort_unstable_by&lt;&lt;finder::fast::Fast&gt;::ranked::{closure#20}&gt;::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="178.28" y="548" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::slice::sort::unstable::quicksort::quicksort::&lt;(u16, i64, u32), &lt;[(u16, i64, u32)]&gt;::sort_unstable_by&lt;&lt;finder::fast::Fast&gt;::ranked::{closure#20}&gt;::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="178.28" y="527" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::slice::sort::unstable::quicksort::quicksort::&lt;(u16, i64, u32), &lt;[(u16, i64, u32)]&gt;::sort_unstable_by&lt;&lt;finder::fast::Fast&gt;::ranked::{closure#20}&gt;::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="178.28" y="506" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::slice::sort::unstable::quicksort::quicksort::&lt;(u16, i64, u32), &lt;[(u16, i64, u32)]&gt;::sort_unstable_by&lt;&lt;finder::fast::Fast&gt;::ranked::{closure#20}&gt;::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="178.28" y="485" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::copy_nonoverlapping::&lt;(u16, i64, u32)&gt; (1 samples, 0.13%)</title><rect x="178.28" y="464" width="1.87" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::probe::engine_study (699 samples, 88.82%)</title><rect x="180.15" y="632" width="1303.85" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="184.15" y="646">finder::probe::engine_study</text>
+</g>
+<g><title>&lt;alloc::vec::Vec&lt;serde_json::value::Value&gt; as alloc::vec::spec_from_iter_nested::SpecFromIterNested&lt;serde_json::value::Value, core::iter::adapters::flatten::Flatten&lt;alloc::vec::into_iter::IntoIter&lt;core::option::Option&lt;serde_json::value::Value&gt;&gt;&gt;&gt;&gt;::from_iter (1 samples, 0.13%)</title><rect x="180.15" y="611" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;alloc::string::String, std::env::VarError&gt;&gt;::as_ref (1 samples, 0.13%)</title><rect x="182.01" y="611" width="1.87" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::option::Option&lt;std::ffi::os_str::OsString&gt;&gt;::ok_or::&lt;std::env::VarError&gt; (1 samples, 0.13%)</title><rect x="182.01" y="590" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::option::Option&lt;std::ffi::os_str::OsString&gt;, core::io::error::Error&gt;&gt;::ok (1 samples, 0.13%)</title><rect x="182.01" y="569" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;*const _&gt;::is_null::runtime (1 samples, 0.13%)</title><rect x="182.01" y="548" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getenv (1 samples, 0.13%)</title><rect x="182.01" y="527" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::traces::add::&lt;finder::probe::engine_study::{closure#2}&gt; (697 samples, 88.56%)</title><rect x="183.88" y="611" width="1300.12" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="187.88" y="625">finder::traces::add::&lt;finder::probe::engine_study::{closure#2}&gt;</text>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVec&lt;&amp;str&gt; as core::ops::drop::Drop&gt;::drop (18 samples, 2.29%)</title><rect x="183.88" y="590" width="33.58" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="187.88" y="604">&lt;a…</text>
+</g>
+<g><title>core::ptr::drop_glue::&lt;core::result::Result&lt;(), rusqlite::error::Error&gt;&gt; (18 samples, 2.29%)</title><rect x="183.88" y="569" width="33.58" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="187.88" y="583">co…</text>
+</g>
+<g><title>rusqlite::error::decode_result_raw (18 samples, 2.29%)</title><rect x="183.88" y="548" width="33.58" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="187.88" y="562">ru…</text>
+</g>
+<g><title>sqlite3LeaveMutexAndCloseZombie (18 samples, 2.29%)</title><rect x="183.88" y="527" width="33.58" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="187.88" y="541">sq…</text>
+</g>
+<g><title>sqlite3LeaveMutexAndCloseZombie (17 samples, 2.16%)</title><rect x="183.88" y="506" width="31.71" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="187.88" y="520">sq…</text>
+</g>
+<g><title>sqlite3BtreeClose (17 samples, 2.16%)</title><rect x="183.88" y="485" width="31.71" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="187.88" y="499">sq…</text>
+</g>
+<g><title>databaseIsUnmoved (3 samples, 0.38%)</title><rect x="183.88" y="464" width="5.60" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fileHasMoved (3 samples, 0.38%)</title><rect x="183.88" y="443" width="5.60" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fstatat (3 samples, 0.38%)</title><rect x="183.88" y="422" width="5.60" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pager_reset (9 samples, 1.14%)</title><rect x="189.47" y="464" width="16.79" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3EndBenignMalloc (2 samples, 0.25%)</title><rect x="189.47" y="443" width="3.73" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixDelete (2 samples, 0.25%)</title><rect x="189.47" y="422" width="3.73" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unlink (2 samples, 0.25%)</title><rect x="189.47" y="401" width="3.73" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3OsClose (1 samples, 0.13%)</title><rect x="193.20" y="443" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>robust_close (1 samples, 0.13%)</title><rect x="193.20" y="422" width="1.87" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__close (1 samples, 0.13%)</title><rect x="193.20" y="401" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="193.20" y="380" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WalClose (6 samples, 0.76%)</title><rect x="195.07" y="443" width="11.19" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WalCheckpoint (1 samples, 0.13%)</title><rect x="195.07" y="422" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walCheckpoint (1 samples, 0.13%)</title><rect x="195.07" y="401" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixShmUnmap (5 samples, 0.64%)</title><rect x="196.94" y="422" width="9.33" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>robust_close (3 samples, 0.38%)</title><rect x="196.94" y="401" width="5.60" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__close (3 samples, 0.38%)</title><rect x="196.94" y="380" width="5.60" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (3 samples, 0.38%)</title><rect x="196.94" y="359" width="5.60" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unlink (2 samples, 0.25%)</title><rect x="202.53" y="401" width="3.73" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerClose (5 samples, 0.64%)</title><rect x="206.26" y="464" width="9.33" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1Truncate (5 samples, 0.64%)</title><rect x="206.26" y="443" width="9.33" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1FreePage (5 samples, 0.64%)</title><rect x="206.26" y="422" width="9.33" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1Free (2 samples, 0.25%)</title><rect x="206.26" y="401" width="3.73" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pthread_mutex_lock (1 samples, 0.13%)</title><rect x="206.26" y="380" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3MemSize (1 samples, 0.13%)</title><rect x="208.13" y="380" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pthread_mutex_trylock (1 samples, 0.13%)</title><rect x="209.99" y="401" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_free (2 samples, 0.25%)</title><rect x="211.86" y="401" width="3.73" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (2 samples, 0.25%)</title><rect x="211.86" y="380" width="3.73" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="211.86" y="359" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>timer_settime (1 samples, 0.13%)</title><rect x="211.86" y="338" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_free (1 samples, 0.13%)</title><rect x="215.59" y="506" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__libc_free (1 samples, 0.13%)</title><rect x="215.59" y="485" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVec&lt;u8&gt; as core::ops::drop::Drop&gt;::drop (40 samples, 5.08%)</title><rect x="217.45" y="590" width="74.61" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="221.45" y="604">&lt;alloc:…</text>
+</g>
+<g><title>__default_morecore (35 samples, 4.45%)</title><rect x="217.45" y="569" width="65.29" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="221.45" y="583">__defa…</text>
+</g>
+<g><title>__default_morecore (16 samples, 2.03%)</title><rect x="217.45" y="548" width="29.84" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="221.45" y="562">_…</text>
+</g>
+<g><title>timer_settime (8 samples, 1.02%)</title><rect x="217.45" y="527" width="14.92" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__libc_free (5 samples, 0.64%)</title><rect x="282.74" y="569" width="9.33" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::current_memory (3 samples, 0.38%)</title><rect x="292.07" y="590" width="5.60" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;bool&gt;::then::&lt;core::option::Option&lt;alloc::string::String&gt;, finder::traces::join&lt;finder::probe::engine_study::{closure#2}&gt;::{closure#6}&gt; (3 samples, 0.38%)</title><rect x="297.66" y="590" width="5.60" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;u8&gt; (1 samples, 0.13%)</title><rect x="297.66" y="569" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__close (1 samples, 0.13%)</title><rect x="297.66" y="548" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="297.66" y="527" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;std::fs::File, core::io::error::Error&gt;&gt;::ok (1 samples, 0.13%)</title><rect x="299.53" y="569" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;std::sys::fs::unix::File, core::io::error::Error&gt;&gt;::map::&lt;std::fs::File, &lt;std::fs::OpenOptions&gt;::_open::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="299.53" y="548" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;i32 as std::sys::pal::unix::IsMinusOne&gt;::is_minus_one (1 samples, 0.13%)</title><rect x="299.53" y="527" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__open64 (1 samples, 0.13%)</title><rect x="299.53" y="506" width="1.87" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="299.53" y="485" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::drop_glue::&lt;alloc::io::buffered::bufreader::BufReader&lt;core::io::util::Take&lt;std::fs::File&gt;&gt;&gt; (1 samples, 0.13%)</title><rect x="301.39" y="569" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="301.39" y="548" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="301.39" y="527" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>timer_settime (1 samples, 0.13%)</title><rect x="301.39" y="506" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;alloc::vec::Vec&lt;finder::traces::Match&gt;, rusqlite::error::Error&gt;&gt;::unwrap_or_default (15 samples, 1.91%)</title><rect x="303.26" y="590" width="27.98" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="307.26" y="604">&lt;…</text>
+</g>
+<g><title>&lt;core::result::Result&lt;rusqlite::statement::Statement, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (9 samples, 1.14%)</title><rect x="303.26" y="569" width="16.79" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(rusqlite::statement::Statement, usize), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (9 samples, 1.14%)</title><rect x="303.26" y="548" width="16.79" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::inner_connection::InnerConnection&gt;::prepare (9 samples, 1.14%)</title><rect x="303.26" y="527" width="16.79" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (9 samples, 1.14%)</title><rect x="303.26" y="506" width="16.79" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (9 samples, 1.14%)</title><rect x="303.26" y="485" width="16.79" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (9 samples, 1.14%)</title><rect x="303.26" y="464" width="16.79" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Parser (1 samples, 0.13%)</title><rect x="303.26" y="443" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (8 samples, 1.02%)</title><rect x="305.12" y="443" width="14.92" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (8 samples, 1.02%)</title><rect x="305.12" y="422" width="14.92" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Select (8 samples, 1.02%)</title><rect x="305.12" y="401" width="14.92" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3SelectPrep (7 samples, 0.89%)</title><rect x="305.12" y="380" width="13.06" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WalkSelect (7 samples, 0.89%)</title><rect x="305.12" y="359" width="13.06" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>resolveSelectStep (1 samples, 0.13%)</title><rect x="305.12" y="338" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ResolveExprListNames (1 samples, 0.13%)</title><rect x="305.12" y="317" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>selectExpander (6 samples, 0.76%)</title><rect x="306.99" y="338" width="11.19" height="20" fill="hsl(47,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3SrcListAssignCursors (1 samples, 0.13%)</title><rect x="306.99" y="317" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VtabCallConnect (5 samples, 0.64%)</title><rect x="308.85" y="317" width="9.33" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3DeleteTable (5 samples, 0.64%)</title><rect x="308.85" y="296" width="9.33" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5ConnectMethod (5 samples, 0.64%)</title><rect x="308.85" y="275" width="9.33" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5InitVtab (4 samples, 0.51%)</title><rect x="308.85" y="254" width="7.46" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Fts5ConfigLoad (4 samples, 0.51%)</title><rect x="308.85" y="233" width="7.46" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (2 samples, 0.25%)</title><rect x="308.85" y="212" width="3.73" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (2 samples, 0.25%)</title><rect x="308.85" y="191" width="3.73" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (2 samples, 0.25%)</title><rect x="308.85" y="170" width="3.73" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (2 samples, 0.25%)</title><rect x="308.85" y="149" width="3.73" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (2 samples, 0.25%)</title><rect x="308.85" y="128" width="3.73" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Select (1 samples, 0.13%)</title><rect x="308.85" y="107" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WhereBegin (1 samples, 0.13%)</title><rect x="308.85" y="86" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WhereCodeOneLoopStart (1 samples, 0.13%)</title><rect x="308.85" y="65" width="1.87" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WindowRewrite (1 samples, 0.13%)</title><rect x="310.72" y="107" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3GenerateColumnNames (1 samples, 0.13%)</title><rect x="310.72" y="86" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Step (2 samples, 0.25%)</title><rect x="312.58" y="212" width="3.73" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (2 samples, 0.25%)</title><rect x="312.58" y="191" width="3.73" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>btreeParseCellPtrIndex (1 samples, 0.13%)</title><rect x="312.58" y="170" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Fts5ConfigParse (1 samples, 0.13%)</title><rect x="316.32" y="254" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Fts5Mprintf (1 samples, 0.13%)</title><rect x="316.32" y="233" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3StrAccumFinish (1 samples, 0.13%)</title><rect x="316.32" y="212" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_str_vappendf (1 samples, 0.13%)</title><rect x="316.32" y="191" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WhereBegin (1 samples, 0.13%)</title><rect x="318.18" y="380" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddAll (1 samples, 0.13%)</title><rect x="318.18" y="359" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddVirtual (1 samples, 0.13%)</title><rect x="318.18" y="338" width="1.87" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>vtabBestIndex (1 samples, 0.13%)</title><rect x="318.18" y="317" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5BestIndexMethod (1 samples, 0.13%)</title><rect x="318.18" y="296" width="1.87" height="20" fill="hsl(47,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>mallocWithAlarm (1 samples, 0.13%)</title><rect x="318.18" y="275" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3MemMalloc (1 samples, 0.13%)</title><rect x="318.18" y="254" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="318.18" y="233" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::step (6 samples, 0.76%)</title><rect x="320.05" y="569" width="11.19" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Step (6 samples, 0.76%)</title><rect x="320.05" y="548" width="11.19" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (6 samples, 0.76%)</title><rect x="320.05" y="527" width="11.19" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Fts5ExprEof (5 samples, 0.64%)</title><rect x="320.05" y="506" width="9.33" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Fts5ExprFirst (5 samples, 0.64%)</title><rect x="320.05" y="485" width="9.33" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5ExprNearInitAll (4 samples, 0.51%)</title><rect x="320.05" y="464" width="7.46" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5SetupPrefixIter (4 samples, 0.51%)</title><rect x="320.05" y="443" width="7.46" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5IterSetOutputCb (4 samples, 0.51%)</title><rect x="320.05" y="422" width="7.46" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5IndexPrepareStmt (1 samples, 0.13%)</title><rect x="320.05" y="401" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (1 samples, 0.13%)</title><rect x="320.05" y="380" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (1 samples, 0.13%)</title><rect x="320.05" y="359" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (1 samples, 0.13%)</title><rect x="320.05" y="338" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (1 samples, 0.13%)</title><rect x="320.05" y="317" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (1 samples, 0.13%)</title><rect x="320.05" y="296" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Select (1 samples, 0.13%)</title><rect x="320.05" y="275" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WhereBegin (1 samples, 0.13%)</title><rect x="320.05" y="254" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddAll (1 samples, 0.13%)</title><rect x="320.05" y="233" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddBtree (1 samples, 0.13%)</title><rect x="320.05" y="212" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3IndexAffinityOk (1 samples, 0.13%)</title><rect x="320.05" y="191" width="1.87" height="20" fill="hsl(47,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>comparisonAffinity (1 samples, 0.13%)</title><rect x="320.05" y="170" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3TableColumnAffinity (1 samples, 0.13%)</title><rect x="320.05" y="149" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5SegIterSeekInit (3 samples, 0.38%)</title><rect x="321.91" y="401" width="5.60" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5SegIterNextPage (1 samples, 0.13%)</title><rect x="321.91" y="380" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5DataRead (1 samples, 0.13%)</title><rect x="321.91" y="359" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_blob_reopen (1 samples, 0.13%)</title><rect x="321.91" y="338" width="1.87" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>blobSeekToRow (1 samples, 0.13%)</title><rect x="321.91" y="317" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (1 samples, 0.13%)</title><rect x="321.91" y="296" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeTableMoveto (1 samples, 0.13%)</title><rect x="321.91" y="275" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (1 samples, 0.13%)</title><rect x="321.91" y="254" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (1 samples, 0.13%)</title><rect x="321.91" y="233" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>readDbPage (1 samples, 0.13%)</title><rect x="321.91" y="212" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>seekAndRead (1 samples, 0.13%)</title><rect x="321.91" y="191" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pread64 (1 samples, 0.13%)</title><rect x="321.91" y="170" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="321.91" y="149" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Step (2 samples, 0.25%)</title><rect x="323.78" y="380" width="3.73" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>out2Prerelease (1 samples, 0.13%)</title><rect x="323.78" y="359" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (1 samples, 0.13%)</title><rect x="325.64" y="359" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeIndexMoveto (1 samples, 0.13%)</title><rect x="325.64" y="338" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>moveToRoot (1 samples, 0.13%)</title><rect x="325.64" y="317" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (1 samples, 0.13%)</title><rect x="325.64" y="296" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (1 samples, 0.13%)</title><rect x="325.64" y="275" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>readDbPage (1 samples, 0.13%)</title><rect x="325.64" y="254" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>seekAndRead (1 samples, 0.13%)</title><rect x="325.64" y="233" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pread64 (1 samples, 0.13%)</title><rect x="325.64" y="212" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="325.64" y="191" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5ExprNodeFirst (1 samples, 0.13%)</title><rect x="327.51" y="464" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5ExprNearInitAll (1 samples, 0.13%)</title><rect x="327.51" y="443" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5StructureRelease (1 samples, 0.13%)</title><rect x="327.51" y="422" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5SegIterSeekInit (1 samples, 0.13%)</title><rect x="327.51" y="401" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_step (1 samples, 0.13%)</title><rect x="327.51" y="380" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Reprepare (1 samples, 0.13%)</title><rect x="327.51" y="359" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (1 samples, 0.13%)</title><rect x="327.51" y="338" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (1 samples, 0.13%)</title><rect x="327.51" y="317" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (1 samples, 0.13%)</title><rect x="327.51" y="296" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (1 samples, 0.13%)</title><rect x="327.51" y="275" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Select (1 samples, 0.13%)</title><rect x="327.51" y="254" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WhereBegin (1 samples, 0.13%)</title><rect x="327.51" y="233" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddAll (1 samples, 0.13%)</title><rect x="327.51" y="212" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddBtree (1 samples, 0.13%)</title><rect x="327.51" y="191" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>columnIsGoodIndexCandidate (1 samples, 0.13%)</title><rect x="327.51" y="170" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Fts5IndexLoadConfig (1 samples, 0.13%)</title><rect x="329.37" y="506" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fts5StructureReadUncached (1 samples, 0.13%)</title><rect x="329.37" y="485" width="1.87" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Fts5ConfigLoad (1 samples, 0.13%)</title><rect x="329.37" y="464" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (1 samples, 0.13%)</title><rect x="329.37" y="443" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (1 samples, 0.13%)</title><rect x="329.37" y="422" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (1 samples, 0.13%)</title><rect x="329.37" y="401" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (1 samples, 0.13%)</title><rect x="329.37" y="380" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (1 samples, 0.13%)</title><rect x="329.37" y="359" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WindowRewrite (1 samples, 0.13%)</title><rect x="329.37" y="338" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3GenerateColumnNames (1 samples, 0.13%)</title><rect x="329.37" y="317" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3DbMallocRawNN (1 samples, 0.13%)</title><rect x="329.37" y="296" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;rusqlite::statement::Statement, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (1 samples, 0.13%)</title><rect x="331.24" y="590" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(rusqlite::statement::Statement, usize), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (1 samples, 0.13%)</title><rect x="331.24" y="569" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::inner_connection::InnerConnection&gt;::prepare (1 samples, 0.13%)</title><rect x="331.24" y="548" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (1 samples, 0.13%)</title><rect x="331.24" y="527" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3LockAndPrepare (1 samples, 0.13%)</title><rect x="331.24" y="506" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (1 samples, 0.13%)</title><rect x="331.24" y="485" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (1 samples, 0.13%)</title><rect x="331.24" y="464" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (1 samples, 0.13%)</title><rect x="331.24" y="443" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Select (1 samples, 0.13%)</title><rect x="331.24" y="422" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3SelectPrep (1 samples, 0.13%)</title><rect x="331.24" y="401" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WalkSelect (1 samples, 0.13%)</title><rect x="331.24" y="380" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3SelectCheckOnClauses (1 samples, 0.13%)</title><rect x="331.24" y="359" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WalkExprNN (1 samples, 0.13%)</title><rect x="331.24" y="338" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WalkExprNN (1 samples, 0.13%)</title><rect x="331.24" y="317" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;std::thread::join_handle::JoinHandle&lt;()&gt;, core::io::error::Error&gt;&gt;::expect (1 samples, 0.13%)</title><rect x="333.10" y="590" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>std::thread::lifecycle::spawn_unchecked::&lt;finder::traces::join&lt;finder::probe::engine_study::{closure#2}&gt;::{closure#2}, ()&gt; (1 samples, 0.13%)</title><rect x="333.10" y="569" width="1.87" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::sys::thread::unix::Thread&gt;::new (1 samples, 0.13%)</title><rect x="333.10" y="548" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pthread_create (1 samples, 0.13%)</title><rect x="333.10" y="527" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::store::Catalog&gt;::find (5 samples, 0.64%)</title><rect x="334.97" y="590" width="9.33" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::ops::control_flow::ControlFlow&lt;core::ops::control_flow::ControlFlow&lt;(usize, serde_json::value::Value)&gt;&gt;&gt;::into_try (5 samples, 0.64%)</title><rect x="334.97" y="569" width="9.33" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::vec::Vec&lt;core::option::Option&lt;serde_json::value::Value&gt;&gt;&gt;::pop (5 samples, 0.64%)</title><rect x="334.97" y="548" width="9.33" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::drop_glue::&lt;core::result::Result&lt;rusqlite::transaction::Transaction, rusqlite::error::Error&gt;&gt; (5 samples, 0.64%)</title><rect x="334.97" y="527" width="9.33" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::write::&lt;core::option::Option&lt;serde_json::value::Value&gt;&gt; (5 samples, 0.64%)</title><rect x="334.97" y="506" width="9.33" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::option::Option&lt;finder::store::Found&gt;, rusqlite::error::Error&gt;&gt;::ok (3 samples, 0.38%)</title><rect x="334.97" y="485" width="5.60" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;finder::store::Found, rusqlite::error::Error&gt; as rusqlite::OptionalExtension&lt;finder::store::Found&gt;&gt;::optional (3 samples, 0.38%)</title><rect x="334.97" y="464" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (3 samples, 0.38%)</title><rect x="334.97" y="443" width="5.60" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::step (3 samples, 0.38%)</title><rect x="334.97" y="422" width="5.60" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Step (3 samples, 0.38%)</title><rect x="334.97" y="401" width="5.60" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeBeginTrans (1 samples, 0.13%)</title><rect x="334.97" y="380" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeEnter (1 samples, 0.13%)</title><rect x="334.97" y="359" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (2 samples, 0.25%)</title><rect x="336.83" y="380" width="3.73" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeFinishMoveto (1 samples, 0.13%)</title><rect x="336.83" y="359" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeTableMoveto (1 samples, 0.13%)</title><rect x="336.83" y="338" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>moveToRoot (1 samples, 0.13%)</title><rect x="336.83" y="317" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (1 samples, 0.13%)</title><rect x="336.83" y="296" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (1 samples, 0.13%)</title><rect x="336.83" y="275" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::saved::Saved&gt;::doc (2 samples, 0.25%)</title><rect x="340.56" y="485" width="3.73" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::tidy (2 samples, 0.25%)</title><rect x="340.56" y="464" width="3.73" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;str&gt;::is_char_boundary (1 samples, 0.13%)</title><rect x="340.56" y="443" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as core::slice::cmp::SlicePartialEq&lt;u8&gt;&gt;::equal_same_length (1 samples, 0.13%)</title><rect x="342.43" y="443" width="1.87" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="342.43" y="422" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;finder::traces::Family&gt;::new (42 samples, 5.34%)</title><rect x="344.29" y="590" width="78.34" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="348.29" y="604">&lt;finder:…</text>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;u8&gt; (1 samples, 0.13%)</title><rect x="344.29" y="569" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::iter::adapters::enumerate::Enumerate&lt;_&gt; as core::iter::traits::iterator::Iterator&gt;::fold::enumerate::&lt;&amp;finder::traces::Run, (), core::iter::adapters::map::map_fold&lt;(usize, &amp;finder::traces::Run), ((&amp;str, &amp;str), usize), (), &lt;finder::traces::Family&gt;::new::{closure#0}, core::iter::traits::iterator::Iterator::for_each::call&lt;((&amp;str, &amp;str), usize), &lt;hashbrown::map::HashMap&lt;(&amp;str, &amp;str), usize, std::hash::random::RandomState&gt; as core::iter::traits::collect::Extend&lt;((&amp;str, &amp;str), usize)&gt;&gt;::extend&lt;core::iter::adapters::map::Map&lt;core::iter::adapters::enumerate::Enumerate&lt;core::slice::iter::Iter&lt;finder::traces::Run&gt;&gt;, &lt;finder::traces::Family&gt;::new::{closure#0}&gt;&gt;::{closure#0}&gt;::{closure#0}&gt;::{closure#0}&gt;::{closure#0} (38 samples, 4.83%)</title><rect x="346.16" y="569" width="70.88" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="350.16" y="583">&lt;core::…</text>
+</g>
+<g><title>&lt;hashbrown::control::tag::Tag&gt;::full (1 samples, 0.13%)</title><rect x="346.16" y="548" width="1.87" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;hashbrown::control::tag::Tag&gt;::is_full (1 samples, 0.13%)</title><rect x="348.03" y="548" width="1.87" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;hashbrown::map::HashMap&lt;(&amp;str, &amp;str), usize, std::hash::random::RandomState&gt;&gt;::insert (2 samples, 0.25%)</title><rect x="349.89" y="548" width="3.73" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;hashbrown::raw::RawTable&lt;((&amp;str, &amp;str), usize)&gt;&gt;::reserve::&lt;hashbrown::map::make_hasher&lt;(&amp;str, &amp;str), usize, std::hash::random::RandomState&gt;::{closure#0}&gt; (26 samples, 3.30%)</title><rect x="353.62" y="548" width="48.50" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="357.62" y="562">&lt;has…</text>
+</g>
+<g><title>&lt;(&amp;str, &amp;str) as core::hash::Hash&gt;::hash::&lt;std::hash::random::DefaultHasher&gt; (3 samples, 0.38%)</title><rect x="353.62" y="527" width="5.60" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Hasher&lt;core::hash::sip::Sip13Rounds&gt; as core::hash::Hasher&gt;::write (1 samples, 0.13%)</title><rect x="353.62" y="506" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::hash::sip::u8to64_le (1 samples, 0.13%)</title><rect x="355.49" y="506" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Hasher&lt;core::hash::sip::Sip13Rounds&gt; as core::hash::Hasher&gt;::finish (4 samples, 0.51%)</title><rect x="359.22" y="527" width="7.46" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Hasher&lt;core::hash::sip::Sip13Rounds&gt; as core::hash::Hasher&gt;::write (1 samples, 0.13%)</title><rect x="359.22" y="506" width="1.87" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::hash::sip::u8to64_le (2 samples, 0.25%)</title><rect x="361.08" y="506" width="3.73" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Hasher&lt;core::hash::sip::Sip13Rounds&gt; as core::hash::Hasher&gt;::write_str (1 samples, 0.13%)</title><rect x="366.68" y="527" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Hasher&lt;core::hash::sip::Sip13Rounds&gt; as core::hash::Hasher&gt;::write_u8 (12 samples, 1.52%)</title><rect x="368.54" y="527" width="22.38" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Hasher&lt;core::hash::sip::Sip13Rounds&gt; as core::hash::Hasher&gt;::write (7 samples, 0.89%)</title><rect x="368.54" y="506" width="13.06" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Sip13Rounds as core::hash::sip::Sip&gt;::c_rounds (1 samples, 0.13%)</title><rect x="381.60" y="506" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u64&gt;::wrapping_add (1 samples, 0.13%)</title><rect x="383.47" y="506" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::intrinsics::rotate_left::&lt;u64&gt; (1 samples, 0.13%)</title><rect x="385.33" y="506" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::copy_nonoverlapping::&lt;u8&gt; (1 samples, 0.13%)</title><rect x="387.20" y="506" width="1.87" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::hash::sip::Sip13Rounds as core::hash::sip::Sip&gt;::d_rounds (1 samples, 0.13%)</title><rect x="390.93" y="527" width="1.87" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;std::hash::random::RandomState as core::hash::BuildHasher&gt;::build_hasher (1 samples, 0.13%)</title><rect x="392.79" y="527" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u64&gt;::wrapping_add (2 samples, 0.25%)</title><rect x="394.66" y="527" width="3.73" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::intrinsics::rotate_left::&lt;u64&gt; (2 samples, 0.25%)</title><rect x="398.39" y="527" width="3.73" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;hashbrown::raw::RawTableInner&gt;::record_item_insert_at (1 samples, 0.13%)</title><rect x="402.12" y="548" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;hashbrown::raw::RawTableInner&gt;::set_ctrl (2 samples, 0.25%)</title><rect x="403.98" y="548" width="3.73" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as core::slice::cmp::SlicePartialEq&lt;u8&gt;&gt;::equal_same_length (1 samples, 0.13%)</title><rect x="407.72" y="548" width="1.87" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="407.72" y="527" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::core_arch::x86::sse2::_mm_movemask_epi8 (2 samples, 0.25%)</title><rect x="409.58" y="548" width="3.73" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::write::&lt;((&amp;str, &amp;str), usize)&gt; (2 samples, 0.25%)</title><rect x="413.31" y="548" width="3.73" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;hashbrown::map::HashMap&lt;(&amp;str, &amp;str), usize, std::hash::random::RandomState&gt; as core::iter::traits::collect::Extend&lt;((&amp;str, &amp;str), usize)&gt;&gt;::extend::&lt;core::iter::adapters::map::Map&lt;core::iter::adapters::enumerate::Enumerate&lt;core::slice::iter::Iter&lt;finder::traces::Run&gt;&gt;, &lt;finder::traces::Family&gt;::new::{closure#0}&gt;&gt;::{closure#0} (3 samples, 0.38%)</title><rect x="417.04" y="569" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::Connection&gt;::query_row::&lt;(alloc::string::String, alloc::string::String, i64, alloc::string::String), [i64, 2], finder::traces::join&lt;finder::probe::engine_study::{closure#2}&gt;::{closure#3}&gt; (2 samples, 0.25%)</title><rect x="422.64" y="590" width="3.73" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (2 samples, 0.25%)</title><rect x="422.64" y="569" width="3.73" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::step (2 samples, 0.25%)</title><rect x="422.64" y="548" width="3.73" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Step (2 samples, 0.25%)</title><rect x="422.64" y="527" width="3.73" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeBeginTrans (1 samples, 0.13%)</title><rect x="422.64" y="506" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>lockBtree (1 samples, 0.13%)</title><rect x="422.64" y="485" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walShmBarrier (1 samples, 0.13%)</title><rect x="422.64" y="464" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixShmSystemLock (1 samples, 0.13%)</title><rect x="422.64" y="443" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__fcntl (1 samples, 0.13%)</title><rect x="422.64" y="422" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fallocate (1 samples, 0.13%)</title><rect x="422.64" y="401" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (1 samples, 0.13%)</title><rect x="424.50" y="506" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeTableMoveto (1 samples, 0.13%)</title><rect x="424.50" y="485" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (1 samples, 0.13%)</title><rect x="424.50" y="464" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (1 samples, 0.13%)</title><rect x="424.50" y="443" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>readDbPage (1 samples, 0.13%)</title><rect x="424.50" y="422" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>seekAndRead (1 samples, 0.13%)</title><rect x="424.50" y="401" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pread64 (1 samples, 0.13%)</title><rect x="424.50" y="380" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="424.50" y="359" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::traces::join::&lt;finder::probe::engine_study::{closure#2}&gt; (567 samples, 72.05%)</title><rect x="426.37" y="590" width="1057.63" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="430.37" y="604">finder::traces::join::&lt;finder::probe::engine_study::{closure#2}&gt;</text>
+</g>
+<g><title>&lt;core::result::Result&lt;rusqlite::inner_connection::InnerConnection, rusqlite::error::Error&gt;&gt;::map::&lt;rusqlite::Connection, &lt;rusqlite::Connection&gt;::open_with_flags&lt;&amp;std::path::Path&gt;::{closure#0}&gt; (5 samples, 0.64%)</title><rect x="426.37" y="569" width="9.33" height="20" fill="hsl(35,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::inner_connection::InnerConnection&gt;::open_with_flags (5 samples, 0.64%)</title><rect x="426.37" y="548" width="9.33" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>openDatabase (5 samples, 0.64%)</title><rect x="426.37" y="527" width="9.33" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3OsOpen (4 samples, 0.51%)</title><rect x="426.37" y="506" width="7.46" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixOpen (4 samples, 0.51%)</title><rect x="426.37" y="485" width="7.46" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>findReusableFd (1 samples, 0.13%)</title><rect x="426.37" y="464" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fstatat (1 samples, 0.13%)</title><rect x="426.37" y="443" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>robust_open (3 samples, 0.38%)</title><rect x="428.23" y="464" width="5.60" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__open64 (3 samples, 0.38%)</title><rect x="428.23" y="443" width="5.60" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (3 samples, 0.38%)</title><rect x="428.23" y="422" width="5.60" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerOpen (1 samples, 0.13%)</title><rect x="433.83" y="506" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>appendOnePathElement (1 samples, 0.13%)</title><rect x="433.83" y="485" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fstatat (1 samples, 0.13%)</title><rect x="433.83" y="464" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;rusqlite::statement::Statement, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (25 samples, 3.18%)</title><rect x="435.70" y="569" width="46.63" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="439.70" y="583">&lt;cor…</text>
+</g>
+<g><title>&lt;core::result::Result&lt;(rusqlite::statement::Statement, usize), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (25 samples, 3.18%)</title><rect x="435.70" y="548" width="46.63" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="439.70" y="562">&lt;cor…</text>
+</g>
+<g><title>&lt;rusqlite::inner_connection::InnerConnection&gt;::prepare (25 samples, 3.18%)</title><rect x="435.70" y="527" width="46.63" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="439.70" y="541">&lt;rus…</text>
+</g>
+<g><title>sqlite3LockAndPrepare (25 samples, 3.18%)</title><rect x="435.70" y="506" width="46.63" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="439.70" y="520">sqli…</text>
+</g>
+<g><title>sqlite3LockAndPrepare (25 samples, 3.18%)</title><rect x="435.70" y="485" width="46.63" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="439.70" y="499">sqli…</text>
+</g>
+<g><title>sqlite3Prepare (25 samples, 3.18%)</title><rect x="435.70" y="464" width="46.63" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="439.70" y="478">sqli…</text>
+</g>
+<g><title>sqlite3Parser (1 samples, 0.13%)</title><rect x="435.70" y="443" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (24 samples, 3.05%)</title><rect x="437.56" y="443" width="44.77" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="441.56" y="457">yy_…</text>
+</g>
+<g><title>yy_reduce (24 samples, 3.05%)</title><rect x="437.56" y="422" width="44.77" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="441.56" y="436">yy_…</text>
+</g>
+<g><title>sqlite3ReadSchema (23 samples, 2.92%)</title><rect x="437.56" y="401" width="42.90" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="441.56" y="415">sql…</text>
+</g>
+<g><title>sqlite3Init (23 samples, 2.92%)</title><rect x="437.56" y="380" width="42.90" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="441.56" y="394">sql…</text>
+</g>
+<g><title>sqlite3BtreeBeginTrans (17 samples, 2.16%)</title><rect x="437.56" y="359" width="31.71" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="441.56" y="373">sq…</text>
+</g>
+<g><title>lockBtree (15 samples, 1.91%)</title><rect x="437.56" y="338" width="27.98" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="441.56" y="352">l…</text>
+</g>
+<g><title>sqlite3PagerOpenWal (2 samples, 0.25%)</title><rect x="437.56" y="317" width="3.73" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3OsOpen (2 samples, 0.25%)</title><rect x="437.56" y="296" width="3.73" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>robustFchown (1 samples, 0.13%)</title><rect x="437.56" y="275" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>geteuid (1 samples, 0.13%)</title><rect x="437.56" y="254" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixOpen (1 samples, 0.13%)</title><rect x="439.43" y="275" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>robust_open (1 samples, 0.13%)</title><rect x="439.43" y="254" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fchmod (1 samples, 0.13%)</title><rect x="439.43" y="233" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerSharedLock (1 samples, 0.13%)</title><rect x="441.29" y="317" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3OsLock (1 samples, 0.13%)</title><rect x="441.29" y="296" width="1.87" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixLock (1 samples, 0.13%)</title><rect x="441.29" y="275" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__fcntl (1 samples, 0.13%)</title><rect x="441.29" y="254" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fallocate (1 samples, 0.13%)</title><rect x="441.29" y="233" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walTryBeginRead (12 samples, 1.52%)</title><rect x="443.16" y="317" width="22.38" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walCkptInfo (1 samples, 0.13%)</title><rect x="443.16" y="296" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walIndexWriteHdr (1 samples, 0.13%)</title><rect x="443.16" y="275" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walIndexPage (5 samples, 0.64%)</title><rect x="445.02" y="296" width="9.33" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walIndexPageRealloc (5 samples, 0.64%)</title><rect x="445.02" y="275" width="9.33" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>robustFchown (1 samples, 0.13%)</title><rect x="445.02" y="254" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>geteuid (1 samples, 0.13%)</title><rect x="445.02" y="233" width="1.87" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Malloc (1 samples, 0.13%)</title><rect x="446.89" y="254" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pthread_mutex_trylock (1 samples, 0.13%)</title><rect x="446.89" y="233" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixOpenSharedMemory (3 samples, 0.38%)</title><rect x="448.75" y="254" width="5.60" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>robust_ftruncate (2 samples, 0.25%)</title><rect x="448.75" y="233" width="3.73" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>ftruncate (2 samples, 0.25%)</title><rect x="448.75" y="212" width="3.73" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixShmSystemLock (1 samples, 0.13%)</title><rect x="452.48" y="233" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__fcntl (1 samples, 0.13%)</title><rect x="452.48" y="212" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fallocate (1 samples, 0.13%)</title><rect x="452.48" y="191" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walIndexReadHdr (2 samples, 0.25%)</title><rect x="454.35" y="296" width="3.73" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walIndexPageRealloc (2 samples, 0.25%)</title><rect x="454.35" y="275" width="3.73" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>seekAndWriteFd (2 samples, 0.25%)</title><rect x="454.35" y="254" width="3.73" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pwrite (2 samples, 0.25%)</title><rect x="454.35" y="233" width="3.73" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (2 samples, 0.25%)</title><rect x="454.35" y="212" width="3.73" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walIndexRecover (3 samples, 0.38%)</title><rect x="458.08" y="296" width="5.60" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixShmLock (1 samples, 0.13%)</title><rect x="458.08" y="275" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixShmSystemLock (2 samples, 0.25%)</title><rect x="459.94" y="275" width="3.73" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__fcntl (2 samples, 0.25%)</title><rect x="459.94" y="254" width="3.73" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fallocate (2 samples, 0.25%)</title><rect x="459.94" y="233" width="3.73" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>walUnlockExclusive (1 samples, 0.13%)</title><rect x="463.67" y="296" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixShmSystemLock (1 samples, 0.13%)</title><rect x="463.67" y="275" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__fcntl (1 samples, 0.13%)</title><rect x="463.67" y="254" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>fallocate (1 samples, 0.13%)</title><rect x="463.67" y="233" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (2 samples, 0.25%)</title><rect x="465.54" y="338" width="3.73" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (2 samples, 0.25%)</title><rect x="465.54" y="317" width="3.73" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>readDbPage (2 samples, 0.25%)</title><rect x="465.54" y="296" width="3.73" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>seekAndRead (2 samples, 0.25%)</title><rect x="465.54" y="275" width="3.73" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pread64 (2 samples, 0.25%)</title><rect x="465.54" y="254" width="3.73" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (2 samples, 0.25%)</title><rect x="465.54" y="233" width="3.73" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3InitOne (6 samples, 0.76%)</title><rect x="469.27" y="359" width="11.19" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3InitCallback (2 samples, 0.25%)</title><rect x="469.27" y="338" width="3.73" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (2 samples, 0.25%)</title><rect x="469.27" y="317" width="3.73" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3RunParser (1 samples, 0.13%)</title><rect x="469.27" y="296" width="1.87" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (1 samples, 0.13%)</title><rect x="471.14" y="296" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (1 samples, 0.13%)</title><rect x="471.14" y="275" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3DbRealloc (1 samples, 0.13%)</title><rect x="471.14" y="254" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Malloc (1 samples, 0.13%)</title><rect x="471.14" y="233" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>mallocWithAlarm (1 samples, 0.13%)</title><rect x="471.14" y="212" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3MemMalloc (1 samples, 0.13%)</title><rect x="471.14" y="191" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="471.14" y="170" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_exec (4 samples, 0.51%)</title><rect x="473.00" y="338" width="7.46" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3InitCallback (3 samples, 0.38%)</title><rect x="473.00" y="317" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Prepare (3 samples, 0.38%)</title><rect x="473.00" y="296" width="5.60" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_find_shift_action (3 samples, 0.38%)</title><rect x="473.00" y="275" width="5.60" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>yy_reduce (3 samples, 0.38%)</title><rect x="473.00" y="254" width="5.60" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3AddColumn (1 samples, 0.13%)</title><rect x="473.00" y="233" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ColumnIndex (1 samples, 0.13%)</title><rect x="473.00" y="212" width="1.87" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3CreateIndex (1 samples, 0.13%)</title><rect x="474.87" y="233" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Malloc (1 samples, 0.13%)</title><rect x="474.87" y="212" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>mallocWithAlarm (1 samples, 0.13%)</title><rect x="474.87" y="191" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3MemMalloc (1 samples, 0.13%)</title><rect x="474.87" y="170" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="474.87" y="149" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="474.87" y="128" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3DbRealloc (1 samples, 0.13%)</title><rect x="476.73" y="233" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Realloc (1 samples, 0.13%)</title><rect x="476.73" y="212" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Realloc (1 samples, 0.13%)</title><rect x="476.73" y="191" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3MemRealloc (1 samples, 0.13%)</title><rect x="476.73" y="170" width="1.87" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>realloc (1 samples, 0.13%)</title><rect x="476.73" y="149" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="476.73" y="128" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="476.73" y="107" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Select (1 samples, 0.13%)</title><rect x="480.46" y="401" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WhereBegin (1 samples, 0.13%)</title><rect x="480.46" y="380" width="1.87" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddAll (1 samples, 0.13%)</title><rect x="480.46" y="359" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopAddBtree (1 samples, 0.13%)</title><rect x="480.46" y="338" width="1.87" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>whereLoopOutputAdjust (1 samples, 0.13%)</title><rect x="480.46" y="317" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::traces::runs (537 samples, 68.23%)</title><rect x="482.33" y="569" width="1001.67" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="486.33" y="583">finder::traces::runs</text>
+</g>
+<g><title>core::iter::adapters::try_process::&lt;rusqlite::row::MappedRows&lt;finder::traces::runs::{closure#0}&gt;, finder::traces::Run, core::result::Result&lt;core::convert::Infallible, rusqlite::error::Error&gt;, &lt;core::result::Result&lt;alloc::vec::Vec&lt;finder::traces::Run&gt;, rusqlite::error::Error&gt; as core::iter::traits::collect::FromIterator&lt;core::result::Result&lt;finder::traces::Run, rusqlite::error::Error&gt;&gt;&gt;::from_iter&lt;rusqlite::row::MappedRows&lt;finder::traces::runs::{closure#0}&gt;&gt;::{closure#0}, alloc::vec::Vec&lt;finder::traces::Run&gt;&gt; (537 samples, 68.23%)</title><rect x="482.33" y="548" width="1001.67" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="486.33" y="562">core::iter::adapters::try_process::&lt;rusqlite::row::MappedRows&lt;finder::traces::runs::{closure#0}&gt;, finder::traces::Run, core::result…</text>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::non_null::&lt;finder::traces::Run&gt; (2 samples, 0.25%)</title><rect x="482.33" y="527" width="3.73" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::ptr::non_null::NonNull&lt;[u8]&gt;, alloc::collections::TryReserveError&gt; as core::ops::try_trait::Try&gt;::branch (2 samples, 0.25%)</title><rect x="482.33" y="506" width="3.73" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;core::ptr::non_null::NonNull&lt;[u8]&gt;, core::alloc::AllocError&gt;&gt;::map_err::&lt;alloc::collections::TryReserveError, &lt;alloc::raw_vec::RawVecInner&gt;::finish_grow::{closure#0}&gt; (2 samples, 0.25%)</title><rect x="482.33" y="485" width="3.73" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>realloc (2 samples, 0.25%)</title><rect x="482.33" y="464" width="3.73" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (2 samples, 0.25%)</title><rect x="482.33" y="443" width="3.73" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (2 samples, 0.25%)</title><rect x="482.33" y="422" width="3.73" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::vec::Vec&lt;finder::traces::Run&gt; as alloc::vec::spec_from_iter_nested::SpecFromIterNested&lt;finder::traces::Run, core::iter::adapters::GenericShunt&lt;rusqlite::row::MappedRows&lt;finder::traces::runs::{closure#0}&gt;, core::result::Result&lt;core::convert::Infallible, rusqlite::error::Error&gt;&gt;&gt;&gt;::from_iter (242 samples, 30.75%)</title><rect x="486.06" y="527" width="451.41" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="490.06" y="541">&lt;alloc::vec::Vec&lt;finder::traces::Run&gt; as alloc::vec::spec…</text>
+</g>
+<g><title>&lt;core::result::Result&lt;(), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (242 samples, 30.75%)</title><rect x="486.06" y="506" width="451.41" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="490.06" y="520">&lt;core::result::Result&lt;(), rusqlite::error::Error&gt; as core…</text>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::step (242 samples, 30.75%)</title><rect x="486.06" y="485" width="451.41" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="490.06" y="499">&lt;rusqlite::statement::Statement&gt;::step</text>
+</g>
+<g><title>sqlite3Step (242 samples, 30.75%)</title><rect x="486.06" y="464" width="451.41" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="490.06" y="478">sqlite3Step</text>
+</g>
+<g><title>out2Prerelease (1 samples, 0.13%)</title><rect x="486.06" y="443" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeNext (104 samples, 13.21%)</title><rect x="487.92" y="443" width="193.99" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="491.92" y="457">sqlite3BtreeNext</text>
+</g>
+<g><title>btreeNext (1 samples, 0.13%)</title><rect x="487.92" y="422" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerGet (1 samples, 0.13%)</title><rect x="487.92" y="401" width="1.87" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getPageNormal (1 samples, 0.13%)</title><rect x="487.92" y="380" width="1.87" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>readDbPage (1 samples, 0.13%)</title><rect x="487.92" y="359" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>seekAndRead (1 samples, 0.13%)</title><rect x="487.92" y="338" width="1.87" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pread64 (1 samples, 0.13%)</title><rect x="487.92" y="317" width="1.87" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sem_trywait (1 samples, 0.13%)</title><rect x="487.92" y="296" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getAndInitPage (92 samples, 11.69%)</title><rect x="489.79" y="422" width="171.61" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="493.79" y="436">getAndInitPage</text>
+</g>
+<g><title>getPageNormal (91 samples, 11.56%)</title><rect x="489.79" y="401" width="169.74" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="493.79" y="415">getPageNormal</text>
+</g>
+<g><title>pcache1AllocPage (7 samples, 0.89%)</title><rect x="489.79" y="380" width="13.06" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Malloc (6 samples, 0.76%)</title><rect x="489.79" y="359" width="11.19" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>mallocWithAlarm (6 samples, 0.76%)</title><rect x="489.79" y="338" width="11.19" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3MemMalloc (6 samples, 0.76%)</title><rect x="489.79" y="317" width="11.19" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (6 samples, 0.76%)</title><rect x="489.79" y="296" width="11.19" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (4 samples, 0.51%)</title><rect x="489.79" y="275" width="7.46" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3StatusHighwater (1 samples, 0.13%)</title><rect x="500.98" y="359" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pthread_mutex_lock (1 samples, 0.13%)</title><rect x="500.98" y="338" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1FetchNoMutex (1 samples, 0.13%)</title><rect x="502.85" y="380" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pcache1PinPage (1 samples, 0.13%)</title><rect x="504.71" y="380" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>readDbPage (82 samples, 10.42%)</title><rect x="506.58" y="380" width="152.96" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="510.58" y="394">readDbPage</text>
+</g>
+<g><title>seekAndRead (81 samples, 10.29%)</title><rect x="506.58" y="359" width="151.09" height="20" fill="hsl(19,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="510.58" y="373">seekAndRead</text>
+</g>
+<g><title>pread64 (81 samples, 10.29%)</title><rect x="506.58" y="338" width="151.09" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="510.58" y="352">pread64</text>
+</g>
+<g><title>sem_trywait (80 samples, 10.17%)</title><rect x="506.58" y="317" width="149.22" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="510.58" y="331">sem_trywait</text>
+</g>
+<g><title>sqlite3PcacheFetchFinish (1 samples, 0.13%)</title><rect x="659.53" y="401" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PcacheFetchFinish (1 samples, 0.13%)</title><rect x="659.53" y="380" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>moveToChild (1 samples, 0.13%)</title><rect x="661.40" y="422" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PagerUnrefNotNull (2 samples, 0.25%)</title><rect x="663.26" y="422" width="3.73" height="20" fill="hsl(38,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3PcacheRelease (2 samples, 0.25%)</title><rect x="663.26" y="401" width="3.73" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeCursorRestore (1 samples, 0.13%)</title><rect x="681.92" y="443" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (123 samples, 15.63%)</title><rect x="683.78" y="443" width="229.43" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="687.78" y="457">sqlite3VdbeExec</text>
+</g>
+<g><title>_dl_mcount_wrapper (5 samples, 0.64%)</title><rect x="683.78" y="422" width="9.33" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>btreeParseCell (5 samples, 0.64%)</title><rect x="693.11" y="422" width="9.33" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>btreeParseCellPtr (1 samples, 0.13%)</title><rect x="702.43" y="422" width="1.87" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>getCellInfo (3 samples, 0.38%)</title><rect x="704.30" y="422" width="5.60" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3GetVarint32 (2 samples, 0.25%)</title><rect x="709.90" y="422" width="3.73" height="20" fill="hsl(22,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>vdbeSorterMerge (24 samples, 3.05%)</title><rect x="713.63" y="422" width="44.77" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="717.63" y="436">vdb…</text>
+</g>
+<g><title>vdbeSorterCompareInt (14 samples, 1.78%)</title><rect x="713.63" y="401" width="26.11" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="717.63" y="415">v…</text>
+</g>
+<g><title>vdbeSorterSort (1 samples, 0.13%)</title><rect x="758.39" y="422" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeOneByteSerialTypeLen (1 samples, 0.13%)</title><rect x="913.21" y="443" width="1.87" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeSorterWrite (12 samples, 1.52%)</title><rect x="915.08" y="443" width="22.38" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (1 samples, 0.13%)</title><rect x="915.08" y="422" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Realloc (7 samples, 0.89%)</title><rect x="916.95" y="422" width="13.06" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3MemRealloc (7 samples, 0.89%)</title><rect x="916.95" y="401" width="13.06" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>realloc (7 samples, 0.89%)</title><rect x="916.95" y="380" width="13.06" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (7 samples, 0.89%)</title><rect x="916.95" y="359" width="13.06" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__default_morecore (1 samples, 0.13%)</title><rect x="916.95" y="338" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (6 samples, 0.76%)</title><rect x="918.81" y="338" width="11.19" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;alloc::vec::Vec&lt;finder::traces::Run&gt;&gt;::extend_desugared::&lt;core::iter::adapters::GenericShunt&lt;rusqlite::row::MappedRows&lt;finder::traces::runs::{closure#0}&gt;, core::result::Result&lt;core::convert::Infallible, rusqlite::error::Error&gt;&gt;&gt; (288 samples, 36.59%)</title><rect x="937.46" y="527" width="537.21" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="941.46" y="541">&lt;alloc::vec::Vec&lt;finder::traces::Run&gt;&gt;::extend_desugared::&lt;core::iter…</text>
+</g>
+<g><title>&lt;core::ops::control_flow::ControlFlow&lt;finder::traces::Run&gt;&gt;::break_value (4 samples, 0.51%)</title><rect x="937.46" y="506" width="7.46" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::option::Option&lt;rusqlite::row::Row&gt;&gt;::as_ref (3 samples, 0.38%)</title><rect x="944.93" y="506" width="5.60" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;(), rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (72 samples, 9.15%)</title><rect x="950.52" y="506" width="134.30" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="954.52" y="520">&lt;core::result::…</text>
+</g>
+<g><title>&lt;rusqlite::row::Rows as fallible_streaming_iterator::FallibleStreamingIterator&gt;::advance (2 samples, 0.25%)</title><rect x="950.52" y="485" width="3.73" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::step (70 samples, 8.89%)</title><rect x="954.25" y="485" width="130.57" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="958.25" y="499">&lt;rusqlite::stat…</text>
+</g>
+<g><title>doWalCallbacks (1 samples, 0.13%)</title><rect x="954.25" y="464" width="1.87" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3Step (67 samples, 8.51%)</title><rect x="956.12" y="464" width="124.98" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="960.12" y="478">sqlite3Step</text>
+</g>
+<g><title>sqlite3BtreeCursorHasMoved (1 samples, 0.13%)</title><rect x="956.12" y="443" width="1.87" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeExec (55 samples, 6.99%)</title><rect x="957.98" y="443" width="102.59" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="961.98" y="457">sqlite3Vdbe…</text>
+</g>
+<g><title>_dl_mcount_wrapper (10 samples, 1.27%)</title><rect x="957.98" y="422" width="18.65" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>vdbeCommit (2 samples, 0.25%)</title><rect x="976.64" y="422" width="3.73" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3BtreeLeave (1 samples, 0.13%)</title><rect x="976.64" y="401" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3WalEndReadTransaction (1 samples, 0.13%)</title><rect x="976.64" y="380" width="1.87" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>unixShmLock (1 samples, 0.13%)</title><rect x="976.64" y="359" width="1.87" height="20" fill="hsl(23,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>pthread_mutex_lock (1 samples, 0.13%)</title><rect x="976.64" y="338" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeOneByteSerialTypeLen (3 samples, 0.38%)</title><rect x="1060.57" y="443" width="5.60" height="20" fill="hsl(42,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeSorterNext (4 samples, 0.51%)</title><rect x="1066.17" y="443" width="7.46" height="20" fill="hsl(20,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeSorterRowkey (1 samples, 0.13%)</title><rect x="1073.63" y="443" width="1.87" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_step (2 samples, 0.25%)</title><rect x="1081.09" y="464" width="3.73" height="20" fill="hsl(29,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;alloc::string::String, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (143 samples, 18.17%)</title><rect x="1084.82" y="506" width="266.74" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1088.82" y="520">&lt;core::result::Result&lt;alloc::stri…</text>
+</g>
+<g><title>&lt;alloc::raw_vec::RawVecInner&gt;::try_allocate_in (65 samples, 8.26%)</title><rect x="1084.82" y="485" width="121.25" height="20" fill="hsl(32,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1088.82" y="499">&lt;alloc::raw_v…</text>
+</g>
+<g><title>__default_morecore (56 samples, 7.12%)</title><rect x="1084.82" y="464" width="104.46" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1088.82" y="478">__default_m…</text>
+</g>
+<g><title>__default_morecore (25 samples, 3.18%)</title><rect x="1084.82" y="443" width="46.63" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1088.82" y="457">__de…</text>
+</g>
+<g><title>timer_settime (2 samples, 0.25%)</title><rect x="1084.82" y="422" width="3.73" height="20" fill="hsl(28,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__rustc::__rust_alloc (1 samples, 0.13%)</title><rect x="1189.28" y="464" width="1.87" height="20" fill="hsl(34,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>__rustc::__rust_no_alloc_shim_is_unstable_v2 (1 samples, 0.13%)</title><rect x="1191.15" y="464" width="1.87" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>malloc (5 samples, 0.64%)</title><rect x="1193.01" y="464" width="9.33" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>std::sys::alloc::unix::alloc (1 samples, 0.13%)</title><rect x="1202.34" y="464" width="1.87" height="20" fill="hsl(45,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;&amp;str, core::str::error::Utf8Error&gt; as core::ops::try_trait::Try&gt;::branch (11 samples, 1.40%)</title><rect x="1206.07" y="485" width="20.52" height="20" fill="hsl(21,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::str::converts::from_utf8 (3 samples, 0.38%)</title><rect x="1206.07" y="464" width="5.60" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::str::validations::run_utf8_validation (8 samples, 1.02%)</title><rect x="1211.66" y="464" width="14.92" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;alloc::string::String, rusqlite::types::from_sql::FromSqlError&gt;&gt;::map_err::&lt;rusqlite::error::Error, &lt;rusqlite::row::Row&gt;::get&lt;usize, alloc::string::String&gt;::{closure#0}&gt; (1 samples, 0.13%)</title><rect x="1226.59" y="485" width="1.87" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::raw_statement::RawStatement&gt;::column_count (1 samples, 0.13%)</title><rect x="1228.45" y="485" width="1.87" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::row::Row&gt;::get::&lt;usize, alloc::string::String&gt; (54 samples, 6.86%)</title><rect x="1230.32" y="485" width="100.73" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1234.32" y="499">&lt;rusqlite::…</text>
+</g>
+<g><title>&lt;*const _&gt;::is_null::runtime (10 samples, 1.27%)</title><rect x="1230.32" y="464" width="18.65" height="20" fill="hsl(31,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>columnMem (6 samples, 0.76%)</title><rect x="1230.32" y="443" width="11.19" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_enter (2 samples, 0.25%)</title><rect x="1230.32" y="422" width="3.73" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ApiExit (2 samples, 0.25%)</title><rect x="1241.51" y="443" width="3.73" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_bytes (2 samples, 0.25%)</title><rect x="1245.24" y="443" width="3.73" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ValueBytes (1 samples, 0.13%)</title><rect x="1245.24" y="422" width="1.87" height="20" fill="hsl(18,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_leave (1 samples, 0.13%)</title><rect x="1247.11" y="422" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::raw_statement::RawStatement&gt;::column_type (1 samples, 0.13%)</title><rect x="1248.97" y="464" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::value_ref (36 samples, 4.57%)</title><rect x="1250.84" y="464" width="67.15" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1254.84" y="478">&lt;rusql…</text>
+</g>
+<g><title>columnMallocFailure (3 samples, 0.38%)</title><rect x="1250.84" y="443" width="5.60" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>columnMem (7 samples, 0.89%)</title><rect x="1256.43" y="443" width="13.06" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_enter (4 samples, 0.51%)</title><rect x="1256.43" y="422" width="7.46" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ApiExit (1 samples, 0.13%)</title><rect x="1269.49" y="443" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_text (10 samples, 1.27%)</title><rect x="1271.35" y="443" width="18.65" height="20" fill="hsl(39,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ValueText (3 samples, 0.38%)</title><rect x="1271.35" y="422" width="5.60" height="20" fill="hsl(33,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_leave (2 samples, 0.25%)</title><rect x="1276.95" y="422" width="3.73" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_type (6 samples, 0.76%)</title><rect x="1290.01" y="443" width="11.19" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_leave (1 samples, 0.13%)</title><rect x="1290.01" y="422" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_value_type (3 samples, 0.38%)</title><rect x="1291.87" y="422" width="5.60" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>rusqlite::util::from_raw_parts::&lt;u8&gt; (1 samples, 0.13%)</title><rect x="1317.99" y="464" width="1.87" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::types::value_ref::ValueRef&gt;::as_str (1 samples, 0.13%)</title><rect x="1331.04" y="485" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;u8 as &lt;[_]&gt;::to_vec_in::ConvertVec&gt;::to_vec::&lt;alloc::alloc::Global&gt; (2 samples, 0.25%)</title><rect x="1332.91" y="485" width="3.73" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>alloc::alloc::alloc (2 samples, 0.25%)</title><rect x="1336.64" y="485" width="3.73" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::copy_nonoverlapping::&lt;u8&gt; (4 samples, 0.51%)</title><rect x="1340.37" y="485" width="7.46" height="20" fill="hsl(36,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>_dl_mcount_wrapper (4 samples, 0.51%)</title><rect x="1340.37" y="464" width="7.46" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;bool, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (18 samples, 2.29%)</title><rect x="1351.56" y="506" width="33.58" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1355.56" y="520">&lt;c…</text>
+</g>
+<g><title>&lt;rusqlite::row::Row&gt;::get::&lt;usize, bool&gt; (17 samples, 2.16%)</title><rect x="1351.56" y="485" width="31.71" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1355.56" y="499">&lt;r…</text>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::value_ref (16 samples, 2.03%)</title><rect x="1351.56" y="464" width="29.84" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1355.56" y="478">&lt;…</text>
+</g>
+<g><title>columnMallocFailure (2 samples, 0.25%)</title><rect x="1351.56" y="443" width="3.73" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>columnMem (6 samples, 0.76%)</title><rect x="1355.29" y="443" width="11.19" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_enter (3 samples, 0.38%)</title><rect x="1355.29" y="422" width="5.60" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_int64 (2 samples, 0.25%)</title><rect x="1366.49" y="443" width="3.73" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_leave (1 samples, 0.13%)</title><rect x="1366.49" y="422" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_type (6 samples, 0.76%)</title><rect x="1370.22" y="443" width="11.19" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_leave (3 samples, 0.38%)</title><rect x="1370.22" y="422" width="5.60" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_value_type (1 samples, 0.13%)</title><rect x="1375.81" y="422" width="1.87" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;usize as rusqlite::row::RowIndex&gt;::idx (1 samples, 0.13%)</title><rect x="1383.27" y="485" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;core::result::Result&lt;i64, rusqlite::error::Error&gt; as core::ops::try_trait::Try&gt;::branch (45 samples, 5.72%)</title><rect x="1385.14" y="506" width="83.94" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1389.14" y="520">&lt;core::r…</text>
+</g>
+<g><title>&lt;rusqlite::raw_statement::RawStatement&gt;::column_count (3 samples, 0.38%)</title><rect x="1385.14" y="485" width="5.60" height="20" fill="hsl(15,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_count (3 samples, 0.38%)</title><rect x="1385.14" y="464" width="5.60" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::row::Row&gt;::get::&lt;usize, i64&gt; (39 samples, 4.96%)</title><rect x="1390.73" y="485" width="72.75" height="20" fill="hsl(40,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1394.73" y="499">&lt;rusqli…</text>
+</g>
+<g><title>&lt;rusqlite::raw_statement::RawStatement&gt;::column_type (1 samples, 0.13%)</title><rect x="1390.73" y="464" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;rusqlite::statement::Statement&gt;::value_ref (32 samples, 4.07%)</title><rect x="1392.60" y="464" width="59.69" height="20" fill="hsl(27,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+<text x="1396.60" y="478">&lt;rusq…</text>
+</g>
+<g><title>columnMallocFailure (3 samples, 0.38%)</title><rect x="1392.60" y="443" width="5.60" height="20" fill="hsl(43,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>columnMem (7 samples, 0.89%)</title><rect x="1398.20" y="443" width="13.06" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_enter (2 samples, 0.25%)</title><rect x="1398.20" y="422" width="3.73" height="20" fill="hsl(41,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3ApiExit (1 samples, 0.13%)</title><rect x="1411.25" y="443" width="1.87" height="20" fill="hsl(17,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_int64 (8 samples, 1.02%)</title><rect x="1413.12" y="443" width="14.92" height="20" fill="hsl(44,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3VdbeIntValue (4 samples, 0.51%)</title><rect x="1413.12" y="422" width="7.46" height="20" fill="hsl(46,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_column_type (9 samples, 1.14%)</title><rect x="1428.04" y="443" width="16.79" height="20" fill="hsl(25,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_mutex_leave (1 samples, 0.13%)</title><rect x="1428.04" y="422" width="1.87" height="20" fill="hsl(24,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>sqlite3_value_type (3 samples, 0.38%)</title><rect x="1429.91" y="422" width="5.60" height="20" fill="hsl(26,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>&lt;usize as rusqlite::row::RowIndex&gt;::idx (1 samples, 0.13%)</title><rect x="1463.48" y="485" width="1.87" height="20" fill="hsl(37,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>finder::traces::runs::{closure#0} (3 samples, 0.38%)</title><rect x="1469.08" y="506" width="5.60" height="20" fill="hsl(30,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+<g><title>core::ptr::write::&lt;finder::traces::Run&gt; (5 samples, 0.64%)</title><rect x="1474.67" y="527" width="9.33" height="20" fill="hsl(16,90%,70%)" stroke="#fffaf1" stroke-width=".4"/>
+</g>
+</svg>

@@ -1,0 +1,943 @@
+phase,population,workload,endpoint,blocks,variant,n,median_ms,p95_ms,p99_ms,mean_ms,reciprocal_mean_hz
+initial,all,launch,wall,6,base,6,4.6176175,,,4.9890345,200.43958405178398
+initial,all,launch,wall,6,rows,6,4.641724,,,4.7014105,212.70212418166847
+initial,all,launch,wall,6,links,6,4.622515,,,4.711436333333333,212.2494987197464
+initial,quiet,launch,wall,4,base,4,4.564898,,,4.5624455,219.18070035028364
+initial,quiet,launch,wall,4,rows,4,4.707484,,,4.79582675,208.51462159261695
+initial,quiet,launch,wall,4,links,4,4.784666,,,4.755897,210.26527698139805
+initial,idle,launch,wall,1,base,1,4.592185,,,4.592185,217.76126179585535
+initial,idle,launch,wall,1,rows,1,4.462509,,,4.462509,224.08918390976913
+initial,idle,launch,wall,1,links,1,5.12025,,,5.12025,195.3029637224745
+initial,all,open,engine,6,base,6,3.4838115,,,3.8772,257.91808521613535
+initial,all,open,engine,6,rows,6,3.555132,,,3.6008518333333335,277.7120654459956
+initial,all,open,engine,6,links,6,3.438742,,,3.5799576666666666,279.332912037228
+initial,quiet,open,engine,4,base,4,3.4124185,,,3.43671,290.9759624757399
+initial,quiet,open,engine,4,rows,4,3.665386,,,3.7042605,269.9594156512481
+initial,quiet,open,engine,4,links,4,3.6952315,,,3.6644605,272.89146656103946
+initial,idle,open,engine,1,base,1,3.400067,,,3.400067,294.1118513252827
+initial,idle,open,engine,1,rows,1,3.411781,,,3.411781,293.1020484609065
+initial,idle,open,engine,1,links,1,3.983629,,,3.983629,251.02739236008173
+initial,all,launch_and_first,wall,6,base,6,21.712737,,,22.17890866666667,45.08788124020409
+initial,all,launch_and_first,wall,6,rows,6,20.963468,,,21.789961166666668,45.892693077845244
+initial,all,launch_and_first,wall,6,links,6,21.35059,,,21.53480283333333,46.436459518083815
+initial,quiet,launch_and_first,wall,4,base,4,16.8036795,,,19.13603875,52.25741926343037
+initial,quiet,launch_and_first,wall,4,rows,4,16.8492895,,,19.96417125,50.0897326253901
+initial,quiet,launch_and_first,wall,4,links,4,17.130251,,,19.1636475,52.1821328637985
+initial,idle,launch_and_first,wall,1,base,1,16.553873,,,16.553873,60.40882396524366
+initial,idle,launch_and_first,wall,1,rows,1,16.647159,,,16.647159,60.07030989491961
+initial,idle,launch_and_first,wall,1,links,1,16.962955,,,16.962955,58.95199273947257
+initial,all,first_calendar,wall,3,base,3,21.499293,,,22.114721666666668,45.21874681820172
+initial,all,first_calendar,wall,3,rows,3,21.306858,,,22.303069333333333,44.83687805720253
+initial,all,first_calendar,wall,3,links,3,21.490433,,,21.46877466666667,46.57927690454745
+initial,quiet,first_calendar,wall,1,base,1,21.499293,,,21.499293,46.513157432665345
+initial,quiet,first_calendar,wall,1,rows,1,25.051282,,,25.051282,39.91811676544138
+initial,quiet,first_calendar,wall,1,links,1,21.097127,,,21.097127,47.399818942171606
+initial,all,all,wall,6,base,468,1.607765,3.014437,125.584726,6.493550972222222,153.9989451500032
+initial,all,all,wall,6,rows,468,1.019887,1.866455,130.503011,5.653400775641026,176.88468227986408
+initial,all,all,wall,6,links,468,1.0027895,1.82141,126.590778,5.586381329059829,179.00675609058305
+initial,quiet,all,wall,4,base,312,1.5942645,2.966267,122.801619,6.375432948717949,156.8520927196156
+initial,quiet,all,wall,4,rows,312,1.003913,1.845485,123.541582,5.50856453525641,181.53549687939753
+initial,quiet,all,wall,4,links,312,0.996989,1.82141,122.584337,5.467324814102564,182.90480884189893
+initial,idle,all,wall,1,base,78,1.57118,3.014437,,6.323046743589744,158.15160642514502
+initial,idle,all,wall,1,rows,78,0.995365,1.844667,,5.54321191025641,180.40082468247968
+initial,idle,all,wall,1,links,78,0.995304,1.605877,,5.451358448717949,183.44051476475192
+initial,all,all,engine,6,base,468,1.516276,2.940358,125.335279,6.377097034188034,156.81116260877553
+initial,all,all,engine,6,rows,468,0.918671,1.720589,130.404298,5.549461025641026,180.1976796268226
+initial,all,all,engine,6,links,468,0.89718,1.695583,126.456161,5.491418717948718,182.10230386029335
+initial,quiet,all,engine,4,base,312,1.499566,2.821122,122.658378,6.258872894230769,159.77317592146156
+initial,quiet,all,engine,4,rows,312,0.912853,1.720589,123.405747,5.408911403846154,184.880084981411
+initial,quiet,all,engine,4,links,312,0.892103,1.695583,122.451531,5.373659227564103,186.09293177180186
+initial,idle,all,engine,1,base,78,1.4557645,2.945378,,6.203759012820513,161.19259273827825
+initial,idle,all,engine,1,rows,78,0.911829,1.592451,,5.444872025641026,183.6590456654984
+initial,idle,all,engine,1,links,78,0.891256,1.522532,,5.351171166666667,186.87497911282784
+initial,all,query c,wall,6,base,18,1.1321675,,,1.1984773888888889,834.3920454995837
+initial,all,query c,wall,6,rows,18,1.0330885,,,1.1084838333333333,902.1331389136182
+initial,all,query c,wall,6,links,18,1.0830705,,,1.0953660555555556,912.936816809439
+initial,quiet,query c,wall,4,base,12,1.137816,,,1.1983708333333332,834.4662371483507
+initial,quiet,query c,wall,4,rows,12,0.9910935,,,1.07148175,933.2870111880113
+initial,quiet,query c,wall,4,links,12,1.012323,,,1.0635561666666666,940.2418333336728
+initial,idle,query c,wall,1,base,3,1.25672,,,1.291189,774.4799560714969
+initial,idle,query c,wall,1,rows,3,1.047721,,,1.0502733333333332,952.1330955116446
+initial,idle,query c,wall,1,links,3,1.007393,,,1.0336683333333334,967.4283014700073
+initial,all,query c,engine,6,base,18,0.9941785,,,1.0798535555555555,926.0514954599811
+initial,all,query c,engine,6,rows,18,0.9278795,,,1.0099118333333335,990.1854468814192
+initial,all,query c,engine,6,links,18,0.956584,,,0.9854656111111111,1014.7487530006262
+initial,quiet,query c,engine,4,base,12,1.0078895,,,1.07927725,926.5459825082016
+initial,quiet,query c,engine,4,rows,12,0.918065,,,0.9763894166666667,1024.1815232020217
+initial,quiet,query c,engine,4,links,12,0.928579,,,0.9586638333333334,1043.1185210387443
+initial,idle,query c,engine,1,base,3,1.12842,,,1.1725213333333333,852.8629471986864
+initial,idle,query c,engine,1,rows,3,0.935437,,,0.9537546666666666,1048.4876613972008
+initial,idle,query c,engine,1,links,3,0.905913,,,0.9272246666666666,1078.4872706147448
+initial,all,search,wall,6,base,450,1.5754965,2.764343,3.024433,1.7491814777777777,571.6959690600174
+initial,all,search,wall,6,rows,450,0.9926205,1.66995,1.894639,0.8560274755555556,1168.1868030591042
+initial,all,search,wall,6,links,450,0.9801145,1.57001,1.827912,0.8078545333333333,1237.846615620073
+initial,quiet,search,wall,4,base,300,1.552279,2.737901,2.966267,1.7303286566666667,577.9248908276282
+initial,quiet,search,wall,4,rows,300,0.9891535,1.578441,1.845485,0.8308383333333333,1203.6035891459028
+initial,quiet,search,wall,4,links,300,0.974537,1.531511,1.82141,0.7928023966666666,1261.3483564183136
+initial,idle,search,wall,1,base,75,1.553424,2.698714,,1.7114741066666668,584.2916326368728
+initial,idle,search,wall,1,rows,75,0.987666,1.672928,,0.8136426933333334,1229.0407179878894
+initial,idle,search,wall,1,links,75,0.978933,1.517847,,0.7878317066666667,1269.306619088767
+initial,all,search,engine,6,base,450,1.492821,2.631258,2.945378,1.6333851933333334,612.225459176135
+initial,all,search,engine,6,rows,450,0.9064685,1.53585,1.72882,0.7533578355555556,1327.39045484615
+initial,all,search,engine,6,links,450,0.884511,1.461128,1.712482,0.7142222955555556,1400.1243117482816
+initial,quiet,search,engine,4,base,300,1.425976,2.575024,2.821122,1.6142740666666666,619.473496260094
+initial,quiet,search,engine,4,rows,300,0.895308,1.479239,1.720589,0.7327419166666667,1364.736993004472
+initial,quiet,search,engine,4,links,300,0.873768,1.427457,1.695583,0.7006576966666667,1427.2304504145675
+initial,idle,search,engine,1,base,75,1.422926,2.504129,,1.5925659333333333,627.917487790877
+initial,idle,search,engine,1,rows,75,0.904591,1.53585,,0.7170895066666667,1394.5260538651864
+initial,idle,search,engine,1,links,75,0.868247,1.381363,,0.6895585733333334,1450.2031280185374
+initial,all,typing,wall,6,base,108,2.020609,2.764343,2.966267,1.8955442314814817,527.5529757585451
+initial,all,typing,wall,6,rows,108,1.1115515,1.554496,1.691706,1.164242037037037,858.9279275166627
+initial,all,typing,wall,6,links,108,1.105481,1.453169,1.713939,1.1512998240740742,868.5834732965793
+initial,quiet,typing,wall,4,base,72,2.009689,2.752544,,1.8739809166666668,533.623363560577
+initial,quiet,typing,wall,4,rows,72,1.088141,1.554496,,1.1368863194444445,879.5954203131445
+initial,quiet,typing,wall,4,links,72,1.0661665,1.452857,,1.111871513888889,899.3844949785553
+initial,idle,typing,wall,1,base,18,2.010747,,,1.893001388888889,528.2616303768046
+initial,idle,typing,wall,1,rows,18,1.0984045,,,1.150835611111111,868.9338341159932
+initial,idle,typing,wall,1,links,18,1.0736125,,,1.0953945555555555,912.9130639989588
+initial,all,typing,engine,6,base,108,1.9045235,2.61957,2.821122,1.7576226203703704,568.9503471395228
+initial,all,typing,engine,6,rows,108,0.9956835,1.397516,1.53585,1.0356143425925926,965.6104197017643
+initial,all,typing,engine,6,links,108,0.9850665,1.291585,1.53113,1.029244888888889,971.5860732420446
+initial,quiet,typing,engine,4,base,72,1.8949525,2.61957,,1.743708875,573.4902278340471
+initial,quiet,typing,engine,4,rows,72,0.9657925,1.397516,,1.0142699444444445,985.9308219447825
+initial,quiet,typing,engine,4,links,72,0.9496245,1.267179,,0.9962742916666666,1003.7396411455128
+initial,idle,typing,engine,1,base,18,1.894287,,,1.7521527777777777,570.7264872577385
+initial,idle,typing,engine,1,rows,18,0.9576675,,,1.0113017777777777,988.8245249577112
+initial,idle,typing,engine,1,links,18,0.9669095,,,0.9799092222222222,1020.5026928231334
+initial,all,query ca,wall,6,base,18,1.1085505,,,1.1655472222222223,857.9660960397715
+initial,all,query ca,wall,6,rows,18,1.05941,,,1.096367888888889,912.1025981647888
+initial,all,query ca,wall,6,links,18,1.099208,,,1.1479366111111111,871.1282402885292
+initial,quiet,query ca,wall,4,base,12,1.0763705,,,1.1418393333333332,875.7799550316186
+initial,quiet,query ca,wall,4,rows,12,1.0501155,,,1.0669418333333331,937.2582166694185
+initial,quiet,query ca,wall,4,links,12,1.0359085,,,1.0671684166666668,937.0592161296628
+initial,idle,query ca,wall,1,base,3,1.082614,,,1.159711,862.2837931174232
+initial,idle,query ca,wall,1,rows,3,1.060597,,,1.1239816666666667,889.6942269224438
+initial,idle,query ca,wall,1,links,3,1.072753,,,1.1397003333333333,877.4236268539596
+initial,all,query ca,engine,6,base,18,0.979701,,,1.0181370555555556,982.1860372760336
+initial,all,query ca,engine,6,rows,18,0.941204,,,0.9660894444444444,1035.1008446997948
+initial,all,query ca,engine,6,links,18,0.9808235,,,1.0109885,989.1309347237876
+initial,quiet,query ca,engine,4,base,12,0.972395,,,1.0133944166666666,986.7826223961993
+initial,quiet,query ca,engine,4,rows,12,0.9364215,,,0.954622,1047.53504528494
+initial,quiet,query ca,engine,4,links,12,0.9240815,,,0.9534120833333334,1048.8644076166786
+initial,idle,query ca,engine,1,base,3,0.973344,,,1.037753,963.6204376185856
+initial,idle,query ca,engine,1,rows,3,0.95499,,,0.9981333333333333,1001.8701576275714
+initial,idle,query ca,engine,1,links,3,0.951531,,,1.0132136666666667,986.9586572888048
+initial,all,query cal,wall,6,base,18,2.0613495,,,2.1495755,465.20813062858224
+initial,all,query cal,wall,6,rows,18,1.13609,,,1.1913124444444445,839.4103533992202
+initial,all,query cal,wall,6,links,18,1.1102695,,,1.1276047777777778,886.8355470883563
+initial,quiet,query cal,wall,4,base,12,2.0523845,,,2.1087924166666667,474.2050436527477
+initial,quiet,query cal,wall,4,rows,12,1.1047305,,,1.174253,851.6052332844796
+initial,quiet,query cal,wall,4,links,12,1.063443,,,1.1005531666666668,908.6339763382626
+initial,idle,query cal,wall,1,base,3,2.00589,,,2.042653,489.5594112166873
+initial,idle,query cal,wall,1,rows,3,1.194743,,,1.4053236666666666,711.5798472048314
+initial,idle,query cal,wall,1,links,3,1.091728,,,1.124729,889.1030639380687
+initial,all,query cal,engine,6,base,18,1.9575305,,,2.0227705,494.37145736503476
+initial,all,query cal,engine,6,rows,18,1.00514,,,1.0429345555555556,958.8329341214655
+initial,all,query cal,engine,6,links,18,0.985175,,,1.0122573333333333,987.8910896175281
+initial,quiet,query cal,engine,4,base,12,1.9430275,,,1.9856009166666668,503.62587547489295
+initial,quiet,query cal,engine,4,rows,12,0.9896035,,,1.0331975833333333,967.8690853822651
+initial,quiet,query cal,engine,4,links,12,0.957984,,,0.9863714166666666,1013.816887942059
+initial,idle,query cal,engine,1,base,3,1.889021,,,1.908066,524.0908857450423
+initial,idle,query cal,engine,1,rows,3,1.059524,,,1.186773,842.6211246801199
+initial,idle,query cal,engine,1,links,3,0.982288,,,1.0163916666666666,983.8726868743184
+initial,all,query cale,wall,6,base,18,2.010891,,,2.1150025555555554,472.8126674709035
+initial,all,query cale,wall,6,rows,18,1.1196605,,,1.1952351666666667,836.6554364266669
+initial,all,query cale,wall,6,links,18,1.110155,,,1.1435081666666667,874.5018436685119
+initial,quiet,query cale,wall,4,base,12,1.9903045,,,2.03750975,490.79519742175466
+initial,quiet,query cale,wall,4,rows,12,1.111564,,,1.1810674166666668,846.6917179226785
+initial,quiet,query cale,wall,4,links,12,1.0530405,,,1.11305,898.4322357486186
+initial,idle,query cale,wall,1,base,3,2.015604,,,1.988433,502.9085717245691
+initial,idle,query cale,wall,1,rows,3,1.123655,,,1.1433676666666668,874.609304735164
+initial,idle,query cale,wall,1,links,3,1.067414,,,1.086137,920.69416657383
+initial,all,query cale,engine,6,base,18,1.8949525,,,1.975563388888889,506.184719571275
+initial,all,query cale,engine,6,rows,18,1.0077795,,,1.0650667777777778,938.9082645939467
+initial,all,query cale,engine,6,links,18,0.979104,,,1.0195212777777778,980.8525057757228
+initial,quiet,query cale,engine,4,base,12,1.873065,,,1.91532375,522.1049443990865
+initial,quiet,query cale,engine,4,rows,12,0.99703,,,1.06158825,941.9848043721282
+initial,quiet,query cale,engine,4,links,12,0.9436115,,,0.9946611666666666,1005.3674894650054
+initial,idle,query cale,engine,1,base,3,1.899553,,,1.870971,534.4818278850928
+initial,idle,query cale,engine,1,rows,3,1.010692,,,1.027236,973.4861317165676
+initial,idle,query cale,engine,1,links,3,0.945821,,,0.9667243333333334,1034.4210500546003
+initial,all,query calen,wall,6,base,18,2.213952,,,2.267239222222222,441.06505841931204
+initial,all,query calen,wall,6,rows,18,1.1095045,,,1.1612423333333333,861.146697201015
+initial,all,query calen,wall,6,links,18,1.1204765,,,1.164023611111111,859.0891030513175
+initial,quiet,query calen,wall,4,base,12,2.3159555,,,2.3404119166666666,427.27521291390906
+initial,quiet,query calen,wall,4,rows,12,1.0919985,,,1.1400510833333333,877.1536772511582
+initial,quiet,query calen,wall,4,links,12,1.074161,,,1.1419993333333334,875.6572537403699
+initial,idle,query calen,wall,1,base,3,2.099605,,,2.13499,468.3862687881442
+initial,idle,query calen,wall,1,rows,3,1.091279,,,1.0864463333333332,920.4320262482669
+initial,idle,query calen,wall,1,links,3,1.074472,,,1.0945873333333334,913.5863074120475
+initial,all,query calen,engine,6,base,18,2.064815,,,2.129737611111111,469.54140960035323
+initial,all,query calen,engine,6,rows,18,1.0089065,,,1.0423311666666666,959.3879872151957
+initial,all,query calen,engine,6,links,18,1.007793,,,1.0401868333333333,961.3657546456799
+initial,quiet,query calen,engine,4,base,12,2.146705,,,2.1959033333333333,455.39345235294206
+initial,quiet,query calen,engine,4,rows,12,0.9684395,,,1.017114,983.1739608342821
+initial,quiet,query calen,engine,4,links,12,0.9680875,,,1.0149125,985.3066151022872
+initial,idle,query calen,engine,1,base,3,1.937654,,,1.9765746666666668,505.9257395453819
+initial,idle,query calen,engine,1,rows,3,0.951959,,,0.9556033333333334,1046.4593049417297
+initial,idle,query calen,engine,1,links,3,0.991599,,,0.9829653333333334,1017.3298753160504
+initial,all,query calendar,wall,6,base,18,2.3638135,,,2.4774235,403.64515796350526
+initial,all,query calendar,wall,6,rows,18,1.173636,,,1.2328105555555555,811.1546380695601
+initial,all,query calendar,wall,6,links,18,1.099918,,,1.2293597222222223,813.4315627263063
+initial,quiet,query calendar,wall,4,base,12,2.3353525,,,2.41696125,413.7426696435452
+initial,quiet,query calendar,wall,4,rows,12,1.1122495,,,1.1875228333333332,842.0890714101357
+initial,quiet,query calendar,wall,4,links,12,1.090109,,,1.184902,843.9516516977775
+initial,idle,query calendar,wall,1,base,3,2.698714,,,2.7410323333333335,364.8260503311587
+initial,idle,query calendar,wall,1,rows,3,1.058487,,,1.095621,912.7243818802305
+initial,idle,query calendar,wall,1,links,3,1.133162,,,1.0935453333333331,914.4568309315632
+initial,all,query calendar,engine,6,base,18,2.1963985,,,2.319673611111111,431.0951313193607
+initial,all,query calendar,engine,6,rows,18,1.018473,,,1.0873522777777778,919.6651540048275
+initial,all,query calendar,engine,6,links,18,0.9889915,,,1.1070497777777777,903.3017485513047
+initial,quiet,query calendar,engine,4,base,12,2.1963985,,,2.2727535833333334,439.9949063256344
+initial,quiet,query calendar,engine,4,rows,12,0.981097,,,1.0427084166666667,959.0408823943351
+initial,quiet,query calendar,engine,4,links,12,0.9814105,,,1.06962475,934.9073121204423
+initial,idle,query calendar,engine,1,base,3,2.504129,,,2.5470306666666667,392.6140399827669
+initial,idle,query calendar,engine,1,rows,3,0.95262,,,0.9463103333333334,1056.7357924514545
+initial,idle,query calendar,engine,1,links,3,0.996401,,,0.9729356666666666,1027.8171869534367
+initial,all,query calendar import,wall,6,base,18,2.230306,,,2.2876818333333335,437.123722988577
+initial,all,query calendar import,wall,6,rows,18,1.302901,,,1.331701888888889,750.9188117427349
+initial,all,query calendar import,wall,6,links,18,1.15124,,,1.1953058333333333,836.6059732272145
+initial,quiet,query calendar import,wall,4,base,12,2.167909,,,2.2436023333333335,445.7117846344428
+initial,quiet,query calendar import,wall,4,rows,12,1.1494075,,,1.2373511666666668,808.1780071327097
+initial,quiet,query calendar import,wall,4,links,12,1.1081575,,,1.1795275833333332,847.7970453001276
+initial,idle,query calendar import,wall,1,base,3,2.174538,,,2.299301,434.9147849716066
+initial,idle,query calendar import,wall,1,rows,3,1.11987,,,1.1898583333333332,840.4361863807316
+initial,idle,query calendar import,wall,1,links,3,1.195671,,,1.23642,808.7866582552854
+initial,all,query calendar import,engine,6,base,18,2.1060165,,,2.149824222222222,465.154308739867
+initial,all,query calendar import,engine,6,rows,18,1.09722,,,1.1950351666666668,836.7954583205432
+initial,all,query calendar import,engine,6,links,18,1.041504,,,1.074021611111111,931.0799611987944
+initial,quiet,query calendar import,engine,4,base,12,2.035134,,,2.1127534166666666,473.3160018161135
+initial,quiet,query calendar import,engine,4,rows,12,1.0347475,,,1.1152894166666667,896.6282518745321
+initial,quiet,query calendar import,engine,4,links,12,0.9924905,,,1.063262,940.5019647086043
+initial,idle,query calendar import,engine,1,base,3,2.044498,,,2.154834,464.07287057842973
+initial,idle,query calendar import,engine,1,rows,3,1.012498,,,1.078478,927.2326371052538
+initial,idle,query calendar import,engine,1,links,3,1.06182,,,1.1167956666666667,895.4189471246158
+initial,all,query calnedar,wall,6,base,18,1.2626905,,,1.3259555,754.1731227028358
+initial,all,query calnedar,wall,6,rows,18,0.396162,,,0.4113422222222223,2431.065779237618
+initial,all,query calnedar,wall,6,links,18,0.413322,,,0.40453794444444446,2471.956002479097
+initial,quiet,query calnedar,wall,4,base,12,1.209077,,,1.2635095,791.4463642734779
+initial,quiet,query calnedar,wall,4,rows,12,0.3789175,,,0.39319208333333333,2543.286201294745
+initial,quiet,query calnedar,wall,4,links,12,0.4140615,,,0.39767275,2514.6304341949503
+initial,idle,query calnedar,wall,1,base,3,1.189002,,,1.261268,792.8529067573268
+initial,idle,query calnedar,wall,1,rows,3,0.337335,,,0.33754666666666666,2962.5533259598674
+initial,idle,query calnedar,wall,1,links,3,0.401671,,,0.4178213333333333,2393.367499984044
+initial,all,query calnedar,engine,6,base,18,1.168457,,,1.224364388888889,816.7503147551525
+initial,all,query calnedar,engine,6,rows,18,0.3235585,,,0.32110083333333334,3114.2865299321866
+initial,all,query calnedar,engine,6,links,18,0.2995835,,,0.2956631111111111,3382.2278208531634
+initial,quiet,query calnedar,engine,4,base,12,1.1142405,,,1.1678204166666668,856.296041521795
+initial,quiet,query calnedar,engine,4,rows,12,0.29875,,,0.31011758333333334,3224.583363675767
+initial,quiet,query calnedar,engine,4,links,12,0.3069815,,,0.3049860833333333,3278.8381327781894
+initial,idle,query calnedar,engine,1,base,3,1.103834,,,1.167702,856.3828785083865
+initial,idle,query calnedar,engine,1,rows,3,0.279973,,,0.27535166666666666,3631.7194375677163
+initial,idle,query calnedar,engine,1,links,3,0.301766,,,0.32046933333333333,3120.4233790440685
+initial,all,query move appointments between accounts,wall,6,base,18,1.3044375,,,1.3670050555555555,731.5261899990535
+initial,all,query move appointments between accounts,wall,6,rows,18,0.4470985,,,0.4482163333333333,2231.06550482691
+initial,all,query move appointments between accounts,wall,6,links,18,0.369242,,,0.389329,2568.5217386837353
+initial,quiet,query move appointments between accounts,wall,4,base,12,1.28339,,,1.3121180833333332,762.1265286273459
+initial,quiet,query move appointments between accounts,wall,4,rows,12,0.4521975,,,0.45164025,2214.151639496258
+initial,quiet,query move appointments between accounts,wall,4,links,12,0.393894,,,0.42540633333333333,2350.6937288976264
+initial,idle,query move appointments between accounts,wall,1,base,3,1.280357,,,1.2695873333333332,787.6575118109243
+initial,idle,query move appointments between accounts,wall,1,rows,3,0.426618,,,0.4371316666666667,2287.640260943499
+initial,idle,query move appointments between accounts,wall,1,links,3,0.367949,,,0.38758,2580.1124929046905
+initial,all,query move appointments between accounts,engine,6,base,18,1.176925,,,1.2761952777777779,783.5791413844494
+initial,all,query move appointments between accounts,engine,6,rows,18,0.3664055,,,0.36197755555555555,2762.6022239561817
+initial,all,query move appointments between accounts,engine,6,links,18,0.2921815,,,0.3120533333333333,3204.580413604512
+initial,quiet,query move appointments between accounts,engine,4,base,12,1.1737085,,,1.2127638333333333,824.5628476992566
+initial,quiet,query move appointments between accounts,engine,4,rows,12,0.359616,,,0.35626341666666667,2806.911833261952
+initial,quiet,query move appointments between accounts,engine,4,links,12,0.320442,,,0.34237633333333334,2920.762630594599
+initial,idle,query move appointments between accounts,engine,1,base,3,1.159249,,,1.1516676666666668,868.3060477805664
+initial,idle,query move appointments between accounts,engine,1,rows,3,0.355915,,,0.3425476666666667,2919.3017419473495
+initial,idle,query move appointments between accounts,engine,1,links,3,0.315233,,,0.306427,3263.419998890437
+initial,all,query orichalcum,wall,6,base,18,1.239962,,,1.278441388888889,782.2024605047509
+initial,all,query orichalcum,wall,6,rows,18,0.378884,,,0.39301677777777777,2544.42063683456
+initial,all,query orichalcum,wall,6,links,18,0.2747835,,,0.2980351666666667,3355.3087415299424
+initial,quiet,query orichalcum,wall,4,base,12,1.222258,,,1.23400375,810.3703088422543
+initial,quiet,query orichalcum,wall,4,rows,12,0.3601055,,,0.37617775,2658.3177766361778
+initial,quiet,query orichalcum,wall,4,links,12,0.2870495,,,0.3075244166666667,3251.7743171070697
+initial,idle,query orichalcum,wall,1,base,3,1.159224,,,1.157668,863.8055124612583
+initial,idle,query orichalcum,wall,1,rows,3,0.301558,,,0.304923,3279.5164680919447
+initial,idle,query orichalcum,wall,1,links,3,0.320571,,,0.291084,3435.43444503992
+initial,all,query orichalcum,engine,6,base,18,1.1582375,,,1.210323388888889,826.2254610464302
+initial,all,query orichalcum,engine,6,rows,18,0.314319,,,0.3111176666666667,3214.2179861210066
+initial,all,query orichalcum,engine,6,links,18,0.2169255,,,0.24247283333333333,4124.173361001955
+initial,quiet,query orichalcum,engine,4,base,12,1.1468265,,,1.16653275,857.2412561927645
+initial,quiet,query orichalcum,engine,4,rows,12,0.2811595,,,0.294136,3399.7878532379577
+initial,quiet,query orichalcum,engine,4,links,12,0.2169255,,,0.24541875,4074.668296533985
+initial,idle,query orichalcum,engine,1,base,3,1.102646,,,1.1121326666666667,899.1733000679176
+initial,idle,query orichalcum,engine,1,rows,3,0.282359,,,0.260017,3845.9023833057067
+initial,idle,query orichalcum,engine,1,links,3,0.230254,,,0.21044566666666667,4751.820343176465
+initial,all,query 東京,wall,6,base,18,1.105607,,,1.1404437222222223,876.8516854575171
+initial,all,query 東京,wall,6,rows,18,1.0920995,,,1.1414297222222223,876.094235616297
+initial,all,query 東京,wall,6,links,18,1.092433,,,1.1587907222222222,862.9685937442543
+initial,quiet,query 東京,wall,4,base,12,1.1001675,,,1.15960475,862.3628007732807
+initial,quiet,query 東京,wall,4,rows,12,1.071264,,,1.15274175,867.4969914119966
+initial,quiet,query 東京,wall,4,links,12,1.076817,,,1.1682215833333331,856.0019899192926
+initial,idle,query 東京,wall,1,base,3,1.095104,,,1.0741923333333332,930.9319839370789
+initial,idle,query 東京,wall,1,rows,3,1.042923,,,1.1433213333333332,874.6447484580013
+initial,idle,query 東京,wall,1,links,3,1.074044,,,1.1429966666666667,874.8931901230392
+initial,all,query 東京,engine,6,base,18,0.9855725,,,1.0004981666666666,999.5020813797927
+initial,all,query 東京,engine,6,rows,18,0.9677455,,,1.0318681111111112,969.1161004318704
+initial,all,query 東京,engine,6,links,18,0.971045,,,1.0448652777777778,957.06118412395
+initial,quiet,query 東京,engine,4,base,12,0.985154,,,1.0068969166666666,993.1503249712007
+initial,quiet,query 東京,engine,4,rows,12,0.959565,,,1.0409796666666666,960.6335570435414
+initial,quiet,query 東京,engine,4,links,12,0.968147,,,1.0512388333333333,951.2586182049021
+initial,idle,query 東京,engine,1,base,3,0.986402,,,0.9736676666666666,1027.044477530492
+initial,idle,query 東京,engine,1,rows,3,0.958595,,,1.040004,961.5347633278334
+initial,idle,query 東京,engine,1,links,3,0.967458,,,1.0154493333333334,984.7857171931769
+initial,all,query réunion,wall,6,base,18,2.316239,,,2.3429795,426.8069780380067
+initial,all,query réunion,wall,6,rows,18,1.193864,,,1.2126227777777778,824.6587630759955
+initial,all,query réunion,wall,6,links,18,1.154877,,,1.1918858333333333,839.0065323650266
+initial,quiet,query réunion,wall,4,base,12,2.38219,,,2.4041695833333336,415.94403611642065
+initial,quiet,query réunion,wall,4,rows,12,1.165713,,,1.20455,830.1855464696359
+initial,quiet,query réunion,wall,4,links,12,1.100067,,,1.1545974166666668,866.1027519765368
+initial,idle,query réunion,wall,1,base,3,2.063789,,,2.0619213333333333,484.98455485854294
+initial,idle,query réunion,wall,1,rows,3,1.197493,,,1.255238,796.6616689424635
+initial,idle,query réunion,wall,1,links,3,1.131675,,,1.1380273333333333,878.7135165470543
+initial,all,query réunion,engine,6,base,18,2.1584785,,,2.1974033333333334,455.08258990535796
+initial,all,query réunion,engine,6,rows,18,1.055675,,,1.0838265,922.6569012660236
+initial,all,query réunion,engine,6,links,18,1.0384975,,,1.0785847777777777,927.1408428925846
+initial,quiet,query réunion,engine,4,base,12,2.2437385,,,2.2640565833333337,441.68507419885964
+initial,quiet,query réunion,engine,4,rows,12,1.048472,,,1.0801571666666667,925.7912004472189
+initial,quiet,query réunion,engine,4,links,12,0.97843,,,1.04690625,955.1953673024686
+initial,idle,query réunion,engine,1,base,3,1.927561,,,1.9210446666666667,520.550103468009
+initial,idle,query réunion,engine,1,rows,3,1.053736,,,1.1355056666666667,880.6649137520817
+initial,idle,query réunion,engine,1,links,3,1.006427,,,1.018106,982.2159971555025
+initial,all,query tracequartz,wall,6,base,18,2.8613695,,,2.8302240555555556,353.32891685273523
+initial,all,query tracequartz,wall,6,rows,18,1.6496795,,,1.658405888888889,602.9886933590109
+initial,all,query tracequartz,wall,6,links,18,1.5308365,,,1.5809172777777778,632.5441653757201
+initial,quiet,query tracequartz,wall,4,base,12,2.7301595,,,2.7535553333333334,363.1668439324384
+initial,quiet,query tracequartz,wall,4,rows,12,1.643104,,,1.65067475,605.8128653146237
+initial,quiet,query tracequartz,wall,4,links,12,1.4885675,,,1.5504729166666666,644.9645067969853
+initial,idle,query tracequartz,wall,1,base,3,2.926477,,,2.832708,353.01908986030327
+initial,idle,query tracequartz,wall,1,rows,3,1.677232,,,1.6358953333333333,611.2860521231391
+initial,idle,query tracequartz,wall,1,links,3,1.522113,,,1.516141,659.5692616979555
+initial,all,query tracequartz,engine,6,base,18,2.694495,,,2.702035722222222,370.09133216698365
+initial,all,query tracequartz,engine,6,rows,18,1.530353,,,1.5395782777777778,649.5285198771425
+initial,all,query tracequartz,engine,6,links,18,1.4447245,,,1.4867393333333332,672.6128633174433
+initial,quiet,query tracequartz,engine,4,base,12,2.5861245,,,2.6245734166666663,381.0142987998589
+initial,quiet,query tracequartz,engine,4,rows,12,1.51471,,,1.5374531666666666,650.4263165089365
+initial,quiet,query tracequartz,engine,4,links,12,1.385931,,,1.4498151666666668,689.7430948381812
+initial,idle,query tracequartz,engine,1,base,3,2.742076,,,2.714597,368.37880539910714
+initial,idle,query tracequartz,engine,1,rows,3,1.536869,,,1.523897,656.2123293109705
+initial,idle,query tracequartz,engine,1,links,3,1.461128,,,1.4083623333333333,710.0445505619174
+initial,all,query calendar -status:archived,wall,6,base,18,2.0848335,,,2.1317241666666664,469.1038435632502
+initial,all,query calendar -status:archived,wall,6,rows,18,1.0671455,,,1.2297656666666668,813.1630497625971
+initial,all,query calendar -status:archived,wall,6,links,18,1.014081,,,1.1508098333333332,868.9532979601756
+initial,quiet,query calendar -status:archived,wall,4,base,12,2.037845,,,2.081106,480.5137268356345
+initial,quiet,query calendar -status:archived,wall,4,rows,12,1.056251,,,1.112426,898.9361989022191
+initial,quiet,query calendar -status:archived,wall,4,links,12,1.0107275,,,1.107427,902.9940573961082
+initial,idle,query calendar -status:archived,wall,1,base,3,2.086415,,,2.0590976666666667,485.64962031103266
+initial,idle,query calendar -status:archived,wall,1,rows,3,1.03348,,,1.0342523333333333,966.882034268233
+initial,idle,query calendar -status:archived,wall,1,links,3,1.009592,,,1.1687906666666668,855.5852031672623
+initial,all,query calendar -status:archived,engine,6,base,18,1.9498195,,,2.0003171666666666,499.9207209056764
+initial,all,query calendar -status:archived,engine,6,rows,18,0.9455035,,,1.1043668333333332,905.496226269019
+initial,all,query calendar -status:archived,engine,6,links,18,0.905971,,,1.0333825555555556,967.6958398648322
+initial,quiet,query calendar -status:archived,engine,4,base,12,1.9139845,,,1.9539003333333334,511.79683167053383
+initial,quiet,query calendar -status:archived,engine,4,rows,12,0.936699,,,0.9942819166666667,1005.7509678467283
+initial,quiet,query calendar -status:archived,engine,4,links,12,0.902969,,,0.9895998333333333,1010.5094668737313
+initial,idle,query calendar -status:archived,engine,1,base,3,1.954824,,,1.9428123333333334,514.7177536619166
+initial,idle,query calendar -status:archived,engine,1,rows,3,0.921919,,,0.9235256666666666,1082.8069387712378
+initial,idle,query calendar -status:archived,engine,1,links,3,0.904408,,,1.0385033333333333,962.9242082355697
+initial,all,"query project:""Orchard 2"" -source:files",wall,6,base,18,1.0543345,,,1.1011819444444444,908.1151439551694
+initial,all,"query project:""Orchard 2"" -source:files",wall,6,rows,18,1.262253,,,1.2634189444444446,791.5030911933364
+initial,all,"query project:""Orchard 2"" -source:files",wall,6,links,18,1.0856635,,,1.1881515,841.6435109495717
+initial,quiet,"query project:""Orchard 2"" -source:files",wall,4,base,12,1.051849,,,1.0892014166666668,918.1038370849224
+initial,quiet,"query project:""Orchard 2"" -source:files",wall,4,rows,12,1.055888,,,1.16925875,855.2426911494141
+initial,quiet,"query project:""Orchard 2"" -source:files",wall,4,links,12,1.0489365,,,1.1773859166666667,849.3391893383018
+initial,idle,"query project:""Orchard 2"" -source:files",wall,1,base,3,1.045095,,,1.0261816666666665,974.4863238965161
+initial,idle,"query project:""Orchard 2"" -source:files",wall,1,rows,3,1.017225,,,1.019469,980.9028033221216
+initial,idle,"query project:""Orchard 2"" -source:files",wall,1,links,3,1.006527,,,1.014372,985.8316278446172
+initial,all,"query project:""Orchard 2"" -source:files",engine,6,base,18,0.9439025,,,0.967964,1033.0962721754115
+initial,all,"query project:""Orchard 2"" -source:files",engine,6,rows,18,0.9562455,,,1.0655479444444445,938.4842842725207
+initial,all,"query project:""Orchard 2"" -source:files",engine,6,links,18,0.984284,,,1.062221,941.4236773703401
+initial,quiet,"query project:""Orchard 2"" -source:files",engine,4,base,12,0.936942,,,0.9612586666666666,1040.302714219135
+initial,quiet,"query project:""Orchard 2"" -source:files",engine,4,rows,12,0.9345265,,,1.0374540833333334,963.8980809512132
+initial,quiet,"query project:""Orchard 2"" -source:files",engine,4,links,12,0.9343145,,,1.0523106666666668,950.2897116567605
+initial,idle,"query project:""Orchard 2"" -source:files",engine,1,base,3,0.93077,,,0.9192213333333333,1087.877275839261
+initial,idle,"query project:""Orchard 2"" -source:files",engine,1,rows,3,0.909155,,,0.9003326666666667,1110.700563273279
+initial,idle,"query project:""Orchard 2"" -source:files",engine,1,links,3,0.91744,,,0.9139716666666666,1094.1258208223085
+initial,all,query audit:claude,wall,6,base,18,122.2614545,,,125.10278833333332,7.993426951728081
+initial,all,query audit:claude,wall,6,rows,18,123.8425725,,,125.58773327777777,7.962561102907857
+initial,all,query audit:claude,wall,6,links,18,122.444008,,,125.04955122222222,7.996829978405334
+initial,quiet,query audit:claude,wall,4,base,12,121.84377,,,122.50304025,8.16306271223338
+initial,quiet,query audit:claude,wall,4,rows,12,122.2751335,,,122.45171958333333,8.166483928545075
+initial,quiet,query audit:claude,wall,4,links,12,122.2851085,,,122.33038525,8.174583918430029
+initial,idle,query audit:claude,wall,1,base,3,121.54861,,,121.61236266666667,8.222848220957186
+initial,idle,query audit:claude,wall,1,rows,3,124.143563,,,123.78244233333332,8.078690169217241
+initial,idle,query audit:claude,wall,1,links,3,122.289557,,,122.039527,8.194066501093536
+initial,all,query audit:claude,engine,6,base,18,122.141244,,,124.96989305555556,8.00192730864744
+initial,all,query audit:claude,engine,6,rows,18,123.6980805,,,125.45204077777778,7.971173635759118
+initial,all,query audit:claude,engine,6,links,18,122.3278645,,,124.92132927777777,8.005038097028077
+initial,quiet,query audit:claude,engine,4,base,12,121.7127915,,,122.37384358333333,8.171680897797629
+initial,quiet,query audit:claude,engine,4,rows,12,122.1394935,,,122.31314858333333,8.175735900696635
+initial,quiet,query audit:claude,engine,4,links,12,122.127204,,,122.1986975,8.183393280439834
+initial,idle,query audit:claude,engine,1,base,3,121.405264,,,121.483586,8.231564715252972
+initial,idle,query audit:claude,engine,1,rows,3,123.990414,,,123.639435,8.088034371881431
+initial,idle,query audit:claude,engine,1,links,3,122.122626,,,121.891486,8.204018449656115
+initial,all,query zznomatch,wall,6,base,18,1.57945,,,1.6556247777777777,604.0015910744135
+initial,all,query zznomatch,wall,6,rows,18,0.486593,,,0.4851806666666667,2061.087897154462
+initial,all,query zznomatch,wall,6,links,18,0.4521595,,,0.43017794444444446,2324.619411372787
+initial,quiet,query zznomatch,wall,4,base,12,1.684937,,,1.7021288333333333,587.4995948700711
+initial,quiet,query zznomatch,wall,4,rows,12,0.486593,,,0.4895224166666667,2042.8073688828347
+initial,quiet,query zznomatch,wall,4,links,12,0.4274175,,,0.4232046666666667,2362.9229041267663
+initial,idle,query zznomatch,wall,1,base,3,1.545295,,,1.6008523333333333,624.6672345585904
+initial,idle,query zznomatch,wall,1,rows,3,0.531459,,,0.5196193333333333,1924.4857453340844
+initial,idle,query zznomatch,wall,1,links,3,0.467027,,,0.44586566666666666,2242.8279967733183
+initial,all,query zznomatch,engine,6,base,18,1.5048375,,,1.535042888888889,651.447596180085
+initial,all,query zznomatch,engine,6,rows,18,0.387947,,,0.38273622222222226,2612.7655077793643
+initial,all,query zznomatch,engine,6,links,18,0.3280905,,,0.31908694444444446,3133.9420725629466
+initial,quiet,query zznomatch,engine,4,base,12,1.524811,,,1.568609,637.5074986819533
+initial,quiet,query zznomatch,engine,4,rows,12,0.3841595,,,0.3853530833333333,2595.0227032048747
+initial,quiet,query zznomatch,engine,4,links,12,0.325768,,,0.3176043333333333,3148.571650470764
+initial,idle,query zznomatch,engine,1,base,3,1.411177,,,1.429868,699.3652560935694
+initial,idle,query zznomatch,engine,1,rows,3,0.413905,,,0.39729333333333333,2517.0319159646942
+initial,idle,query zznomatch,engine,1,links,3,0.345504,,,0.3291866666666667,3037.7901089554052
+initial,all,query amended,wall,6,base,18,1.643563,,,1.649040111111111,606.4133875592677
+initial,all,query amended,wall,6,rows,18,0.390005,,,0.359775,2779.5149746369257
+initial,all,query amended,wall,6,links,18,0.3221825,,,0.3206746111111111,3118.4258602047803
+initial,quiet,query amended,wall,4,base,12,1.643563,,,1.63526225,611.5227083606926
+initial,quiet,query amended,wall,4,rows,12,0.3817615,,,0.3492420833333333,2863.3433590119557
+initial,quiet,query amended,wall,4,links,12,0.340998,,,0.34397475,2907.190135322433
+initial,idle,query amended,wall,1,base,3,1.888882,,,1.950068,512.8026304723733
+initial,idle,query amended,wall,1,rows,3,0.218066,,,0.2596656666666667,3851.1059734504756
+initial,idle,query amended,wall,1,links,3,0.299683,,,0.31443,3180.3581083229974
+initial,all,query amended,engine,6,base,18,1.574153,,,1.562698888888889,639.9185454793666
+initial,all,query amended,engine,6,rows,18,0.30916,,,0.2862168333333333,3493.8546009115466
+initial,all,query amended,engine,6,links,18,0.2442185,,,0.25192238888888885,3969.4764900036453
+initial,quiet,query amended,engine,4,base,12,1.574153,,,1.5383468333333332,650.0484665302504
+initial,quiet,query amended,engine,4,rows,12,0.2883915,,,0.2792399166666667,3581.1499012647128
+initial,quiet,query amended,engine,4,links,12,0.2442185,,,0.2640285833333333,3787.4687178755585
+initial,idle,query amended,engine,1,base,3,1.820231,,,1.8508116666666667,540.3034884694733
+initial,idle,query amended,engine,1,rows,3,0.176708,,,0.217713,4593.202978232811
+initial,idle,query amended,engine,1,links,3,0.245822,,,0.24099366666666666,4149.486639344603
+initial,all,query helperagate,wall,6,base,18,1.559905,,,1.5596181666666666,641.1825800524466
+initial,all,query helperagate,wall,6,rows,18,0.4120025,,,0.42046255555555556,2378.3330686336712
+initial,all,query helperagate,wall,6,links,18,0.410967,,,0.40780238888888887,2452.168077594227
+initial,quiet,query helperagate,wall,4,base,12,1.563624,,,1.5407530833333332,649.033262251571
+initial,quiet,query helperagate,wall,4,rows,12,0.396526,,,0.4128586666666667,2422.1363888853007
+initial,quiet,query helperagate,wall,4,links,12,0.3808845,,,0.3984845,2509.507898048732
+initial,idle,query helperagate,wall,1,base,3,1.579784,,,1.575713,634.6333374161411
+initial,idle,query helperagate,wall,1,rows,3,0.494101,,,0.4677453333333333,2137.9155038781787
+initial,idle,query helperagate,wall,1,links,3,0.484306,,,0.4826793333333333,2071.768834795772
+initial,all,query helperagate,engine,6,base,18,1.458841,,,1.4627127222222223,683.6612444860347
+initial,all,query helperagate,engine,6,rows,18,0.3541245,,,0.3576034444444444,2796.393646469351
+initial,all,query helperagate,engine,6,links,18,0.322655,,,0.3348505,2986.4073668696924
+initial,quiet,query helperagate,engine,4,base,12,1.456998,,,1.4333006666666668,697.6903194537922
+initial,quiet,query helperagate,engine,4,rows,12,0.3448745,,,0.34987775,2858.141165021211
+initial,quiet,query helperagate,engine,4,links,12,0.301882,,,0.3239768333333333,3086.6404542300093
+initial,idle,query helperagate,engine,1,base,3,1.464076,,,1.45214,688.6388364758219
+initial,idle,query helperagate,engine,1,rows,3,0.390526,,,0.3883416666666667,2575.0520375099245
+initial,idle,query helperagate,engine,1,links,3,0.354216,,,0.3860096666666667,2590.608698055057
+initial,all,query hiddenopal,wall,6,base,18,1.4569005,,,1.5816361666666667,632.2566599545597
+initial,all,query hiddenopal,wall,6,rows,18,0.41069,,,0.42755672222222224,2338.870956823013
+initial,all,query hiddenopal,wall,6,links,18,0.3187805,,,0.3412276666666667,2930.5947251248676
+initial,quiet,query hiddenopal,wall,4,base,12,1.432339,,,1.58802975,629.711124744357
+initial,quiet,query hiddenopal,wall,4,rows,12,0.424302,,,0.43252941666666667,2311.9814779457197
+initial,quiet,query hiddenopal,wall,4,links,12,0.2976525,,,0.33112575,3020.0007097001667
+initial,idle,query hiddenopal,wall,1,base,3,1.522329,,,1.519076,658.2949108537032
+initial,idle,query hiddenopal,wall,1,rows,3,0.58035,,,0.4607556666666667,2170.3476969355415
+initial,idle,query hiddenopal,wall,1,links,3,0.324341,,,0.3709223333333333,2695.9821777604834
+initial,all,query hiddenopal,engine,6,base,18,1.3507835,,,1.484559388888889,673.6005359465242
+initial,all,query hiddenopal,engine,6,rows,18,0.357743,,,0.36377644444444446,2748.941046821186
+initial,all,query hiddenopal,engine,6,links,18,0.26105,,,0.29065583333333334,3440.495201942733
+initial,quiet,query hiddenopal,engine,4,base,12,1.33025,,,1.4906644166666667,670.8417996829489
+initial,quiet,query hiddenopal,engine,4,rows,12,0.345589,,,0.3623373333333333,2759.8591367896584
+initial,quiet,query hiddenopal,engine,4,links,12,0.2502955,,,0.2821925833333333,3543.6792426921215
+initial,idle,query hiddenopal,engine,1,base,3,1.422926,,,1.4094763333333333,709.4833565846795
+initial,idle,query hiddenopal,engine,1,rows,3,0.499905,,,0.403055,2481.0509731922443
+initial,idle,query hiddenopal,engine,1,links,3,0.241887,,,0.3116876666666667,3208.339972814666
+initial,all,query promptberyl,wall,6,base,18,1.426173,,,1.5193738333333333,658.1658694266926
+initial,all,query promptberyl,wall,6,rows,18,0.414928,,,0.4613416666666667,2167.590903343509
+initial,all,query promptberyl,wall,6,links,18,0.3351365,,,0.31777455555555556,3146.885055827489
+initial,quiet,query promptberyl,wall,4,base,12,1.3856265,,,1.4103280833333331,709.0548729884778
+initial,quiet,query promptberyl,wall,4,rows,12,0.4212955,,,0.49019875,2039.9888820605927
+initial,quiet,query promptberyl,wall,4,links,12,0.279439,,,0.3136904166666667,3187.8563923826173
+initial,idle,query promptberyl,wall,1,base,3,1.370573,,,1.4003106666666667,714.12724604921
+initial,idle,query promptberyl,wall,1,rows,3,0.587387,,,0.5577563333333334,1792.8976153864082
+initial,idle,query promptberyl,wall,1,links,3,0.283673,,,0.3254073333333333,3073.0714939839504
+initial,all,query promptberyl,engine,6,base,18,1.30856,,,1.4296281666666668,699.4825810767345
+initial,all,query promptberyl,engine,6,rows,18,0.3390045,,,0.3974236666666667,2516.2064664828717
+initial,all,query promptberyl,engine,6,links,18,0.271258,,,0.2746818888888889,3640.5749357741906
+initial,quiet,query promptberyl,engine,4,base,12,1.2891825,,,1.322787,755.9796097179667
+initial,quiet,query promptberyl,engine,4,rows,12,0.3383945,,,0.4166785833333333,2399.931361963048
+initial,quiet,query promptberyl,engine,4,links,12,0.252336,,,0.2712005833333333,3687.30770306234
+initial,idle,query promptberyl,engine,1,base,3,1.26991,,,1.3119163333333332,762.2437304817964
+initial,idle,query promptberyl,engine,1,rows,3,0.468261,,,0.467577,2138.685179125577
+initial,idle,query promptberyl,engine,1,links,3,0.256839,,,0.2778396666666667,3599.1980986636177
+initial,all,query overlapping,wall,6,base,18,2.485118,,,2.5121791666666664,398.06078056401896
+initial,all,query overlapping,wall,6,rows,18,1.6286245,,,1.647707611111111,606.9037936443484
+initial,all,query overlapping,wall,6,links,18,1.5564765,,,1.6504439444444445,605.8975849292535
+initial,quiet,query overlapping,wall,4,base,12,2.476222,,,2.4857099166666665,402.29955768169384
+initial,quiet,query overlapping,wall,4,rows,12,1.538628,,,1.6004059166666667,624.8414790185261
+initial,quiet,query overlapping,wall,4,links,12,1.5563275,,,1.6478235,606.8611110352534
+initial,idle,query overlapping,wall,1,base,3,2.444494,,,2.4272753333333337,411.9845763960853
+initial,idle,query overlapping,wall,1,rows,3,1.513014,,,1.5304683333333333,653.3947669613115
+initial,idle,query overlapping,wall,1,links,3,1.499161,,,1.5212043333333332,657.3738833682874
+initial,all,query overlapping,engine,6,base,18,2.3568525,,,2.3817235,419.86401864028295
+initial,all,query overlapping,engine,6,rows,18,1.5159855,,,1.5339672777777777,651.9043883704459
+initial,all,query overlapping,engine,6,links,18,1.453818,,,1.5306401666666667,653.3214152988929
+initial,quiet,query overlapping,engine,4,base,12,2.3463425,,,2.3547244166666665,424.6781461652289
+initial,quiet,query overlapping,engine,4,rows,12,1.4443315,,,1.4910694166666667,670.6595875566491
+initial,quiet,query overlapping,engine,4,links,12,1.4434865,,,1.5253886666666667,655.5706239677494
+initial,idle,query overlapping,engine,1,base,3,2.312914,,,2.306844,433.4926852444292
+initial,idle,query overlapping,engine,1,rows,3,1.409424,,,1.4242313333333332,702.133127249459
+initial,idle,query overlapping,engine,1,links,3,1.381363,,,1.4246773333333334,701.9133221276771
+initial,all,query calltanzanite,wall,6,base,18,1.440423,,,1.467007388888889,681.6598250111064
+initial,all,query calltanzanite,wall,6,rows,18,0.45685,,,0.46893233333333334,2132.50383672982
+initial,all,query calltanzanite,wall,6,links,18,0.4747525,,,0.4790890555555556,2087.2946029635177
+initial,quiet,query calltanzanite,wall,4,base,12,1.391461,,,1.4075144166666667,710.4722965241386
+initial,quiet,query calltanzanite,wall,4,rows,12,0.3910275,,,0.4520719166666667,2212.0374284106347
+initial,quiet,query calltanzanite,wall,4,links,12,0.4747525,,,0.4666935,2142.7339356558427
+initial,idle,query calltanzanite,wall,1,base,3,1.365941,,,1.3827786666666668,723.1815359218732
+initial,idle,query calltanzanite,wall,1,rows,3,0.358016,,,0.39448,2534.9827621172176
+initial,idle,query calltanzanite,wall,1,links,3,0.479414,,,0.5081346666666667,1967.9822409282579
+initial,all,query calltanzanite,engine,6,base,18,1.3179625,,,1.3615432222222223,734.4607087594803
+initial,all,query calltanzanite,engine,6,rows,18,0.3562125,,,0.384711,2599.3538006451595
+initial,all,query calltanzanite,engine,6,links,18,0.378687,,,0.3960775,2524.758412179435
+initial,quiet,query calltanzanite,engine,4,base,12,1.2774255,,,1.3006904166666668,768.8224555100064
+initial,quiet,query calltanzanite,engine,4,rows,12,0.3208665,,,0.35974775,2779.725516003922
+initial,quiet,query calltanzanite,engine,4,links,12,0.374415,,,0.3827710833333333,2612.527548558723
+initial,idle,query calltanzanite,engine,1,base,3,1.258876,,,1.280644,780.8571312558369
+initial,idle,query calltanzanite,engine,1,rows,3,0.308455,,,0.3179473333333333,3145.174987052363
+initial,idle,query calltanzanite,engine,1,links,3,0.382452,,,0.3994703333333333,2503.314806022308
+initial,all,query resultjasper,wall,6,base,18,1.3946735,,,1.463599611111111,683.2469702836534
+initial,all,query resultjasper,wall,6,rows,18,0.4388175,,,0.4242076111111111,2357.336299037015
+initial,all,query resultjasper,wall,6,links,18,0.295437,,,0.316846,3156.107383397613
+initial,quiet,query resultjasper,wall,4,base,12,1.4217765,,,1.4741175,678.3719750969648
+initial,quiet,query resultjasper,wall,4,rows,12,0.414843,,,0.4091011666666667,2444.3831538001805
+initial,quiet,query resultjasper,wall,4,links,12,0.295437,,,0.3112816666666667,3212.5245624273834
+initial,idle,query resultjasper,wall,1,base,3,1.340361,,,1.322998,755.859041359095
+initial,idle,query resultjasper,wall,1,rows,3,0.362121,,,0.359117,2784.6078019141396
+initial,idle,query resultjasper,wall,1,links,3,0.352458,,,0.37291266666666667,2681.5930092657977
+initial,all,query resultjasper,engine,6,base,18,1.3211855,,,1.3814267222222223,723.8892833862061
+initial,all,query resultjasper,engine,6,rows,18,0.37431,,,0.3549678333333333,2817.156671942575
+initial,all,query resultjasper,engine,6,links,18,0.2406355,,,0.26537822222222224,3768.2067187963175
+initial,quiet,query resultjasper,engine,4,base,12,1.330443,,,1.3860383333333333,721.4807671264504
+initial,quiet,query resultjasper,engine,4,rows,12,0.360563,,,0.3380028333333333,2958.5550811457697
+initial,quiet,query resultjasper,engine,4,links,12,0.237597,,,0.25834466666666667,3870.7979262845242
+initial,idle,query resultjasper,engine,1,base,3,1.217254,,,1.230588,812.6196582446765
+initial,idle,query resultjasper,engine,1,rows,3,0.294505,,,0.2954756666666667,3384.3734453034485
+initial,idle,query resultjasper,engine,1,links,3,0.273344,,,0.28845966666666667,3466.689161627449
+initial,all,query calltanzanite -source:codex,wall,6,base,18,1.474595,,,1.5786082222222222,633.4693978676294
+initial,all,query calltanzanite -source:codex,wall,6,rows,18,0.3656735,,,0.38429088888888885,2602.195443382299
+initial,all,query calltanzanite -source:codex,wall,6,links,18,0.284837,,,0.29245127777777774,3419.3729895749016
+initial,quiet,query calltanzanite -source:codex,wall,4,base,12,1.468458,,,1.6113156666666668,620.6108589936961
+initial,quiet,query calltanzanite -source:codex,wall,4,rows,12,0.3544195,,,0.3627610833333333,2756.6352785453605
+initial,quiet,query calltanzanite -source:codex,wall,4,links,12,0.2848525,,,0.27890966666666667,3585.390251801957
+initial,idle,query calltanzanite -source:codex,wall,1,base,3,1.393298,,,1.386294,721.3477083504654
+initial,idle,query calltanzanite -source:codex,wall,1,rows,3,0.36065,,,0.343238,2913.4303311404915
+initial,idle,query calltanzanite -source:codex,wall,1,links,3,0.223812,,,0.274466,3643.4385315485342
+initial,all,query calltanzanite -source:codex,engine,6,base,18,1.413169,,,1.4855255,673.1624600183571
+initial,all,query calltanzanite -source:codex,engine,6,rows,18,0.315769,,,0.33431283333333334,2991.2103284498503
+initial,all,query calltanzanite -source:codex,engine,6,links,18,0.2415705,,,0.24513922222222223,4079.314566371128
+initial,quiet,query calltanzanite -source:codex,engine,4,base,12,1.3550125,,,1.5107776666666668,661.9107642796768
+initial,quiet,query calltanzanite -source:codex,engine,4,rows,12,0.310623,,,0.31324675,3192.3715090419932
+initial,quiet,query calltanzanite -source:codex,engine,4,links,12,0.248303,,,0.22970533333333334,4353.403490849146
+initial,idle,query calltanzanite -source:codex,engine,1,base,3,1.271276,,,1.2593513333333333,794.0595872901764
+initial,idle,query calltanzanite -source:codex,engine,1,rows,3,0.309738,,,0.29881066666666667,3346.6007460688597
+initial,idle,query calltanzanite -source:codex,engine,1,links,3,0.176915,,,0.208177,4803.604624910533
+initial,all,query ignoredzircon,wall,6,base,18,1.4663,,,1.5639469444444445,639.4078798850984
+initial,all,query ignoredzircon,wall,6,rows,18,0.210585,,,0.24585938888888886,4067.365515383793
+initial,all,query ignoredzircon,wall,6,links,18,0.157464,,,0.17431383333333333,5736.779352948657
+initial,quiet,query ignoredzircon,wall,4,base,12,1.500816,,,1.6183006666666668,617.9321436354431
+initial,quiet,query ignoredzircon,wall,4,rows,12,0.19796,,,0.2029365,4927.649782074688
+initial,quiet,query ignoredzircon,wall,4,links,12,0.1502925,,,0.1654065,6045.71162560117
+initial,idle,query ignoredzircon,wall,1,base,3,1.822519,,,1.821553,548.9821048303288
+initial,idle,query ignoredzircon,wall,1,rows,3,0.193991,,,0.18557233333333334,5388.734312047234
+initial,idle,query ignoredzircon,wall,1,links,3,0.202966,,,0.19417,5150.126178091363
+initial,all,query ignoredzircon,engine,6,base,18,1.361931,,,1.4751074444444445,677.916719738758
+initial,all,query ignoredzircon,engine,6,rows,18,0.189585,,,0.21012538888888888,4759.063173126522
+initial,all,query ignoredzircon,engine,6,links,18,0.132958,,,0.14165155555555556,7059.576550910529
+initial,quiet,query ignoredzircon,engine,4,base,12,1.3778605,,,1.5181033333333334,658.7166881481497
+initial,quiet,query ignoredzircon,engine,4,rows,12,0.161768,,,0.17124241666666665,5839.67465225954
+initial,quiet,query ignoredzircon,engine,4,links,12,0.1256875,,,0.13767008333333333,7263.742243685236
+initial,idle,query ignoredzircon,engine,1,base,3,1.700167,,,1.7119126666666666,584.1419480510883
+initial,idle,query ignoredzircon,engine,1,rows,3,0.177279,,,0.16932266666666665,5905.883835202218
+initial,idle,query ignoredzircon,engine,1,links,3,0.149765,,,0.144477,6921.51691964811
+initial,all,first_tracequartz,wall,3,base,3,12.328452,,,12.265026666666666,81.53263968987159
+initial,all,first_tracequartz,wall,3,rows,3,12.18465,,,11.874032,84.21739136293384
+initial,all,first_tracequartz,wall,3,links,3,11.919412,,,12.177958333333335,82.11557082296909
+initial,quiet,first_tracequartz,wall,3,base,3,12.328452,,,12.265026666666666,81.53263968987159
+initial,quiet,first_tracequartz,wall,3,rows,3,12.18465,,,11.874032,84.21739136293384
+initial,quiet,first_tracequartz,wall,3,links,3,11.919412,,,12.177958333333335,82.11557082296909
+initial,idle,first_tracequartz,wall,1,base,1,11.961688,,,11.961688,83.60024103621495
+initial,idle,first_tracequartz,wall,1,rows,1,12.18465,,,12.18465,82.07047391595162
+initial,idle,first_tracequartz,wall,1,links,1,11.842705,,,11.842705,84.44016801904633
+delta,all,launch,wall,6,base,6,8.1967265,,,8.114158333333332,123.24137130673853
+delta,all,launch,wall,6,rows,6,8.563013,,,8.663348,115.42881574190486
+delta,all,launch,wall,6,links,6,8.241415,,,8.159368333333333,122.55850687788127
+delta,quiet,launch,wall,6,base,6,8.1967265,,,8.114158333333332,123.24137130673853
+delta,quiet,launch,wall,6,rows,6,8.563013,,,8.663348,115.42881574190486
+delta,quiet,launch,wall,6,links,6,8.241415,,,8.159368333333333,122.55850687788127
+delta,all,open,engine,6,base,6,7.1036295,,,6.9999115,142.85894900242667
+delta,all,open,engine,6,rows,6,7.511814,,,7.557585333333333,132.3173944976076
+delta,all,open,engine,6,links,6,7.1522955,,,7.0957465,140.92949910203245
+delta,quiet,open,engine,6,base,6,7.1036295,,,6.9999115,142.85894900242667
+delta,quiet,open,engine,6,rows,6,7.511814,,,7.557585333333333,132.3173944976076
+delta,quiet,open,engine,6,links,6,7.1522955,,,7.0957465,140.92949910203245
+delta,all,launch_and_first,wall,6,base,6,21.6718525,,,21.7129995,46.05535960151429
+delta,all,launch_and_first,wall,6,rows,6,21.735276,,,21.843952,45.77926192110292
+delta,all,launch_and_first,wall,6,links,6,21.6320025,,,21.546851333333333,46.410493325908064
+delta,quiet,launch_and_first,wall,6,base,6,21.6718525,,,21.7129995,46.05535960151429
+delta,quiet,launch_and_first,wall,6,rows,6,21.735276,,,21.843952,45.77926192110292
+delta,quiet,launch_and_first,wall,6,links,6,21.6320025,,,21.546851333333333,46.410493325908064
+delta,all,first_calendar,wall,3,base,3,17.691551,,,17.37409866666667,57.556942618183975
+delta,all,first_calendar,wall,3,rows,3,17.321057,,,17.273348666666667,57.892654128481475
+delta,all,first_calendar,wall,3,links,3,17.287364,,,17.37108166666667,57.56693907662054
+delta,quiet,first_calendar,wall,3,base,3,17.691551,,,17.37409866666667,57.556942618183975
+delta,quiet,first_calendar,wall,3,rows,3,17.321057,,,17.273348666666667,57.892654128481475
+delta,quiet,first_calendar,wall,3,links,3,17.287364,,,17.37108166666667,57.56693907662054
+delta,all,all,wall,6,base,468,1.4951325,2.903498,121.413392,6.248198384615385,160.0461346525501
+delta,all,all,wall,6,rows,468,0.9103255,1.763152,121.718111,5.435980064102564,183.95946788025827
+delta,all,all,wall,6,links,468,0.8631755,1.62792,120.789093,5.368140995726496,186.284227779428
+delta,quiet,all,wall,6,base,468,1.4951325,2.903498,121.413392,6.248198384615385,160.0461346525501
+delta,quiet,all,wall,6,rows,468,0.9103255,1.763152,121.718111,5.435980064102564,183.95946788025827
+delta,quiet,all,wall,6,links,468,0.8631755,1.62792,120.789093,5.368140995726496,186.284227779428
+delta,all,all,engine,6,base,468,1.3813665,2.758166,121.296317,6.135962476495726,162.97361723292417
+delta,all,all,engine,6,rows,468,0.8069135,1.64531,121.573756,5.335152668803419,187.43606079866547
+delta,all,all,engine,6,links,468,0.7321735,1.510215,120.641009,5.269442117521368,189.7734101063394
+delta,quiet,all,engine,6,base,468,1.3813665,2.758166,121.296317,6.135962476495726,162.97361723292417
+delta,quiet,all,engine,6,rows,468,0.8069135,1.64531,121.573756,5.335152668803419,187.43606079866547
+delta,quiet,all,engine,6,links,468,0.7321735,1.510215,120.641009,5.269442117521368,189.7734101063394
+delta,all,query c,wall,6,base,18,1.048582,,,1.098074611111111,910.6849296771627
+delta,all,query c,wall,6,rows,18,1.0242335,,,1.084113,922.4130694862989
+delta,all,query c,wall,6,links,18,0.9854745,,,1.0050857777777777,994.9399564791154
+delta,quiet,query c,wall,6,base,18,1.048582,,,1.098074611111111,910.6849296771627
+delta,quiet,query c,wall,6,rows,18,1.0242335,,,1.084113,922.4130694862989
+delta,quiet,query c,wall,6,links,18,0.9854745,,,1.0050857777777777,994.9399564791154
+delta,all,query c,engine,6,base,18,0.925576,,,0.9929686111111111,1007.0811794151488
+delta,all,query c,engine,6,rows,18,0.952167,,,0.9910981666666666,1008.9817877105681
+delta,all,query c,engine,6,links,18,0.912903,,,0.9269867777777777,1078.764038465849
+delta,quiet,query c,engine,6,base,18,0.925576,,,0.9929686111111111,1007.0811794151488
+delta,quiet,query c,engine,6,rows,18,0.952167,,,0.9910981666666666,1008.9817877105681
+delta,quiet,query c,engine,6,links,18,0.912903,,,0.9269867777777777,1078.764038465849
+delta,all,search,wall,6,base,450,1.46309,2.546964,2.948197,1.659559862222222,602.5694057585587
+delta,all,search,wall,6,rows,450,0.694321,1.540433,1.770245,0.8120994866666666,1231.3762247339762
+delta,all,search,wall,6,links,450,0.605873,1.472651,1.682121,0.7652007288888888,1306.846638073714
+delta,quiet,search,wall,6,base,450,1.46309,2.546964,2.948197,1.659559862222222,602.5694057585587
+delta,quiet,search,wall,6,rows,450,0.694321,1.540433,1.770245,0.8120994866666666,1231.3762247339762
+delta,quiet,search,wall,6,links,450,0.605873,1.472651,1.682121,0.7652007288888888,1306.846638073714
+delta,all,search,engine,6,base,450,1.359668,2.405185,2.765052,1.548214602222222,645.9052889468004
+delta,all,search,engine,6,rows,450,0.585031,1.403148,1.651658,0.7134702066666667,1401.6002219237728
+delta,all,search,engine,6,links,450,0.5259175,1.343955,1.584096,0.6680860733333334,1496.8131202176135
+delta,quiet,search,engine,6,base,450,1.359668,2.405185,2.765052,1.548214602222222,645.9052889468004
+delta,quiet,search,engine,6,rows,450,0.585031,1.403148,1.651658,0.7134702066666667,1401.6002219237728
+delta,quiet,search,engine,6,links,450,0.5259175,1.343955,1.584096,0.6680860733333334,1496.8131202176135
+delta,all,typing,wall,6,base,108,1.982871,2.776121,2.869291,1.8172757129629629,550.2742334951243
+delta,all,typing,wall,6,rows,108,1.103697,1.565117,2.064784,1.1678214722222222,856.2952675438667
+delta,all,typing,wall,6,links,108,1.0457135,1.409501,1.601463,1.1040546481481481,905.7522665905343
+delta,quiet,typing,wall,6,base,108,1.982871,2.776121,2.869291,1.8172757129629629,550.2742334951243
+delta,quiet,typing,wall,6,rows,108,1.103697,1.565117,2.064784,1.1678214722222222,856.2952675438667
+delta,quiet,typing,wall,6,links,108,1.0457135,1.409501,1.601463,1.1040546481481481,905.7522665905343
+delta,all,typing,engine,6,base,108,1.8694325,2.667498,2.758166,1.6963773703703704,589.4914760515048
+delta,all,typing,engine,6,rows,108,0.9962715,1.366979,1.768073,1.0514778148148147,951.042414695282
+delta,all,typing,engine,6,links,108,0.9408395,1.290176,1.434233,0.9943683425925925,1005.6635525953332
+delta,quiet,typing,engine,6,base,108,1.8694325,2.667498,2.758166,1.6963773703703704,589.4914760515048
+delta,quiet,typing,engine,6,rows,108,0.9962715,1.366979,1.768073,1.0514778148148147,951.042414695282
+delta,quiet,typing,engine,6,links,108,0.9408395,1.290176,1.434233,0.9943683425925925,1005.6635525953332
+delta,all,query ca,wall,6,base,18,1.0109065,,,1.040013388888889,961.5260829174155
+delta,all,query ca,wall,6,rows,18,1.032175,,,1.0953513333333333,912.9490872639342
+delta,all,query ca,wall,6,links,18,1.0242535,,,1.1249299444444445,888.9442448737178
+delta,quiet,query ca,wall,6,base,18,1.0109065,,,1.040013388888889,961.5260829174155
+delta,quiet,query ca,wall,6,rows,18,1.032175,,,1.0953513333333333,912.9490872639342
+delta,quiet,query ca,wall,6,links,18,1.0242535,,,1.1249299444444445,888.9442448737178
+delta,all,query ca,engine,6,base,18,0.900975,,,0.9291149444444445,1076.2930958966983
+delta,all,query ca,engine,6,rows,18,0.925206,,,0.9863135555555556,1013.876362509015
+delta,all,query ca,engine,6,links,18,0.9278115,,,1.010885388888889,989.2318268633267
+delta,quiet,query ca,engine,6,base,18,0.900975,,,0.9291149444444445,1076.2930958966983
+delta,quiet,query ca,engine,6,rows,18,0.925206,,,0.9863135555555556,1013.876362509015
+delta,quiet,query ca,engine,6,links,18,0.9278115,,,1.010885388888889,989.2318268633267
+delta,all,query cal,wall,6,base,18,2.060547,,,2.144262388888889,466.36083586681696
+delta,all,query cal,wall,6,rows,18,1.151199,,,1.2569715555555554,795.5629509515994
+delta,all,query cal,wall,6,links,18,1.1175345,,,1.1418005,875.8097408435186
+delta,quiet,query cal,wall,6,base,18,2.060547,,,2.144262388888889,466.36083586681696
+delta,quiet,query cal,wall,6,rows,18,1.151199,,,1.2569715555555554,795.5629509515994
+delta,quiet,query cal,wall,6,links,18,1.1175345,,,1.1418005,875.8097408435186
+delta,all,query cal,engine,6,base,18,1.9449865,,,2.018545888888889,495.40612651142214
+delta,all,query cal,engine,6,rows,18,1.0097915,,,1.1339328333333332,881.8864491826897
+delta,all,query cal,engine,6,links,18,1.005901,,,1.0255227777777778,975.1124223363586
+delta,quiet,query cal,engine,6,base,18,1.9449865,,,2.018545888888889,495.40612651142214
+delta,quiet,query cal,engine,6,rows,18,1.0097915,,,1.1339328333333332,881.8864491826897
+delta,quiet,query cal,engine,6,links,18,1.005901,,,1.0255227777777778,975.1124223363586
+delta,all,query cale,wall,6,base,18,2.059202,,,2.1822655555555555,458.2393730470729
+delta,all,query cale,wall,6,rows,18,1.123135,,,1.1659602777777778,857.662151154854
+delta,all,query cale,wall,6,links,18,1.0740625,,,1.1072079444444445,903.1727102552201
+delta,quiet,query cale,wall,6,base,18,2.059202,,,2.1822655555555555,458.2393730470729
+delta,quiet,query cale,wall,6,rows,18,1.123135,,,1.1659602777777778,857.662151154854
+delta,quiet,query cale,wall,6,links,18,1.0740625,,,1.1072079444444445,903.1727102552201
+delta,all,query cale,engine,6,base,18,1.9475045,,,2.062034833333333,484.95785999088764
+delta,all,query cale,engine,6,rows,18,1.015466,,,1.0467922777777778,955.2993666736704
+delta,all,query cale,engine,6,links,18,0.9703755,,,0.9971536666666666,1002.8544580724937
+delta,quiet,query cale,engine,6,base,18,1.9475045,,,2.062034833333333,484.95785999088764
+delta,quiet,query cale,engine,6,rows,18,1.015466,,,1.0467922777777778,955.2993666736704
+delta,quiet,query cale,engine,6,links,18,0.9703755,,,0.9971536666666666,1002.8544580724937
+delta,all,query calen,wall,6,base,18,2.148525,,,2.3028525,434.2440516706997
+delta,all,query calen,wall,6,rows,18,1.137664,,,1.239493388888889,806.7812293024198
+delta,all,query calen,wall,6,links,18,1.059249,,,1.108435611111111,902.1723859968612
+delta,quiet,query calen,wall,6,base,18,2.148525,,,2.3028525,434.2440516706997
+delta,quiet,query calen,wall,6,rows,18,1.137664,,,1.239493388888889,806.7812293024198
+delta,quiet,query calen,wall,6,links,18,1.059249,,,1.108435611111111,902.1723859968612
+delta,all,query calen,engine,6,base,18,2.0256195,,,2.1787048333333336,458.98828730739035
+delta,all,query calen,engine,6,rows,18,1.0165175,,,1.107382888888889,903.0300269524362
+delta,all,query calen,engine,6,links,18,0.9496025,,,0.9963578888888889,1003.6554245735663
+delta,quiet,query calen,engine,6,base,18,2.0256195,,,2.1787048333333336,458.98828730739035
+delta,quiet,query calen,engine,6,rows,18,1.0165175,,,1.107382888888889,903.0300269524362
+delta,quiet,query calen,engine,6,links,18,0.9496025,,,0.9963578888888889,1003.6554245735663
+delta,all,query calendar,wall,6,base,18,2.1471585,,,2.1361858333333337,468.1240669214562
+delta,all,query calendar,wall,6,rows,18,1.1220935,,,1.1650392777777778,858.3401599192626
+delta,all,query calendar,wall,6,links,18,1.1030095,,,1.136868111111111,879.6095081096576
+delta,quiet,query calendar,wall,6,base,18,2.1471585,,,2.1361858333333337,468.1240669214562
+delta,quiet,query calendar,wall,6,rows,18,1.1220935,,,1.1650392777777778,858.3401599192626
+delta,quiet,query calendar,wall,6,links,18,1.1030095,,,1.136868111111111,879.6095081096576
+delta,all,query calendar,engine,6,base,18,1.9979255,,,1.996895111111111,500.7774291377681
+delta,all,query calendar,engine,6,rows,18,0.9929725,,,1.0433471666666667,958.4537457410709
+delta,all,query calendar,engine,6,links,18,0.956456,,,1.0093035555555554,990.782202733414
+delta,quiet,query calendar,engine,6,base,18,1.9979255,,,1.996895111111111,500.7774291377681
+delta,quiet,query calendar,engine,6,rows,18,0.9929725,,,1.0433471666666667,958.4537457410709
+delta,quiet,query calendar,engine,6,links,18,0.956456,,,1.0093035555555554,990.782202733414
+delta,all,query calendar import,wall,6,base,18,2.130004,,,2.345790777777778,426.295477616006
+delta,all,query calendar import,wall,6,rows,18,1.1574755,,,1.232063111111111,811.6467338253235
+delta,all,query calendar import,wall,6,links,18,1.137154,,,1.1691135555555554,855.3489053719903
+delta,quiet,query calendar import,wall,6,base,18,2.130004,,,2.345790777777778,426.295477616006
+delta,quiet,query calendar import,wall,6,rows,18,1.1574755,,,1.232063111111111,811.6467338253235
+delta,quiet,query calendar import,wall,6,links,18,1.137154,,,1.1691135555555554,855.3489053719903
+delta,all,query calendar import,engine,6,base,18,2.0066635,,,2.2176434444444446,450.92911689891434
+delta,all,query calendar import,engine,6,rows,18,1.041855,,,1.1114614444444444,899.7163194444792
+delta,all,query calendar import,engine,6,links,18,1.017405,,,1.0413070555555555,960.3315320537058
+delta,quiet,query calendar import,engine,6,base,18,2.0066635,,,2.2176434444444446,450.92911689891434
+delta,quiet,query calendar import,engine,6,rows,18,1.041855,,,1.1114614444444444,899.7163194444792
+delta,quiet,query calendar import,engine,6,links,18,1.017405,,,1.0413070555555555,960.3315320537058
+delta,all,query calnedar,wall,6,base,18,1.2606585,,,1.3170761666666668,759.2575321827123
+delta,all,query calnedar,wall,6,rows,18,0.4337625,,,0.4542521666666667,2201.420429842015
+delta,all,query calnedar,wall,6,links,18,0.4201475,,,0.4212258333333333,2374.023435568015
+delta,quiet,query calnedar,wall,6,base,18,1.2606585,,,1.3170761666666668,759.2575321827123
+delta,quiet,query calnedar,wall,6,rows,18,0.4337625,,,0.4542521666666667,2201.420429842015
+delta,quiet,query calnedar,wall,6,links,18,0.4201475,,,0.4212258333333333,2374.023435568015
+delta,all,query calnedar,engine,6,base,18,1.1674015,,,1.2216697222222221,818.5518408207711
+delta,all,query calnedar,engine,6,rows,18,0.3432425,,,0.34656038888888885,2885.4999938282363
+delta,all,query calnedar,engine,6,links,18,0.315918,,,0.3162796666666667,3161.758738837674
+delta,quiet,query calnedar,engine,6,base,18,1.1674015,,,1.2216697222222221,818.5518408207711
+delta,quiet,query calnedar,engine,6,rows,18,0.3432425,,,0.34656038888888885,2885.4999938282363
+delta,quiet,query calnedar,engine,6,links,18,0.315918,,,0.3162796666666667,3161.758738837674
+delta,all,query move appointments between accounts,wall,6,base,18,1.310759,,,1.3427262222222223,744.7534601245758
+delta,all,query move appointments between accounts,wall,6,rows,18,0.4604115,,,0.480427,2081.4816819204584
+delta,all,query move appointments between accounts,wall,6,links,18,0.409364,,,0.4121783333333333,2426.134318883008
+delta,quiet,query move appointments between accounts,wall,6,base,18,1.310759,,,1.3427262222222223,744.7534601245758
+delta,quiet,query move appointments between accounts,wall,6,rows,18,0.4604115,,,0.480427,2081.4816819204584
+delta,quiet,query move appointments between accounts,wall,6,links,18,0.409364,,,0.4121783333333333,2426.134318883008
+delta,all,query move appointments between accounts,engine,6,base,18,1.2272695,,,1.2537522222222222,797.605764739976
+delta,all,query move appointments between accounts,engine,6,rows,18,0.3739855,,,0.39429638888888885,2536.163221829039
+delta,all,query move appointments between accounts,engine,6,links,18,0.324707,,,0.3117723333333333,3207.4686977784004
+delta,quiet,query move appointments between accounts,engine,6,base,18,1.2272695,,,1.2537522222222222,797.605764739976
+delta,quiet,query move appointments between accounts,engine,6,rows,18,0.3739855,,,0.39429638888888885,2536.163221829039
+delta,quiet,query move appointments between accounts,engine,6,links,18,0.324707,,,0.3117723333333333,3207.4686977784004
+delta,all,query orichalcum,wall,6,base,18,1.303731,,,1.3848590555555556,722.0951446202126
+delta,all,query orichalcum,wall,6,rows,18,0.351628,,,0.3739530555555556,2674.1324482945347
+delta,all,query orichalcum,wall,6,links,18,0.36677,,,0.3606671666666667,2772.6394094647744
+delta,quiet,query orichalcum,wall,6,base,18,1.303731,,,1.3848590555555556,722.0951446202126
+delta,quiet,query orichalcum,wall,6,rows,18,0.351628,,,0.3739530555555556,2674.1324482945347
+delta,quiet,query orichalcum,wall,6,links,18,0.36677,,,0.3606671666666667,2772.6394094647744
+delta,all,query orichalcum,engine,6,base,18,1.206964,,,1.3068061666666668,765.224426932992
+delta,all,query orichalcum,engine,6,rows,18,0.2814715,,,0.3052472222222222,3276.033087934188
+delta,all,query orichalcum,engine,6,links,18,0.2961495,,,0.28256661111111114,3538.9885452771314
+delta,quiet,query orichalcum,engine,6,base,18,1.206964,,,1.3068061666666668,765.224426932992
+delta,quiet,query orichalcum,engine,6,rows,18,0.2814715,,,0.3052472222222222,3276.033087934188
+delta,quiet,query orichalcum,engine,6,links,18,0.2961495,,,0.28256661111111114,3538.9885452771314
+delta,all,query 東京,wall,6,base,18,1.1082025,,,1.150308111111111,869.332303528726
+delta,all,query 東京,wall,6,rows,18,1.094819,,,1.166264888888889,857.4381425069814
+delta,all,query 東京,wall,6,links,18,1.093486,,,1.1435325555555556,874.4831925787859
+delta,quiet,query 東京,wall,6,base,18,1.1082025,,,1.150308111111111,869.332303528726
+delta,quiet,query 東京,wall,6,rows,18,1.094819,,,1.166264888888889,857.4381425069814
+delta,quiet,query 東京,wall,6,links,18,1.093486,,,1.1435325555555556,874.4831925787859
+delta,all,query 東京,engine,6,base,18,0.9862755,,,1.0305950555555554,970.3132133318232
+delta,all,query 東京,engine,6,rows,18,0.999932,,,1.0531621666666668,949.5213858327928
+delta,all,query 東京,engine,6,links,18,0.9658935,,,1.0191931666666667,981.1682737930445
+delta,quiet,query 東京,engine,6,base,18,0.9862755,,,1.0305950555555554,970.3132133318232
+delta,quiet,query 東京,engine,6,rows,18,0.999932,,,1.0531621666666668,949.5213858327928
+delta,quiet,query 東京,engine,6,links,18,0.9658935,,,1.0191931666666667,981.1682737930445
+delta,all,query réunion,wall,6,base,18,2.243614,,,2.3109236666666666,432.7274043813073
+delta,all,query réunion,wall,6,rows,18,1.167817,,,1.2008392777777777,832.7509088897872
+delta,all,query réunion,wall,6,links,18,1.1831415,,,1.2240889444444445,816.9340998777277
+delta,quiet,query réunion,wall,6,base,18,2.243614,,,2.3109236666666666,432.7274043813073
+delta,quiet,query réunion,wall,6,rows,18,1.167817,,,1.2008392777777777,832.7509088897872
+delta,quiet,query réunion,wall,6,links,18,1.1831415,,,1.2240889444444445,816.9340998777277
+delta,all,query réunion,engine,6,base,18,2.10012,,,2.159779277777778,463.0102762301302
+delta,all,query réunion,engine,6,rows,18,1.03442,,,1.0708965555555554,933.7970085086546
+delta,all,query réunion,engine,6,links,18,1.024701,,,1.0856577777777778,921.1005719011107
+delta,quiet,query réunion,engine,6,base,18,2.10012,,,2.159779277777778,463.0102762301302
+delta,quiet,query réunion,engine,6,rows,18,1.03442,,,1.0708965555555554,933.7970085086546
+delta,quiet,query réunion,engine,6,links,18,1.024701,,,1.0856577777777778,921.1005719011107
+delta,all,query tracequartz,wall,6,base,18,1.535281,,,1.6096426666666668,621.2558977893231
+delta,all,query tracequartz,wall,6,rows,18,0.549146,,,0.5541311111111111,1804.6270637915616
+delta,all,query tracequartz,wall,6,links,18,0.525484,,,0.5383280555555555,1857.6033511164453
+delta,quiet,query tracequartz,wall,6,base,18,1.535281,,,1.6096426666666668,621.2558977893231
+delta,quiet,query tracequartz,wall,6,rows,18,0.549146,,,0.5541311111111111,1804.6270637915616
+delta,quiet,query tracequartz,wall,6,links,18,0.525484,,,0.5383280555555555,1857.6033511164453
+delta,all,query tracequartz,engine,6,base,18,1.411962,,,1.4907650555555556,670.7965123500533
+delta,all,query tracequartz,engine,6,rows,18,0.4425725,,,0.46255938888888887,2161.884558006906
+delta,all,query tracequartz,engine,6,links,18,0.429471,,,0.43618572222222224,2292.601405899602
+delta,quiet,query tracequartz,engine,6,base,18,1.411962,,,1.4907650555555556,670.7965123500533
+delta,quiet,query tracequartz,engine,6,rows,18,0.4425725,,,0.46255938888888887,2161.884558006906
+delta,quiet,query tracequartz,engine,6,links,18,0.429471,,,0.43618572222222224,2292.601405899602
+delta,all,query calendar -status:archived,wall,6,base,18,2.0131005,,,2.0534867777777777,486.97659552605944
+delta,all,query calendar -status:archived,wall,6,rows,18,1.0636175,,,1.1420497222222223,875.6186184732666
+delta,all,query calendar -status:archived,wall,6,links,18,1.031622,,,1.0554315,947.4797748598559
+delta,quiet,query calendar -status:archived,wall,6,base,18,2.0131005,,,2.0534867777777777,486.97659552605944
+delta,quiet,query calendar -status:archived,wall,6,rows,18,1.0636175,,,1.1420497222222223,875.6186184732666
+delta,quiet,query calendar -status:archived,wall,6,links,18,1.031622,,,1.0554315,947.4797748598559
+delta,all,query calendar -status:archived,engine,6,base,18,1.898309,,,1.939038611111111,515.7194881369476
+delta,all,query calendar -status:archived,engine,6,rows,18,0.936592,,,1.0179112777777777,982.4038910180068
+delta,all,query calendar -status:archived,engine,6,links,18,0.9078565,,,0.9261786666666666,1079.705283645776
+delta,quiet,query calendar -status:archived,engine,6,base,18,1.898309,,,1.939038611111111,515.7194881369476
+delta,quiet,query calendar -status:archived,engine,6,rows,18,0.936592,,,1.0179112777777777,982.4038910180068
+delta,quiet,query calendar -status:archived,engine,6,links,18,0.9078565,,,0.9261786666666666,1079.705283645776
+delta,all,"query project:""Orchard 2"" -source:files",wall,6,base,18,1.078531,,,1.1056434444444445,904.4507115062511
+delta,all,"query project:""Orchard 2"" -source:files",wall,6,rows,18,1.078909,,,1.1444871666666667,873.7537904531622
+delta,all,"query project:""Orchard 2"" -source:files",wall,6,links,18,1.0638885,,,1.1419565555555555,875.6900559264319
+delta,quiet,"query project:""Orchard 2"" -source:files",wall,6,base,18,1.078531,,,1.1056434444444445,904.4507115062511
+delta,quiet,"query project:""Orchard 2"" -source:files",wall,6,rows,18,1.078909,,,1.1444871666666667,873.7537904531622
+delta,quiet,"query project:""Orchard 2"" -source:files",wall,6,links,18,1.0638885,,,1.1419565555555555,875.6900559264319
+delta,all,"query project:""Orchard 2"" -source:files",engine,6,base,18,0.95676,,,0.9804616666666667,1019.9276871269827
+delta,all,"query project:""Orchard 2"" -source:files",engine,6,rows,18,0.950601,,,1.0129837777777777,987.1826399764656
+delta,all,"query project:""Orchard 2"" -source:files",engine,6,links,18,0.9557855,,,1.006593111111111,993.4500732835004
+delta,quiet,"query project:""Orchard 2"" -source:files",engine,6,base,18,0.95676,,,0.9804616666666667,1019.9276871269827
+delta,quiet,"query project:""Orchard 2"" -source:files",engine,6,rows,18,0.950601,,,1.0129837777777777,987.1826399764656
+delta,quiet,"query project:""Orchard 2"" -source:files",engine,6,links,18,0.9557855,,,1.006593111111111,993.4500732835004
+delta,all,query audit:claude,wall,6,base,18,120.6260995,,,120.96416144444444,8.266911356710168
+delta,all,query audit:claude,wall,6,rows,18,121.032426,,,121.0329945,8.262209855511754
+delta,all,query audit:claude,wall,6,links,18,120.239222,,,120.44164766666667,8.302775820267687
+delta,quiet,query audit:claude,wall,6,base,18,120.6260995,,,120.96416144444444,8.266911356710168
+delta,quiet,query audit:claude,wall,6,rows,18,121.032426,,,121.0329945,8.262209855511754
+delta,quiet,query audit:claude,wall,6,links,18,120.239222,,,120.44164766666667,8.302775820267687
+delta,all,query audit:claude,engine,6,base,18,120.5039345,,,120.82965933333332,8.276113708483573
+delta,all,query audit:claude,engine,6,rows,18,120.8595405,,,120.87721422222222,8.272857762601868
+delta,all,query audit:claude,engine,6,links,18,120.0904435,,,120.30334322222222,8.312320948161993
+delta,quiet,query audit:claude,engine,6,base,18,120.5039345,,,120.82965933333332,8.276113708483573
+delta,quiet,query audit:claude,engine,6,rows,18,120.8595405,,,120.87721422222222,8.272857762601868
+delta,quiet,query audit:claude,engine,6,links,18,120.0904435,,,120.30334322222222,8.312320948161993
+delta,all,query zznomatch,wall,6,base,18,1.4345475,,,1.4907297777777777,670.8123865954393
+delta,all,query zznomatch,wall,6,rows,18,0.4889465,,,0.5050767222222222,1979.8972235351264
+delta,all,query zznomatch,wall,6,links,18,0.4641785,,,0.4440156111111111,2252.1730654865614
+delta,quiet,query zznomatch,wall,6,base,18,1.4345475,,,1.4907297777777777,670.8123865954393
+delta,quiet,query zznomatch,wall,6,rows,18,0.4889465,,,0.5050767222222222,1979.8972235351264
+delta,quiet,query zznomatch,wall,6,links,18,0.4641785,,,0.4440156111111111,2252.1730654865614
+delta,all,query zznomatch,engine,6,base,18,1.3234065,,,1.371766888888889,728.9868330398216
+delta,all,query zznomatch,engine,6,rows,18,0.3798665,,,0.38836844444444446,2574.874489173511
+delta,all,query zznomatch,engine,6,links,18,0.3455495,,,0.3396037777777777,2944.6079974244494
+delta,quiet,query zznomatch,engine,6,base,18,1.3234065,,,1.371766888888889,728.9868330398216
+delta,quiet,query zznomatch,engine,6,rows,18,0.3798665,,,0.38836844444444446,2574.874489173511
+delta,quiet,query zznomatch,engine,6,links,18,0.3455495,,,0.3396037777777777,2944.6079974244494
+delta,all,query amended,wall,6,base,18,1.404446,,,1.5769902222222223,634.1193406962574
+delta,all,query amended,wall,6,rows,18,0.4621685,,,0.4479716111111111,2232.2843126591974
+delta,all,query amended,wall,6,links,18,0.4151955,,,0.3810213333333333,2624.524960982062
+delta,quiet,query amended,wall,6,base,18,1.404446,,,1.5769902222222223,634.1193406962574
+delta,quiet,query amended,wall,6,rows,18,0.4621685,,,0.4479716111111111,2232.2843126591974
+delta,quiet,query amended,wall,6,links,18,0.4151955,,,0.3810213333333333,2624.524960982062
+delta,all,query amended,engine,6,base,18,1.2969025,,,1.4673607222222222,681.4956846368118
+delta,all,query amended,engine,6,rows,18,0.3623495,,,0.3653203333333333,2737.3236821383243
+delta,all,query amended,engine,6,links,18,0.309151,,,0.2875903888888889,3477.1676614907738
+delta,quiet,query amended,engine,6,base,18,1.2969025,,,1.4673607222222222,681.4956846368118
+delta,quiet,query amended,engine,6,rows,18,0.3623495,,,0.3653203333333333,2737.3236821383243
+delta,quiet,query amended,engine,6,links,18,0.309151,,,0.2875903888888889,3477.1676614907738
+delta,all,query helperagate,wall,6,base,18,1.450982,,,1.5625221666666667,639.9909206621388
+delta,all,query helperagate,wall,6,rows,18,0.448997,,,0.48589905555555557,2058.0406332682496
+delta,all,query helperagate,wall,6,links,18,0.3944275,,,0.41291272222222225,2421.8193002583675
+delta,quiet,query helperagate,wall,6,base,18,1.450982,,,1.5625221666666667,639.9909206621388
+delta,quiet,query helperagate,wall,6,rows,18,0.448997,,,0.48589905555555557,2058.0406332682496
+delta,quiet,query helperagate,wall,6,links,18,0.3944275,,,0.41291272222222225,2421.8193002583675
+delta,all,query helperagate,engine,6,base,18,1.337903,,,1.4499837777777778,689.6628881825038
+delta,all,query helperagate,engine,6,rows,18,0.37768,,,0.40870833333333334,2446.7325925170762
+delta,all,query helperagate,engine,6,links,18,0.292306,,,0.33558527777777775,2979.868505024803
+delta,quiet,query helperagate,engine,6,base,18,1.337903,,,1.4499837777777778,689.6628881825038
+delta,quiet,query helperagate,engine,6,rows,18,0.37768,,,0.40870833333333334,2446.7325925170762
+delta,quiet,query helperagate,engine,6,links,18,0.292306,,,0.33558527777777775,2979.868505024803
+delta,all,query hiddenopal,wall,6,base,18,1.392572,,,1.4095763333333333,709.4330234924016
+delta,all,query hiddenopal,wall,6,rows,18,0.3984085,,,0.42225272222222227,2368.2499777318717
+delta,all,query hiddenopal,wall,6,links,18,0.4219505,,,0.3947136666666667,2533.4820768810473
+delta,quiet,query hiddenopal,wall,6,base,18,1.392572,,,1.4095763333333333,709.4330234924016
+delta,quiet,query hiddenopal,wall,6,rows,18,0.3984085,,,0.42225272222222227,2368.2499777318717
+delta,quiet,query hiddenopal,wall,6,links,18,0.4219505,,,0.3947136666666667,2533.4820768810473
+delta,all,query hiddenopal,engine,6,base,18,1.2933915,,,1.3062805,765.5323646031615
+delta,all,query hiddenopal,engine,6,rows,18,0.334508,,,0.35760277777777777,2796.398859690687
+delta,all,query hiddenopal,engine,6,links,18,0.3411565,,,0.3340302777777778,2993.740587388535
+delta,quiet,query hiddenopal,engine,6,base,18,1.2933915,,,1.3062805,765.5323646031615
+delta,quiet,query hiddenopal,engine,6,rows,18,0.334508,,,0.35760277777777777,2796.398859690687
+delta,quiet,query hiddenopal,engine,6,links,18,0.3411565,,,0.3340302777777778,2993.740587388535
+delta,all,query promptberyl,wall,6,base,18,1.408077,,,1.4964885555555556,668.230970619592
+delta,all,query promptberyl,wall,6,rows,18,0.3825885,,,0.3851193333333333,2596.5977645024313
+delta,all,query promptberyl,wall,6,links,18,0.362199,,,0.4214881111111111,2372.5461611807686
+delta,quiet,query promptberyl,wall,6,base,18,1.408077,,,1.4964885555555556,668.230970619592
+delta,quiet,query promptberyl,wall,6,rows,18,0.3825885,,,0.3851193333333333,2596.5977645024313
+delta,quiet,query promptberyl,wall,6,links,18,0.362199,,,0.4214881111111111,2372.5461611807686
+delta,all,query promptberyl,engine,6,base,18,1.3129365,,,1.4048745555555555,711.8073254622734
+delta,all,query promptberyl,engine,6,rows,18,0.3329685,,,0.33618655555555554,2974.5389382019707
+delta,all,query promptberyl,engine,6,links,18,0.322021,,,0.36774877777777776,2719.2476506455646
+delta,quiet,query promptberyl,engine,6,base,18,1.3129365,,,1.4048745555555555,711.8073254622734
+delta,quiet,query promptberyl,engine,6,rows,18,0.3329685,,,0.33618655555555554,2974.5389382019707
+delta,quiet,query promptberyl,engine,6,links,18,0.322021,,,0.36774877777777776,2719.2476506455646
+delta,all,query overlapping,wall,6,base,18,2.4630675,,,2.584241611111111,386.96072213234106
+delta,all,query overlapping,wall,6,rows,18,1.5537225,,,1.6138027222222222,619.6544263000065
+delta,all,query overlapping,wall,6,links,18,1.542793,,,1.6272864444444446,614.5199595400059
+delta,quiet,query overlapping,wall,6,base,18,2.4630675,,,2.584241611111111,386.96072213234106
+delta,quiet,query overlapping,wall,6,rows,18,1.5537225,,,1.6138027222222222,619.6544263000065
+delta,quiet,query overlapping,wall,6,links,18,1.542793,,,1.6272864444444446,614.5199595400059
+delta,all,query overlapping,engine,6,base,18,2.358542,,,2.4582365555555556,406.79567543653354
+delta,all,query overlapping,engine,6,rows,18,1.444142,,,1.5009015555555556,666.2662159943276
+delta,all,query overlapping,engine,6,links,18,1.4327895,,,1.5092523333333332,662.5797276664804
+delta,quiet,query overlapping,engine,6,base,18,2.358542,,,2.4582365555555556,406.79567543653354
+delta,quiet,query overlapping,engine,6,rows,18,1.444142,,,1.5009015555555556,666.2662159943276
+delta,quiet,query overlapping,engine,6,links,18,1.4327895,,,1.5092523333333332,662.5797276664804
+delta,all,query calltanzanite,wall,6,base,18,1.4278925,,,1.4921648333333333,670.1672480553701
+delta,all,query calltanzanite,wall,6,rows,18,0.493253,,,0.5342849444444445,1871.660450847649
+delta,all,query calltanzanite,wall,6,links,18,0.4596255,,,0.48333855555555555,2068.943163142835
+delta,quiet,query calltanzanite,wall,6,base,18,1.4278925,,,1.4921648333333333,670.1672480553701
+delta,quiet,query calltanzanite,wall,6,rows,18,0.493253,,,0.5342849444444445,1871.660450847649
+delta,quiet,query calltanzanite,wall,6,links,18,0.4596255,,,0.48333855555555555,2068.943163142835
+delta,all,query calltanzanite,engine,6,base,18,1.3217645,,,1.3826204444444445,723.2642942740613
+delta,all,query calltanzanite,engine,6,rows,18,0.4214615,,,0.44086905555555556,2268.2471981161452
+delta,all,query calltanzanite,engine,6,links,18,0.36733,,,0.3977443333333333,2514.1778680274515
+delta,quiet,query calltanzanite,engine,6,base,18,1.3217645,,,1.3826204444444445,723.2642942740613
+delta,quiet,query calltanzanite,engine,6,rows,18,0.4214615,,,0.44086905555555556,2268.2471981161452
+delta,quiet,query calltanzanite,engine,6,links,18,0.36733,,,0.3977443333333333,2514.1778680274515
+delta,all,query resultjasper,wall,6,base,18,1.421003,,,1.5665605,638.341130138287
+delta,all,query resultjasper,wall,6,rows,18,0.4018155,,,0.41886427777777774,2387.4081726552367
+delta,all,query resultjasper,wall,6,links,18,0.351504,,,0.37274844444444444,2682.7744418636817
+delta,quiet,query resultjasper,wall,6,base,18,1.421003,,,1.5665605,638.341130138287
+delta,quiet,query resultjasper,wall,6,rows,18,0.4018155,,,0.41886427777777774,2387.4081726552367
+delta,quiet,query resultjasper,wall,6,links,18,0.351504,,,0.37274844444444444,2682.7744418636817
+delta,all,query resultjasper,engine,6,base,18,1.321065,,,1.477276,676.9215772814288
+delta,all,query resultjasper,engine,6,rows,18,0.335313,,,0.34962394444444445,2860.2160003343274
+delta,all,query resultjasper,engine,6,links,18,0.3119175,,,0.31949361111111113,3129.953042010056
+delta,quiet,query resultjasper,engine,6,base,18,1.321065,,,1.477276,676.9215772814288
+delta,quiet,query resultjasper,engine,6,rows,18,0.335313,,,0.34962394444444445,2860.2160003343274
+delta,quiet,query resultjasper,engine,6,links,18,0.3119175,,,0.31949361111111113,3129.953042010056
+delta,all,query calltanzanite -source:codex,wall,6,base,18,1.372326,,,1.4598064444444445,685.0223218329248
+delta,all,query calltanzanite -source:codex,wall,6,rows,18,0.3893085,,,0.3793481666666667,2636.1007851626186
+delta,all,query calltanzanite -source:codex,wall,6,links,18,0.3048035,,,0.3063945,3263.7661576823343
+delta,quiet,query calltanzanite -source:codex,wall,6,base,18,1.372326,,,1.4598064444444445,685.0223218329248
+delta,quiet,query calltanzanite -source:codex,wall,6,rows,18,0.3893085,,,0.3793481666666667,2636.1007851626186
+delta,quiet,query calltanzanite -source:codex,wall,6,links,18,0.3048035,,,0.3063945,3263.7661576823343
+delta,all,query calltanzanite -source:codex,engine,6,base,18,1.2678375,,,1.3711045,729.339010994421
+delta,all,query calltanzanite -source:codex,engine,6,rows,18,0.3300395,,,0.3216706111111111,3108.7701687941303
+delta,all,query calltanzanite -source:codex,engine,6,links,18,0.2451945,,,0.2562996111111111,3901.683641519376
+delta,quiet,query calltanzanite -source:codex,engine,6,base,18,1.2678375,,,1.3711045,729.339010994421
+delta,quiet,query calltanzanite -source:codex,engine,6,rows,18,0.3300395,,,0.3216706111111111,3108.7701687941303
+delta,quiet,query calltanzanite -source:codex,engine,6,links,18,0.2451945,,,0.2562996111111111,3901.683641519376
+delta,all,query ignoredzircon,wall,6,base,18,1.3006615,,,1.3258049444444444,754.2587649792124
+delta,all,query ignoredzircon,wall,6,rows,18,0.332824,,,0.35447127777777776,2821.1030418857003
+delta,all,query ignoredzircon,wall,6,links,18,0.1726875,,,0.19524844444444445,5121.679728846893
+delta,quiet,query ignoredzircon,wall,6,base,18,1.3006615,,,1.3258049444444444,754.2587649792124
+delta,quiet,query ignoredzircon,wall,6,rows,18,0.332824,,,0.35447127777777776,2821.1030418857003
+delta,quiet,query ignoredzircon,wall,6,links,18,0.1726875,,,0.19524844444444445,5121.679728846893
+delta,all,query ignoredzircon,engine,6,base,18,1.221138,,,1.2370856666666668,808.3514561238954
+delta,all,query ignoredzircon,engine,6,rows,18,0.2657905,,,0.2835580555555556,3526.614675223279
+delta,all,query ignoredzircon,engine,6,links,18,0.1323145,,,0.16285927777777778,6140.270383395072
+delta,quiet,query ignoredzircon,engine,6,base,18,1.221138,,,1.2370856666666668,808.3514561238954
+delta,quiet,query ignoredzircon,engine,6,rows,18,0.2657905,,,0.2835580555555556,3526.614675223279
+delta,quiet,query ignoredzircon,engine,6,links,18,0.1323145,,,0.16285927777777778,6140.270383395072
+delta,all,first_tracequartz,wall,3,base,3,9.689628,,,9.823583666666666,101.79584497185023
+delta,all,first_tracequartz,wall,3,rows,3,9.121526,,,9.087859333333334,110.03691445048042
+delta,all,first_tracequartz,wall,3,links,3,9.378987,,,9.403884333333334,106.33903656761977
+delta,quiet,first_tracequartz,wall,3,base,3,9.689628,,,9.823583666666666,101.79584497185023
+delta,quiet,first_tracequartz,wall,3,rows,3,9.121526,,,9.087859333333334,110.03691445048042
+delta,quiet,first_tracequartz,wall,3,links,3,9.378987,,,9.403884333333334,106.33903656761977

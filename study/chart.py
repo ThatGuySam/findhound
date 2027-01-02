@@ -94,6 +94,10 @@ def comparison(folder, label, population):
     fig = Figure("Engine response time in milliseconds", label)
     y = 117
     for phase, heading in [("initial","Before edits"), ("delta","After three edits")]:
+        if population != "all" and not any(r["phase"] == phase for r in rows):
+            fig.text(36, y, f"{heading}   /   No complete block met the {population} screen", 17, bold=True)
+            y += 54
+            continue
         for group, title in [("typing","Calendar prefixes"), ("search","Warm search"),
                              ("launch_and_first","Launch and first response")]:
             subset = [r for r in rows if r["phase"] == phase and r["workload"] == group]

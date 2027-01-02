@@ -1,0 +1,131 @@
+file,line,function,primitive,calls,self_s,inclusive_s
+sources.py,649,read_transcript,1,1,0.082821293,0.332558283
+places.py,142,<genexpr>,117622,117622,0.041134611,0.041134611
+sources.py,672,<genexpr>,106662,106662,0.038248805000000004,0.038248805000000004
+places.py,139,scan,20000,20000,0.036903714000000004,0.087718852
+sources.py,668,<genexpr>,93331,93331,0.031020713000000002,0.031020713000000002
+sources.py,406,written,20488,20488,0.011264375,0.020104329
+decoder.py,351,raw_decode,2711,2711,0.009257936000000001,0.009257936000000001
+sources.py,724,message,2223,2223,0.008605898,0.015352164000000001
+~,0,<method 'get' of 'dict' objects>,36491,36491,0.007543612000000001,0.007543612000000001
+~,0,<built-in method builtins.isinstance>,34663,34663,0.0057395810000000005,0.0057395810000000005
+decoder.py,340,decode,2711,2711,0.005133157,0.018723499
+__init__.py,304,loads,2711,2711,0.005119824,0.034300513000000005
+sources.py,704,by_user,2223,2223,0.0049860880000000005,0.008338400000000001
+~,0,<method 'update' of 'set' objects>,20000,20000,0.004932975,0.004932975
+sources.py,73,stamp,2223,2223,0.004064011,0.010423794
+__init__.py,248,detect_encoding,2711,2711,0.003982932000000001,0.006351563
+~,0,<method 'decode' of 'bytes' objects>,3338,3338,0.003557132,0.003557132
+locate.py,295,seconds,2223,2223,0.0034998620000000003,0.0034998620000000003
+~,0,<method 'match' of 're.Pattern' objects>,5422,5422,0.002759426,0.002759426
+sources.py,84,past,2223,2223,0.002571288,0.013621005
+~,0,<method 'timestamp' of 'datetime.datetime' objects>,2223,2223,0.002078841,0.002078841
+~,0,<method 'startswith' of 'str' objects>,8892,8892,0.002023069,0.002023069
+~,0,<method 'sub' of 're.Pattern' objects>,627,627,0.0018922440000000002,0.0018922440000000002
+~,0,<method 'startswith' of 'bytes' objects>,8133,8133,0.001685012,0.001685012
+~,0,<method 'finditer' of 're.Pattern' objects>,1957,1957,0.001420262,0.001420262
+~,0,<method 'end' of 're.Match' objects>,5574,5574,0.0011466410000000001,0.0011466410000000001
+~,0,<built-in method builtins.len>,5452,5454,0.0011455570000000002,0.001146422
+locate.py,93,text,2223,2333,0.0009470040000000001,0.0015113930000000002
+__init__.py,330,_compile,627,627,0.000789435,0.001422325
+~,0,<built-in method fromisoformat>,2223,2223,0.0007810800000000001,0.0007810800000000001
+__init__.py,183,sub,627,627,0.0007698620000000001,0.004084431
+sources.py,267,session_id,489,489,0.0006625380000000001,0.001454475
+~,0,<built-in method time.time>,2223,2223,0.000625923,0.000625923
+~,0,<built-in method builtins.max>,2274,2274,0.0006107290000000001,0.0006107290000000001
+~,0,<method 'append' of 'list' objects>,2325,2325,0.0005233950000000001,0.0005233950000000001
+~,0,<method 'split' of 'str' objects>,489,489,0.00035863800000000004,0.00035863800000000004
+__init__.py,398,name,491,491,0.00033018900000000005,0.00043625
+~,0,<method 'setdefault' of 'dict' objects>,488,488,0.00024024400000000003,0.00024024400000000003
+parse.py,205,_hostinfo,76,76,0.00023755800000000002,0.000324964
+parse.py,164,hostname,76,76,0.00018855300000000002,0.000586957
+~,0,<method 'join' of 'str' objects>,55,55,0.00012248,0.000249798
+__init__.py,359,_tail,491,491,0.00010606100000000001,0.00010606100000000001
+parse.py,501,_urlsplit,6,6,6.7514e-05,0.00013122600000000002
+~,0,<method 'partition' of 'str' objects>,228,228,6.6017e-05,6.6017e-05
+_compiler.py,590,_code,1,1,6.1072e-05,0.00015165300000000002
+parse.py,474,urlsplit,6,6,5.9948e-05,0.00022043100000000002
+~,0,<method 'lower' of 'str' objects>,82,82,4.478e-05,4.478e-05
+~,0,<method 'rpartition' of 'str' objects>,76,76,3.9393e-05,3.9393e-05
+_parser.py,512,_parse,1,1,3.1331e-05,6.1882e-05
+~,0,<method 'rstrip' of 'str' objects>,76,76,3.1159000000000004e-05,3.1159000000000004e-05
+parse.py,418,_splitnetloc,6,6,2.8531000000000002e-05,3.4258e-05
+_compiler.py,248,_optimize_charset,1,1,2.6359000000000003e-05,3.8221000000000006e-05
+places.py,56,reset,1,1,2.4132000000000002e-05,2.5226000000000002e-05
+_parser.py,452,_parse_sub,1,1,2.1772e-05,8.6438e-05
+_compiler.py,39,_compile,1,2,2.0718e-05,6.8415e-05
+~,0,<method 'disable' of '_lsprof.Profiler' objects>,1,1,2.0543e-05,2.0543e-05
+~,0,<built-in method _io.open>,1,1,1.8438000000000002e-05,2.0558000000000002e-05
+prefilter.py,71,collect,1,1,1.8234000000000002e-05,0.33260539
+contextlib.py,571,__exit__,1,1,1.6087e-05,1.7029000000000002e-05
+parse.py,119,_coerce_args,6,6,1.3264e-05,1.4188e-05
+_compiler.py,525,_compile_info,1,1,1.1566e-05,2.1870000000000002e-05
+_compiler.py,757,compile,1,1,1.1429e-05,0.00026818
+_parser.py,963,parse,1,1,9.759000000000001e-06,0.000101614
+~,0,<method 'replace' of 'str' objects>,36,36,9.319e-06,9.319e-06
+__init__.py,454,suffix,2,2,8.613e-06,1.3439000000000001e-05
+~,0,<method 'find' of 'str' objects>,24,24,8.327e-06,8.327e-06
+_compiler.py,400,_mk_bitmap,1,1,7.866e-06,8.752e-06
+<string>,1,<lambda>,6,6,7.694000000000001e-06,1.4156000000000001e-05
+~,0,<built-in method __new__ of type object at 0x7fcec939bd00>,6,6,6.462e-06,6.462e-06
+~,0,<built-in method posix.stat>,1,1,5.775000000000001e-06,6.592000000000001e-06
+_parser.py,168,__getitem__,9,9,5.517000000000001e-06,1.2542000000000001e-05
+contextlib.py,515,enter_context,1,1,5.231e-06,1.148e-05
+_parser.py,178,getwidth,1,2,5.197e-06,6.277e-06
+_parser.py,240,__next,8,8,4.357e-06,4.357e-06
+~,0,<method 'isalpha' of 'str' objects>,6,6,3.6790000000000003e-06,3.6790000000000003e-06
+~,0,<method 'lstrip' of 'str' objects>,8,8,3.503e-06,3.503e-06
+_parser.py,261,get,7,7,3.1430000000000002e-06,6.017e-06
+parse.py,426,_checknetloc,6,6,3.095e-06,4.3190000000000005e-06
+~,0,<method 'isascii' of 'str' objects>,12,12,2.9020000000000003e-06,2.9020000000000003e-06
+contextlib.py,485,__init__,1,1,2.5510000000000002e-06,2.5510000000000002e-06
+~,0,<method 'strip' of 'str' objects>,6,6,2.5230000000000002e-06,2.5230000000000002e-06
+_parser.py,449,_uniq,1,1,2.52e-06,3.79e-06
+~,0,<method 'update' of 'dict' objects>,1,1,2.481e-06,2.481e-06
+_parser.py,293,tell,3,3,2.4390000000000003e-06,3.095e-06
+__init__.py,190,__fspath__,2,2,2.424e-06,2.937e-06
+contextlib.py,552,_push_exit_callback,1,1,2.353e-06,2.792e-06
+~,0,<built-in method builtins.sorted>,1,1,2.35e-06,2.35e-06
+__init__.py,763,open,1,1,2.322e-06,2.288e-05
+__init__.py,649,stat,1,1,2.199e-06,8.791000000000001e-06
+contextlib.py,547,_push_cm_exit,1,1,2.183e-06,5.758000000000001e-06
+_compiler.py,221,_compile_charset,1,1,2.12e-06,2.821e-06
+cProfile.py,120,__exit__,1,1,2.008e-06,2.2551e-05
+_parser.py,231,__init__,1,1,1.989e-06,3.5950000000000003e-06
+~,0,<method 'find' of 'bytearray' objects>,5,5,1.7390000000000002e-06,1.7390000000000002e-06
+_parser.py,176,append,2,2,1.7380000000000001e-06,2.251e-06
+contextlib.py,145,__exit__,1,1,1.638e-06,2.5901e-05
+_compiler.py,450,_get_literal_prefix,1,1,1.5750000000000002e-06,1.9930000000000002e-06
+_parser.py,372,_escape,1,1,1.517e-06,2.517e-06
+_parser.py,164,__len__,4,4,1.506e-06,2.085e-06
+~,0,<built-in method _sre.compile>,1,1,1.413e-06,1.413e-06
+_parser.py,256,match,7,7,1.331e-06,1.331e-06
+~,0,<built-in method fromkeys>,1,1,1.2700000000000001e-06,1.2700000000000001e-06
+~,0,<method 'clear' of 'dict' objects>,4,4,1.2170000000000002e-06,1.2170000000000002e-06
+~,0,<method 'copy' of 'dict' objects>,2,2,1.1740000000000001e-06,1.1740000000000001e-06
+~,0,<built-in method builtins.min>,4,4,1.08e-06,1.08e-06
+python_cost.py,12,attribution,1,1,1.071e-06,2.3622000000000002e-05
+_compiler.py,412,_simple,1,1,1.0110000000000001e-06,2.9460000000000003e-06
+_compiler.py,587,isstring,2,2,9.98e-07,1.371e-06
+_parser.py,947,fix_flags,1,1,9.300000000000001e-07,1.077e-06
+parse.py,108,_noop,6,6,9.130000000000001e-07,9.130000000000001e-07
+_compiler.py,481,_get_charset_prefix,1,1,8.780000000000001e-07,1.006e-06
+contextlib.py,475,_create_exit_wrapper,1,1,7.830000000000001e-07,7.830000000000001e-07
+_parser.py,77,__init__,1,1,7.450000000000001e-07,7.450000000000001e-07
+~,0,<method 'translate' of 'bytearray' objects>,1,1,7.420000000000001e-07,7.420000000000001e-07
+~,0,<method 'rfind' of 'str' objects>,2,2,7.39e-07,7.39e-07
+_parser.py,83,groups,2,2,6.81e-07,9.55e-07
+~,0,<built-in method builtins.next>,1,1,6.410000000000001e-07,2.4263e-05
+~,0,<method 'items' of 'dict' objects>,1,1,6.280000000000001e-07,6.280000000000001e-07
+_compiler.py,442,_get_iscased,2,2,5.46e-07,5.46e-07
+~,0,<method 'pop' of 'dict' objects>,1,1,5.350000000000001e-07,5.350000000000001e-07
+~,0,<built-in method builtins.ord>,3,3,5.26e-07,5.26e-07
+__init__.py,251,__str__,2,2,5.13e-07,5.13e-07
+_parser.py,113,__init__,2,2,5.070000000000001e-07,5.070000000000001e-07
+~,0,<method 'pop' of 'collections.deque' objects>,1,1,5.040000000000001e-07,5.040000000000001e-07
+~,0,<method '__enter__' of '_io._IOBase' objects>,1,1,4.91e-07,4.91e-07
+~,0,<method 'append' of 'collections.deque' objects>,1,1,4.3900000000000005e-07,4.3900000000000005e-07
+~,0,<built-in method sys.exception>,1,1,4.3800000000000003e-07,4.3800000000000003e-07
+_parser.py,172,__setitem__,1,1,4.3400000000000005e-07,4.3400000000000005e-07
+~,0,<method 'extend' of 'list' objects>,1,1,4.2200000000000005e-07,4.2200000000000005e-07
+contextlib.py,568,__enter__,1,1,2.42e-07,2.42e-07
