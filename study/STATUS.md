@@ -95,3 +95,26 @@ and test module when present. Check test-run.log for coverage. The costs
 belong to Findhound's default Rust build. Compare the two isolated kernel
 builds separately. Linux wait4 peak RSS is a high-water mark, not the sum
 of concurrent workers' memory. Store raw logs under local/study/LABEL.
+
+## Published controls
+
+The [published archive](https://github.com/BuilderIO/agent-native/raw/df0380701d9ab553cb51bd084ad498bd596bdd9e/packages/docs/public/videos/blood/measurements.zip)
+supplies the values in published.csv. From the checkout root, recompute with
+
+    python3 -B study/archive.py local/study/measurements.zip > study/published.csv
+
+The digest is pinned. The script uses the archive's equality flags, which
+cannot independently prove output equivalence. It excludes negative search
+rounds and resize round zero. Its eight resize medians match the two summary
+files to their published precision.
+
+In search, the patch reduces median time on log50m.txt by 51.4% initially
+and 52.8% on replay. On dense.txt the median instead rises 0.1% and 0.2%,
+well within the observed dispersion. The rebuilt Blood searcher goes from
+12.73 ms on log50m.txt to 48.07 ms on dense.txt. Keep common and rare
+Findhound queries separate. In resize, the optimized Blood median is 4.9%
+lower in the initial sample and 2.1% lower on replication. Both optimized
+implementations use eight workers while the plain ones use one. Comparing
+plain with optimized therefore combines changes to code and concurrency.
+These are published measurements from other workloads, outside the Tiki
+results. See method.md for the corresponding source changes.
