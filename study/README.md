@@ -135,3 +135,20 @@ Percentiles use nearest rank with at least 20 observations for p95 and
 divides baseline total time by candidate total time on the same block.
 Report the median and range across blocks. Repeated keystrokes inside
 one process are correlated. Avoid interpreting them as independent trials.
+
+## Physical files and exclusions
+
+    python3 -B study/file_scan.py 1000 files1k
+
+Run through mq2. Each size uses an independent, temporary tree and a
+fresh home. Unlike the three catalog inserts in run.py, this times a
+fresh sources.py process walking the full directory set, the pipe and
+store.ingest publication together. All four scans follow generation,
+with no OS cache eviction. The first starts with an empty catalog. Two
+text files and one source file change after the unchanged pass. The
+final pass repeats the edited state. Check the triggered change count
+and every stored path, link, title, timestamp and body outside timing.
+The extra entries test ignored trees, a secondary worktree, a symlink,
+a configured exclusion, sensitive filenames and an oversized text file.
+The digest excludes the disposable root prefix. Disk size includes
+SQLite sidecars. This measures Files alone, separate from JSONL traces.
