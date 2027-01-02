@@ -57,7 +57,13 @@ saved_allowed column records permission to use the saved index. It does
 not prove a cache hit. The audit preset bypasses ranking in either mode.
 Both calls start new processes. Only the first requests file eviction.
 Read resident_before and read_bytes to distinguish actual storage reads
-from cache hits. The repeated process can still incur misses. The file
+from cache hits. The repeated process can still incur misses. In startup.csv,
+data-evicted-with-reads requires zero resident data pages immediately
+before the launch and positive process read_bytes. Repeat-no-reads
+requires at least one resident page and zero process read_bytes. Keep
+unclassified observations separate. These counters cannot identify the
+file responsible for a physical read. Other busy cores is quantized at
+the host tick rate and unreliable for launches shorter than a few ticks. The file
 set covers database and index files, excluding transcripts, libraries and
 executables. The parent verifies every ordered result before writing a row.
 CPU and peak RSS come from wait4, with I/O read before reaping the child.
