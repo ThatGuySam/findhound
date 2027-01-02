@@ -177,3 +177,28 @@ only within one fixture. An excerpt lost to the trace deadline is a
 mismatch requiring investigation. The timed protocol still sends IDs
 and review rules. Use the paired timings for comparison, since the
 reference test process now also writes a correctness artifact.
+
+## Full-trace pilot and assignments
+
+The 1k pilot at 98b4f28 passed 156 ordered result-list checks.
+See study/evidence/smoke1 for raw CSV, limitations and cleanup warning.
+The setup verified both MiniLM digests. The independent review suggested
+repeated session-map construction and catalog window queries as candidates.
+No larger run or production change has been validated yet.
+
+Matched agents q33057 and q33058 own experiment/engine-rust and
+experiment/engine-blood respectively, starting at 5055697. Review their
+commits and invoke the common host with both exact hashes via mq2.
+
+    python3 -B study/family_build.py family1 RUST_HASH BLOOD_HASH 24
+
+Check each isolated library build and linkage before collecting final
+measurements. The host checks each lookup individually and together.
+Report native Rust separately. Packed calls exclude host serialization,
+measured as pack. Blood calls include trap checks and amortize thread
+entry over the process. Use the boundary probe for standalone entry cost.
+
+Transaction candidate 033c5d5 on experiment/engine-batches has scanner
+tests q33059 and paired full, unchanged and three-edit scans q33060.
+Inspect those results in the batches worktree. Keep the baseline worktree
+free of production edits until all original measurements have run.

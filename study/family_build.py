@@ -1,0 +1,88 @@
+"""Build and compare the two kernel files from reviewed, committed revisions."""
+import csv
+import hashlib
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+
+repo = Path(__file__).resolve().parents[1]
+
+
+def snapshot(rev, name, target):
+    commit = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
+                                      rev+"^{commit}"], cwd=repo, text=True).strip()
+    data = subprocess.check_output(["git", "show", commit+":study/"+name], cwd=repo)
+    (target/name).write_bytes(data)
+    return name, commit, hashlib.sha256(data).hexdigest()
+
+
+def validate(text):
+    header = " ".join(text.split())
+    buf = r"const uint8_t\s*\*\s*\w*\s*,\s*(?:size_t|uintptr_t|uint64_t)\s*\w*"
+    for name, ret, args in [
+        ("family_plain","uint64_t",buf), ("family_optimized","uint64_t",buf),
+        ("blood_thread_enter","(?:int|int32_t)","(?:void)?"),
+        ("blood_thread_leave","void","(?:void)?"),
+        ("blood_last_trap_code","(?:int|int32_t)","(?:void)?"),
+    ]:
+        if not re.search(rf"\b{ret}\s+{name}\s*\(\s*{args}\s*\)", header):
+            raise ValueError("Inspect generated declaration of "+name)
+
+
+def main():
+    label, rust_rev, blood_rev, rounds = sys.argv[1:]
+    if not label.isalnum() or int(rounds) <= 0 or int(rounds)%6:
+        raise ValueError("use alphanumeric label and positive multiple of six rounds")
+    out = repo/"local"/"study"/label
+    out.mkdir(parents=True)
+    blood = str(Path.home()/".blood/toolchains/v0.0.19/blood")
+    os.environ["PATH"] = str(Path.home()/".cargo/bin")+":"+os.environ["PATH"]
+    with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as scratch, \
+            (out/"cost.csv").open("x",buffering=1) as log:
+        work = Path(scratch)
+        files = [snapshot(rev, name, work) for rev,name in
+                 [(rust_rev,"kernel.rs"), (blood_rev,"kernel.blood"), ("HEAD","family_host.rs")]]
+        with (out/"sources.csv").open("x") as f:
+            w = csv.writer(f,lineterminator="\n")
+            w.writerow(["file","commit","sha256"])
+            w.writerows(files)
+        for command in [[blood,"--version"],["rustc","-Vv"]]:
+            subprocess.run(command,check=True,cwd=work)
+        writer = csv.writer(log,lineterminator="\n")
+        writer.writerow("stage command exit wall_ns user_s system_s rss_kib in_blocks out_blocks".split())
+
+        def timed(stage, argv):
+            with (out/(stage+".log")).open("xb") as err:
+                start = time.monotonic_ns()
+                with subprocess.Popen(argv, cwd=work, stdout=err, stderr=subprocess.STDOUT) as p:
+                    _, status, usage = os.wait4(p.pid,0)
+                    elapsed = time.monotonic_ns()-start
+                    p.returncode = os.waitstatus_to_exitcode(status)
+            writer.writerow([stage, shlex.join([Path(argv[0]).name,*argv[1:]]), p.returncode, elapsed,
+                             usage.ru_utime, usage.ru_stime, usage.ru_maxrss, usage.ru_inblock, usage.ru_oublock])
+            if p.returncode:
+                raise RuntimeError("see "+stage+".log")
+
+        rust = ["rustc","--edition=2021","-C","opt-level=3"]
+        timed("rust-check",rust+["--crate-type=lib","--emit=metadata","kernel.rs"])
+        timed("blood-check",[blood,"check","kernel.blood"])
+        timed("blood-lib",[blood,"build","kernel.blood","--release","--emit","staticlib",
+                           "--emit-header","kernel.h","-o","libfamily.a"])
+        validate((work/"kernel.h").read_text())
+        timed("rust-lib",rust+["--crate-type=staticlib","kernel.rs","-o","libnative.a"])
+        timed("host",rust+["family_host.rs","-L",".","-l","static=family","-o","host"])
+        for artifact in ["libfamily.a","libnative.a","host"]:
+            print(artifact,(work/artifact).stat().st_size)
+        print("load before",os.getloadavg(),flush=True)
+        timed("trial",["./host",rounds])
+        print("load after",os.getloadavg(),flush=True)
+        (out/"trial.log").rename(out/"trials.csv")
+
+
+if __name__ == "__main__":
+    main()
