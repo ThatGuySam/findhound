@@ -31,6 +31,9 @@ fn engine_study() {
     assert!(idx.intact());
     let index = store::Catalog::Saved(Arc::new(idx));
     println!("open_ns={}", start.elapsed().as_nanos());
+    let mut responses = (env::var("STUDY_RESPONSES").as_deref() == Ok("1")).then(|| {
+        io::BufWriter::new(File::create(dir.join(format!("{mode}.responses"))).unwrap())
+    });
     let queries = fs::read_to_string(dir.join("queries")).unwrap();
     for round in 0..env::var("ROUNDS").unwrap().parse::<usize>().unwrap() {
         for q in queries.lines() {
@@ -74,6 +77,12 @@ fn engine_study() {
                 assert_eq!(rows.len(), 1);
                 assert_eq!(rows[0]["found"], "In a helper agent's reply");
             }
+            if round == 0 {
+                if let Some(file) = responses.as_mut() {
+                    serde_json::to_writer(&mut *file, &(q, &rows)).unwrap();
+                    writeln!(file).unwrap();
+                }
+            }
             let ids = rows
                 .iter()
                 .map(|r| {
@@ -93,5 +102,8 @@ fn engine_study() {
             )
             .unwrap();
         }
+    }
+    if let Some(mut file) = responses {
+        file.flush().unwrap();
     }
 }

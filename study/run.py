@@ -164,6 +164,8 @@ def run(n, binary, rounds, paired):
 
     def probe(mode, count):
         env = dict(os.environ, MODE=mode, ROUNDS=str(count))
+        if paired:
+            env["STUDY_RESPONSES"] = "1"
         if profile:
             env.update(LD_PRELOAD="/usr/lib/libprofiler.so", CPUPROFILE_FREQUENCY="500",
                        CPUPROFILE=str(out/(mode+".prof")))

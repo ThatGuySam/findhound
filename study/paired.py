@@ -109,6 +109,10 @@ class Comparison:
                     with swap(self.root, name):
                         self.session((block, position, name), reference, times, starts)
 
+        # Run after all timed blocks to keep the full reply out of wall and CPU timings.
+        from response_check import compare
+        compare(self, phase, swap)
+
     def session(self, key, reference, times, starts):
         block, _, name = key
         size, resident = evict(self.root)

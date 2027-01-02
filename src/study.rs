@@ -28,6 +28,7 @@ pub fn run(mode: &str) -> io::Result<()> {
     };
     println!("{}", start.elapsed().as_nanos());
     io::stdout().flush()?;
+    let full = env::var("STUDY_RESPONSES").as_deref() == Ok("1");
     for line in io::stdin().lock().lines() {
         let q = line?;
         let start = Instant::now();
@@ -47,6 +48,11 @@ pub fn run(mode: &str) -> io::Result<()> {
             })
         };
         let elapsed = start.elapsed().as_nanos();
+        if full {
+            println!("{}", json!(docs));
+            io::stdout().flush()?;
+            continue;
+        }
         let ids: Vec<_> = docs
             .iter()
             .map(|d| json!([d["source"], d["uid"], d["rule"]]))

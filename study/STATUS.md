@@ -162,3 +162,18 @@ Return includes cleanup and any early exit after the last recorded mark.
 Zero indicates a skipped phase or a duration below clock resolution.
 The separate audit subprocess has no trace stages. The driver checks
 coverage against both initial and delta runs after checking correctness.
+
+## Complete response comparison
+
+The paired runner now follows each phase with one untimed pass per
+variant. Rebuild every binary with the current engine-study feature.
+The reference test saves its first full result list for each query
+in the disposable home. The verifier compares canonical JSON digests
+for every ordered document including links, excerpts, labels and tags.
+It separately checks the synthetic redaction marker, tool step types and
+parent attribution. Only hashes go to initial-responses.csv and
+delta-responses.csv. Audit responses include temporary paths, so compare
+only within one fixture. An excerpt lost to the trace deadline is a
+mismatch requiring investigation. The timed protocol still sends IDs
+and review rules. Use the paired timings for comparison, since the
+reference test process now also writes a correctness artifact.
