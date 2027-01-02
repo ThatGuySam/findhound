@@ -63,3 +63,21 @@ executables. The parent verifies every ordered result before writing a row.
 CPU and peak RSS come from wait4, with I/O read before reaping the child.
 Profile and residency timings use different endpoints and deadlines.
 Keep fresh process timings separate from warm keystroke latency.
+
+## Blood interoperability
+
+This session owns study/boundary, a toolchain and calling-cost probe only.
+The full trace session should coordinate both matched optimization jobs
+after profiling and record the selected kernel and budgets here. There are
+no optimization agent assignments from the residency session.
+
+    bash study/boundary/run.sh
+
+Run through mq2 after baseline. The shared Rust host reads the two endpoint
+bytes in each variant. It verifies the generated header before linking,
+checks results including empty and single-byte inputs and pays for trap
+checks. Each batch has 4096 calls. Compare a direct Rust function, one
+Blood thread entry per batch and one per call. Negative rounds are warmup.
+The 24 measured rounds balance all six orders. These are calling costs only.
+They do not establish the cost of adapting a search data structure or the
+speed of either language on the selected kernel.

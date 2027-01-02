@@ -1,0 +1,7 @@
+namespace probe
+
+@export("study_probe")
+pub fn probe_bytes(input: [u8]) -> u32 {
+    if input.len() == 0 { return 0 }
+    input[0].to_u32() + input[input.len() - 1].to_u32()
+}
