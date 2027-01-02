@@ -71,3 +71,24 @@ Linux read_bytes tracks storage traffic and rchar counts logical reads,
 including pipes. The outer wall timer also covers the capture context.
 Use semantic.csv for latency. The two RSS fields are cumulative high-water
 marks for the driver and its largest child respectively.
+
+### Semantic indexing and stage attribution
+
+Run in the same pinned MiniLM environment through mq2.
+
+    local/study/minilm/local/env/bin/python -B study/semantic_stages.py 1000 embed1 4
+
+This separate workload uses the production embedding loop, including
+session construction on full, unchanged and three-edit refreshes.
+One in ten catalog entries has an older copy with a different key,
+extra text and inherited tags. Perfect matches for removed and losing
+keys must be filtered. Check the traversal order after replacement,
+sampled vector bytes and top twelve ordered keys and scores. Precision
+labels are in scores.csv. Do not combine timings with semantic.py,
+which has different inputs and insertion order.
+
+Keys and full are whole in-process queries with a reusable encoder.
+Keys exercises the mode requested by Rust. Full includes hydration.
+Other rows are isolated steps in a reconstruction of the query with
+materialized vector reads to time NumPy separately. Their sum can differ
+from the streaming implementation. Use the whole queries for latency.
