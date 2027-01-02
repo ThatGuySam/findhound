@@ -152,3 +152,12 @@ The extra entries test ignored trees, a secondary worktree, a symlink,
 a configured exclusion, sensitive filenames and an oversized text file.
 The digest excludes the disposable root prefix. Disk size includes
 SQLite sidecars. This measures Files alone, separate from JSONL traces.
+
+Render a paired comparison only after checking the run and calculating
+latency.csv. The first variant is the reference. Use quiet in place of
+all for the noise-screened population when it contains both phases.
+
+    python3 -B study/chart.py all local/study/cache1 '1,000 synthetic records / six paired blocks'
+
+The separate baseline attribution chart and raw data are in
+[evidence/smoke1](evidence/smoke1/README.md).

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 740" width="960" height="740" font-family="DejaVu Sans, sans-serif">
+<title>Where the original engine spent time</title>
+<rect width="960" height="740" fill="#fafbf9"/>
+<text x="36" y="46" font-size="26" font-weight="700" fill="#132f45" text-anchor="start">Where the original engine spent time</text>
+<text x="36" y="76" font-size="16" font-weight="400" fill="#4a6476" text-anchor="start">1,000 synthetic records   /   Exploratory run under load   /   Original Rust engine and Python scanners</text>
+<text x="36" y="124" font-size="19" font-weight="700" fill="#132f45" text-anchor="start">Share of warm search time</text>
+<rect x="409.000" y="111" width="13.000" height="13" fill="#c67220"/>
+<text x="430" y="124" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">Ranking</text>
+<rect x="580.000" y="111" width="13.000" height="13" fill="#26599c"/>
+<text x="601" y="124" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">Documents</text>
+<rect x="751.000" y="111" width="13.000" height="13" fill="#087f74"/>
+<text x="772" y="124" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">Trace join</text>
+<text x="36" y="170" font-size="16" font-weight="700" fill="#132f45" text-anchor="start">Before edits</text>
+<text x="36" y="192" font-size="14" font-weight="400" fill="#4a6476" text-anchor="start">50 queries</text>
+<rect x="192.000" y="153" width="5.402" height="23" fill="#c67220"/>
+<rect x="197.402" y="153" width="180.999" height="23" fill="#26599c"/>
+<rect x="378.400" y="153" width="544.600" height="23" fill="#087f74"/>
+<text x="192" y="198" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">Ranking  0.74%   ·   Documents  24.76%   ·   Trace join  74.50%</text>
+<text x="36" y="243" font-size="16" font-weight="700" fill="#132f45" text-anchor="start">After edits</text>
+<text x="36" y="265" font-size="14" font-weight="400" fill="#4a6476" text-anchor="start">50 queries</text>
+<rect x="192.000" y="226" width="8.338" height="23" fill="#c67220"/>
+<rect x="200.338" y="226" width="220.697" height="23" fill="#26599c"/>
+<rect x="421.035" y="226" width="501.965" height="23" fill="#087f74"/>
+<text x="192" y="271" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">Ranking  1.14%   ·   Documents  30.19%   ·   Trace join  68.67%</text>
+<rect x="36.000" y="301" width="888.000" height="1" fill="#cbd8de"/>
+<text x="36" y="343" font-size="19" font-weight="700" fill="#132f45" text-anchor="start">Indexing</text>
+<text x="36" y="371" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Elapsed time and CPU seconds on the same scale</text>
+<text x="525" y="371" font-size="15" font-weight="700" fill="#132f45" text-anchor="start">Elapsed</text>
+<text x="660" y="371" font-size="15" font-weight="700" fill="#087f74" text-anchor="start">CPU</text>
+<text x="817" y="371" font-size="15" font-weight="700" fill="#4a6476" text-anchor="start">Writes</text>
+<text x="36" y="411" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Audit scan</text>
+<rect x="198.000" y="395" width="294.000" height="9" fill="#132f45"/>
+<text x="525" y="411" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">14.659 s</text>
+<rect x="198.000" y="406" width="18.679" height="9" fill="#087f74"/>
+<text x="660" y="411" font-size="15" font-weight="400" fill="#087f74" text-anchor="start">0.931 s</text>
+<text x="817" y="411" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">185.8 MiB</text>
+<text x="36" y="451" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Trace scan</text>
+<rect x="198.000" y="435" width="69.255" height="9" fill="#132f45"/>
+<text x="525" y="451" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">3.453 s</text>
+<rect x="198.000" y="446" width="10.782" height="9" fill="#087f74"/>
+<text x="660" y="451" font-size="15" font-weight="400" fill="#087f74" text-anchor="start">0.538 s</text>
+<text x="817" y="451" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">88.1 MiB</text>
+<text x="36" y="491" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Three trace edits</text>
+<rect x="198.000" y="475" width="3.372" height="9" fill="#132f45"/>
+<text x="525" y="491" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">0.168 s</text>
+<rect x="198.000" y="486" width="0.321" height="9" fill="#087f74"/>
+<text x="660" y="491" font-size="15" font-weight="400" fill="#087f74" text-anchor="start">0.016 s</text>
+<text x="817" y="491" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">0.6 MiB</text>
+<text x="36" y="531" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Catalog</text>
+<rect x="198.000" y="515" width="2.089" height="9" fill="#132f45"/>
+<text x="525" y="531" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">0.104 s</text>
+<rect x="198.000" y="526" width="1.893" height="9" fill="#087f74"/>
+<text x="660" y="531" font-size="15" font-weight="400" fill="#087f74" text-anchor="start">0.094 s</text>
+<text x="817" y="531" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">1.6 MiB</text>
+<text x="36" y="571" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">JSONL parse</text>
+<rect x="198.000" y="555" width="1.220" height="9" fill="#132f45"/>
+<text x="525" y="571" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">0.061 s</text>
+<rect x="198.000" y="566" width="1.210" height="9" fill="#087f74"/>
+<text x="660" y="571" font-size="15" font-weight="400" fill="#087f74" text-anchor="start">0.060 s</text>
+<text x="817" y="571" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">0.0 MiB</text>
+<text x="36" y="611" font-size="16" font-weight="400" fill="#132f45" text-anchor="start">Saved index</text>
+<rect x="198.000" y="595" width="1.132" height="9" fill="#132f45"/>
+<text x="525" y="611" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">0.056 s</text>
+<rect x="198.000" y="606" width="0.564" height="9" fill="#087f74"/>
+<text x="660" y="611" font-size="15" font-weight="400" fill="#087f74" text-anchor="start">0.028 s</text>
+<text x="817" y="611" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">1.2 MiB</text>
+<text x="36" y="658" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Warm search excludes round zero and audit. The trace join includes matching and excerpts.</text>
+<text x="36" y="684" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Writes are Linux process counters. CPU covers the driver and waited children.</text>
+<text x="36" y="710" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Scheduling and I/O can both contribute to elapsed time. The gap does not isolate disk waits.</text>
+</svg>

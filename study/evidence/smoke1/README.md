@@ -18,3 +18,16 @@ those logs. The process pool also tried to remove a scratch directory after
 fixture cleanup, emitting FileNotFoundError at interpreter shutdown after
 verification. The driver now serializes plans as tuples and leaves temporary
 pool resources in the queue-managed scratch parent.
+
+![Warm query attribution and indexing costs](profile.svg)
+
+Rebuild from the raw CSVs in this directory from the checkout root.
+
+    python3 -B study/chart.py profile study/evidence/smoke1 '1,000 synthetic records   /   Exploratory run under load   /   Original Rust engine and Python scanners'
+
+The chart sums elapsed nanoseconds per stage across queries. Its
+percentages describe the share of elapsed engine time over this workload.
+The 50 observations per phase include two passes over 25 distinct inputs.
+CPU counters include only children already reaped at each boundary.
+They can miss work in a persistent subprocess. Run transaction comparisons
+before assigning a specific cause to the difference between elapsed and CPU time.
