@@ -20,3 +20,19 @@ plans and resource counters before scaling. The initial and delta passes
 open separate processes with the OS cache left alone. Neither measures a
 cold disk. The three catalog updates measure publication only. Trace
 updates include discovery. A separate semantic workload is still needed.
+
+## CPU profiles with full trace coverage
+
+Run the profiling job separately from the latency measurements. It has its
+own Cargo target, frame pointers and debug symbols. It samples the saved
+index build and both search processes at 500 Hz. The audit subprocess is
+omitted from Rust sampling. For the saved versus loaded comparison see
+the complementary residency workload in STATUS.md. Both use flame.py.
+
+```sh
+mq2 submit --class build --reserve-mb 2600 --name findhound-trace-profile -- bash study/profile-traces.sh 10000 tracecpu1 10
+```
+
+Inspect the generated SVGs and folded stacks in local/study/tracecpu1.
+Keep raw profiler files local because they contain process mappings.
+File enumeration is sorted so that FTS row IDs repeat across runs.

@@ -77,6 +77,9 @@ def run(n, binary, rounds):
     store.CHECKOUT = root
     assert store.ROOT == root
     (root/"synthetic-only").touch()
+    if profile:
+        # Audit starts a separate Python process. Keep its CPU out of Rust profiles.
+        queries.remove("audit:claude")
     (root/"queries").write_text("\n".join(queries))
     files = home/"sessions"
     files.mkdir()
@@ -84,7 +87,7 @@ def run(n, binary, rounds):
         for i in range(n):
             if i%4 != 3:
                 (files/(row(i)["uid"]+".jsonl")).write_text("".join(transcript(i)))
-    paths = lambda: files.glob("*.jsonl")
+    paths = lambda: sorted(files.glob("*.jsonl"))
     steps.PATHS = {"Claude Code": paths}
     review.sources.claude_paths = paths
     with store.opened() as db:
@@ -113,9 +116,13 @@ def run(n, binary, rounds):
             raise RuntimeError("audit scan")
 
     def probe(mode, count):
+        env = dict(os.environ, MODE=mode, ROUNDS=str(count))
+        if profile:
+            env.update(LD_PRELOAD="/usr/lib/libprofiler.so", CPUPROFILE_FREQUENCY="500",
+                       CPUPROFILE=str(out/(mode+".prof")))
         with measure(mode):
             subprocess.run([binary,"--ignored","--exact","probe::engine_study","--nocapture"],
-                           env=dict(os.environ, MODE=mode, ROUNDS=str(count)),check=True)
+                           env=env,check=True)
         csvfile = root/(mode+".csv")
         if mode != "build":
             assert len(csvfile.read_text().splitlines()) == count*len(queries)+1
@@ -139,6 +146,7 @@ def run(n, binary, rounds):
 
 if __name__ == "__main__":
     import tempfile
+    profile = os.environ.get("STUDY_PROFILE") == "1"
     n, label, binary, rounds = sys.argv[1:]
     if not label.isalnum():
         raise ValueError(label)
