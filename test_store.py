@@ -49,6 +49,26 @@ class Store(unittest.TestCase):
     def titles(self, db):
         return sorted(r["title"] for r in store.catalog(db))
 
+    def test_file_scan_checks_content_and_metadata_even_when_dates_match(self):
+        first = row("a", source="Files", text="before")
+        second = row("b", source="Files", text="remove")
+        with store.opened() as db:
+            def publish(*items):
+                self.assertEqual(store.ingest(db, "local", scan("Files", *items)), [])
+
+            publish(first, second)
+            with patch.object(store, "insert", wraps=store.insert) as insert:
+                publish(first, dict(first, text="duplicate"))
+                insert.assert_not_called()
+            self.assertEqual([r["text"] for r in store.catalog(db)], ["before"])
+            for update in [dict(text="edited"), dict(links={"File":"file:///new"}),
+                           dict(tags={"repo":"new"}), dict(key="new"), dict(title="renamed")]:
+                first.update(update)
+                publish(first)
+                saved, = store.catalog(db)
+                for key, value in update.items():
+                    self.assertEqual(saved[key], value)
+
     def test_failed_scan_keeps_last_good_part(self):
         with store.opened() as db:
             store.ingest(

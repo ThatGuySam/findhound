@@ -430,6 +430,28 @@ def note(db, snapshot, config=None, error=None, synced=None):
     )
 
 
+def unchanged_files(db, snapshot, rows):
+    """Compare the first row per identity, including edits with preserved mtimes."""
+    incoming = {}
+    for row in rows:
+        incoming.setdefault(identity(row), row)
+    for ident, key, host, uid, title, updated, text, links, tags in db.execute(
+        """SELECT identity,key,host,uid,title,updated,text,links,tags
+           FROM records WHERE snapshot=? AND source='Files'
+           AND origin IS NULL AND version IS NULL""",
+        (snapshot,),
+    ):
+        r = incoming.get(ident)
+        if (r and r["source"] == "Files" and r["key"] == key
+                and r["host"] == host and r["uid"] == uid
+                and r["title"] == title and r["updated"] == updated
+                and (r.get("text") or "") == text
+                and r.get("origin") is None and r.get("version") is None
+                and json.dumps(r.get("links") or {}) == links
+                and json.dumps(r.get("tags") or {}) == tags):
+            yield ident
+
+
 def replace(
     db, snapshot, rows, config=None, retain=(), synced=None, guard=False, error=None
 ):
@@ -452,6 +474,8 @@ def replace(
             (snapshot,),
         )
     }
+    if old and snapshot == "local:Files" and isinstance(rows, list):
+        seen.update(unchanged_files(db, snapshot, rows))
     for row in rows:
         ident = identity(row)
         if ident in seen:
