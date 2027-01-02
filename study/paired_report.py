@@ -36,6 +36,7 @@ def analyze(folder, blocks, repeats):
             and min(blocks, repeats) > 0, "bad design")
     design = [(b, p, variants[(b+p)%count]) for b in range(blocks) for p in range(count)]
     output, comparisons = [], []
+    verified = set()
     for phase in ("initial", "delta"):
         checks = read(phase+"-responses")
         require([(r["variant"], r["query"]) for r in checks] ==
@@ -43,6 +44,7 @@ def analyze(folder, blocks, repeats):
         for r in checks:
             require(len(r["reference_sha256"]) == 64 and
                     r["reference_sha256"] == r["actual_sha256"], "response mismatch")
+        hashes = {(r["variant"],r["query"]):r["actual_sha256"] for r in checks}
         sessions = read(phase+"-process")
         def key(r):
             return int(r["block"]), int(r["position"]), r["variant"]
@@ -66,6 +68,10 @@ def analyze(folder, blocks, repeats):
                     r = next(timings)
                     require(key(r) == key(s) and r["query"] == q and int(r["round"]) == i
                             and r["state"] == state, "unexpected timing order")
+                    digest = r.get("verified_sha256", "")
+                    verified.add(bool(digest))
+                    if digest:
+                        require(digest == hashes[v, q], "timed response differs from replay")
                     wall = int(r["wall_ns"])
                     if i < 0:
                         add("launch_and_first", "wall", launch+wall)
@@ -95,6 +101,8 @@ def analyze(folder, blocks, repeats):
                     comparisons.append([*meta, variants[0], v, min(ratios),
                                         statistics.median(ratios), max(ratios),
                                         sum(x > 1 for x in ratios)])
+    require(len(verified) == 1, "partial verification coverage")
+    print("Timed validation:", "full documents" if True in verified else "ordered identities")
     columns = "phase population workload endpoint blocks "
     for name, fields, rows in [
         ("latency", "variant n median_ms p95_ms p99_ms mean_ms reciprocal_mean_hz", output),

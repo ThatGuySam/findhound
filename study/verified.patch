@@ -1,0 +1,35 @@
+--- a/src/study.rs
++++ b/src/study.rs
+@@ -22,14 +22,15 @@
+             assert!(saved::write(&db)?);
+             return Ok(());
+         }
+-        "saved" => store::Catalog::Saved(Arc::new(saved::Saved::open(&db).expect("saved index"))),
++        "saved" | "verified" => store::Catalog::Saved(Arc::new(saved::Saved::open(&db).expect("saved index"))),
+         "loaded" => store::Live::load(false)?.get(),
+         _ => panic!("unknown study mode"),
+     };
+     println!("{}", start.elapsed().as_nanos());
+     io::stdout().flush()?;
+     let full = env::var("STUDY_RESPONSES").as_deref() == Ok("1");
+-    for line in io::stdin().lock().lines() {
++    let mut input = io::stdin().lock().lines();
++    while let Some(line) = input.next() {
+         let q = line?;
+         let start = Instant::now();
+         let (mut rank, mut hydrate) = (0, 0);
+@@ -59,6 +60,14 @@
+             .collect();
+         println!("{}", json!([rank, hydrate, elapsed, ids]));
+         io::stdout().flush()?;
++        if mode == "verified" {
++            // Only serialize once the parent has stopped the wall timer.
++            if input.next().transpose()?.as_deref() != Some("verify") {
++                return Err(io::Error::other("missing verification request"));
++            }
++            println!("{}", json!(docs));
++            io::stdout().flush()?;
++        }
+     }
+     Ok(())
+ }

@@ -176,3 +176,22 @@ Full responses are verified in a separate pass. The comparison rejects
 blank excerpts on the trace-only targets even if both variants lost
 them. Timed replies carry IDs and audit rules only. This cannot detect
 a transient excerpt loss confined to a timed request.
+
+### Validating every timed answer
+
+For stronger checks use these commands in the study checkout through
+mq2. The build uses separate temporary source directories and shares
+dependency artifacts. Only the feature-gated study protocol is patched.
+The baseline checkout supplies review.py for every variant. Keep the
+build manifest, compiler version, patch hash and binaries.csv together.
+
+    bash study/verified_build.sh certified1 base=cd0f884 rows=651c8e1 links=6bdaf09
+    bash study/baseline.sh 1000 exact1 2 6 3 --verified base=local/study/certified1/base rows=local/study/certified1/rows links=local/study/certified1/links
+    python3 -B study/paired_report.py local/study/exact1 6 3
+
+The driver records wall time and I/O at the same ID endpoint, then
+requests the full ordered documents from that exact invocation. The
+engine waits for the request before serializing. Compare verified_sha256
+with the reference and the separate replay. Verification adds CPU,
+peak memory, cache activity and time between requests. Keep these runs
+separate from ordinary ID-only sessions and their throughput estimates.

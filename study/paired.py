@@ -67,8 +67,9 @@ class Comparison:
         (root/".synthetic").write_text("findhound-study")
         self.env = dict(os.environ, HOME=str(root), FINDHOUND_HOME=str(root))
         self.blocks, self.repeats = map(int, args[:2])
+        self.verified = args[2:3] == ["--verified"]
         self.bins = {}
-        for arg in args[2:]:
+        for arg in args[3 if self.verified else 2:]:
             name, path = arg.split("=", 1)
             if not name.isalnum() or name in self.bins:
                 raise ValueError(name)
@@ -97,11 +98,20 @@ class Comparison:
     def measure(self, phase):
         with (self.out/f"{phase}.csv").open() as f:
             reference = {r["query"]:r["ids"] for r in csv.DictReader(f) if r["round"] == "0"}
+        self.expected = {}
+        if self.verified:
+            from response_check import fingerprint
+            with (self.root/(phase+".responses")).open() as f:
+                for line in f:
+                    q, docs = json.loads(line)
+                    self.expected[q] = fingerprint(q, docs)
+            if list(self.expected) != self.queries:
+                raise ValueError("missing full responses")
         names = list(self.bins)
         with (self.out/f"{phase}-pairs.csv").open("x", buffering=1) as raw, \
              (self.out/f"{phase}-process.csv").open("x", buffering=1) as sessions:
             times, starts = csv.writer(raw), csv.writer(sessions)
-            times.writerow("block position variant state round query wall_ns rank_ns hydrate_ns total_ns count rchar read_bytes write_bytes".split())
+            times.writerow("block position variant state round query wall_ns rank_ns hydrate_ns total_ns count rchar read_bytes write_bytes verified_sha256".split())
             starts.writerow("block position variant data_bytes resident_bytes launch_ns open_ns launch_rchar launch_read_bytes launch_write_bytes cpu_s peak_kib other_busy_cores".split())
             for block in range(self.blocks):
                 offset = block % len(names)
@@ -109,7 +119,7 @@ class Comparison:
                     with swap(self.root, name):
                         self.session((block, position, name), reference, times, starts)
 
-        # Run after all timed blocks to keep the full reply out of wall and CPU timings.
+        # Fresh replay after the timed blocks, including for ID-only trials.
         from response_check import compare
         compare(self, phase, swap)
 
@@ -118,7 +128,8 @@ class Comparison:
         size, resident = evict(self.root)
         cpu, ticks = usage(), busy()
         start = clock()
-        with subprocess.Popen([self.bins[name], "engine-study", "saved"], env=self.env,
+        mode = "verified" if self.verified else "saved"
+        with subprocess.Popen([self.bins[name], "engine-study", mode], env=self.env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
             opened = int(proc.stdout.readline())
             launch = clock()-start
@@ -139,7 +150,14 @@ class Comparison:
                     if actual != reference[q] or (q == "audit:claude" and any(rule != "omission" for _,_,rule in rows)):
                         (self.out/"failure.json").write_text(json.dumps([key,r,q,reference[q],rows]))
                         raise ValueError(f"answer mismatch {key} {r} {q}")
-                    times.writerow([*key, state, r, q, wall, rank, hydrate, total, len(rows), *io])
+                    digest = ""
+                    if self.verified:
+                        from response_check import fingerprint
+                        print("verify", file=proc.stdin, flush=True)
+                        digest = fingerprint(q, json.loads(proc.stdout.readline()))
+                        if digest != self.expected[q]:
+                            raise ValueError(f"timed document mismatch {key} {r} {q}")
+                    times.writerow([*key, state, r, q, wall, rank, hydrate, total, len(rows), *io, digest])
             status = Path(f"/proc/{proc.pid}/status").read_text()
             peak = next(int(s.split()[1]) for s in status.splitlines() if s.startswith("VmHWM:"))
             proc.stdin.close()
