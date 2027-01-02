@@ -1,0 +1,28 @@
+--- a/vectors.py
++++ b/vectors.py
+@@ -144,5 +144,5 @@
+         }
+         if scores:
+-            live = {row["key"] for row in store.catalog(db)}
++            live = {key for key, in db.execute("SELECT key FROM catalog")}
+             scores = {k: v for k, v in scores.items() if k in live}
+         scores = dict(sorted(scores.items(), key=lambda pair: -pair[1])[:12])
+@@ -150,5 +150,17 @@
+         print(json.dumps(list(scores)))
+         return
+-    rows = {r["key"]: r for r in store.catalog(db) if r["key"] in scores}
++    if remote:
++        rows = {r["key"]: r for r in store.catalog(db) if r["key"] in scores}
++    elif scores:
++        # Keep the last catalog row per key, in the same order as store.catalog.
++        marks = ",".join("?" for _ in scores)
++        selected = db.execute(
++            "SELECT key,host,source,uid,title,updated,links,tags,'' FROM catalog "
++            f"WHERE key IN ({marks}) ORDER BY rank,snapshot,id",
++            tuple(scores),
++        )
++        rows = {r[0]: store.unpack(r) for r in selected}
++    else:
++        rows = {}
+     hits = []
+     for key, score in scores.items():

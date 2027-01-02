@@ -311,3 +311,26 @@ and account configuration out of the repository and benchmark inputs.
 If billing supplies no per-run charge, leave the amount unknown.
 The matched time and generation ceilings are assignments. Verify
 actual use and report deviations before comparing development cost.
+
+## Local semantic projection trial
+
+The residency session owns study/projection.py and study/projection.patch
+for catalog lookup after the semantic1 profile. No changes to vectors.py
+in this checkout. Keep the same encoder, dot products, selection, tie
+order and remote branch. Compare full responses and FINDER_KEYS.
+
+    local/study/minilm/local/env/bin/python -B study/projection.py 1000 projection1 6
+
+Use mq2 with the environment from minilm.sh. The semantic1 call profile
+shows 2,000 unpack calls and 4,000 JSON decodes for one 1k lookup.
+Compare the original to keys (only project live keys) and both (also
+hydrate the top keys without loading transcript text). Run all six
+orders per query with warm resident MiniLM, including query encoding.
+Block -1 is warmup. Keep first-process observations separate. They
+include model startup with no OS eviction. This fixture adds older
+copies for 10% of the catalog, so compare within the run only.
+Check every score and ID against the fixture oracle, then require
+byte-identical JSON including metadata. Check FINDER_KEYS and a
+second identity sharing a key, deleted documents and no vectors.
+The workload uses valid catalog data. The projected queries no longer
+decode unrelated malformed JSON, a possible change in error behavior.
