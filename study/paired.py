@@ -30,13 +30,17 @@ def counters(pid):
     return [io[k] for k in ("rchar", "read_bytes", "write_bytes")]
 
 
-def evict(root):
+def evict(root, warm=False):
     files = sorted(p for p in root.iterdir()
                    if p.name == "search.index" or ".sqlite" in p.name)
     for path in files:
         with path.open("rb") as f:
-            os.fsync(f.fileno())
-            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+            if warm:
+                while f.read(1024*1024):
+                    pass
+            else:
+                os.fsync(f.fileno())
+                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
     res = subprocess.check_output(["fincore", "-bnro", "RES", "--", *files], text=True)
     sizes = list(map(int, res.split()))
     if len(sizes) != len(files):
@@ -69,8 +73,10 @@ class Comparison:
         self.env = dict(os.environ, HOME=str(root), FINDHOUND_HOME=str(root))
         self.blocks, self.repeats = map(int, args[:2])
         self.verified = args[2:3] == ["--verified"]
+        self.warm = args[3:4] == ["--warm-pages"] and self.verified
+        (out/"page_policy.txt").write_text("read through\n" if self.warm else "eviction requested\n")
         self.bins = {}
-        for arg in args[3 if self.verified else 2:]:
+        for arg in args[4 if self.warm else 3 if self.verified else 2:]:
             name, path = arg.split("=", 1)
             if not name.isalnum() or name in self.bins:
                 raise ValueError(name)
@@ -126,7 +132,7 @@ class Comparison:
 
     def session(self, key, reference, times, starts):
         block, _, name = key
-        size, resident = evict(self.root)
+        size, resident = evict(self.root, self.warm)
         host = host_load.snapshot()
         cpu, ticks = usage(), busy()
         start = clock()
@@ -156,9 +162,20 @@ class Comparison:
                     if self.verified:
                         from response_check import fingerprint
                         print("verify", file=proc.stdin, flush=True)
-                        digest = fingerprint(q, json.loads(proc.stdout.readline()))
-                        if digest != self.expected[q]:
-                            raise ValueError(f"timed document mismatch {key} {r} {q}")
+                        docs = json.loads(proc.stdout.readline())
+                        try:
+                            digest = fingerprint(q, docs)
+                            if digest != self.expected[q]:
+                                raise ValueError(f"timed document mismatch {key} {r} {q}")
+                        except ValueError as error:
+                            # Record no excerpts, paths or raw documents.
+                            detail = dict(session=key, state=state, round=r, query=q,
+                                          wall_ns=wall, engine_ns=total, launch_ns=launch,
+                                          physical_reads=io[1], resident_bytes=resident,
+                                          error=str(error), hits=len(rows),
+                                          empty_text=[i for i,d in enumerate(docs) if not d.get("text")])
+                            (self.out/"failure.json").write_text(json.dumps(detail))
+                            raise
                     times.writerow([*key, state, r, q, wall, rank, hydrate, total, len(rows), *io, digest])
             status = Path(f"/proc/{proc.pid}/status").read_text()
             peak = next(int(s.split()[1]) for s in status.splitlines() if s.startswith("VmHWM:"))
