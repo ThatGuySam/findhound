@@ -445,3 +445,20 @@ deletion of that transcript. The positive control is a different live
 reply. Check that stale audit entries disappear and return after review
 refresh. Reopen saved engines to exercise a catalog-only overlay.
 Require the expected IDs and full response hash equality throughout.
+
+## Scanner results and kernel budgets
+
+See study/evidence/batches1 for the full q33060 results. q33113 compares
+10k at experiment/engine-batches 342c1a7 with host counters and worker
+CPU. Command in study/batches.md on that branch. Inspect batches10k.
+
+The first kernel assignments both finished inside their 1,200 s / 12,000
+generated-token ceilings. Rust 202 s and 6,719 generated tokens, Blood
+256 s and 8,758. Uncached input was 30,752 and 57,456 tokens respectively.
+These are observed counts for the two independent implementations only.
+They exclude the common harness, queue time, later fixes and reviews.
+Charges are unknown. Keep separate equal ceilings for the transfer pass.
+Initial source review found a reverse query table in both implementations.
+Rust removes resolved keys after a bucket test. Blood uses open addressing
+and leaves solved entries in place. The plain Blood map copies keys.
+Review generated ABI and family1 results before the transfer experiment.
