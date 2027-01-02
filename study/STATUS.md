@@ -262,3 +262,11 @@ The residency sessions.csv clock spans the Rust child and includes parent
 think time. Peak memory is the Rust process high-water mark sampled before
 shutdown. Other busy cores includes driver CPU and may be noisy for short
 runs. The driver revision and engine binary digest are in source.txt.
+
+The host now times eight cases including both optimized calls with host
+packing. The original 24-round command is still balanced. Inspect
+summary.csv, artifacts.csv and the resources rows of cost.csv after the
+two independent kernel commits arrive. The earlier Rust trace validation
+jobs q33077 and q33078 exercise the full fixture oracle and the optional
+verified protocol respectively. The verified trial uses certified1 and
+exact1 as described in study/README.md.

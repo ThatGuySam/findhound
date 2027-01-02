@@ -33,13 +33,15 @@ fn reference(runs: &[Key], queries: &[Key]) -> u64 {
     })
 }
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 8] = [
     "native",
     "pack",
     "rust_plain",
     "rust_optimized",
     "blood_plain",
     "blood_optimized",
+    "rust_with_pack",
+    "blood_with_pack",
 ];
 
 fn call(which: usize, runs: &[Key], queries: &[Key], data: &[u8]) -> u64 {
@@ -48,25 +50,27 @@ fn call(which: usize, runs: &[Key], queries: &[Key], data: &[u8]) -> u64 {
         1 => black_box(pack(runs, queries)).len() as u64,
         2 => kernel::plain(data),
         3 => kernel::optimized(data),
-        4 | 5 => unsafe {
-            // Header checked by the build script. No retained pointers.
-            let f = if which == 4 {
-                family_plain
-            } else {
-                family_optimized
-            };
-            let answer = f(data.as_ptr(), data.len());
-            assert_eq!(blood_last_trap_code(), 0);
-            answer
-        },
+        6 => kernel::optimized(&pack(runs, queries)),
+        7 => blood(&pack(runs, queries), family_optimized),
+        4 => blood(data, family_plain),
+        5 => blood(data, family_optimized),
         _ => unreachable!(),
+    }
+}
+
+fn blood(data: &[u8], f: unsafe extern "C" fn(*const u8, usize) -> u64) -> u64 {
+    unsafe {
+        // Header checked by the build script. No retained pointers.
+        let answer = f(data.as_ptr(), data.len());
+        assert_eq!(blood_last_trap_code(), 0);
+        answer
     }
 }
 
 fn check(runs: &[Key], queries: &[Key]) {
     let data = pack(runs, queries);
     let expected = reference(runs, queries);
-    for i in [0, 2, 3, 4, 5] {
+    for i in [0, 2, 3, 4, 5, 6, 7] {
         assert_eq!(
             call(i, runs, queries, &data),
             expected,
@@ -85,10 +89,10 @@ fn measure(runs: &[Key], queries: &[Key], workload: &str, rounds: i32) {
     }
     let data = pack(runs, queries);
     let expected = reference(runs, queries);
-    // Balanced Latin square. Each item precedes every other once per six rounds.
-    for round in -6..rounds {
-        for (position, offset) in [0, 1, 5, 2, 4, 3].into_iter().enumerate() {
-            let which = (round.rem_euclid(6) as usize + offset) % 6;
+    // Balanced Latin square. Each item precedes every other once per eight rounds.
+    for round in -8..rounds {
+        for (position, offset) in [0, 1, 7, 2, 6, 3, 5, 4].into_iter().enumerate() {
+            let which = (round.rem_euclid(8) as usize + offset) % 8;
             let start = Instant::now();
             let answer = black_box(call(
                 which,
@@ -118,28 +122,39 @@ fn measure(runs: &[Key], queries: &[Key], workload: &str, rounds: i32) {
 
 fn main() {
     let rounds: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
-    assert!(rounds > 0 && rounds % 6 == 0);
-    unsafe { assert_eq!(blood_thread_enter(), 0) };
-    let keys = [
-        ("a", "bc"),
-        ("ab", "c"),
-        ("a", "bc"),
-        ("A", "bc"),
-        ("", ""),
-        ("a\0", "π"),
-        ("a", "\0π"),
-        ("東京", "réunion"),
-    ];
-    check(&[], &[]);
-    check(&[], &keys);
-    for n in 0..=keys.len() {
-        check(&keys[..n], &keys);
-        for q in keys {
-            check(&keys[..n], &[q]);
-        }
+    assert!(rounds > 0 && rounds % 8 == 0);
+    let resource = std::env::args()
+        .nth(2)
+        .map(|v| NAMES.iter().position(|&n| n == v).unwrap());
+    let enter = resource.is_none_or(|i| matches!(i, 4 | 5 | 7));
+    if enter {
+        unsafe { assert_eq!(blood_thread_enter(), 0) };
     }
-    println!("n,workload,lookups,round,position,variant,wall_ns,output,bytes");
+    if resource.is_none() {
+        let keys = [
+            ("a", "bc"),
+            ("ab", "c"),
+            ("a", "bc"),
+            ("A", "bc"),
+            ("", ""),
+            ("a\0", "π"),
+            ("a", "\0π"),
+            ("東京", "réunion"),
+        ];
+        check(&[], &[]);
+        check(&[], &keys);
+        for n in 0..=keys.len() {
+            check(&keys[..n], &keys);
+            for q in keys {
+                check(&keys[..n], &[q]);
+            }
+        }
+        println!("n,workload,lookups,round,position,variant,wall_ns,output,bytes");
+    }
     for n in [1000, 10000, 100000, 200000] {
+        if resource.is_some() && n != 200000 {
+            continue;
+        }
         let owned: Vec<_> = (0..n)
             .map(|i| {
                 let id = if i % 23 == 0 { i - i % 11 } else { i };
@@ -151,6 +166,34 @@ fn main() {
         let mut common: Vec<_> = (0..80).map(|i| runs[(i * 7919) % n]).collect();
         common[7] = common[0];
         common[21] = ("Files", "missing");
+        if let Some(which) = resource {
+            let data = if matches!(which, 2..=5) {
+                pack(&runs, &common)
+            } else {
+                vec![]
+            };
+            let expected = if which == 1 {
+                8 + runs
+                    .iter()
+                    .chain(&common)
+                    .map(|&(s, u)| 8 + s.len() + u.len())
+                    .sum::<usize>() as u64
+            } else {
+                reference(&runs, &common)
+            };
+            for _ in 0..rounds {
+                assert_eq!(
+                    black_box(call(
+                        which,
+                        black_box(&runs),
+                        black_box(&common),
+                        black_box(&data)
+                    )),
+                    expected
+                );
+            }
+            continue;
+        }
         measure(&runs, &[], "no_hits", rounds);
         measure(&runs, &[runs[n / 2]], "rare", rounds);
         measure(&runs, &common, "page", rounds);
@@ -159,5 +202,7 @@ fn main() {
         }
         measure(&runs, &common, "excluded", rounds);
     }
-    unsafe { blood_thread_leave() };
+    if enter {
+        unsafe { blood_thread_leave() };
+    }
 }

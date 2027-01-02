@@ -28,3 +28,30 @@ literal map-based version and one optimized version independently. Transfer
 the better approach in the next round under matched budgets. No assumption
 of a language advantage. This microbenchmark cannot establish a ship case
 without end-to-end validation.
+
+## Integration and resource costs
+
+Use a positive multiple of eight rounds. In addition to the four packed
+kernels, native Rust and packing alone, time the optimized Rust and Blood
+paths from borrowed pairs through packing, invocation and buffer disposal
+in one interval. Both Blood paths include the trap check. Blood thread
+entry is once per process. Never subtract independent medians to estimate
+integration. Compare the combined cases directly. The integrated times
+still exclude SQLite reads and the rest of the trace join.
+
+The eight warmup rounds have negative round numbers. Measured rounds
+balance position and every pair of adjacent variants within a round.
+family_report.py reconstructs the expected byte lengths, duplicate-key
+winners and ordered checksums from numeric IDs independently. It rejects
+missing or unbalanced data before producing summary.csv. The paired
+ratio is original native Rust time divided by variant time in each round,
+then the median across rounds. A ratio above one favors the variant.
+
+After interleaved timings, each variant runs alone in a fresh process
+on a page of 80 lookups against 200,000 sessions. The resources rows
+in cost.csv include common fixture creation and the independent answer
+calculation once, followed by the requested number of calls. These
+provide process CPU and peak memory, without carryover from the other
+variants. Prepacked cases hold both representations. Integrated cases
+build and release the packed data on every call. The static archive sizes
+include toolchain dependencies and cannot predict installed app size.

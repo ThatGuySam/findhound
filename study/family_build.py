@@ -3,6 +3,8 @@ import csv
 import hashlib
 import os
 from pathlib import Path
+from family_report import variants, report
+from paired import busy
 import re
 import shlex
 import subprocess
@@ -36,8 +38,8 @@ def validate(text):
 
 def main():
     label, rust_rev, blood_rev, rounds = sys.argv[1:]
-    if not label.isalnum() or int(rounds) <= 0 or int(rounds)%6:
-        raise ValueError("use alphanumeric label and positive multiple of six rounds")
+    if not label.isalnum() or int(rounds) <= 0 or int(rounds)%8:
+        raise ValueError("use alphanumeric label and positive multiple of eight rounds")
     out = repo/"local"/"study"/label
     out.mkdir(parents=True)
     blood = str(Path.home()/".blood/toolchains/v0.0.19/blood")
@@ -54,17 +56,19 @@ def main():
         for command in [[blood,"--version"],["rustc","-Vv"]]:
             subprocess.run(command,check=True,cwd=work)
         writer = csv.writer(log,lineterminator="\n")
-        writer.writerow("stage command exit wall_ns user_s system_s rss_kib in_blocks out_blocks".split())
+        writer.writerow("stage command exit wall_ns user_s system_s rss_kib in_blocks out_blocks other_busy_cores".split())
 
         def timed(stage, argv):
             with (out/(stage+".log")).open("xb") as err:
+                ticks = busy()
                 start = time.monotonic_ns()
                 with subprocess.Popen(argv, cwd=work, stdout=err, stderr=subprocess.STDOUT) as p:
                     _, status, usage = os.wait4(p.pid,0)
                     elapsed = time.monotonic_ns()-start
                     p.returncode = os.waitstatus_to_exitcode(status)
+            other = ((busy()-ticks)/os.sysconf("SC_CLK_TCK") - usage.ru_utime - usage.ru_stime)*1e9/elapsed
             writer.writerow([stage, shlex.join([Path(argv[0]).name,*argv[1:]]), p.returncode, elapsed,
-                             usage.ru_utime, usage.ru_stime, usage.ru_maxrss, usage.ru_inblock, usage.ru_oublock])
+                             usage.ru_utime, usage.ru_stime, usage.ru_maxrss, usage.ru_inblock, usage.ru_oublock, other])
             if p.returncode:
                 raise RuntimeError("see "+stage+".log")
 
@@ -76,12 +80,18 @@ def main():
         validate((work/"kernel.h").read_text())
         timed("rust-lib",rust+["--crate-type=staticlib","kernel.rs","-o","libnative.a"])
         timed("host",rust+["family_host.rs","-L",".","-l","static=family","-o","host"])
-        for artifact in ["libfamily.a","libnative.a","host"]:
-            print(artifact,(work/artifact).stat().st_size)
+        with (out/"artifacts.csv").open("x") as f:
+            sizes = csv.writer(f)
+            sizes.writerow(["artifact","bytes"])
+            for artifact in ["libfamily.a","libnative.a","host"]:
+                sizes.writerow([artifact,(work/artifact).stat().st_size])
         print("load before",os.getloadavg(),flush=True)
         timed("trial",["./host",rounds])
         print("load after",os.getloadavg(),flush=True)
         (out/"trial.log").rename(out/"trials.csv")
+        report(out, int(rounds))
+        for name in variants:
+            timed("resources-"+name, ["./host", rounds, name])
 
 
 if __name__ == "__main__":
