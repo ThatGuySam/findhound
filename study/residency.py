@@ -193,6 +193,16 @@ def run():
     for p in home.iterdir():
         if p.is_file():
             sizes.writerow([n, p.name, p.stat().st_size])
+    if profile:
+        with (ROOT/"study/empty-plans.csv").open() as f:
+            sql = {r["phase"]: r["sql"] for r in csv.DictReader(f)
+                   if r["sql"] and not r["phase"].startswith("semantic_")}
+        data = "".join(f"{key}\t{stmt}\n" for key, stmt in sql.items())
+        lines = subprocess.check_output([ROOT/"target/study-profile/sql_counters"],
+                                        text=True, input=data).splitlines()
+        assert [line.split("\t")[1] for line in lines] == list(sql)
+        stats = table("bundled", "sqlite phase returned fullscan_steps sorts vm_steps plan")
+        stats.writerows(line.split("\t") for line in lines)
 
 
 if __name__ == "__main__":

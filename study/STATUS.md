@@ -247,3 +247,18 @@ mid-request snapshot check, and builds the feature binary. q33074 needs
 the cache1 report and runs the three-binary 10k comparison in study/cache.md
 on the candidate branch. Check links10k1 response hashes, ID validation,
 cold observations and peak memory. Compare rows to links within blocks.
+
+## Bundled SQLite control
+
+The residency profile (q33023) builds study/sql_counters.rs against the
+same release rusqlite artifact. After the last measured request it opens
+the populated fixture read-only and drains the baseline SELECT statements
+in empty-plans.csv, excluding Python semantic work. Compare bundled.csv
+with the schema-only plans. Worker range is the first quarter of IDs,
+hydrate and winner refer to ID 1 with an overlapping copy, changes reads
+the latest three sequence numbers, FTS searches traceneedle. Fullscan
+steps and sort operations describe SQLite VM work, not physical reads.
+The residency sessions.csv clock spans the Rust child and includes parent
+think time. Peak memory is the Rust process high-water mark sampled before
+shutdown. Other busy cores includes driver CPU and may be noisy for short
+runs. The driver revision and engine binary digest are in source.txt.
