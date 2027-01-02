@@ -385,3 +385,22 @@ the replacement test. The closure borrows file again after remove_file.
 The trace owner should borrow &file there on both branches, rerun release
 tests, and replace the failed dependent comparisons. No release tests
 passed in those jobs. Treat q33078 as a separate experiment.
+
+## Test retry and 10k verification
+
+The previous test handoff is resolved in source. The residency session
+made only the &file test fix on each branch. Release tests q33101
+at 4c1c5f2 and q33102 at 474b280 run with disposable HOME and
+FINDHOUND_HOME, then cargo build --release --features engine-study.
+Use --locked --offline -j2 and -- --test-threads=1 on cargo test.
+Check both jobs before claiming test success. q33103 after q33102
+reuses the certified1 executables from q33078. Only cfg(test) code
+differs on the corrected branches. Compare binary hashes with builds.csv.
+
+    bash study/baseline.sh 10000 exact10k 2 6 5 --verified base=local/study/certified1/base rows=local/study/certified1/rows links=local/study/certified1/links
+    python3 -B study/paired_report.py local/study/exact10k 6 5
+
+The trace owner still handles publishing exact1 and exact10k, scheduling
+larger checkpoints, and any further candidate changes. Do not duplicate
+the release test jobs or the verified 10k run. The older ID-only paired
+jobs did not run. Separate them from these fully verified observations.
