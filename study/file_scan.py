@@ -1,5 +1,7 @@
 """Time production Files discovery through SQLite publication on disposable trees."""
 import csv
+from contextlib import nullcontext
+import pstats
 import hashlib
 import json
 import os
@@ -9,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from python_cost import resources
+from python_cost import attribution, resources
 from run import repo, topics
 
 suffixes = [".md", ".txt", ".rs", ".ts", ".pdf", ".py", ".swift", ".tsx"]
@@ -63,7 +65,7 @@ def verify(db, root, n, edited, changed):
     return digest.hexdigest(), delta
 
 
-def run(tmp, out, n):
+def run(tmp, out, n, profile=False):
     app, root = tmp/"app", tmp/"tree"
     app.mkdir()
     root.mkdir()
@@ -90,13 +92,24 @@ def run(tmp, out, n):
                         stream.write(" changed")
                     os.utime(p, (epoch+1, epoch+1))
             changed = db.execute("SELECT coalesce(max(n),0) FROM changed").fetchone()[0]
-            with stage(trial, phase, ""), subprocess.Popen(
-                [sys.executable, "-B", str(app/"sources.py"), "--only", "Files"],
+            # Keep profiling overhead out of the latency datasets.
+            stats = tmp/(phase+".prof")
+            flags = ["-m", "cProfile", "-o", str(stats)] if profile else []
+            parent = attribution(out, phase+"-ingest") if profile else nullcontext()
+            with stage(trial, phase, ""), parent, subprocess.Popen(
+                [sys.executable, "-B", *flags, str(app/"sources.py"), "--only", "Files"],
                 cwd=app, stdout=subprocess.PIPE, text=True
             ) as child:
                 bad = store.ingest(db, "local", child.stdout)
                 if child.wait() or bad:
                     raise ValueError("scan failed")
+            if profile:
+                calls = pstats.Stats(str(stats)).strip_dirs().stats
+                with (out/(phase+"-discover-calls.csv")).open("x") as stream:
+                    table = csv.writer(stream)
+                    table.writerow("file line function primitive calls self_s inclusive_s".split())
+                    for key, entry in sorted(calls.items(), key=lambda item: -item[1][2]):
+                        table.writerow([*key, *entry[:4]])
             digest, delta = verify(db, root, n, trial >= 2, changed)
             if delta != expected:
                 raise ValueError(f"expected {expected} changed rows, got {delta}")
@@ -107,7 +120,9 @@ def run(tmp, out, n):
 
 
 if __name__ == "__main__":
-    n, label = sys.argv[1:]
+    n, label, *flags = sys.argv[1:]
+    if flags not in ([], ["--profile"]):
+        raise ValueError("expected --profile")
     if not label.isalnum() or int(n) < 3:
         raise ValueError("invalid arguments")
     out = repo/"local"/"study"/label
@@ -116,4 +131,4 @@ if __name__ == "__main__":
         os.environ.clear()
         os.environ.update(HOME=folder, TMPDIR=folder, PATH="/usr/bin:/bin",
                           FINDHOUND_HOME=folder+"/db", FINDHOUND_HOST="fixture")
-        run(Path(folder), out, int(n))
+        run(Path(folder), out, int(n), bool(flags))

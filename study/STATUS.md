@@ -462,3 +462,20 @@ Initial source review found a reverse query table in both implementations.
 Rust removes resolved keys after a bucket test. Blood uses open addressing
 and leaves solved entries in place. The plain Blood map copies keys.
 Review generated ABI and family1 results before the transfer experiment.
+
+## File scan attribution and URL guard
+
+The parser candidate acba0fb on experiment/engine-literals contains
+only places.py and test_places.py changes from the original application.
+Job q33114 runs test_places and test_sources under a disposable HOME.
+
+The Files pilot q33071 at 1k and 10k verified all file IDs, metadata,
+contents, exclusions and changed counts (full, zero, three, zero). See
+study/evidence/files1k and files10k. With 10k records the scanner took
+2.026 s full, 1.081 s unchanged, 1.126 s for three changes and 1.085 s
+for the repeat under load. Use an instrumented pass to attribute time.
+
+    python3 -B study/file_scan.py 10000 filesprofile1 --profile
+
+Keep instrumented runs separate. Parent ingest can block waiting for
+a child pipe. Do not add the two profiles or use them for timing claims.
