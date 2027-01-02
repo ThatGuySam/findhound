@@ -5,11 +5,13 @@ use super::{store, tags, words, Value};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
 use std::{
+    cell::Cell,
     collections::{HashMap, HashSet},
     env,
     fs::File,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
-    path::Path,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
     sync::mpsc,
     thread,
     time::{Duration, Instant},
@@ -99,6 +101,37 @@ fn runs(db: &Connection) -> rusqlite::Result<Vec<Run>> {
         })
     })?;
     rows.collect()
+}
+
+// A typed search can reuse session metadata, never matches or excerpts.
+// SQLite data_version is meaningful only on the connection that read it.
+struct Reader {
+    path: PathBuf,
+    file: (u64, u64, u32, u32, u32),
+    db: Connection,
+    version: Option<i64>,
+    rows: Vec<Run>,
+}
+
+thread_local! {
+    static READER: Cell<Option<Reader>> = const { Cell::new(None) };
+}
+
+fn reader(path: &Path) -> Option<Reader> {
+    let previous = READER.take();
+    let meta = path.metadata().ok()?;
+    let file = (meta.dev(), meta.ino(), meta.mode(), meta.uid(), meta.gid());
+    if let Some(r) = previous.filter(|r| r.path == path && r.file == file) {
+        return Some(r);
+    }
+    let db = open(path)?;
+    Some(Reader {
+        path: path.into(),
+        file,
+        db,
+        version: None,
+        rows: vec![],
+    })
 }
 
 /// All sessions, and which of them started which.
@@ -312,6 +345,7 @@ pub fn add(
 ) -> Vec<Value> {
     let off = |key: &str, value: &str| env::var(key).as_deref() == Ok(value);
     if off("FINDHOUND_TRACES", "0") || off("FINDHOUND_DEMO", "1") {
+        READER.set(None);
         return docs;
     }
     join(
@@ -327,7 +361,7 @@ pub fn add(
 fn join(
     path: &Path,
     query: &str,
-    mut docs: Vec<Value>,
+    docs: Vec<Value>,
     limit: usize,
     time: Duration,
     find: impl Fn(&str, &str) -> Option<Value>,
@@ -336,19 +370,70 @@ fn join(
     let Some(ask) = question(&text) else {
         return docs;
     };
-    let lower = text.to_lowercase();
-    let terms: Vec<_> = words(&lower).take(16).collect();
-    let Some(db) = open(path) else {
+    let request = Request {
+        text,
+        filters,
+        ask,
+        limit,
+        time,
+    };
+    if time != TYPING {
+        let Some(db) = open(path) else { return docs };
+        let Ok(rows) = runs(&db) else { return docs };
+        return complete(&db, &rows, request, docs, find);
+    }
+    let Some(mut r) = reader(path) else {
+        return docs;
+    };
+    // Pin one snapshot before inspecting its version. A concurrent commit
+    // will be visible to the next search, including when the DB uses WAL.
+    let Ok(tx) = r.db.unchecked_transaction() else {
+        return docs;
+    };
+    let Ok(version) = tx.query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0)) else {
         return docs;
     };
     #[cfg(all(test, feature = "engine-study"))]
     crate::probe::mark(crate::probe::Step::Open);
-    let Ok(runs) = runs(&db) else {
-        return docs;
-    };
+    if r.version != Some(version) {
+        let Ok(rows) = runs(&tx) else { return docs };
+        r.rows = rows;
+        r.version = Some(version);
+    }
     #[cfg(all(test, feature = "engine-study"))]
     crate::probe::mark(crate::probe::Step::Runs);
-    let family = Family::new(&runs);
+    let result = complete(&tx, &r.rows, request, docs, find);
+    if tx.commit().is_ok() {
+        READER.set(Some(r));
+    }
+    result
+}
+
+struct Request {
+    text: String,
+    filters: Vec<tags::Filter>,
+    ask: String,
+    limit: usize,
+    time: Duration,
+}
+
+fn complete(
+    db: &Connection,
+    rows: &[Run],
+    request: Request,
+    mut docs: Vec<Value>,
+    find: impl Fn(&str, &str) -> Option<Value>,
+) -> Vec<Value> {
+    let Request {
+        text,
+        filters,
+        ask,
+        limit,
+        time,
+    } = request;
+    let lower = text.to_lowercase();
+    let terms: Vec<_> = words(&lower).take(16).collect();
+    let family = Family::new(rows);
     #[cfg(all(test, feature = "engine-study"))]
     crate::probe::mark(crate::probe::Step::Family);
     docs = gather(docs, &family, |from, uid| {
@@ -367,13 +452,17 @@ fn join(
     let until = Instant::now() + time;
     let (done, wait) = mpsc::channel::<()>();
     let stop = db.get_interrupt_handle();
-    thread::spawn(move || {
+    let timer = thread::spawn(move || {
         if wait.recv_timeout(time) == Err(mpsc::RecvTimeoutError::Timeout) {
             stop.interrupt();
         }
     });
-    let found = matches(&db, &family, &ask, until).unwrap_or_default();
+    let found = matches(db, &family, &ask, until).unwrap_or_default();
     drop(done);
+    // A late interrupt must not cancel a later query on the same connection.
+    if time == TYPING {
+        let _ = timer.join();
+    }
 
     #[cfg(all(test, feature = "engine-study"))]
     crate::probe::mark(crate::probe::Step::Match);
@@ -510,6 +599,30 @@ mod tests {
             .unwrap();
         }
         Folder(root)
+    }
+
+    #[test]
+    fn typing_reloads_after_commit_removal_and_replacement() {
+        let root = index("watch", &[("first", "", 1, 2, &[("reply", "alder")])]);
+        let path = root.0.join("traces.sqlite");
+        let lookup = || join(&path, "alder", vec![], 80, TYPING, |_, _| None);
+        let writer = Connection::open(&path).unwrap();
+        writer.pragma_update(None, "journal_mode", "WAL").unwrap();
+        assert_eq!(ids(&lookup()), ["first"]);
+        assert_eq!(ids(&lookup()), ["first"]);
+        writer.execute("UPDATE runs SET uid='second'", []).unwrap();
+        assert_eq!(ids(&lookup()), ["second"]);
+        drop(writer);
+        READER.set(None);
+        let replacement = index("replacement", &[("third", "", 1, 4, &[("reply", "alder")])]);
+        let another = index("source", &[("other", "", 1, 3, &[("reply", "alder")])]);
+        let file = another.0.join("traces.sqlite");
+        let read = || join(&file, "alder", vec![], 80, TYPING, |_, _| None);
+        assert_eq!(ids(&read()), ["other"]);
+        fs::rename(replacement.0.join("traces.sqlite"), &file).unwrap();
+        assert_eq!(ids(&read()), ["third"]);
+        fs::remove_file(file).unwrap();
+        assert!(read().is_empty());
     }
 
     fn chat(uid: &str, text: &str) -> Value {
