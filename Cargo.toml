@@ -10,3 +10,6 @@ memmap2 = "=0.9.12"
 serde_json = "=1.0.145"
 tiny_http = "=0.12.0"
 rusqlite = { version = "=0.42.0", features = ["bundled"] }
+
+[features]
+engine-study = []

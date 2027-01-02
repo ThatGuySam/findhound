@@ -1,3 +1,5 @@
+#[cfg(feature = "engine-study")]
+mod study;
 mod app;
 mod compare;
 mod completion;
@@ -596,6 +598,10 @@ fn explain() {
 
 fn run() -> io::Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
+    #[cfg(feature = "engine-study")]
+    if args.first().is_some_and(|a| a == "engine-study") {
+        return study::run(&args[1]);
+    }
     if completion::handle(&args) {
         return Ok(());
     }
