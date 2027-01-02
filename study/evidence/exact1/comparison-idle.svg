@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 648" width="960" height="648" font-family="DejaVu Sans, sans-serif">
+<title>Engine response time in milliseconds</title>
+<rect width="960" height="648" fill="#fafbf9"/>
+<text x="36" y="46" font-size="26" font-weight="700" fill="#132f45" text-anchor="start">Engine response time in milliseconds</text>
+<text x="36" y="76" font-size="16" font-weight="400" fill="#4a6476" text-anchor="start">1,000 synthetic records / six paired blocks / idle</text>
+<text x="36" y="117" font-size="17" font-weight="700" fill="#132f45" text-anchor="start">Before edits   /   Calendar prefixes</text>
+<text x="618" y="117" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p50</text>
+<text x="708" y="117" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p95</text>
+<text x="798" y="117" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p99</text>
+<text x="915" y="117" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">n</text>
+<text x="36" y="148" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">base</text>
+<rect x="166.000" y="134" width="354.000" height="15" fill="#132f45"/>
+<text x="618" y="148" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">2.01</text>
+<text x="708" y="148" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="798" y="148" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="148" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">18</text>
+<text x="36" y="179" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">rows</text>
+<rect x="166.000" y="165" width="193.378" height="15" fill="#087f74"/>
+<text x="618" y="179" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">1.10</text>
+<text x="708" y="179" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="798" y="179" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="179" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">18</text>
+<text x="36" y="210" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">links</text>
+<rect x="166.000" y="196" width="189.014" height="15" fill="#087f74"/>
+<text x="618" y="210" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">1.07</text>
+<text x="708" y="210" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="798" y="210" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="210" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">18</text>
+<text x="36" y="257" font-size="17" font-weight="700" fill="#132f45" text-anchor="start">Before edits   /   Warm search</text>
+<text x="618" y="257" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p50</text>
+<text x="708" y="257" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p95</text>
+<text x="798" y="257" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p99</text>
+<text x="915" y="257" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">n</text>
+<text x="36" y="288" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">base</text>
+<rect x="166.000" y="274" width="354.000" height="15" fill="#132f45"/>
+<text x="618" y="288" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">1.55</text>
+<text x="708" y="288" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">2.70</text>
+<text x="798" y="288" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="288" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">75</text>
+<text x="36" y="319" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">rows</text>
+<rect x="166.000" y="305" width="225.073" height="15" fill="#087f74"/>
+<text x="618" y="319" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">0.99</text>
+<text x="708" y="319" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">1.67</text>
+<text x="798" y="319" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="319" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">75</text>
+<text x="36" y="350" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">links</text>
+<rect x="166.000" y="336" width="223.083" height="15" fill="#087f74"/>
+<text x="618" y="350" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">0.98</text>
+<text x="708" y="350" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">1.52</text>
+<text x="798" y="350" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="350" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">75</text>
+<text x="36" y="397" font-size="17" font-weight="700" fill="#132f45" text-anchor="start">Before edits   /   Launch and first response</text>
+<text x="618" y="397" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p50</text>
+<text x="708" y="397" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p95</text>
+<text x="798" y="397" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">p99</text>
+<text x="915" y="397" font-size="15" font-weight="700" fill="#4a6476" text-anchor="end">n</text>
+<text x="36" y="428" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">base</text>
+<rect x="166.000" y="414" width="345.463" height="15" fill="#132f45"/>
+<text x="618" y="428" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">16.55</text>
+<text x="708" y="428" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="798" y="428" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="428" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">1</text>
+<text x="36" y="459" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">rows</text>
+<rect x="166.000" y="445" width="347.410" height="15" fill="#087f74"/>
+<text x="618" y="459" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">16.65</text>
+<text x="708" y="459" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="798" y="459" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="459" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">1</text>
+<text x="36" y="490" font-size="15" font-weight="400" fill="#132f45" text-anchor="start">links</text>
+<rect x="166.000" y="476" width="354.000" height="15" fill="#087f74"/>
+<text x="618" y="490" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">16.96</text>
+<text x="708" y="490" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="798" y="490" font-size="15" font-weight="400" fill="#132f45" text-anchor="end">–</text>
+<text x="915" y="490" font-size="15" font-weight="400" fill="#4a6476" text-anchor="end">1</text>
+<text x="36" y="537" font-size="17" font-weight="700" fill="#132f45" text-anchor="start">After three edits   /   No complete block met the idle screen</text>
+<text x="36" y="591" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Population idle. Bars show medians with a separate linear scale for each group.</text>
+<text x="36" y="616" font-size="15" font-weight="400" fill="#4a6476" text-anchor="start">Warm search excludes audit. Dashes indicate too few samples to report a percentile.</text>
+</svg>

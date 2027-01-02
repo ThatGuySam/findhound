@@ -547,3 +547,21 @@ these kernel branches is linked to production Findhound.
 q33101 passed 45 tests and q33102 passed 47, each with one ignored
 study harness. q33157 repeats build_cost.py for 474b280 rustLinks1.
 See evidence/rustBase1, family1, projection10k and combined-1000.
+
+## Files candidates and separate refresh checks
+
+q33112 passed 57 response checks, including independent trace, audit
+and catalog mutations. q33110 created all three charts. See exact1.
+q33115 profiled the 10k scanner. Published filesprofile1 removes transient
+memory addresses from callable names. The unchanged pass called insert
+10,000 times. The child opened over 10,000 files and serialized all rows.
+
+experiment/engine-files at d4df367 reduces repeated path and stat work,
+keeping the permission check. 1cbf659 tests a separate full comparison
+before writing unchanged file records. It adds a second SQL pass and
+may regress performance. Benchmark each alone and together with
+
+    python3 -B study/files_compare.py 10000 filesCompare1 4
+
+This uses four balanced orders. Run test_store.Store, test_sources and
+test_places with the combined versions in a disposable environment.

@@ -32,3 +32,15 @@ The combined initial p99 remained above 125 ms for all three engines.
 Audit medians were 122–124 ms. Launch plus first response had medians
 of 21–22 ms. Neither showed a clear improvement. Inspect latency.csv
 for screened populations and speedup.csv for between-block variability.
+
+![All six blocks](comparison-all.svg)
+
+See also the [quiet](comparison-quiet.svg) and [strict idle](comparison-idle.svg)
+subsets. The latter has no qualifying post-edit block.
+
+The [separate mutation test](../refresh1/checks.csv) in q33112 verified
+19 cases on each of the three binaries. They agreed on trace-only additions
+and deletions while open, a catalog-only edit after reopening the saved
+index, suppression of the changed sensitive line before and after trace
+refresh, positive excerpt controls and audit stale-stamp handling. This
+checks display masking. It does not establish storage-level redaction.
