@@ -32,3 +32,15 @@ profile-traces.sh, semantic.py and the full trace corpus. Keep those files separ
 The profile process omits audit:claude because review.py is a separate
 process. Profile samples include opening the index and producing the JSON
 reply. Keep .prof files local and compare timings only in unprofiled runs.
+
+Check every residency answer with a separate fixture oracle. Run via mq2.
+
+    python3 -B study/check_residency.py local/study/pilot-1000 1000 3
+    python3 -B study/check_residency.py local/study/cpu-10000 10000 30 --profile
+
+This checks the first ordered identity lists and every repetition's digest
+in both modes. A successful unprofiled check writes steady.csv. It excludes
+the first round and separates audit subprocess time. Serial throughput is
+the reciprocal of average latency, excluding driver think time. Tail cells
+stay blank when a tail would contain less than one observation.
+The oracle is specific to this corpus and does not replace independent QA.
