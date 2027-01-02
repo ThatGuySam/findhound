@@ -12,6 +12,8 @@ import tempfile
 import time
 from contextlib import contextmanager
 
+from paired import busy, usage
+
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "target/release/finder"
 QUERIES = ["", "d", "de", "dep", "depl", "deploy", "deploy cache", "deploy -repo:r3",
@@ -94,6 +96,7 @@ def engine(mode, rounds, state=""):
     if profile and state == "-warm":
         env.update(LD_PRELOAD="libprofiler.so", CPUPROFILE=str(out / (mode+".prof")),
                    CPUPROFILE_FREQUENCY="500")
+    cpu, ticks = usage(), busy()
     start = clock()
     with subprocess.Popen([BINARY, "engine-study", mode], cwd=home, text=True, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
@@ -117,8 +120,15 @@ def engine(mode, rounds, state=""):
                 queries.writerow([n, label, r, q, wall, rank, hydrate, total, len(ids), digest, *io])
                 if r == 0:
                     print(json.dumps([n, label, q, ids]), file=answers)
+        status = Path(f"/proc/{proc.pid}/status").read_text().splitlines()
+        hwm = next(int(line.split()[1]) for line in status if line.startswith("VmHWM:"))
         proc.stdin.close()
-        assert proc.wait() == 0
+        if proc.wait():
+            raise RuntimeError("search worker failed")
+    duration = clock()-start
+    cpu = usage()-cpu
+    other = ((busy()-ticks)/os.sysconf("SC_CLK_TCK")-cpu)/(duration/1e9)
+    sessions.writerow([n, label, duration, cpu, hwm, other])
 
 
 def run():
@@ -148,6 +158,8 @@ def run():
                 row["updated"] += 1
                 row["text"] += " modified"
             store.replace(db, "local:Claude Code", rows[:3], retain=(r["uid"] for r in rows[3:]))
+    # Release the synthetic generator's working set before starting workers.
+    del rows
     # Limit the initial trace pilot independently of the catalog.
     subset = paths[:min(n, 1000)]
     sources.claude_paths = lambda: subset
@@ -167,6 +179,7 @@ def run():
         with measure("review-scan"):
             assert not review.scan(db)
             db.commit()
+    del paths
     if startup:
         from startup import run as launches
         launches(BINARY, home, out, n, int(sys.argv[2]))
@@ -196,11 +209,16 @@ if __name__ == "__main__":
     out = ROOT / "local/study" / (f"cpu-{n}" if profile else f"pilot-{n}")
     if startup:
         out = ROOT / "local/study" / f"startup-{n}"
-    out.mkdir(parents=True, exist_ok=not startup)
+    out.mkdir(parents=True)
+    rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    with BINARY.open("rb") as binary:
+        digest = hashlib.file_digest(binary, "sha256").hexdigest()
+    (out/"source.txt").write_text(f"{rev} driver checkout\n{digest} executable SHA256\n")
     def table(name, header):
         w = csv.writer((out/(name+".csv")).open("w", newline="", buffering=1))
         w.writerow(header.split())
         return w
+    sessions = table("sessions", "n mode wall_ns cpu_s engine_peak_kib other_busy_cores")
     phases = table("phases", "n phase ns tree_cpu_ns self_maxrss_kib rchar read_bytes write_bytes")
     queries = table("queries", "n mode round query wall_ns rank_ns hydrate_ns engine_ns count sha256 rchar read_bytes write_bytes")
     plans = table("plans", "n sql id parent unused plan")
@@ -212,6 +230,6 @@ if __name__ == "__main__":
         path = os.environ["PATH"]
         os.environ.clear()
         os.environ.update(PATH=path, HOME=tmp, FINDHOUND_HOME=tmp, FINDHOUND_HOST="study",
-                          TMPDIR=tmp, PYTHONDONTWRITEBYTECODE="1")
+                          TMPDIR=str(home.parent), PYTHONDONTWRITEBYTECODE="1")
         os.chdir(tmp)
         run()
