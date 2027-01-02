@@ -1,6 +1,7 @@
 """Compare transaction sizes against the pinned Python sources on disposable stores."""
 import csv
 import hashlib
+import host_load
 import os
 from pathlib import Path
 import resource
@@ -49,7 +50,14 @@ def trial(home, n, writer, block):
              "Codex": lambda: sorted((files/"Codex").glob("*.jsonl"))}
     steps.PATHS = original_steps.PATHS = paths
     review.sources.claude_paths = paths["Claude Code"]
+    def children():
+        r = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return r.ru_utime+r.ru_stime
+
     for kind, cases in [("review",[original_review, review]), ("trace",[original_steps, steps])]:
+        # Both scanners start with the same unedited transcript files.
+        for i, p in enumerate(changed):
+            p.write_text("".join(transcript(i)))
         with ExitStack() as stack:
             dbs = {}
             for module in cases:
@@ -73,6 +81,8 @@ def trial(home, n, writer, block):
                         if stmt == "COMMIT":
                             commits += 1
                     db.set_trace_callback(observe)
+                    host = host_load.snapshot()
+                    child = children()
                     before = io_counts()
                     cpu = time.process_time_ns()
                     start = time.monotonic_ns()
@@ -85,7 +95,8 @@ def trial(home, n, writer, block):
                         raise ValueError("scan failed or left an open transaction")
                     writer.writerow([n,block,index,kind,phase,module.__name__,commits,wall,cpu,
                                      resource.getrusage(0).ru_maxrss,
-                                     *(after[k]-before[k] for k in ("rchar","read_bytes","write_bytes"))])
+                                     *(after[k]-before[k] for k in ("rchar","read_bytes","write_bytes")),
+                                     children()-child, *host_load.delta(host)])
                 if len({fingerprint(db, kind) for db in dbs.values()}) != 1:
                     raise ValueError(f"{kind} {phase} data mismatch")
                 print("verified", kind, phase, flush=True)
@@ -108,6 +119,6 @@ if __name__ == "__main__":
                           FINDHOUND_HOME=tmp, FINDHOUND_HOST="fixture")
         with (out/"batches.csv").open("x", buffering=1) as f:
             writer = csv.writer(f, lineterminator="\n")
-            writer.writerow("n block position kind phase module commits wall_ns parent_cpu_ns parent_peak_kib rchar read_bytes write_bytes".split())
+            writer.writerow("n block position kind phase module commits wall_ns parent_cpu_ns parent_peak_kib rchar read_bytes write_bytes children_cpu_s".split()+host_load.fields)
             for block in range(int(rounds)):
                 trial(home, int(n), writer, block)

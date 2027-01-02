@@ -32,3 +32,11 @@ This changes progress visibility. The end state after a successful scan
 should be identical, but a concurrent reader may wait for as many as 64
 files before seeing them. An aborted scan may need to replay the entire
 last batch. The failure checks do not establish filesystem crash durability.
+
+The initial four 1k blocks at 0a16392 applied the three-file edit once
+in review and again in trace. Each scanner pair saw the same files.
+For the larger experiment, restore all three originals between scanners
+to hold content constant across scanner types. Collect host counters
+and CPU used by reaped workers for every pass.
+
+    python3 -B study/batches.py 10000 4 batches10k
