@@ -12,7 +12,8 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-from paired import busy, usage
+import host_load
+from paired import usage
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "target/release/finder"
@@ -96,15 +97,15 @@ def engine(mode, rounds, state=""):
     if profile and state == "-warm":
         env.update(LD_PRELOAD="libprofiler.so", CPUPROFILE=str(out / (mode+".prof")),
                    CPUPROFILE_FREQUENCY="500")
-    cpu, ticks = usage(), busy()
-    start = clock()
+    cpu, load = usage(), host_load.snapshot()
+    session_start = clock()
     with subprocess.Popen([BINARY, "engine-study", mode], cwd=home, text=True, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         if mode == "build":
             assert proc.wait() == 0
             return
         startup = int(proc.stdout.readline())
-        launch = clock() - start
+        launch = clock() - session_start
         phases.writerow([n, label+"-launch", launch, "", "", *counters(proc.pid)])
         phases.writerow([n, label+"-open", startup])
         for r in range(rounds):
@@ -125,10 +126,11 @@ def engine(mode, rounds, state=""):
         proc.stdin.close()
         if proc.wait():
             raise RuntimeError("search worker failed")
-    duration = clock()-start
+    duration = clock()-session_start
     cpu = usage()-cpu
-    other = ((busy()-ticks)/os.sysconf("SC_CLK_TCK")-cpu)/(duration/1e9)
-    sessions.writerow([n, label, duration, cpu, hwm, other])
+    if duration < launch + wall:
+        raise ValueError("invalid session interval")
+    sessions.writerow([n, label, duration, cpu, hwm, *host_load.delta(load)])
 
 
 def run():
@@ -193,6 +195,9 @@ def run():
     for p in home.iterdir():
         if p.is_file():
             sizes.writerow([n, p.name, p.stat().st_size])
+    if combined:
+        from startup import run as launches
+        launches(BINARY, home, out, n, 2)
     if profile:
         with (ROOT/"study/empty-plans.csv").open() as f:
             sql = {r["phase"]: r["sql"] for r in csv.DictReader(f)
@@ -208,8 +213,9 @@ def run():
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
     n = int(sys.argv[1])
-    if sys.argv[3:] not in ([], ["--profile"], ["--startup"]):
-        raise SystemExit("expected SIZE ROUNDS [--profile|--startup]")
+    if sys.argv[3:] not in ([], ["--profile"], ["--startup"], ["--combined"]):
+        raise SystemExit("expected SIZE ROUNDS [--profile|--startup|--combined]")
+    combined = sys.argv[3:] == ["--combined"]
     startup = sys.argv[3:] == ["--startup"]
     profile = sys.argv[3:] == ["--profile"]
     if profile:
@@ -217,9 +223,13 @@ if __name__ == "__main__":
         # Do not start a profiler inside the separate audit Python process.
         QUERIES.remove("audit:claude")
     out = ROOT / "local/study" / (f"cpu-{n}" if profile else f"pilot-{n}")
+    if combined:
+        out = ROOT / "local/study" / f"combined-{n}"
     if startup:
         out = ROOT / "local/study" / f"startup-{n}"
     out.mkdir(parents=True)
+    if combined:
+        BINARY = Path(os.environ["STUDY_BINARY"]).resolve(strict=True)
     rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     with BINARY.open("rb") as binary:
         digest = hashlib.file_digest(binary, "sha256").hexdigest()
@@ -228,7 +238,7 @@ if __name__ == "__main__":
         w = csv.writer((out/(name+".csv")).open("w", newline="", buffering=1))
         w.writerow(header.split())
         return w
-    sessions = table("sessions", "n mode wall_ns cpu_s engine_peak_kib other_busy_cores")
+    sessions = table("sessions", "n mode wall_ns cpu_s engine_peak_kib "+" ".join(host_load.fields))
     phases = table("phases", "n phase ns tree_cpu_ns self_maxrss_kib rchar read_bytes write_bytes")
     queries = table("queries", "n mode round query wall_ns rank_ns hydrate_ns engine_ns count sha256 rchar read_bytes write_bytes")
     plans = table("plans", "n sql id parent unused plan")

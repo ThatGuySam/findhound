@@ -13,7 +13,8 @@ fn main() -> rusqlite::Result<()> {
     let first = |sql| catalog.query_row(sql, [], |r| r.get::<_, Value>(0));
     let quarter = first("SELECT max(id)/4 FROM records")?;
     let example = first("SELECT identity FROM records WHERE id=1")?;
-    let last = first("SELECT max(n)-3 FROM changed")?;
+    // The update trigger can consume two sequence numbers per identity.
+    let last = first("SELECT n FROM changed ORDER BY n DESC LIMIT 1 OFFSET 3")?;
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
         let (label, sql) = line.split_once('\t').unwrap();
@@ -45,6 +46,9 @@ fn main() -> rusqlite::Result<()> {
             while rows.next()?.is_some() {
                 count += 1;
             }
+        }
+        if label == "changes" {
+            assert_eq!(count, 3);
         }
         println!(
             "{}\t{label}\t{count}\t{}\t{}\t{}\t{}",
