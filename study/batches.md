@@ -16,3 +16,19 @@ workers. Wall times include discovery and the normal worker pool.
 
 Check the two scanner test modules in a disposable home, then compare the
 full-trace runner against the saved 1k CSVs before recommending release.
+
+## Reader visibility and retry
+
+    python3 -B -m unittest -v test_scan_batches
+
+Run in a disposable home through mq2. A second SQLite connection observes
+the committed group while an injected error aborts the next group. Retry
+must publish the two missing sessions. Repeat with replacements and check
+the FTS hits and byte offsets after recovery. Stale review hits should
+stay hidden after a failed update. A 1,025-step session must publish as
+a unit even though it exceeds the target size.
+
+This changes progress visibility. The end state after a successful scan
+should be identical, but a concurrent reader may wait for as many as 64
+files before seeing them. An aborted scan may need to replay the entire
+last batch. The failure checks do not establish filesystem crash durability.
