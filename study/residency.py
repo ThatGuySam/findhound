@@ -90,8 +90,12 @@ def evict(mode):
 
 def engine(mode, rounds, state=""):
     label = mode + state
+    env = os.environ.copy()
+    if profile and state == "-warm":
+        env.update(LD_PRELOAD="libprofiler.so", CPUPROFILE=str(out / (mode+".prof")),
+                   CPUPROFILE_FREQUENCY="500")
     start = clock()
-    with subprocess.Popen([BINARY, "engine-study", mode], cwd=home, text=True,
+    with subprocess.Popen([BINARY, "engine-study", mode], cwd=home, text=True, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         if mode == "build":
             assert proc.wait() == 0
@@ -177,7 +181,12 @@ def run():
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
     n = int(sys.argv[1])
-    out = ROOT / "local/study" / f"pilot-{n}"
+    profile = sys.argv[3:] == ["--profile"]
+    if profile:
+        BINARY = ROOT / "target/study-profile/release/finder"
+        # Do not start a profiler inside the separate audit Python process.
+        QUERIES.remove("audit:claude")
+    out = ROOT / "local/study" / (f"cpu-{n}" if profile else f"pilot-{n}")
     out.mkdir(parents=True, exist_ok=True)
     def table(name, header):
         w = csv.writer((out/(name+".csv")).open("w", newline="", buffering=1))

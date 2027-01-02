@@ -21,3 +21,14 @@ fixtures in a single speed ratio.
     python3 -B study/residency.py 1000 3
 
 Use mq2 for both commands. Outputs under local/study/pilot-1000.
+
+The shared renderer is study/flame.py (the implementation from
+alternate-renderer.py). Leave it in place for both runners. This session
+owns residency.py and profile-residency.sh. The other session owns run.py,
+profile-traces.sh, semantic.py and the full trace corpus. Keep those files separate.
+
+    mq2 submit --class build --reserve-mb 2600 --name findhound-resident-cpu -- bash study/profile-residency.sh 10000 30
+
+The profile process omits audit:claude because review.py is a separate
+process. Profile samples include opening the index and producing the JSON
+reply. Keep .prof files local and compare timings only in unprofiled runs.
