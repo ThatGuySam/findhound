@@ -139,11 +139,13 @@ def site(url, updated=0, title="", text=(), config=None, tags=None):
 def scan(line, updated=0):
     """Find deployments and Claude artifacts in one raw line of a transcript."""
     if isinstance(line, bytes):
-        if not any(hint in line for hint in HINTS):
+        # HOSTED, ARTIFACT and URL all require this literal prefix.
+        if b"https://" not in line or not any(hint in line for hint in HINTS):
             return []
         line = line.decode(errors="replace")
     # Newlines are escaped inside JSON strings, sometimes twice.
-    line = re.sub(r"\\+[nrt]", "\n", line)
+    if "\\" in line:
+        line = re.sub(r"\\+[nrt]", "\n", line)
     for m in HOSTED.finditer(line):
         mentions[m[0]] = max(updated, mentions.get(m[0], 0))
     urls = [m[0] for m in ARTIFACT.finditer(line)]

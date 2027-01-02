@@ -121,6 +121,23 @@ class Places(unittest.TestCase):
         self.assertTrue(row["links"]["File"].endswith("wrangler.jsonc"))
         self.assertEqual(row["tags"]["project"], "shop")
 
+    def test_deployment_hints_and_json_escapes(self):
+        site = "https://shop.pages.dev"
+        for sep in (" ", "\n", r"\n", r"\\n", r"\t", r"\r"):
+            with self.subTest(sep=sep):
+                line = "Production:" + sep + site
+                self.assertEqual(places.scan(line.encode(), 10), [site])
+                self.assertEqual(places.scan(line, 9), [site])
+        self.assertEqual(places.mentions, {site: 10})
+        self.assertEqual(places.scan(b"Deployment complete! shop.pages.dev"), [])
+        self.assertEqual(places.scan(b"Production: http://shop.pages.dev"), [])
+        self.assertEqual(places.scan(b"Production: https://other.test"), [])
+        self.assertEqual(places.scan("Production: https://other.test"), ["https://other.test"])
+        self.assertEqual(places.scan(b"\xff https://next.vercel.app", 11), [])
+        self.assertEqual(places.mentions["https://next.vercel.app"], 11)
+        artifact = "https://claude.ai/artifacts/00000000-0000-0000-0000-000000000001"
+        self.assertEqual(places.scan(artifact.encode()), [artifact])
+
     def test_sites_from_deploy_output(self):
         art = "https://claude.ai/code/artifact/0a1b2c3d-0000-4000-8000-00000000000a"
         output = (
