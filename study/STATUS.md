@@ -565,3 +565,14 @@ may regress performance. Benchmark each alone and together with
 
 This uses four balanced orders. Run test_store.Store, test_sources and
 test_places with the combined versions in a disposable environment.
+
+## Independent scanner validation
+
+q33113 passed all 24 paired checks. See study/evidence/batches10k.
+q33162 renders the chart from the same CSV in local/study/batches10k.
+Copy scans.svg to the evidence folder and link it after validation.
+q33163 is the independent review of transaction batching and URL guards.
+Read local/study/verify-scanners.md before changing the candidates.
+Reproduce the graphic from the study worktree with
+
+    python3 -B study/batch_chart.py study/evidence/batches10k
