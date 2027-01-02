@@ -64,20 +64,48 @@ fn record<'a>(input: &mut &'a [u8]) -> &'a [u8] {
     &start[..start.len() - input.len()]
 }
 
-// Every record has at least eight bytes. A sample can rule out a match, but
-// only the full key comparison in HashMap::remove can establish one.
-fn bucket(key: &[u8], mask: usize) -> usize {
+// Every record has at least eight bytes. Keep the full mix for probing
+// and use the same high bits as before for the bucket prefilter.
+fn fingerprint(key: &[u8]) -> u64 {
     let word = |i: usize| u64::from_le_bytes(key[i..i + 8].try_into().unwrap());
     let last = key.len() - 8;
     let sample = word(0).rotate_left(17) ^ word(last / 2).rotate_left(37) ^ word(last);
-    let mixed = (sample ^ (sample >> 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    (mixed >> 48) as usize & mask
+    (sample ^ (sample >> 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+}
+
+fn bucket(code: u64, mask: usize) -> usize {
+    (code >> 48) as usize & mask
+}
+
+// Each slot packs a 48-bit tag and a one-based distinct key ID (Q <= 4096).
+// Even a zero fingerprint has a nonzero entry. At most half the slots fill.
+const ID_MASK: u64 = 0xffff;
+
+fn find_slot(slots: &[u64], keys: &[&[u8]], key: &[u8], code: u64) -> usize {
+    let mask = slots.len() - 1;
+    let mut pos = (code ^ (code >> 32)) as usize & mask;
+    loop {
+        let entry = slots[pos];
+        if entry == 0 {
+            return pos;
+        }
+        if entry & !ID_MASK == code & !ID_MASK {
+            let id = (entry & ID_MASK) as usize;
+            if keys[id - 1] == key {
+                return pos;
+            }
+        }
+        pos = (pos + 1) & mask;
+    }
 }
 
 pub fn optimized(input: &[u8]) -> u64 {
     let mut rest = input;
     let n = count(&mut rest);
     let q = count(&mut rest);
+    if q == 0 {
+        return 0;
+    }
 
     // Queries follow the runs. Save only boundaries to allow a reverse scan.
     let mut offsets = Vec::with_capacity(n + 1);
@@ -87,34 +115,44 @@ pub fn optimized(input: &[u8]) -> u64 {
         offsets.push(input.len() - rest.len());
     }
 
-    let mut pending = HashMap::with_capacity(q);
-    let mut answers = Vec::with_capacity(q);
+    let mut slots = vec![0u64; (2 * q).next_power_of_two()];
+    let mut keys = Vec::with_capacity(q);
     let mut order = Vec::with_capacity(q);
     let mut counts = vec![0u16; (8 * q).next_power_of_two()];
     let mask = counts.len() - 1;
     for _ in 0..q {
         let key = record(&mut rest);
-        let slot = pending.entry(key).or_insert_with(|| {
-            // At most 4096 distinct queries can occupy any one bucket.
-            counts[bucket(key, mask)] += 1;
-            answers.push(0);
-            answers.len() - 1
-        });
-        order.push(*slot);
+        let code = fingerprint(key);
+        let pos = find_slot(&slots, &keys, key, code);
+        if slots[pos] == 0 {
+            keys.push(key);
+            slots[pos] = (code & !ID_MASK) | keys.len() as u64;
+            counts[bucket(code, mask)] += 1;
+        }
+        order.push((slots[pos] & ID_MASK) as usize);
     }
 
+    // Leave solved slots in place to preserve probe chains. Only the first
+    // hit in reverse order can retire a distinct key from its bucket.
+    let mut remaining = keys.len();
+    let mut answers = vec![0; remaining + 1];
     for i in (1..=n).rev() {
-        if pending.is_empty() {
-            break;
-        }
         let key = &input[offsets[i - 1]..offsets[i]];
-        let b = bucket(key, mask);
-        if counts[b] != 0 {
-            if let Some(slot) = pending.remove(key) {
-                answers[slot] = i;
-                counts[b] -= 1;
+        let code = fingerprint(key);
+        let b = bucket(code, mask);
+        if counts[b] == 0 {
+            continue;
+        }
+        let pos = find_slot(&slots, &keys, key, code);
+        let id = (slots[pos] & ID_MASK) as usize;
+        if id != 0 && answers[id] == 0 {
+            answers[id] = i;
+            counts[b] -= 1;
+            remaining -= 1;
+            if remaining == 0 {
+                break;
             }
         }
     }
-    checksum(order.into_iter().map(|slot| answers[slot]))
+    checksum(order.into_iter().map(|id| answers[id]))
 }

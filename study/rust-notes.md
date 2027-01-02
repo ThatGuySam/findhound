@@ -13,36 +13,50 @@ and returns zero on a miss. `plain` decodes the two fields with safe
 `str::from_utf8` and uses the same map and lookup code. This includes
 UTF-8 validation in the byte baseline. Neither path copies string data.
 
-`optimized` walks the length prefixes once, recording run boundaries to
-reach the queries. It gives each distinct query one answer slot and keeps
-the slot numbers in query order. The map keys borrow whole encoded records.
-The two fixed-width lengths preserve field boundaries even with empty
-strings, embedded NULs or identical concatenations of different pairs.
+## Matched transfer
 
-The reverse scan visits the latest run first. A counter for each bucket
-tracks how many distinct pending keys share a sample of the first, middle
-and last eight bytes. These reads can overlap. An empty bucket rules out
-a hit. Otherwise the map checks the entire record. Only a successful
-removal sets the answer and decrements the counter, so collisions cannot
-hide another pending key. The scan stops when the map empties. Unmatched
-slots stay zero. All three paths finish the lookups before computing the
-ordered checksum, including repeated queries.
+Starting from Rust `7d542ef`, I adapted the empty batch return and linear
+probing table from Blood `84a3b7e:study/kernel.blood`. Only `optimized`
+and its private helpers changed. For Q = 0 the header alone determines
+the zero checksum. Otherwise the forward walk saves run boundaries to
+reach the queries and allow a reverse scan.
+
+Rust's original first, middle and last eight-byte samples supply both
+the bucket index and the fingerprint. The samples may overlap. Folding
+the two halves of the fingerprint selects the first probe. Each 64-bit
+slot holds a 48-bit tag and a one-based ID for a distinct borrowed record.
+Even the all-zero record for two empty strings gets a nonzero entry.
+An empty slot ends a miss. A matching tag requires comparing the entire
+record, including both lengths, so different field splits, embedded NULs
+and differences outside the samples remain distinguishable.
+
+Duplicate queries reuse the same ID in the ordered ID list. Each bucket
+counts distinct unanswered keys. The first exact hit in reverse order
+sets the last one-based run index and decrements both the bucket and
+the total once. Solved slots stay occupied so probes can pass them,
+including across wraparound. Earlier runs cannot overwrite an answer.
+Empty buckets skip probing, and zero remaining keys ends the scan.
+Missing answers stay zero. The checksum reads IDs in the original order
+after all lookups. All vectors drop on return.
 
 ## Cost and limits
 
-Let B be the total encoded bytes, R the number of runs visited in reverse,
-and C the bytes of all queries plus runs that pass the filter. Under
-expected hash table costs, `plain` and `native` take O(N + Q + B) time.
-`optimized` takes O(N + Q + R + C) time, with R at most N and C at most B.
-All three reserve O(N + Q) auxiliary space. The optimized map reserves
-for Q keys. Its N + 1 offsets use about 2.29 MiB at the run limit on a
-64-bit target, and its bucket counters use at most 64 KiB.
+For Q = 0, `optimized` now takes constant time and space. For other
+batches, let P be the total slots probed and C the bytes compared for tag matches.
+`optimized` takes O(N + Q + P + C) time. Reusing the sample avoids hashing
+whole records on filter hits. At most half the table fills, guaranteeing
+an empty slot. Adversarial samples can still force O(Q) probes and full
+comparisons per lookup. A missing query forces a full reverse scan.
 
-One missing query forces a full reverse scan. Similar sampled bytes can
-send many misses to the map. The forward walk and offsets still cost time
-even when the reverse scan ends early. The optimization also requires the
-whole query batch up front. Parent traversal can discover new keys as it
-goes, so this result alone cannot predict end-to-end trace performance.
+All three paths use O(N + Q) auxiliary space. At the limits on a 64-bit
+target, N + 1 offsets cost about 2.29 MiB. The slots, borrowed slice
+references and bucket counters each use up to 64 KiB, plus about 64 KiB
+combined for query order and answers.
+
+The forward walk and offsets still cost time even when the reverse scan
+ends early. The optimization also requires the whole query batch up front.
+Parent traversal can discover new keys as it goes, so this result alone
+cannot predict end-to-end trace performance.
 Compare the measured component share with `trace-stages.csv` before
 drawing an engine conclusion.
 
@@ -56,6 +70,7 @@ rustc --edition=2021 --crate-name trace_kernel --crate-type=rlib -C opt-level=3 
   study/kernel.rs -o "$TMPDIR/libtrace_kernel.rlib"
 ```
 
-Source review only. The common host owns compilation, synthetic correctness
-checks and timing, including separate packing measurements. No performance
-results are claimed here. An exact generated-token count was unavailable.
+Source review only. The lead owns compilation, synthetic correctness
+checks and timing, including separate packing measurements. Heavy CPU
+load affected the first trial. Repeat under comparable conditions before
+drawing conclusions. An exact generated-token count was unavailable.
