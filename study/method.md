@@ -1,0 +1,57 @@
+# Comparison design
+
+The starting point is Steve Sewell’s [article](https://github.com/BuilderIO/agent-native/blob/df0380701d9ab553cb51bd084ad498bd596bdd9e/packages/docs/content/articles/is-blood-really-faster-than-rust.md).
+These sources describe other machines and applications. They supply hypotheses only.
+
+* The [Turbo patch](https://github.com/BuilderIO/agent-native/blob/df0380701d9ab553cb51bd084ad498bd596bdd9e/mods/photocraft/photocraft-turbo/changes.patch)
+  shares lookup tables across render bands, converts shared tiles once and
+  has a guarded opaque-pixel path. In Findhound the analogous questions
+  are whether repeated transcript inputs need repeated inference and
+  whether successive keystrokes rebuild the same trace relationships.
+  Invalidate on changes, including changes by a second SQLite connection.
+* The [measurements archive](https://github.com/BuilderIO/agent-native/raw/df0380701d9ab553cb51bd084ad498bd596bdd9e/packages/docs/public/videos/blood/measurements.zip)
+  includes a common Rust host, matched plain and optimized resize kernels,
+  initial and replication trials and separate agent resource records.
+  Preserve inputs, output order and worker counts. Include dispatch and
+  marshaling costs separately from the kernel.
+* In the archive's v6-rg/rg.patch the matcher checks the pattern structure
+  first. The alternative literal has to occur in every match. A sample of
+  up to 32 KiB selects the alternative when there are at least 64 prefix
+  occurrences and at most 80% as many alternative hits. Full matching
+  remains authoritative. The timings include dense input, warmups with
+  negative round numbers, trial position and output equality. For Findhound,
+  a missing query word cannot by itself disqualify a partial conversation
+  match. Test rare and common terms separately. The existing steps.py reader
+  already checks byte markers before calling json.loads.
+
+SHA-256 digests of the pinned archive and Turbo patch respectively
+
+```
+54b1ebc5260de39ba6d7011638f1403c2ad8d37d4487c691e439d4684168cdda
+07a17cb1526da0f2bf626b616c36c48dc9e3c49b77c292b4fda5932c374b2e34
+```
+
+## Local semantic baseline
+
+The local implementation is Python, SQLite, ONNX Runtime and NumPy.
+The Rust command launches it. A language comparison of a scoring kernel
+must keep the same normalized float32 vectors and active keys. Check ties
+and stale embeddings, plus IDs and scores after hydration. Do not call the
+remote query or sync paths.
+
+```sh
+job=$(mq2 submit --class light --reserve-mb 600 --name findhound-minilm-setup -- bash study/minilm.sh)
+mq2 submit --class test --reserve-mb 1200 --name findhound-minilm-smoke --after "$job" -- local/study/minilm/local/env/bin/python -B study/semantic.py 1000 semantic1 2
+```
+
+The model and Python versions follow setup. The runner uses a fresh store
+and a dedicated checkout folder for model files. Its fixture setup embeds
+identical strings once. This setup time cannot stand in for production
+embedding throughput. Each fresh Python query includes startup and model
+loading. The in-process measurements separate inference from the existing
+query function, including SQLite reads, ranking, hydration and JSON encoding.
+Process startup leaves the filesystem cache intact.
+
+First smoke jobs q33018 and q33019. Check the setup log and semantic CSV
+under local/study before running the larger cases. The first keyword smoke
+job is q33015 and the independent profile is q33005.
