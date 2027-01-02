@@ -217,3 +217,15 @@ The smaller report q33063 gates the larger trial and report q33065.
 The separate A/A report q33064 uses paired1 with 2 blocks and 3 repeats.
 Read the logs and process counters before retaining any results. Check
 binary hashes against the build revisions before changing either target.
+
+## MiniLM scale sequence
+
+Semantic scripts at b6e25c8 use the pinned local/study/minilm environment
+with local CPU inference only. q33066 runs semantic_stages.py 1000 embed1 4.
+Its success gates q33067 with 10000 embed10k1 4. These measure actual
+embedding costs and individual operators. q33019 gates q33068 with
+semantic.py 10000 semantic10k1 3, which gates q33069 and q33070 with
+100000 semantic100k1 3 and 200000 semantic200k1 3. These larger query
+fixtures reuse inference for identical input strings only. Retain quality,
+resource and profile CSVs separately. Check timing noise before comparing
+with any candidate. No production Python query changes in this checkout.
