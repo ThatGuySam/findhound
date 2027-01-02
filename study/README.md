@@ -36,3 +36,11 @@ mq2 submit --class build --reserve-mb 2600 --name findhound-trace-profile -- bas
 Inspect the generated SVGs and folded stacks in local/study/tracecpu1.
 Keep raw profiler files local because they contain process mappings.
 File enumeration is sorted so that FTS row IDs repeat across runs.
+
+Full-trace pilot handoff. Job q33022 runs the 10k profile after q33015.
+Job q33024 independently checks the fixture and smoke results. Its local
+report goes to local/study/verify-fixtures.md. These are preliminary checks.
+Final independent validation must run against the eventual optimized commits.
+This runner owns the full trace, semantic and fixture work. Coordinate
+Rust and Blood assignments in STATUS.md before submitting either job to
+avoid overlapping work with the residency experiment.
