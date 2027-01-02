@@ -356,3 +356,18 @@ setup. Three changes exercise cache lifetime. Require equal printed counts,
 keys, order, timestamps and every vector byte. A no-op can now succeed
 without model files, an observable change in error handling. No change
 to the live app or cloud paths. Keep this separate from projection.py.
+
+## Pilot handoff
+
+See study/evidence/pilot-1000 (q33020 and q33026), cpu-10000 (q33023,
+answer check q33027) and traceStages1 (q33033). The warm trace profile
+puts loading sessions at 79.4% of measured join time. Prioritize
+testing row reuse. Ignore the failed session-level clocks in the two
+residency runs. Commit 85cdd5e fixed those and the SQL changes probe.
+
+q33028 gates q33096, q33097, q33098 and q33099 in order. Run
+`bash study/scale-residency.sh SIZE 21` for 1000, 10000, 100000 and
+200000. The pinned binary is the q33016 pilot. For a local rebuild
+set STUDY_BINARY and STUDY_SHA256 to the new path and matching digest.
+Check local/study/combined-SIZE and job exit. Each includes 40 fresh
+launches. q33082 is the worker trial, q33088 and q33089 test projection.

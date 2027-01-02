@@ -1,0 +1,7 @@
+n,file,bytes
+10000,.synthetic,15
+10000,findhound.sqlite,8929280
+10000,search.lock,0
+10000,search.index,5492736
+10000,traces.sqlite,733184
+10000,claude-review.sqlite,368640

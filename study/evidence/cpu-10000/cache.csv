@@ -1,0 +1,9 @@
+n,mode,file,size,resident_bytes
+10000,saved,claude-review.sqlite,368640,0
+10000,saved,findhound.sqlite,8929280,0
+10000,saved,search.index,5492736,0
+10000,saved,traces.sqlite,733184,0
+10000,loaded,claude-review.sqlite,368640,0
+10000,loaded,findhound.sqlite,8929280,0
+10000,loaded,search.index,5492736,0
+10000,loaded,traces.sqlite,733184,0
