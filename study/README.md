@@ -105,3 +105,33 @@ a reply, an irrelevant progress event and, in one session, repeated tool
 calls and results. The test requires one matching conversation with the
 correct step type, no match for the irrelevant event and no result when
 the matching source is excluded. All session IDs are synthetic.
+
+## Reading paired results
+
+After the trial and correctness checks exit successfully, use the same
+block and repetition counts, for example
+
+    python3 -B study/paired_report.py local/study/cache1 6 3
+
+The report verifies session order, query coverage and full response
+checks. It keeps all blocks in one population. A second population
+requires every variant in a block to have estimated outside use of at
+most one core, with 0.1 core tolerance below zero for tick rounding.
+This is a noise screen, insufficient to certify idle hardware. Empty
+populations produce no rows. Inspect process counters separately.
+
+The six prefixes from c through calendar form the typing workload.
+Search includes every warm request except the separate audit process.
+All includes that process. A query row covers a single exact input.
+Use the reciprocal of mean wall latency for serial query throughput,
+excluding driver pauses. The engine timer ends before serialization.
+Launch counts process creation through index readiness. Launch plus
+first sums that interval and first response time, excluding driver
+instrumentation between them. Check resident bytes and storage reads
+before describing any first query as cold.
+
+Percentiles use nearest rank with at least 20 observations for p95 and
+100 for p99. The median uses the midpoint for even samples. Each ratio
+divides baseline total time by candidate total time on the same block.
+Report the median and range across blocks. Repeated keystrokes inside
+one process are correlated. Avoid interpreting them as independent trials.
