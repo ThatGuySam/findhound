@@ -1,0 +1,127 @@
+namespace kernel
+
+// The host validates the layout. Keep both length words in the key so that
+// byte equality of two complete records is exactly equality of both fields.
+priv fn record_end(input: [u8], start: u64) -> u64 {
+    let uid = start + 4 + std.bytes.load_u32_le(input, start).to_u64()
+    uid + 4 + std.bytes.load_u32_le(input, uid).to_u64()
+}
+
+priv fn fold_answer(h: u64, answer: u64) -> u64 {
+    (h * 1000003 + answer) % 4294967291
+}
+
+@export("family_plain")
+pub fn family_plain(input: [u8]) -> u64 {
+    let n = std.bytes.load_u32_le(input, 0).to_u64()
+    let q = std.bytes.load_u32_le(input, 4).to_u64()
+    let known: Map<Vec<u8>, u64> = Map.with_capacity(n)
+    let at = 8u64
+    for i in 0..n {
+        let stop = record_end(input, at)
+        known.insert(input[at..stop].to_vec(), i + 1)
+        at = stop
+    }
+
+    let values = known.values_view()
+    let answers = Vec.with_capacity<u64>(q)
+    for i in 0..q {
+        let stop = record_end(input, at)
+        if known.index_of_slice_opt(input[at..stop]) is .Some(idx) {
+            answers.push(values[idx])
+        } else {
+            answers.push(0)
+        }
+        at = stop
+    }
+    let h = 0u64
+    for answer in answers { h = fold_answer(h, answer) }
+    h
+}
+
+// Even a pair of empty strings spans eight bytes. These samples can
+// overlap. They only select candidates for a full byte comparison.
+priv fn fingerprint(input: [u8], start: u64, stop: u64) -> u64 {
+    let width = stop - start
+    let first = std.bytes.load_u64_le(input, start)
+    let middle = std.bytes.load_u64_le(input, start + (width - 8) / 2)
+    let last = std.bytes.load_u64_le(input, stop - 8)
+    let a = (first ^ width).wrapping_mul(11400714819323198485)
+    let b = middle.wrapping_mul(14029467366897019727)
+    std.hash.mix64(a ^ b ^ last)
+}
+
+// Each occupied slot holds the top 48 fingerprint bits and a one-based
+// query number (Q <= 4096). Zero always means empty, even for hash zero.
+priv const ID_MASK: u64 = 65535
+
+priv fn find_slot(input: [u8], start: u64, stop: u64, code: u64,
+                  slots: Vec<u64>, queries: Vec<u64>) -> u64 {
+    let mask = slots.len() - 1
+    loop (pos: u64 = code & mask) {
+        let entry = slots[pos]
+        if entry == 0 { break pos }
+        if (entry & ~ID_MASK) == (code & ~ID_MASK) {
+            let id = entry & ID_MASK
+            let key = input[queries[id - 1]..queries[id]]
+            if std.bytes.eq(input[start..stop], key) { break pos }
+        }
+        continue((pos + 1) & mask)
+    }
+}
+
+@export("family_optimized")
+pub fn family_optimized(input: [u8]) -> u64 {
+    let n = std.bytes.load_u32_le(input, 0).to_u64()
+    let q = std.bytes.load_u32_le(input, 4).to_u64()
+    if q == 0 { return 0 }
+
+    // Save boundaries on the way to the queries to allow a reverse scan.
+    let runs = Vec.with_capacity<u64>(n + 1)
+    let at = 8u64
+    runs.push(at)
+    for i in 0..n {
+        at = record_end(input, at)
+        runs.push(at)
+    }
+
+    let capacity = 2u64
+    while capacity < q * 2 { capacity *= 2 }
+    let slots = Vec.filled(capacity, 0u64)
+    let queries = Vec.with_capacity<u64>(q + 1)
+    queries.push(at)
+    let order = Vec.with_capacity<u64>(q)
+    let remaining = 0u64
+    for i in 0..q {
+        let stop = record_end(input, at)
+        let code = fingerprint(input, at, stop)
+        let pos = find_slot(input, at, stop, code, slots, queries)
+        if slots[pos] == 0 {
+            slots.items.set(pos, (code & ~ID_MASK) | (i + 1))
+            remaining += 1
+        }
+        order.push(slots[pos] & ID_MASK)
+        queries.push(stop)
+        at = stop
+    }
+
+    // The first hit in reverse order is final. Leave solved slots in place
+    // so a collision chain still reaches any unsolved queries behind them.
+    let answers = Vec.filled(q + 1, 0u64)
+    let i = n
+    while i > 0 && remaining > 0 {
+        let start = runs[i - 1]
+        let stop = runs[i]
+        let code = fingerprint(input, start, stop)
+        let pos = find_slot(input, start, stop, code, slots, queries)
+        let id = slots[pos] & ID_MASK
+        if id != 0 && answers[id] == 0 {
+            answers.items.set(id, i)
+            remaining -= 1
+        }
+        i -= 1
+    }
+    let h = 0u64
+    for id in order { h = fold_answer(h, answers[id]) }
+    h
+}
