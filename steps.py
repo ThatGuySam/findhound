@@ -271,27 +271,41 @@ def drop(db, run):
 
 def save(db, path, source, version, run, steps):
     with db:
-        for old in db.execute(
-            "SELECT id FROM runs WHERE path=?", (str(path),)
-        ).fetchall():
-            drop(db, old)
-        row = {**run, "path": str(path), "stamp": version, "source": source}
-        rid = db.execute(
-            f"INSERT INTO runs({','.join(row)}) VALUES({','.join('?' * len(row))})",
-            list(row.values()),
+        _save(db, path, source, version, run, steps)
+
+
+def _save(db, path, source, version, run, steps):
+    """Replace one session inside the caller's transaction."""
+    for old in db.execute(
+        "SELECT id FROM runs WHERE path=?", (str(path),)
+    ).fetchall():
+        drop(db, old)
+    row = {**run, "path": str(path), "stamp": version, "source": source}
+    rid = db.execute(
+        f"INSERT INTO runs({','.join(row)}) VALUES({','.join('?' * len(row))})",
+        list(row.values()),
+    ).lastrowid
+    for *step, text in steps:
+        sid = db.execute(
+            "INSERT INTO steps(run,at,line,part,kind,tool,time,turn,fresh,cached)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?)",
+            [rid, *step],
         ).lastrowid
-        for *step, text in steps:
-            sid = db.execute(
-                "INSERT INTO steps(run,at,line,part,kind,tool,time,turn,fresh,cached)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                [rid, *step],
-            ).lastrowid
-            db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (sid, text))
-        # A session's steps are numbered without gaps. src/traces.rs tells them apart by this.
-        db.execute(
-            "UPDATE runs SET last=(SELECT max(id) FROM steps WHERE run=?) WHERE id=?",
-            (rid, rid),
-        )
+        db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (sid, text))
+    # A session's steps are numbered without gaps. src/traces.rs tells them apart by this.
+    db.execute(
+        "UPDATE runs SET last=(SELECT max(id) FROM steps WHERE run=?) WHERE id=?",
+        (rid, rid),
+    )
+
+
+def publish(db, pending):
+    if not pending:
+        return
+    with db:
+        for session in pending:
+            _save(db, *session)
+    pending.clear()
 
 
 def scan(db, only=None, workers=4):
@@ -318,6 +332,9 @@ def scan(db, only=None, workers=4):
     with concurrent.futures.ProcessPoolExecutor(workers) as pool:
         # A few at a time, so finished sessions don't pile up in memory.
         for start in range(0, len(jobs), 64):
+            # Collect parsed results before taking the writer lock. Keep each
+            # session intact and bound the number of steps held for a batch.
+            pending, count = [], 0
             for path, source, version, run, steps in pool.map(
                 one, jobs[start : start + 64]
             ):
@@ -325,8 +342,13 @@ def scan(db, only=None, workers=4):
                     print(f"{source} file skipped: {run}", file=sys.stderr)
                     failed += 1
                 else:
-                    save(db, path, source, version, run, steps)
+                    pending.append((path, source, version, run, steps))
+                    count += len(steps)
                     changed += 1
+                    if count >= 1024:
+                        publish(db, pending)
+                        count = 0
+            publish(db, pending)
             if sys.stderr.isatty() or start % 1024 == 0:
                 print(f"{min(start + 64, len(jobs))} of {len(jobs)}", file=sys.stderr)
     runs, steps = (

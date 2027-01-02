@@ -212,6 +212,14 @@ def stamp(path):
 
 def scan(db):
     failed = changed = 0
+    pending = []
+
+    def publish():
+        if pending:
+            with db:
+                db.executemany("INSERT OR REPLACE INTO reviews VALUES(?,?,?)", pending)
+            pending.clear()
+
     for path in sources.claude_paths():
         if path.is_symlink() or "remote-control" in path.parts:
             continue
@@ -222,14 +230,14 @@ def scan(db):
             ).fetchone():
                 continue
             matches = list(inspect_file(path))
-            with db:
-                db.execute(
-                    "INSERT OR REPLACE INTO reviews VALUES(?,?,?)",
-                    (str(path), version, json.dumps(matches)),
-                )
-            changed += 1
         except OSError:
             failed += 1
+            continue
+        pending.append((str(path), version, json.dumps(matches)))
+        changed += 1
+        if len(pending) == 64:
+            publish()
+    publish()
     print(f"{changed} refreshed, {failed} unreadable")
     return bool(failed)
 
