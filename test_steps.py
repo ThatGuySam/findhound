@@ -197,6 +197,19 @@ class Steps(unittest.TestCase):
         self.addCleanup(db.close)
         self.assertNotIn("Conference pears", "\n".join(db.iterdump()))
 
+    def test_step_ranges_for_searches(self):
+        db = sqlite3.connect(self.root / "home/traces.sqlite")
+        self.addCleanup(db.close)
+        both = "SELECT id,last FROM runs ORDER BY id"
+        real = "SELECT run,max(id) FROM steps GROUP BY run ORDER BY run"
+        before = db.execute(both).fetchall()
+        self.assertEqual(before, db.execute(real).fetchall())
+        # An index from before the column gets it at the next start.
+        db.execute("ALTER TABLE runs DROP COLUMN last")
+        db.commit()
+        self.assertNotIn("last", self.find("--sessions", "pears")[0])
+        self.assertEqual(db.execute(both).fetchall(), before)
+
     def test_reads_only_what_changed(self):
         self.assertIn("0 refreshed", self.run_("--scan"))
         with self.main.open("a") as f:

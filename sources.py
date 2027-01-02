@@ -33,10 +33,14 @@ OVERRIDES = overrides()
 
 
 def private(path):
-    """Folders named like work-private stay out unless overrides.json allows them."""
+    """Folders named like work-private stay out unless overrides.json allows them.
+
+    Any other folder stays out if overrides.json names it, whatever else allows it.
+    """
     allowed = OVERRIDES.get("allow_private") or []
+    barred = OVERRIDES.get("leave_out") or []
     return any(
-        part.lower().endswith("-private") and part not in allowed
+        part in barred or part.lower().endswith("-private") and part not in allowed
         for part in Path(path).resolve().parts
     )
 

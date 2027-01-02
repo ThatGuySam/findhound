@@ -211,6 +211,14 @@ Fresh tokens are input read for the first time plus output. Cached input is list
 apart as `cached` in the JSON. A session's own numbers leave out its helper agents,
 which `--sessions` and `--show` count separately.
 
+- After the first scan, `findhound search`, the browser page and the apps use the steps too,
+  and each refresh reads new sessions. Conversations that hold every word themselves come
+  first. Then come up to 40 where one step holds every word, marked with where it was, such
+  as "In a tool call". Those that hold only some words are last. A conversation is listed
+  once. A helper agent leads to the conversation that started it, and the newest of several
+  scripted sessions with the same title stands for the others. In JSON, `found` says where
+  the step was and `alike` how many others there are. `FINDHOUND_TRACES=0` leaves steps out. Delete `traces.sqlite` to
+  stop reading them.
 - The index is `traces.sqlite` in Findhound's data folder. It holds search words, times,
   counts, titles and file positions. Excerpts are read from the original file.
 - The first 20,000 characters of a message, 4,000 of a tool call and 1,000 of a
@@ -351,6 +359,7 @@ your setup.
 | --- | --- |
 | `aliases` | Words that dictation gets wrong, each with what was meant, such as `{"acmay": "acme"}` |
 | `allow_private` | Folder names ending in -private that may be indexed |
+| `leave_out` | Other folder names whose files are never indexed, such as `["contracts"]` |
 | `folders` | Folders to index, such as `["~/Code/app", "~/Notes"]`. The default is `["~/Code"]`. FINDER_ROOTS wins for one run |
 | `site_folders` | Folders to search for deployed sites, when they differ from `folders` |
 | `places` | Folders of apps that moved, set by Choose folder or `findhound config locate` |

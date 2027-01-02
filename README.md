@@ -56,6 +56,10 @@ findhound traces --show SESSION_ID
 `--sessions` lists whole sessions with their steps, tokens and helper agents.
 `--follow-ups 2` keeps the ones where you wrote at least two more messages after
 the first. `--show` lists what you asked, what each request took and how it ended.
+
+After the first `--scan`, ordinary searches look there too. A conversation is listed
+once, with the step that matched, even when a helper agent did the work. Each refresh
+then reads new sessions.
 See [the reference](docs/reference.md#agent-steps).
 
 ## Everywhere it looks

@@ -2,7 +2,7 @@
 use super::{
     missing,
     saved::{self, Next, Saved},
-    Index,
+    traces, Index,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
@@ -758,8 +758,13 @@ impl Live {
     pub fn once(query: &str, limit: usize) -> io::Result<Option<Vec<Value>>> {
         let db = ready()?;
         let hits = |index: &Catalog| {
-            let docs = || index.docs(index.ranked(query, limit).into_iter().map(|hit| hit.2));
-            let some = || (!index.is_empty()).then(|| docs().into_iter().flatten().collect());
+            let docs = || {
+                let hits = index.docs(index.ranked(query, limit).into_iter().map(|hit| hit.2));
+                let hits = hits.into_iter().flatten().collect();
+                let find = |from: &str, uid: &str| index.find(from, uid).map(|(_, doc)| doc);
+                traces::add(query, hits, limit, traces::COMMAND, find)
+            };
+            let some = || (!index.is_empty()).then(docs);
             catch_unwind(AssertUnwindSafe(some))
         };
         if env::var("FINDHOUND_SAVED").as_deref() != Ok("0") {

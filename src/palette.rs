@@ -5,7 +5,7 @@ use super::{
     preview::{self, clean},
     store,
     store::{Catalog, Live, Ready},
-    tags, Value,
+    tags, traces, Value,
 };
 use std::{
     collections::VecDeque,
@@ -89,6 +89,11 @@ pub(super) fn detail(doc: &Value) -> String {
         missing::label(doc).into(),
         date,
         clean(get("rule")),
+        clean(get("found")),
+        match doc["alike"].as_u64() {
+            Some(n) => format!("{n} more like it"),
+            None => String::new(),
+        },
         clean(&super::tags::summary(doc)).replace(" · ", "  ·  "),
     ] {
         if !part.is_empty() {
@@ -701,7 +706,9 @@ pub(super) fn run(live: Live) -> io::Result<()> {
                 // What is open leads the list before typing, so only that list waits for it.
                 // The one a window opens with doesn't, because it should be there at once.
                 open.refresh(blank && (number > 0 || whole));
-                let search = || open.search(&index, &query, 80);
+                let find = |from: &str, uid: &str| index.find(from, uid).map(|(_, doc)| doc);
+                let more = |docs| traces::add(&query, docs, 80, traces::TYPING, find);
+                let search = || open.search_and(&index, &query, 80, more);
                 match (catch_unwind(AssertUnwindSafe(search)), &index) {
                     (Ok(docs), _) => break docs,
                     // A damaged file. Load everything and ask again.

@@ -582,6 +582,8 @@
             [
               row.source,
               row.missing ? row.label || "File missing" : "",
+              row.found,
+              row.alike && row.alike + " more like it",
               row.host,
               row.source === "Files"
                 ? row.uid.split("/").slice(-3, -1).join("/")

@@ -71,6 +71,16 @@ impl Open {
     }
     /// Search the store and open tabs together. Open results carry an `open` target.
     pub fn search(&self, index: &Catalog, query: &str, limit: usize) -> Vec<Value> {
+        self.search_and(index, query, limit, |docs| docs)
+    }
+    /// The same, where `more` can add conversations before open ones are marked.
+    pub fn search_and(
+        &self,
+        index: &Catalog,
+        query: &str,
+        limit: usize,
+        more: impl FnOnce(Vec<Value>) -> Vec<Value>,
+    ) -> Vec<Value> {
         let items = {
             let state = self.0 .0.lock().unwrap();
             // Old marks could be wrong. The next search has new ones.
@@ -147,8 +157,9 @@ impl Open {
         }
         hits.sort_by_key(|h| std::cmp::Reverse((h.0, h.1)));
         hits.truncate(limit);
-        hits.into_iter()
-            .map(|(_, _, _, mut doc)| {
+        more(hits.into_iter().map(|hit| hit.3).collect())
+            .into_iter()
+            .map(|mut doc| {
                 let id = (get(&doc, "source"), get(&doc, "uid"));
                 if let Some((target, said)) = targets.get(&(id.0.as_str(), id.1.as_str())) {
                     doc["open"] = json!(target);

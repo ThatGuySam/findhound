@@ -34,6 +34,11 @@ class Overrides(unittest.TestCase):
             self.assertFalse(sources.private(self.home / "private-notes"))
         with patch.object(sources, "OVERRIDES", {"allow_private": ["work-private"]}):
             self.assertFalse(sources.private(path))
+        both = {"allow_private": ["work-private"], "leave_out": ["work-private", "drafts"]}
+        with patch.object(sources, "OVERRIDES", both):
+            self.assertTrue(sources.private(path))
+            self.assertTrue(sources.private(self.home / "drafts/brief"))
+            self.assertFalse(sources.private(self.home / "overdrafts"))
 
 
 if __name__ == "__main__":

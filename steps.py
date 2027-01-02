@@ -26,7 +26,7 @@ VERSION = 1
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, path TEXT UNIQUE, stamp TEXT,
     source TEXT, uid TEXT, parent TEXT, folder TEXT, title TEXT, model TEXT,
-    started INT, ended INT, prompts INT, calls INT, fresh INT, cached INT);
+    started INT, ended INT, prompts INT, calls INT, fresh INT, cached INT, last INT);
 CREATE TABLE IF NOT EXISTS steps(id INTEGER PRIMARY KEY, run INT, at INT, line INT,
     part INT, kind TEXT, tool TEXT, time INT, turn INT, fresh INT, cached INT);
 CREATE INDEX IF NOT EXISTS steps_run ON steps(run);
@@ -287,6 +287,11 @@ def save(db, path, source, version, run, steps):
                 [rid, *step],
             ).lastrowid
             db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (sid, text))
+        # A session's steps are numbered without gaps. src/traces.rs tells them apart by this.
+        db.execute(
+            "UPDATE runs SET last=(SELECT max(id) FROM steps WHERE run=?) WHERE id=?",
+            (rid, rid),
+        )
 
 
 def scan(db, only=None, workers=4):
@@ -444,7 +449,7 @@ def sessions(db, args):
             (row["uid"], row["uid"]),
         ).fetchone()
         row.update(zip(("agents", "agent_fresh", "agent_calls"), agents))
-        del row["stamp"], row["id"]
+        del row["stamp"], row["id"], row["last"]
         yield row
 
 
@@ -501,7 +506,7 @@ def outline(db, uid, size):
             )
         )
         before = part[-1]["fresh"]
-    del run["stamp"], run["id"]
+    del run["stamp"], run["id"], run["last"]
     return {**run, "turns": turns}
 
 
@@ -617,6 +622,12 @@ def main(argv=None):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
     db.executescript(SCHEMA)
+    if "last" not in {r["name"] for r in db.execute("PRAGMA table_info(runs)")}:
+        with db:
+            db.execute("ALTER TABLE runs ADD COLUMN last INT")
+            db.execute(
+                "UPDATE runs SET last=(SELECT max(id) FROM steps WHERE run=runs.id)"
+            )
     if args.scan:
         if not shutil.which("zstd"):
             print("Compressed Codex sessions need zstd.", file=sys.stderr)

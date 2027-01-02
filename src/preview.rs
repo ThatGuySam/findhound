@@ -365,9 +365,9 @@ pub(super) fn record(doc: &Value, query: &str) -> Value {
 }
 
 /// What a client can ask for by name.
-pub(super) const FIELDS: [&str; 12] = [
+pub(super) const FIELDS: [&str; 13] = [
     "source", "title", "uid", "updated", "links", "tags", "preview", "label", "host", "away",
-    "lost", "key",
+    "lost", "key", "found",
 ];
 
 /// A record with only these fields, in this order. The preview is plain text here.

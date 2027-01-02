@@ -12,6 +12,7 @@ mod review;
 mod saved;
 mod store;
 mod tags;
+mod traces;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -411,6 +412,7 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                 let source = payload["source"].as_str().unwrap_or("");
                 let mode = payload["mode"].as_str().unwrap_or("");
                 let mut error = "";
+                let mut plain = false;
                 let idx = live.loaded();
                 let (text, filters) = tags::parse(query);
                 let reviews;
@@ -452,8 +454,17 @@ fn serve(live: store::Live, addr: &str) -> io::Result<()> {
                         }
                     }
                 } else {
+                    plain = true;
                     idx.search(query, source, 80)
                 };
+                let mut hits: Vec<_> = hits.into_iter().cloned().collect();
+                if plain {
+                    hits = traces::add(query, hits, 80, traces::TYPING, |from, uid| {
+                        let known = idx.find(from, uid).map(|(_, doc)| doc);
+                        known.filter(|_| source.is_empty() || source == from)
+                    });
+                    hits.retain(|d| source.is_empty() || d["source"] == source);
+                }
                 let hits: Vec<_> = hits.iter().map(|d| preview::record(d, &text)).collect();
                 (
                     "application/json",
