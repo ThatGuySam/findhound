@@ -51,6 +51,19 @@ priv fn fingerprint(input: [u8], start: u64, stop: u64) -> u64 {
     std.hash.mix64(a ^ b ^ last)
 }
 
+// Match the Rust filter's rotations and high-bit selection. Only an
+// empty bucket can rule out a record without probing the exact table.
+priv fn bucket(input: [u8], start: u64, stop: u64, mask: u64) -> u64 {
+    let first = std.bytes.load_u64_le(input, start)
+    let middle = std.bytes.load_u64_le(input, start + (stop - start - 8) / 2)
+    let last = std.bytes.load_u64_le(input, stop - 8)
+    let a = (first << 17) | (first >> 47)
+    let b = (middle << 37) | (middle >> 27)
+    let sample = a ^ b ^ last
+    let mixed = (sample ^ (sample >> 32)).wrapping_mul(11400714819323198485)
+    (mixed >> 48) & mask
+}
+
 // Each occupied slot holds the top 48 fingerprint bits and a one-based
 // query number (Q <= 4096). Zero always means empty, even for hash zero.
 priv const ID_MASK: u64 = 65535
@@ -88,6 +101,10 @@ pub fn family_optimized(input: [u8]) -> u64 {
     let capacity = 2u64
     while capacity < q * 2 { capacity *= 2 }
     let slots = Vec.filled(capacity, 0u64)
+    // Four times the slot count rounds 8 * Q up to a power of two.
+    // Even one bucket shared by all distinct queries needs at most 4096.
+    let counts = Vec.filled(capacity * 4, 0u16)
+    let mask = counts.len() - 1
     let queries = Vec.with_capacity<u64>(q + 1)
     queries.push(at)
     let order = Vec.with_capacity<u64>(q)
@@ -98,6 +115,9 @@ pub fn family_optimized(input: [u8]) -> u64 {
         let pos = find_slot(input, at, stop, code, slots, queries)
         if slots[pos] == 0 {
             slots.items.set(pos, (code & ~ID_MASK) | (i + 1))
+            let b = bucket(input, at, stop, mask)
+            let count = counts[b]
+            counts.items.set(b, count + 1)
             remaining += 1
         }
         order.push(slots[pos] & ID_MASK)
@@ -112,12 +132,17 @@ pub fn family_optimized(input: [u8]) -> u64 {
     while i > 0 && remaining > 0 {
         let start = runs[i - 1]
         let stop = runs[i]
-        let code = fingerprint(input, start, stop)
-        let pos = find_slot(input, start, stop, code, slots, queries)
-        let id = slots[pos] & ID_MASK
-        if id != 0 && answers[id] == 0 {
-            answers.items.set(id, i)
-            remaining -= 1
+        let b = bucket(input, start, stop, mask)
+        let count = counts[b]
+        if count != 0 {
+            let code = fingerprint(input, start, stop)
+            let pos = find_slot(input, start, stop, code, slots, queries)
+            let id = slots[pos] & ID_MASK
+            if id != 0 && answers[id] == 0 {
+                answers.items.set(id, i)
+                counts.items.set(b, count - 1)
+                remaining -= 1
+            }
         }
         i -= 1
     }
