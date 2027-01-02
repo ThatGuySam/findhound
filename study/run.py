@@ -93,7 +93,7 @@ def measure(label):
 
 def plan(db, sql):
     with (out/"plans.txt").open("a") as log:
-        print(sql, *db.execute("EXPLAIN QUERY PLAN "+sql), sep="\n", file=log)
+        print(sql, *map(tuple, db.execute("EXPLAIN QUERY PLAN "+sql)), sep="\n", file=log)
 
 
 def run(n, binary, rounds, paired):
@@ -219,7 +219,7 @@ if __name__ == "__main__":
         root = home/"benchmark"
         root.mkdir()
         os.environ.clear()
-        os.environ.update(HOME=tmp, TMPDIR=tmp, FINDHOUND_HOME=str(root),
+        os.environ.update(HOME=tmp, TMPDIR=str(home.parent), FINDHOUND_HOME=str(root),
                           FINDHOUND_HOST="fixture", PATH="/usr/bin:/bin")
         with (out/"stages.csv").open("w",buffering=1) as f:
             stats = csv.writer(f)
