@@ -591,3 +591,25 @@ without packing, and matrix multiplication on identical MiniLM vectors.
 Reject any differing score bits even if top-12 order appears unchanged.
 The unique control is small. Repeated-input reuse is an upper-bound
 experiment. No database lookup, filtering or inference in timed kernels.
+
+## Matched calibration, audit and cold excerpt failure
+
+q33133 passed 3,780 checks with identical verified binaries. See
+verifiedAA. q33131 passed all audit comparisons. See audit1 for the
+separate child process limits. q33103 failed on the first cold base
+tracequartz query at block 3, after nine complete sessions. Preserve
+the failed evidence in exact10k-failed and exclude it from speedups.
+The failure path in paired.py now records timing and empty positions.
+q33176 runs all three preparation steps on seed10000, q33177 runs
+warm10k and q33178 runs cold10k after it. Use the same verified command
+as exact10k with STUDY_SEED=seed10000 and the new output name. Add
+--warm-pages after --verified for warm10k only. Both use six blocks,
+five repeats. Preserve the original typing deadlines. Finish the seed
+only after evaluating both. The 100k and 200k seeds are separate.
+
+Transfer accounting from the two worker checkouts for q33155 and q33156
+matches the private usage totals. Rust 33,376 uncached input and 4,529
+output tokens. Blood 30,356 uncached input and 2,866 output. Including
+the initial assignments the Rust pair used 64,128 uncached input and
+11,248 output, the Blood pair 87,812 uncached input and 11,624 output.
+This excludes common harness and review work. No per-run billing data.
