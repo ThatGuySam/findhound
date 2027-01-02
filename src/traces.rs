@@ -621,7 +621,7 @@ mod tests {
         assert_eq!(ids(&read()), ["other"]);
         fs::rename(replacement.0.join("traces.sqlite"), &file).unwrap();
         assert_eq!(ids(&read()), ["third"]);
-        fs::remove_file(file).unwrap();
+        fs::remove_file(&file).unwrap();
         assert!(read().is_empty());
     }
 
