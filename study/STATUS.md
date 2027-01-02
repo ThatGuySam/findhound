@@ -512,3 +512,19 @@ against a resident child using a private pipe and a new DB connection per
 request. Check pagination, exact response bytes, expected identities,
 stale stamps, refresh, order and redaction. Exclude block -1 and final
 two mutation blocks. Audit only, no Rust naming or UI. No daemon install.
+
+## Same-binary calibration
+
+Published q33029 and q33064 in study/evidence/paired1. The three-way
+trace comparison repeats three cyclic orders twice, balancing positions
+only. Corrected the previous wording in exact1. q33114 passed all 20
+places and sources tests at acba0fb. Next compare identical verified
+binaries with the same six blocks, three repeats, cold sequence,
+verification handshake and cyclic positions used in exact1.
+
+    STUDY_SEED is unset for this run.
+    bash study/baseline.sh 1000 verifiedAA 2 6 3 --verified base=local/study/certified1/base rows=local/study/certified1/base links=local/study/certified1/base
+    python3 -B study/paired_report.py local/study/verifiedAA 6 3
+
+The labels rows and links here denote positions in the schedule only.
+Verify all three hashes are identical before reading the calibration.

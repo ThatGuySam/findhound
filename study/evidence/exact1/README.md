@@ -9,7 +9,8 @@ thread. Links also precomputes helper relationships.
     bash study/baseline.sh 1000 exact1 2 6 3 --verified base=local/study/certified1/base rows=local/study/certified1/rows links=local/study/certified1/links
     python3 -B study/paired_report.py local/study/exact1 6 3
 
-The six orders cover every permutation. All 3,780 timed responses across
+The six blocks repeat three cyclic orders twice, balancing positions.
+They do not balance every predecessor. All 3,780 timed responses across
 both phases, including first and priming queries, passed full document
 comparison after the timer stopped. The reference passed the fixture
 check for 52 ordered lists per phase. The independent pilot review found
