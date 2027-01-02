@@ -96,3 +96,12 @@ includes pipe transfer and engine serialization through the ordered ID
 response. Query I/O is the engine's process accounting. The trial fails
 on a mismatch with the reference, including mismatched audit rules.
 Check both initial and delta files and successful job exit before analysis.
+
+The full-trace fixture uses five Claude Code records, one Codex record
+and two file records per eight catalog entries. The two extra Claude Code
+helpers have no independent catalog entries. Codex data comes from an
+in-memory event generator that emits session metadata, a user question,
+a reply, an irrelevant progress event and, in one session, repeated tool
+calls and results. The test requires one matching conversation with the
+correct step type, no match for the irrelevant event and no result when
+the matching source is excluded. All session IDs are synthetic.

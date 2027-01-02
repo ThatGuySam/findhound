@@ -60,6 +60,11 @@ fn engine_study() {
             let total = t.elapsed().as_nanos();
             #[cfg(feature = "engine-study")]
             trace_clock::report(&mode, round, q);
+            if matches!(q, "calltanzanite" | "resultjasper") {
+                assert_eq!(rows.len(), 1);
+                let kind = if q == "calltanzanite" { "call" } else { "result" };
+                assert_eq!(rows[0]["found"], format!("In a tool {kind}"));
+            }
             if q == "hiddenopal" {
                 assert_eq!(rows.len(), 1);
                 assert_eq!(rows[0]["text"], "");

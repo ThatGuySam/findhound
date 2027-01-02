@@ -8,10 +8,15 @@ import uuid
 def expected(n, mode):
     def newest(step, limit, skip=0):
         # Review hits and trace-only hits tie on timestamp, then sort by ID.
-        return [i for i in reversed(range(0, n, step)) if i%4 != 3 and i >= skip][:limit]
+        return [i for i in reversed(range(0, n, step)) if i%4 != 3 and i >= skip
+                and (step != 101 or i%8 != 4)][:limit]
 
     return {
         "zznomatch": [],
+        "ignoredzircon": [],
+        "calltanzanite": [4],
+        "resultjasper": [4],
+        "calltanzanite -source:codex": [],
         "orichalcum": [42],
         "promptberyl": [5, 6],
         "helperagate": [5],
@@ -31,7 +36,7 @@ def expected(n, mode):
 def decode(identity, n):
     source, uid = identity.split(":")
     i = uuid.UUID(uid).int-1
-    if not 0 <= i < n or source != ("Files" if i%4 == 3 else "Claude Code"):
+    if not 0 <= i < n or source != ("Files" if i%4 == 3 else "Codex" if i%8 == 4 else "Claude Code"):
         raise ValueError(f"unexpected identity {identity}")
     return i
 

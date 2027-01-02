@@ -58,8 +58,8 @@ job is q33015 and the independent profile is q33005.
 
 ## Python attribution
 
-The trace profiling run also measures function calls for steps.read and
-review.inspect_file over the first 1,000 fixture paths. The semantic run
+The trace profiling run also measures steps.read on up to 750 Claude Code
+and 250 Codex fixtures, and review.inspect_file on the Claude Code subset. The semantic run
 profiles one complete local query after timing and checks its reply again.
 Its plans.txt comes from the SELECT statements actually issued in that pass.
 The calls CSV reports elapsed seconds inside a function and including its

@@ -16,7 +16,8 @@ queries = ["c", "ca", "cal", "cale", "calen", "calendar", "calendar import",
            "calnedar", "move appointments between accounts", "orichalcum",
            "東京", "réunion", "tracequartz", "calendar -status:archived",
            'project:"Orchard 2" -source:files', "audit:claude", "zznomatch",
-           "amended", "helperagate", "hiddenopal", "promptberyl", "overlapping"]
+           "amended", "helperagate", "hiddenopal", "promptberyl", "overlapping",
+           "calltanzanite", "resultjasper", "calltanzanite -source:codex", "ignoredzircon"]
 topics = ["calendar import", "repair broken build", "plan a trip to 東京",
           "réunion à Paris", "migrate database", "search transcripts", "مواعيد العمل"]
 
@@ -32,7 +33,7 @@ def row(i, delta=False):
     if i % 100 == 0:
         text += " long transcript with repeated lines of documentation. " * 1200
     return dict(key=uid, uid=uid, host="fixture", title=title,
-                source="Files" if i % 4 == 3 else "Claude Code",
+                source="Files" if i % 4 == 3 else "Codex" if i % 8 == 4 else "Claude Code",
                 updated=1700000000+i+delta, text=text + (" amended" if delta else ""),
                 tags=dict(project=f"Orchard {i % 32}", repo=f"team/tree{i % 8}",
                           status="archived" if i % 5 == 0 else "active"))
@@ -47,6 +48,22 @@ def transcript(i):
         reply += " hiddenopal password=synthetic_private_marker"
     if i % 997 == 0:
         reply += " tracequartz"
+    if r["source"] == "Codex":
+        def event(kind, **payload):
+            return json.dumps(dict(type=kind, timestamp="2025-02-01T00:00:00Z",
+                                   payload=payload), ensure_ascii=False)+"\n"
+        yield event("session_meta", id=r["uid"], cwd=f"/work/tree{i%32}")
+        yield event("event_msg", type="user_message", message=r["text"])
+        yield event("event_msg", type="agent_message", message=reply)
+        # Exercise the byte-marker rejection path as well as actual tool steps.
+        yield event("event_msg", type="progress", message="ignoredzircon")
+        if i == 4:
+            for call in range(2):
+                yield event("response_item", type="function_call", name="fixture",
+                            call_id=str(call), arguments="calltanzanite")
+                yield event("response_item", type="function_call_output",
+                            call_id=str(call), output="resultjasper")
+        return
     for kind, text in [("user", r["text"]), ("assistant", reply)]:
         yield json.dumps(dict(type=kind, sessionId=r["uid"], cwd=f"/work/tree{i%32}",
                               timestamp="2025-02-01T00:00:00Z",
@@ -90,19 +107,23 @@ def run(n, binary, rounds, paired):
     (root/"queries").write_text("\n".join(queries))
     files = home/"sessions"
     files.mkdir()
+    codex = home/"codex-fixtures"
+    codex.mkdir()
     with measure("generate"):
         for i in range(n):
             if i%4 != 3:
-                (files/(row(i)["uid"]+".jsonl")).write_text("".join(transcript(i)))
+                folder = codex if i%8 == 4 else files
+                (folder/(row(i)["uid"]+".jsonl")).write_text("".join(transcript(i)))
         # Two helpers, each with two matching steps, lead to one parent.
         helpers = files/row(5)["uid"]/"subagents"
         helpers.mkdir(parents=True)
         event = json.dumps(dict(type="assistant", message=dict(content="helperagate"))) + "\n"
         for i in (n, n+1):
             (helpers/(row(i)["uid"]+".jsonl")).write_text(event*2)
-    paths = lambda: sorted(files.rglob("*.jsonl"))
-    steps.PATHS = {"Claude Code": paths}
-    review.sources.claude_paths = paths
+    claude_paths = lambda: sorted(files.rglob("*.jsonl"))
+    codex_paths = lambda: sorted(codex.glob("*.jsonl"))
+    steps.PATHS = {"Claude Code": claude_paths, "Codex": codex_paths}
+    review.sources.claude_paths = claude_paths
     with store.opened() as db:
         with measure("catalog"), store.change(db):
             store.replace(db,"local:fixture",(row(i) for i in range(n)))
@@ -113,16 +134,20 @@ def run(n, binary, rounds, paired):
             assert sum(1 for _ in db.execute("SELECT * FROM catalog")) == n
     if profile:
         from python_cost import attribution
-        sample = paths()[:1000]
+        sample = claude_paths()[:750]
+        codex_sample = codex_paths()[:250]
         with attribution(out, "jsonl"):
             for path in sample:
                 steps.read(path, "Claude Code")
+            for path in codex_sample:
+                steps.read(path, "Codex")
         with attribution(out, "audit"):
             for path in sample:
                 list(review.inspect_file(path))
     with measure("parse"):
-        for path in paths():
-            steps.read(path,"Claude Code")
+        for source, discover in steps.PATHS.items():
+            for path in discover():
+                steps.read(path, source)
     traces = sqlite3.connect(root/"traces.sqlite")
     traces.row_factory = sqlite3.Row
     traces.execute("PRAGMA journal_mode=WAL")
