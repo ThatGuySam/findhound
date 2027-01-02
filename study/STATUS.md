@@ -202,3 +202,18 @@ Transaction candidate 033c5d5 on experiment/engine-batches has scanner
 tests q33059 and paired full, unchanged and three-edit scans q33060.
 Inspect those results in the batches worktree. Keep the baseline worktree
 free of production edits until all original measurements have run.
+
+## Trace reuse trials
+
+Candidate 651c8e1 lives on experiment/engine-trace-cache. Release tests
+and build q33061 precede q33062 in the study checkout.
+
+    bash study/baseline.sh 1000 cache1 2 6 3 base=target/release/finder rows=../findhound-engine-trace/target/release/finder
+    python3 -B study/paired_report.py local/study/cache1 6 3
+    bash study/baseline.sh 10000 cache10k1 2 6 5 base=target/release/finder rows=../findhound-engine-trace/target/release/finder
+    python3 -B study/paired_report.py local/study/cache10k1 6 5
+
+The smaller report q33063 gates the larger trial and report q33065.
+The separate A/A report q33064 uses paired1 with 2 blocks and 3 repeats.
+Read the logs and process counters before retaining any results. Check
+binary hashes against the build revisions before changing either target.
