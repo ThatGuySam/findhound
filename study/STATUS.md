@@ -276,3 +276,24 @@ two independent kernel commits arrive. The earlier Rust trace validation
 jobs q33077 and q33078 exercise the full fixture oracle and the optional
 verified protocol respectively. The verified trial uses certified1 and
 exact1 as described in study/README.md.
+
+## Saved index build trial
+
+    python3 -B study/build_matrix.py worker10k 10000 6 0da7502
+
+Use mq2, build class with 2600 MiB and 1800 MiB scratch. The Python
+driver uses the checkout's fixture helpers. It builds a private copy of
+the specified Rust revision with two study switches. One selects 1, 2
+or 4 workers (normally 2 on a four-core host), the other replaces a
+temporary vector per prefix partition with a binary search directly
+over existing word offsets. No production files in the checkout change.
+The script compares every index digest to the first single-worker build
+in each overlap group. Check job success, not just the presence of rows.
+
+Each group uses the same logical records and zero, 10% or 50% additional
+rows with duplicate identities. Order the six variants cyclically with
+one warm-up block (-1). This measures a fresh build in a new process
+with warm source data, including durable writes and no global eviction.
+The previous index moves aside before timing to prevent saved::write
+from skipping a build. Compare within each overlap group only. Include
+worker CPU and peak RSS even when elapsed times are indistinguishable.
