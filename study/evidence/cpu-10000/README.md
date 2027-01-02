@@ -35,3 +35,7 @@ trigger issues two sequence numbers per update, so this diagnostic
 missed one identity. It does not control the saved index or actual
 refresh. Commit 85cdd5e uses the fourth newest row as the lower bound
 and asserts a count of three in future probes.
+
+q33027 verified all 1,116 ordered replies using
+`python3 -B study/check_residency.py local/study/cpu-10000 10000 30 --profile`.
+This covers both storage modes, the eviction pass and all profiled rounds.

@@ -479,3 +479,19 @@ for the repeat under load. Use an instrumented pass to attribute time.
 
 Keep instrumented runs separate. Parent ingest can block waiting for
 a child pipe. Do not add the two profiles or use them for timing claims.
+
+## Startup, worker and projection results
+
+q33027 passed all 1,116 CPU profile replies. See study/evidence/startup-1000
+for q33028, worker10k for q33082 and projection1 for q33088. No worker
+default change supported. The semantic patch preserved each fixed
+database's order and scores, including reversed insertion. The original
+itself changes ties across rebuilds. q33089 gates q33129 and q33130
+for projection100k and projection200k, six rounds each.
+
+Boundary job q33030 failed before compilation because Blood needs a
+package. Revision 3f16c08 creates a package with explicit export names,
+locks it and builds by package name. Both the probe retry q33128 and
+family job q33100 can use Tiki's local Clang 23.1.5 from the earlier
+Findhound toolchain if clang is absent from PATH. Check family1 logs
+before deciding on a retry. No changes to either agent kernel.
