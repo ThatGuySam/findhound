@@ -8,6 +8,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import re
 import sqlite3
+import stat as filemode
 import subprocess
 import sys
 import time
@@ -1229,22 +1230,27 @@ def files(roots=None):
                 and not private(Path(base) / d)
                 and not t.worktree(Path(base) / d)
             ]
+            folder = Path(base)
             for name in names:
-                p = Path(base) / name
-                if (
-                    name.startswith(".")
-                    or p.is_symlink()
-                    or p.suffix.lower() not in wanted
-                ):
+                if name.startswith(".") or SECRET.search(name):
                     continue
-                if SECRET.search(name):
+                p = folder / name
+                suffix = p.suffix
+                if suffix.lower() not in wanted:
                     continue
                 try:
-                    stat = p.stat()
-                    if stat.st_size > 500000 and p.suffix.lower() not in DOCUMENTS:
+                    stat = p.lstat()
+                    if filemode.S_ISLNK(stat.st_mode):
                         continue
-                    with p.open(errors="replace") as f:
-                        body = f.read(2500) if p.suffix in (".txt", ".md") else ""
+                    if stat.st_size > 500000 and suffix.lower() not in DOCUMENTS:
+                        continue
+                    if suffix in (".txt", ".md"):
+                        with p.open(errors="replace") as f:
+                            body = f.read(2500)
+                    else:
+                        # Still require read access, without a decoder or buffer.
+                        with p.open("rb", buffering=0):
+                            body = ""
                 except (FileNotFoundError, PermissionError):
                     continue  # Removed during the scan, or never readable.
                 emit("Files", str(p), name, stat.st_mtime, str(p) + " " + body, p)
