@@ -970,3 +970,7 @@ fn joined_parts_match_one_index() {
         assert_eq!(joined.search(q, "", 9), whole.search(q, "", 9), "{q}");
     }
 }
+
+#[cfg(test)]
+#[path = "../study/probe.rs"]
+mod probe;

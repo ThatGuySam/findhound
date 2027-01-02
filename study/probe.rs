@@ -1,0 +1,71 @@
+// Release-only instrumentation. Use the same saved catalog and trace deadline as typing.
+use super::*;
+use std::sync::Arc;
+
+#[test]
+#[ignore]
+fn engine_study() {
+    let dir = store::home();
+    assert_eq!(
+        dir,
+        std::path::PathBuf::from(env::var_os("HOME").unwrap()).join("benchmark")
+    );
+    assert!(dir.join("synthetic-only").is_file());
+    let mode = env::var("MODE").unwrap();
+    let mut out = File::create(dir.join(format!("{mode}.csv"))).unwrap();
+    writeln!(out, "round,query,rank_ns,docs_ns,trace_ns,total_ns,ids").unwrap();
+    let start = Instant::now();
+    let db = store::open().unwrap();
+    if mode == "build" {
+        assert!(saved::write(&db).unwrap());
+        println!("build_ns={}", start.elapsed().as_nanos());
+        return;
+    }
+    let idx = saved::Saved::open(&db).unwrap();
+    assert!(idx.intact());
+    let index = store::Catalog::Saved(Arc::new(idx));
+    println!("open_ns={}", start.elapsed().as_nanos());
+    let queries = fs::read_to_string(dir.join("queries")).unwrap();
+    for round in 0..env::var("ROUNDS").unwrap().parse::<usize>().unwrap() {
+        for q in queries.lines() {
+            let t = Instant::now();
+            let (rank, docs, rows) = if let Some(f) = review::filter(q) {
+                let mut rows = review::hits(f).unwrap();
+                review::name(&mut rows, &index);
+                (0, 0, rows)
+            } else {
+                let ranked = index.ranked(q, 80);
+                let rank = t.elapsed().as_nanos();
+                let hits = index
+                    .docs(ranked.into_iter().map(|x| x.2))
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                let docs = t.elapsed().as_nanos();
+                let rows = traces::add(q, hits, 80, traces::TYPING, |s, u| {
+                    index.find(s, u).map(|x| x.1)
+                });
+                (rank, docs, rows)
+            };
+            let total = t.elapsed().as_nanos();
+            let ids = rows
+                .iter()
+                .map(|r| {
+                    format!(
+                        "{}:{}",
+                        r["source"].as_str().unwrap(),
+                        r["uid"].as_str().unwrap()
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("|");
+            let trace = if docs == 0 { 0 } else { total - docs };
+            writeln!(
+                out,
+                "{round},{q},{rank},{},{trace},{total},{ids}",
+                docs - rank
+            )
+            .unwrap();
+        }
+    }
+}
