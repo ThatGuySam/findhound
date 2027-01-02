@@ -495,3 +495,20 @@ locks it and builds by package name. Both the probe retry q33128 and
 family job q33100 can use Tiki's local Clang 23.1.5 from the earlier
 Findhound toolchain if clang is absent from PATH. Check family1 logs
 before deciding on a retry. No changes to either agent kernel.
+
+## Scale and audit response time
+
+See study/evidence/files200k and reuse1 for q33072 and q33090. No-change
+MiniLM refresh is promising but the default batch regressed under load.
+The 200k Files scanner still took 24.75 s for three changes. Inspect
+filesprofile1 before adjusting discovery or ingest.
+
+    python3 -B study/audit_worker.py 1000 audit1 20
+    python3 -B study/audit_worker.py 10000 audit10k 20
+
+Run the second job only after the first passes. The original review.py
+entry point runs unchanged in both subprocesses. Compare fresh launches
+against a resident child using a private pipe and a new DB connection per
+request. Check pagination, exact response bytes, expected identities,
+stale stamps, refresh, order and redaction. Exclude block -1 and final
+two mutation blocks. Audit only, no Rust naming or UI. No daemon install.

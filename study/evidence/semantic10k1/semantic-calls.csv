@@ -1,0 +1,75 @@
+file,line,function,primitive,calls,self_s,inclusive_s
+store.py,549,catalog,20002,20002,0.065608682,0.283560344
+decoder.py,340,decode,40000,40000,0.046784362,0.10311883000000001
+~,0,<method 'execute' of 'sqlite3.Connection' objects>,3,3,0.043552167,0.043552167
+store.py,532,unpack,20000,20000,0.033143474,0.174459728
+__init__.py,304,loads,40000,40000,0.027935071000000002,0.141316254
+decoder.py,351,raw_decode,40000,40000,0.022327192000000003,0.022327192000000003
+~,0,<built-in method from_file>,1,1,0.021458755000000003,0.021458755000000003
+~,0,<method 'match' of 're.Pattern' objects>,80000,80000,0.019397531000000003,0.019397531000000003
+~,0,<method 'end' of 're.Match' objects>,80000,80000,0.009827483000000001,0.009827483000000001
+~,0,<method 'startswith' of 'str' objects>,40000,40000,0.005918011000000001,0.005918011000000001
+~,0,<built-in method builtins.len>,40001,40001,0.004782457,0.004782457
+~,0,<built-in method numpy.frombuffer>,10007,10007,0.004763844000000001,0.004763844000000001
+~,0,<built-in method builtins.isinstance>,40016,40016,0.004366831000000001,0.004370614
+~,0,<built-in method builtins.sorted>,1,1,0.0041306630000000006,0.00515379
+vectors.py,148,<lambda>,10000,10000,0.001023127,0.001023127
+encoder.py,207,iterencode,1,1,7.0002e-05,7.0002e-05
+~,0,<method 'encode' of 'tokenizers.Tokenizer' objects>,1,1,6.6834e-05,6.6834e-05
+_methods.py,115,_mean,1,1,3.0139e-05,7.4533e-05
+~,0,<method 'reduce' of 'numpy.ufunc' objects>,1,1,2.8844e-05,2.8844e-05
+~,0,<method 'disable' of '_lsprof.Profiler' objects>,1,1,2.4175e-05,2.4175e-05
+~,0,<built-in method numpy.array>,3,3,2.2052e-05,2.2052e-05
+<frozen os>,712,__getitem__,2,2,1.7594e-05,2.5104000000000002e-05
+onnxruntime_inference_collection.py,344,_validate_input,1,1,1.3443000000000002e-05,1.3443000000000002e-05
+_methods.py,73,_count_reduce_items,1,1,1.2152000000000002e-05,1.3874000000000001e-05
+_linalg.py,2615,norm,1,1,9.893e-06,1.7843000000000002e-05
+onnxruntime_inference_collection.py,163,check_and_normalize_provider_args,1,1,9.87e-06,2.086e-05
+~,0,<method 'mean' of 'numpy.ndarray' objects>,1,1,7.931e-06,8.2464e-05
+encoder.py,185,encode,1,1,6.679000000000001e-06,7.832700000000001e-05
+<frozen _collections_abc>,808,get,2,2,6.146e-06,3.125e-05
+contextlib.py,402,__enter__,1,1,5.6610000000000005e-06,7.2950000000000005e-06
+~,0,<method 'enable_truncation' of 'tokenizers.Tokenizer' objects>,1,1,5.376000000000001e-06,5.376000000000001e-06
+~,0,<built-in method onnxruntime.capi.onnxruntime_pybind11_state.get_available_providers>,1,1,5.346e-06,5.346e-06
+~,0,<method 'dot' of 'numpy.ndarray' objects>,1,1,5.206000000000001e-06,5.206000000000001e-06
+<frozen os>,794,encode,2,2,4.5230000000000006e-06,7.51e-06
+onnxruntime_inference_collection.py,195,set_provider_options,1,1,4.386e-06,4.977e-06
+onnxruntime_inference_collection.py,840,_register_ep_custom_ops,1,1,4.265000000000001e-06,4.846000000000001e-06
+~,0,<built-in method builtins.print>,1,1,3.899e-06,3.899e-06
+~,0,<method 'get' of 'dict' objects>,14,14,3.888e-06,3.888e-06
+contextlib.py,407,__exit__,1,1,3.7260000000000004e-06,6.454e-06
+~,0,<built-in method builtins.any>,2,2,3.632e-06,7.058e-06
+~,0,<method 'pop' of 'dict' objects>,12,12,3.197e-06,3.197e-06
+onnxruntime_inference_collection.py,360,_validate_graph_capture_run_api,1,1,2.971e-06,2.971e-06
+__init__.py,185,dumps,1,1,2.836e-06,8.116300000000001e-05
+cProfile.py,121,__exit__,1,1,2.809e-06,2.6984e-05
+~,0,<method 'items' of 'dict' objects>,4,4,2.6760000000000003e-06,2.6760000000000003e-06
+~,0,<built-in method builtins.setattr>,2,2,2.516e-06,2.516e-06
+~,0,<method 'append' of 'list' objects>,13,13,2.4230000000000003e-06,2.4230000000000003e-06
+~,0,<method 'encode' of 'str' objects>,2,2,2.418e-06,2.418e-06
+onnxruntime_inference_collection.py,354,_validate_ortvalue_ownership,1,1,2.16e-06,1.8233e-05
+~,0,<built-in method _abc._abc_instancecheck>,1,1,2.12e-06,2.12e-06
+onnxruntime_inference_collection.py,705,<genexpr>,2,2,1.8510000000000002e-06,2.584e-06
+onnxruntime_inference_collection.py,251,__init__,1,1,1.7080000000000002e-06,1.7080000000000002e-06
+<frozen abc>,117,__instancecheck__,1,1,1.663e-06,3.783e-06
+contextlib.py,145,__exit__,1,1,1.505e-06,3.0522000000000004e-05
+python_cost.py,12,attribution,1,1,1.402e-06,2.8386000000000002e-05
+~,0,<method 'ravel' of 'numpy.ndarray' objects>,1,1,1.3320000000000001e-06,1.3320000000000001e-06
+~,0,<built-in method builtins.issubclass>,4,4,1.095e-06,1.095e-06
+~,0,<built-in method numpy.asanyarray>,1,1,7.760000000000001e-07,7.760000000000001e-07
+~,0,<method 'pop' of 'list' objects>,1,1,7.040000000000001e-07,7.040000000000001e-07
+onnxruntime_inference_collection.py,710,<genexpr>,2,2,6.94e-07,8.42e-07
+~,0,<built-in method builtins.getattr>,1,1,6.77e-07,6.77e-07
+~,0,<built-in method numpy.lib.array_utils.normalize_axis_index>,1,1,6.380000000000001e-07,6.380000000000001e-07
+~,0,<built-in method builtins.next>,1,1,6.310000000000001e-07,2.9017e-05
+~,0,<method 'keys' of 'dict' objects>,1,1,5.96e-07,5.96e-07
+_linalg.py,168,isComplexType,1,1,5.46e-07,7.210000000000001e-07
+~,0,<built-in method numpy.asarray>,1,1,4.99e-07,4.99e-07
+contextlib.py,397,__init__,1,1,4.800000000000001e-07,4.800000000000001e-07
+~,0,<method 'join' of 'str' objects>,1,1,3.89e-07,3.89e-07
+~,0,<method 'keys' of 'collections.OrderedDict' objects>,1,1,3.8600000000000004e-07,3.8600000000000004e-07
+~,0,<method 'values' of 'collections.OrderedDict' objects>,1,1,3.39e-07,3.39e-07
+~,0,<method 'values' of 'dict' objects>,1,1,2.94e-07,2.94e-07
+onnxruntime_inference_collection.py,262,get_inputs,1,1,2.56e-07,2.56e-07
+~,0,<built-in method posix.fspath>,1,1,2.48e-07,2.48e-07
+_linalg.py,2611,_norm_dispatcher,1,1,1.9400000000000002e-07,1.9400000000000002e-07
