@@ -79,7 +79,7 @@ def plan(db, sql):
         print(sql, *db.execute("EXPLAIN QUERY PLAN "+sql), sep="\n", file=log)
 
 
-def run(n, binary, rounds):
+def run(n, binary, rounds, paired):
     import store, steps, review
     store.CHECKOUT = root
     assert store.ROOT == root
@@ -141,8 +141,16 @@ def run(n, binary, rounds):
             assert len(csvfile.read_text().splitlines()) == count*len(queries)+1
             csvfile.rename(out/csvfile.name)
 
+    traces.close()
     probe("build",0)
     probe("initial",rounds)
+    if paired:
+        from paired import Comparison
+        comparison = Comparison(root, out, paired, queries)
+        comparison.build()
+        comparison.measure("initial")
+    traces = sqlite3.connect(root/"traces.sqlite")
+    traces.row_factory = sqlite3.Row
     for i in range(3):
         with (files/(row(i)["uid"]+".jsonl")).open("a") as f:
             f.write(json.dumps(dict(type="user",message=dict(content="amended")))+"\n")
@@ -156,13 +164,15 @@ def run(n, binary, rounds):
     probe("delta",rounds)
     from check_results import verify
     verify(out, n, rounds, queries)
+    if paired:
+        comparison.measure("delta")
     (out/"sizes.json").write_text(json.dumps({p.name:p.stat().st_size for p in root.iterdir()}))
 
 
 if __name__ == "__main__":
     import tempfile
     profile = os.environ.get("STUDY_PROFILE") == "1"
-    n, label, binary, rounds = sys.argv[1:]
+    n, label, binary, rounds, *paired = sys.argv[1:]
     if not label.isalnum():
         raise ValueError(label)
     out = repo/"local"/"study"/label
@@ -178,4 +188,4 @@ if __name__ == "__main__":
         with (out/"stages.csv").open("w",buffering=1) as f:
             stats = csv.writer(f)
             stats.writerow("stage,wall_ns,cpu_s,self_peak_kib,children_peak_kib,rchar,read_bytes,write_bytes".split(","))
-            run(int(n),binary,int(rounds))
+            run(int(n),binary,int(rounds),paired)

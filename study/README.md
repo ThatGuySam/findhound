@@ -65,3 +65,34 @@ unique fixture vectors, then checks the subprocess response against every
 in-process repetition. quality.json records topic precision and scores.
 The seven topics are coarse relevance labels for this synthetic data.
 They do not estimate real-world MiniLM quality.
+
+## Interleaved full-trace comparison
+
+Give baseline.sh the record count, a fresh label, reference repetitions,
+balanced block count, warm repetitions per process and two or more
+NAME=PATH arguments for binaries built with the engine-study feature.
+For an A/A calibration, use the same binary twice.
+
+```sh
+mq2 submit --class build --reserve-mb 2600 --name findhound-paired-calibration -- bash study/baseline.sh 1000 paired1 2 2 3 left=target/release/finder right=target/release/finder
+```
+
+Each binary builds its own saved index over the same database before
+the three edits. The runner restores that file before launching each
+process, so a change to a Rust source stamp cannot force a fallback to
+a different search mode. Builds run once in argument order. Treat them
+as setup observations. For queries, rotate argument order by one in each
+successive block. Every variant occupies every position equally often.
+For two variants, six blocks cover all three first queries in both orders.
+
+The process CSV records launch through ready, internal open, OS reads,
+the engine's peak resident memory before exit, CPU including waited
+children, and estimated concurrent cores used outside the child process.
+The latter includes driver work and is noisy for short sessions. Cold
+attempts evict only the disposable active index and SQLite files. Check
+resident bytes and physical reads. The first response, one priming pass
+and warm passes are identified separately in the pairs CSV. Wall time
+includes pipe transfer and engine serialization through the ordered ID
+response. Query I/O is the engine's process accounting. The trial fails
+on a mismatch with the reference, including mismatched audit rules.
+Check both initial and delta files and successful job exit before analysis.
