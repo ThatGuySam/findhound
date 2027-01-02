@@ -98,18 +98,29 @@ def plan(db, sql):
         print(sql, *map(tuple, db.execute("EXPLAIN QUERY PLAN "+sql)), sep="\n", file=log)
 
 
-def run(n, binary, rounds, paired):
+def configure():
     import store, steps, review
     store.CHECKOUT = root
     assert store.ROOT == root
-    (root/"synthetic-only").touch()
     if profile:
         # Audit starts a separate Python process. Keep its CPU out of Rust profiles.
         queries.remove("audit:claude")
+    files = home/"sessions"
+    codex = home/"codex-fixtures"
+    claude_paths = lambda: sorted(files.rglob("*.jsonl"))
+    codex_paths = lambda: sorted(codex.glob("*.jsonl"))
+    steps.PATHS = {"Claude Code": claude_paths, "Codex": codex_paths}
+    review.sources.claude_paths = claude_paths
+
+def prepare(n):
+    import store, steps, review
+    (root/"synthetic-only").touch()
     (root/"queries").write_text("\n".join(queries))
     files = home/"sessions"
-    files.mkdir()
     codex = home/"codex-fixtures"
+    claude_paths = steps.PATHS["Claude Code"]
+    codex_paths = steps.PATHS["Codex"]
+    files.mkdir()
     codex.mkdir()
     with measure("generate"):
         for i in range(n):
@@ -122,10 +133,6 @@ def run(n, binary, rounds, paired):
         event = json.dumps(dict(type="assistant", message=dict(content="helperagate"))) + "\n"
         for i in (n, n+1):
             (helpers/(row(i)["uid"]+".jsonl")).write_text(event*2)
-    claude_paths = lambda: sorted(files.rglob("*.jsonl"))
-    codex_paths = lambda: sorted(codex.glob("*.jsonl"))
-    steps.PATHS = {"Claude Code": claude_paths, "Codex": codex_paths}
-    review.sources.claude_paths = claude_paths
     with store.opened() as db:
         with measure("catalog"), store.change(db):
             store.replace(db,"local:fixture",(row(i) for i in range(n)))
@@ -150,6 +157,10 @@ def run(n, binary, rounds, paired):
         for source, discover in steps.PATHS.items():
             for path in discover():
                 steps.read(path, source)
+
+
+def trace():
+    import steps
     traces = sqlite3.connect(root/"traces.sqlite")
     traces.row_factory = sqlite3.Row
     traces.execute("PRAGMA journal_mode=WAL")
@@ -159,11 +170,20 @@ def run(n, binary, rounds, paired):
             raise RuntimeError("trace scan")
     plan(traces,"SELECT id,last,source,uid,parent,prompts>0,ended FROM runs WHERE last>0 ORDER BY last")
     plan(traces,"SELECT rowid FROM words WHERE words MATCH 'tracequartz' ORDER BY rowid DESC")
+    traces.close()
+
+
+def audit():
+    import review
     with measure("audit_full"):
         sys.argv = ["review.py","--scan"]
         if review.main():
             raise RuntimeError("audit scan")
 
+
+def search(n, binary, rounds, paired):
+    import steps, store
+    files = home/"sessions"
     def probe(mode, count):
         env = dict(os.environ, MODE=mode, ROUNDS=str(count))
         if paired:
@@ -179,7 +199,6 @@ def run(n, binary, rounds, paired):
             assert len(csvfile.read_text().splitlines()) == count*len(queries)+1
             csvfile.rename(out/csvfile.name)
 
-    traces.close()
     probe("build",0)
     probe("initial",rounds)
     if paired:
@@ -205,6 +224,14 @@ def run(n, binary, rounds, paired):
     if paired:
         comparison.measure("delta")
     (out/"sizes.json").write_text(json.dumps({p.name:p.stat().st_size for p in root.iterdir()}))
+
+
+def run(n, binary, rounds, paired):
+    configure()
+    prepare(n)
+    trace()
+    audit()
+    search(n, binary, rounds, paired)
 
 
 if __name__ == "__main__":

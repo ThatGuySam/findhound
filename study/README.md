@@ -195,3 +195,33 @@ engine waits for the request before serializing. Compare verified_sha256
 with the reference and the separate replay. Verification adds CPU,
 peak memory, cache activity and time between requests. Keep these runs
 separate from ordinary ID-only sessions and their throughput estimates.
+
+### Reusable large fixtures
+
+The checkpoint smoke command builds a synthetic seed, replays the edits
+twice in separate processes, checks both against the committed pilot and
+disposes of the fixture. Run through mq2.
+
+    bash study/checkpoint-smoke.sh seed1
+
+For large runs, use the following sequence as separate queue jobs with
+success dependencies. Finish only after all comparisons on that seed.
+Supply the desired paired binary arguments to baseline.sh as above.
+
+    python3 -B study/checkpoint.py 100000 seed100k prepare
+    python3 -B study/checkpoint.py 100000 seed100k trace
+    python3 -B study/checkpoint.py 100000 seed100k audit
+    STUDY_SEED=seed100k bash study/baseline.sh 100000 original100k 2
+    python3 -B study/checkpoint.py 100000 seed100k finish original100k
+
+The seed lives in a unique, private directory under Tiki's disk-backed
+agent scratch root. The ignored fixture.json identifies it. Never publish
+that file. Each stage requires matching source hashes and earlier completion
+markers. The trial clones the database directory, keeping the original
+paths for the synthetic JSONL files because the audit stamp includes
+their inode. An exclusive lock protects those files. Only three known
+appends are reversed, after checking the original bytes and file identity.
+Each replay gets its own output label and CSVs. Stage timers exclude cloning
+and restoration. Report the full scans separately from subsequent queries.
+A failed query can use a fresh trial label. Inspect any interrupted stage
+before retrying. Keep enough disk for both the seed and the trial.

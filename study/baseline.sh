@@ -13,5 +13,9 @@ bin=$(python3 -c 'import sys,json
 items=[i["executable"] for i in map(json.loads,sys.stdin) if i.get("executable") and i["target"]["name"]=="finder"]
 assert len(items)==1
 print(items[0])' <"local/study/$label.jsonl")
-python3 -B study/run.py "$1" "$label" "$bin" "$3" "${@:4}"
+if [[ -n ${STUDY_SEED:-} ]]; then
+    python3 -B study/checkpoint.py "$1" "$STUDY_SEED" search "$label" "$bin" "$3" "${@:4}"
+else
+    python3 -B study/run.py "$1" "$label" "$bin" "$3" "${@:4}"
+fi
 cat /proc/loadavg
