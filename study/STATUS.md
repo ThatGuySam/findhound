@@ -238,3 +238,12 @@ and 10000 files10k. On success q33072 runs 100000 files100k and
 The fixture tests Files discovery, exclusions and metadata-only sources
 under the same storage conditions as text files. Its three changes are
 independent of the trace and semantic refreshes.
+
+## Parent links
+
+Experiment/engine-trace-family at 6bdaf09 extends 651c8e1 with a sparse
+helper lookup and parent links. q33073 runs release tests, including the
+mid-request snapshot check, and builds the feature binary. q33074 needs
+the cache1 report and runs the three-binary 10k comparison in study/cache.md
+on the candidate branch. Check links10k1 response hashes, ID validation,
+cold observations and peak memory. Compare rows to links within blocks.
