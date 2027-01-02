@@ -2,6 +2,12 @@
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 blood="${BLOOD:-$HOME/.blood/toolchains/v0.0.19/blood}"
+llvm="${STUDY_LLVM:-$PWD/../findhound-blood/.toolchain/llvm/usr}"
+if ! command -v clang >/dev/null && [[ -x "$llvm/bin/clang" ]]; then
+    export PATH="$llvm/bin:$PATH" LD_LIBRARY_PATH="$llvm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export BLOOD_CC="$llvm/bin/clang"
+fi
+clang --version
 root="$PWD"
 out="$root/local/study/boundary"
 mkdir -p "$out"
@@ -11,7 +17,9 @@ git rev-parse HEAD
 cd "$tmp"
 "$blood" --version
 rustc --version
-time "$blood" build probe.blood --release --emit staticlib --emit-header probe.h -o libprobe.a
+printf '%s\n' 'Package { name: "probe", ffi: Ffi { symbols: ["study_probe"] } }' > package.blood
+"$blood" pkg lock
+time "$blood" build probe --release --emit staticlib --emit-header probe.h -o libprobe.a
 cp probe.h "$out/"
 grep -E 'study_probe|blood_(thread_enter|thread_leave|last_trap_code)' probe.h
 python3 - <<'PY'

@@ -8,6 +8,7 @@ from family_report import variants, report
 from paired import busy
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,11 @@ def main():
     out.mkdir(parents=True)
     blood = str(Path.home()/".blood/toolchains/v0.0.19/blood")
     os.environ["PATH"] = str(Path.home()/".cargo/bin")+":"+os.environ["PATH"]
+    llvm = Path(os.getenv("STUDY_LLVM", repo.parent/"findhound-blood/.toolchain/llvm/usr"))
+    if not shutil.which("clang") and (llvm/"bin/clang").is_file():
+        os.environ["PATH"] = str(llvm/"bin")+":"+os.environ["PATH"]
+        os.environ["LD_LIBRARY_PATH"] = ":".join(filter(None, (str(llvm/"lib"), os.getenv("LD_LIBRARY_PATH"))))
+        os.environ["BLOOD_CC"] = str(llvm/"bin/clang")
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as scratch, \
             (out/"cost.csv").open("x",buffering=1) as log:
         work = Path(scratch)
@@ -54,7 +60,7 @@ def main():
             w = csv.writer(f,lineterminator="\n")
             w.writerow(["file","commit","sha256"])
             w.writerows(files)
-        for command in [[blood,"--version"],["rustc","-Vv"]]:
+        for command in [[blood,"--version"],["rustc","-Vv"],["clang","--version"]]:
             subprocess.run(command,check=True,cwd=work)
         writer = csv.writer(log,lineterminator="\n")
         writer.writerow("stage command exit wall_ns user_s system_s rss_kib in_blocks out_blocks other_busy_cores".split()+host_load.fields)
@@ -74,11 +80,15 @@ def main():
             if p.returncode:
                 raise RuntimeError("see "+stage+".log")
 
+        (work/"package.blood").write_text(
+            'Package { name: "kernel", ffi: Ffi { symbols: ["family_plain", "family_optimized"] } }\n')
+        timed("blood-lock", [blood,"pkg","lock"])
         rust = ["rustc","--edition=2021","-C","opt-level=3"]
         timed("rust-check",rust+["--crate-type=lib","--emit=metadata","kernel.rs"])
-        timed("blood-check",[blood,"check","kernel.blood"])
-        timed("blood-lib",[blood,"build","kernel.blood","--release","--emit","staticlib",
+        timed("blood-check",[blood,"check"])
+        timed("blood-lib",[blood,"build","kernel","--release","--emit","staticlib",
                            "--emit-header","kernel.h","-o","libfamily.a"])
+        (out/"kernel.h").write_bytes((work/"kernel.h").read_bytes())
         validate((work/"kernel.h").read_text())
         timed("rust-lib",rust+["--crate-type=staticlib","kernel.rs","-o","libnative.a"])
         timed("host",rust+["family_host.rs","-L",".","-l","static=family","-o","host"])
