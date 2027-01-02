@@ -576,3 +576,18 @@ Read local/study/verify-scanners.md before changing the candidates.
 Reproduce the graphic from the study worktree with
 
     python3 -B study/batch_chart.py study/evidence/batches10k
+
+## Exact score comparison
+
+The completed four-scale retrieval baseline is summarized in
+study/evidence/semantic200k1. The 200k profile shows two full catalog
+reads. In parallel with the separate projection work isolate vector
+scoring and contiguous access without changing the model.
+
+    local/study/minilm/local/env/bin/python -B study/vector_math.py math1 5
+
+Compare the scalar operation, exact byte reuse, NumPy vecdot with and
+without packing, and matrix multiplication on identical MiniLM vectors.
+Reject any differing score bits even if top-12 order appears unchanged.
+The unique control is small. Repeated-input reuse is an upper-bound
+experiment. No database lookup, filtering or inference in timed kernels.
