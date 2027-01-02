@@ -2,6 +2,12 @@
 use super::*;
 use std::sync::Arc;
 
+#[cfg(feature = "engine-study")]
+#[path = "trace_clock.rs"]
+mod trace_clock;
+#[cfg(feature = "engine-study")]
+pub(crate) use trace_clock::{mark, Step};
+
 #[test]
 #[ignore]
 fn engine_study() {
@@ -28,6 +34,8 @@ fn engine_study() {
     let queries = fs::read_to_string(dir.join("queries")).unwrap();
     for round in 0..env::var("ROUNDS").unwrap().parse::<usize>().unwrap() {
         for q in queries.lines() {
+            #[cfg(feature = "engine-study")]
+            trace_clock::reset();
             let t = Instant::now();
             let (rank, docs, rows) = if let Some(f) = review::filter(q) {
                 let mut rows = review::hits(f).unwrap();
@@ -42,12 +50,16 @@ fn engine_study() {
                     .flatten()
                     .collect();
                 let docs = t.elapsed().as_nanos();
+                #[cfg(feature = "engine-study")]
+                mark(Step::Start);
                 let rows = traces::add(q, hits, 80, traces::TYPING, |s, u| {
                     index.find(s, u).map(|x| x.1)
                 });
                 (rank, docs, rows)
             };
             let total = t.elapsed().as_nanos();
+            #[cfg(feature = "engine-study")]
+            trace_clock::report(&mode, round, q);
             if q == "hiddenopal" {
                 assert_eq!(rows.len(), 1);
                 assert_eq!(rows[0]["text"], "");

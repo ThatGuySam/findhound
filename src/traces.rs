@@ -341,10 +341,16 @@ fn join(
     let Some(db) = open(path) else {
         return docs;
     };
+    #[cfg(all(test, feature = "engine-study"))]
+    crate::probe::mark(crate::probe::Step::Open);
     let Ok(runs) = runs(&db) else {
         return docs;
     };
+    #[cfg(all(test, feature = "engine-study"))]
+    crate::probe::mark(crate::probe::Step::Runs);
     let family = Family::new(&runs);
+    #[cfg(all(test, feature = "engine-study"))]
+    crate::probe::mark(crate::probe::Step::Family);
     docs = gather(docs, &family, |from, uid| {
         find(from, uid).filter(|d| filters.iter().all(|f| f.accepts(d)))
     });
@@ -353,6 +359,8 @@ fn join(
         1 => docs.len(),
         _ => docs.iter().take_while(|d| whole(d, &terms)).count(),
     };
+    #[cfg(all(test, feature = "engine-study"))]
+    crate::probe::mark(crate::probe::Step::Gather);
     if place >= limit {
         return docs;
     }
@@ -367,6 +375,8 @@ fn join(
     let found = matches(&db, &family, &ask, until).unwrap_or_default();
     drop(done);
 
+    #[cfg(all(test, feature = "engine-study"))]
+    crate::probe::mark(crate::probe::Step::Match);
     let mut rest = docs.split_off(place);
     let mut shown: HashSet<_> = docs.iter().map(id).collect();
     let most = ROWS.min(limit - place);
@@ -436,6 +446,8 @@ fn join(
         docs[i]["alike"] = more.into();
     }
     docs.append(&mut rest);
+    #[cfg(all(test, feature = "engine-study"))]
+    crate::probe::mark(crate::probe::Step::Excerpts);
     docs.truncate(limit);
     docs
 }

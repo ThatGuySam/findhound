@@ -146,3 +146,19 @@ FTS virtual table uses the word SCAN even for its MATCH access path.
   active keys and again for displayed results when scores are present
   and FINDER_KEYS is unset. Both walks use the duplicate-aware view.
   Compare catalog time with vector math before choosing a kernel.
+
+## Trace attribution
+
+    mq2 submit --class build --reserve-mb 2600 --name findhound-stages -- bash study/trace-stages.sh 10000 traceStages1 4
+
+The test binary compiled with engine-study timestamps the trace join.
+The feature-free release test and both shipped and feature-built non-test
+binaries omit these markers. Use trace-stages.csv for attribution only.
+Open includes query parsing. Runs covers SQL and string allocation.
+Family builds the parent lookup. Gather merges existing hits and determines
+insertion position. Match includes the deadline thread, FTS and ordering.
+Excerpts includes filtering, hydration, deduplication and passage reads.
+Return includes cleanup and any early exit after the last recorded mark.
+Zero indicates a skipped phase or a duration below clock resolution.
+The separate audit subprocess has no trace stages. The driver checks
+coverage against both initial and delta runs after checking correctness.
