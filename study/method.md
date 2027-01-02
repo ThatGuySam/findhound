@@ -92,3 +92,36 @@ Keys exercises the mode requested by Rust. Full includes hydration.
 Other rows are isolated steps in a reconstruction of the query with
 materialized vector reads to time NumPy separately. Their sum can differ
 from the streaming implementation. Use the whole queries for latency.
+
+## Host load screen
+
+Tiki has four physical cores (Intel Core i5-6600K, 3.50 GHz), four
+hardware threads and 6 MiB of L3 cache. The kernel reported 16,227,228
+KiB of RAM. Load averages alone cannot distinguish CPU use and disk waits.
+
+Before reading paired outcomes, define an idle subsample. For each
+process, measure system CPU ticks after excluding idle and I/O wait.
+Subtract driver and reaped child CPU. Divide by the sample duration
+for estimated external cores. Capture the change in Linux pressure
+stall totals for CPU, memory and I/O as a percentage of elapsed time.
+Count swap pages in both directions. These are whole-system counters
+and include pressure the benchmark creates. The sampling starts before
+process launch, after the disposable data eviction attempt. Reading
+these counters falls outside the per-query timer.
+
+Include a paired block in the idle population only when **all** its
+processes have at least 0.5 seconds of exposure, estimated external
+load between −0.1 and 0.25 cores, at most 2% CPU stall, at most 0.1%
+memory stall and zero swap traffic. Negative tolerance accounts for
+tick resolution. Keep I/O pressure visible without filtering on it,
+because file reads during startup are part of the experiment. Inspect
+residual data residency, physical reads, order balance and I/O separately.
+This screen estimates low contention and cannot prove exclusive hardware
+access. Always retain the all-block distribution. Do not pool those
+observations with a separate idle run. Missing counters do not qualify.
+
+The same counters accompany the full-trace stages, Python resource
+observations and kernel build and trial rows. Very short stages and
+individual calls inside a longer trial do not establish host idleness
+independently. The earlier quiet population uses a looser CPU-only
+screen and includes driver load. Never relabel it as idle.

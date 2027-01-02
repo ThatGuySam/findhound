@@ -1,6 +1,7 @@
 """Supplementary work attribution. Never mix instrumented passes with latency trials."""
 import cProfile
 import csv
+import host_load
 from contextlib import contextmanager
 from pathlib import Path
 import pstats
@@ -34,16 +35,17 @@ def snapshot():
 def resources(out):
     with (out/"resources.csv").open("x", buffering=1) as log:
         writer = csv.writer(log)
-        writer.writerow("trial phase query wall_ns cpu_s rchar read_bytes write_bytes self_peak_kib children_peak_kib".split())
+        writer.writerow("trial phase query wall_ns cpu_s rchar read_bytes write_bytes self_peak_kib children_peak_kib".split()+host_load.fields)
 
         @contextmanager
         def stage(trial, phase, query):
+            host = host_load.snapshot()
             before = snapshot()
             t = time.perf_counter_ns()
             yield
             elapsed = time.perf_counter_ns()-t
             after = snapshot()
             writer.writerow([trial, phase, query, elapsed,
-                             *(y-x for x,y in zip(before[:4], after[:4])), *after[4:]])
+                             *(y-x for x,y in zip(before[:4], after[:4])), *after[4:], *host_load.delta(host)])
 
         yield stage

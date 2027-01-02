@@ -1,5 +1,6 @@
 """Summarize complete interleaved sessions. Keep the original row-level CSVs."""
 import csv
+import host_load
 import math
 import statistics
 import sys
@@ -51,6 +52,7 @@ def analyze(folder, blocks, repeats):
         require(list(map(key, sessions)) == design, "missing session")
         noisy = {int(r["block"]) for r in sessions
                  if not -0.1 <= float(r["other_busy_cores"]) <= 1.0}
+        active = {int(r["block"]) for r in sessions if not host_load.idle(r)}
         data = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
         timings = iter(read(phase+"-pairs"))
         for s in sessions:
@@ -88,7 +90,7 @@ def analyze(folder, blocks, repeats):
                         add(name, "engine", int(r["total_ns"]))
         require(next(timings, None) is None, "extra timings")
         for (group, metric), series in data.items():
-            for population, omitted in [("all", set()), ("quiet", noisy)]:
+            for population, omitted in [("all", set()), ("quiet", noisy), ("idle", active)]:
                 included = sorted(set(series[variants[0]]) - omitted)
                 if not included:
                     continue

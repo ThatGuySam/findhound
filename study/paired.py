@@ -1,5 +1,6 @@
 """Interleave feature-built Findhound binaries over one synthetic store on Linux."""
 import csv
+import host_load
 import hashlib
 import json
 import os
@@ -112,7 +113,7 @@ class Comparison:
              (self.out/f"{phase}-process.csv").open("x", buffering=1) as sessions:
             times, starts = csv.writer(raw), csv.writer(sessions)
             times.writerow("block position variant state round query wall_ns rank_ns hydrate_ns total_ns count rchar read_bytes write_bytes verified_sha256".split())
-            starts.writerow("block position variant data_bytes resident_bytes launch_ns open_ns launch_rchar launch_read_bytes launch_write_bytes cpu_s peak_kib other_busy_cores".split())
+            starts.writerow("block position variant data_bytes resident_bytes launch_ns open_ns launch_rchar launch_read_bytes launch_write_bytes cpu_s peak_kib other_busy_cores".split()+host_load.fields)
             for block in range(self.blocks):
                 offset = block % len(names)
                 for position, name in enumerate(names[offset:]+names[:offset]):
@@ -126,6 +127,7 @@ class Comparison:
     def session(self, key, reference, times, starts):
         block, _, name = key
         size, resident = evict(self.root)
+        host = host_load.snapshot()
         cpu, ticks = usage(), busy()
         start = clock()
         mode = "verified" if self.verified else "saved"
@@ -166,4 +168,4 @@ class Comparison:
         duration = (clock()-start)/1e9
         cpu = usage()-cpu
         other = ((busy()-ticks)/os.sysconf("SC_CLK_TCK")-cpu)/duration
-        starts.writerow([*key, size, resident, launch, opened, *launch_io, cpu, peak, other])
+        starts.writerow([*key, size, resident, launch, opened, *launch_io, cpu, peak, other, *host_load.delta(host)])

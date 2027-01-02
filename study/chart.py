@@ -120,7 +120,7 @@ if __name__ == "__main__":
     mode, folder, label = sys.argv[1:]
     if mode == "profile":
         profile(Path(folder), label)
-    elif mode in ("quiet", "all"):
+    elif mode in ("quiet", "all", "idle"):
         comparison(Path(folder), label, mode)
     else:
         raise ValueError(mode)

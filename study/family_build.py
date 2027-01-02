@@ -1,5 +1,6 @@
 """Build and compare the two kernel files from reviewed, committed revisions."""
 import csv
+import host_load
 import hashlib
 import os
 from pathlib import Path
@@ -56,10 +57,11 @@ def main():
         for command in [[blood,"--version"],["rustc","-Vv"]]:
             subprocess.run(command,check=True,cwd=work)
         writer = csv.writer(log,lineterminator="\n")
-        writer.writerow("stage command exit wall_ns user_s system_s rss_kib in_blocks out_blocks other_busy_cores".split())
+        writer.writerow("stage command exit wall_ns user_s system_s rss_kib in_blocks out_blocks other_busy_cores".split()+host_load.fields)
 
         def timed(stage, argv):
             with (out/(stage+".log")).open("xb") as err:
+                host = host_load.snapshot()
                 ticks = busy()
                 start = time.monotonic_ns()
                 with subprocess.Popen(argv, cwd=work, stdout=err, stderr=subprocess.STDOUT) as p:
@@ -68,7 +70,7 @@ def main():
                     p.returncode = os.waitstatus_to_exitcode(status)
             other = ((busy()-ticks)/os.sysconf("SC_CLK_TCK") - usage.ru_utime - usage.ru_stime)*1e9/elapsed
             writer.writerow([stage, shlex.join([Path(argv[0]).name,*argv[1:]]), p.returncode, elapsed,
-                             usage.ru_utime, usage.ru_stime, usage.ru_maxrss, usage.ru_inblock, usage.ru_oublock, other])
+                             usage.ru_utime, usage.ru_stime, usage.ru_maxrss, usage.ru_inblock, usage.ru_oublock, other, *host_load.delta(host)])
             if p.returncode:
                 raise RuntimeError("see "+stage+".log")
 

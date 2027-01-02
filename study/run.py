@@ -1,5 +1,6 @@
 """Run from repo root. Give each run a new output directory under local/study."""
 import csv
+import host_load
 import json
 import os
 from pathlib import Path
@@ -79,6 +80,7 @@ def measure(label):
     def usage():
         a,b = [resource.getrusage(x) for x in (resource.RUSAGE_SELF,resource.RUSAGE_CHILDREN)]
         return a.ru_utime+b.ru_utime+a.ru_stime+b.ru_stime, a.ru_maxrss, b.ru_maxrss
+    host = host_load.snapshot()
     before = io_counts()
     cpu,_,_ = usage()
     start = time.perf_counter_ns()
@@ -87,7 +89,7 @@ def measure(label):
     end,rss,child = usage()
     after = io_counts()
     stats.writerow([label, ns, end-cpu, rss, child,
-                    *(after[k]-before[k] for k in ("rchar","read_bytes","write_bytes"))])
+                    *(after[k]-before[k] for k in ("rchar","read_bytes","write_bytes")), *host_load.delta(host)])
     print(label, round(ns/1e6,2), "ms", flush=True)
 
 
@@ -223,5 +225,5 @@ if __name__ == "__main__":
                           FINDHOUND_HOST="fixture", PATH="/usr/bin:/bin")
         with (out/"stages.csv").open("w",buffering=1) as f:
             stats = csv.writer(f)
-            stats.writerow("stage,wall_ns,cpu_s,self_peak_kib,children_peak_kib,rchar,read_bytes,write_bytes".split(","))
+            stats.writerow("stage,wall_ns,cpu_s,self_peak_kib,children_peak_kib,rchar,read_bytes,write_bytes".split(",")+host_load.fields)
             run(int(n),binary,int(rounds),paired)
