@@ -40,6 +40,38 @@ def ask(engine, db, q):
     return stream.getvalue().encode(), ns
 
 
+def reverse_ties(db, out, engines, inputs, expected, encode):
+    """Probe the existing unspecified SQL tie order, outside timed blocks."""
+    import numpy as np
+    import store
+    by_key = {key: raw for raw, keys in inputs.items() for key in keys}
+    # Preserve blobs and mtimes. Reinsert only live vectors. Stale matches
+    # were already rejected by the first pass and must never contribute.
+    with store.change(db):
+        db.execute("DELETE FROM embeddings WHERE id NOT LIKE 'absent-%'")
+        db.executemany("INSERT INTO embeddings VALUES(?,?,?)",
+                       ((key, 1700000000+int(key.replace("-", ""), 16)-1, by_key[key])
+                        for key in sorted(by_key, reverse=True)))
+    scan = [k for k, _ in db.execute("SELECT id,vec FROM embeddings") if k in by_key]
+    if len(scan) != len(by_key) or set(scan) != set(by_key):
+        raise ValueError("vector set changed on reinsertion")
+    with (out/"ties.csv").open("x", newline="") as stream:
+        w = csv.writer(stream)
+        w.writerow(["query", "descending_scan", "positions_changed", "original_ids", "reinserted_ids"])
+        descending = scan == sorted(by_key, reverse=True)
+        for q in questions:
+            vec = encode(q)
+            scores = {raw: float(vec @ np.frombuffer(raw, np.float32)) for raw in inputs}
+            order = sorted(scan, key=lambda key: -scores[by_key[key]])[:12]
+            replies = [ask(engine, db, q)[0] for engine in engines.values()]
+            actual = [(r["key"], r["score"]) for r in json.loads(replies[0])]
+            if len(set(replies)) != 1 or actual != [(k, scores[by_key[k]]) for k in order]:
+                raise ValueError(f"changed tie behavior on {q}")
+            old = [r["key"] for r in json.loads(expected[q])]
+            w.writerow([q, descending, sum(a != b for a, b in zip(old, order, strict=True)),
+                        "|".join(old), "|".join(order)])
+
+
 def execute(home, out, n, rounds):
     import store
     store.CHECKOUT = home
@@ -104,11 +136,13 @@ def execute(home, out, n, rounds):
                         if raw != expected[q]:
                             raise ValueError(f"output changed for {name} {q} {mode}")
                         writer.writerow([block, pos, name, mode, q, ns, hashlib.sha256(raw).hexdigest()])
+        reverse_ties(db, out, engines, inputs, expected, encode)
         # Exercise a catalog key collision with a second identity, a stale vector,
         # and an empty vector table independently of the measured trials.
         with store.change(db):
-            example = json.loads(expected[questions[0]])[0]["key"]
+            example = json.loads(ask(engines["original"], db, questions[0])[0])[0]["key"]
             store.replace(db, "local:collision", [dict(row(n+20), key=example, title="second identity")])
+        assert db.execute("SELECT count(*) FROM catalog WHERE key=?", (example,)).fetchone()[0] == 2
         for case in ("collision", "stale", "empty"):
             if case != "collision":
                 with store.change(db):
