@@ -125,3 +125,38 @@ observations and kernel build and trial rows. Very short stages and
 individual calls inside a longer trial do not establish host idleness
 independently. The earlier quiet population uses a looser CPU-only
 screen and includes driver load. Never relabel it as idle.
+
+## What the published trials show
+
+In the [archived data](published.csv), the first 24 log trials put stock
+ripgrep at 38.54 ms median and the patch at 18.73 ms. On dense input they
+took 38.47 and 38.51 ms. Replay medians were 39.12 and 18.46 ms on the
+log and 38.84 and 38.91 ms on dense input. The separate rebuilt search
+tool took 12.73 ms on the log and 48.07 ms on dense input. A change in
+input distribution reversed the comparison. For resize, the first
+optimized eight-worker medians were 45.76 ms in Rust and 43.52 ms in
+Blood. Replication gave 49.46 and 48.42 ms with wider ranges. Plain
+resize ran with one worker. Ratios between plain and optimized combine
+algorithm and worker count.
+
+### Required literal in the transcript reader
+
+    python3 -B study/prefilter.py 20000 24 literals1
+
+Run via mq2. The existing places.scan already checks five hints on
+every byte line. Every expression producing a stored hostname or a
+returned URL requires the literal https://. Replacing backslash escape
+sequences with newlines cannot create it. Check that literal first,
+retaining the hint test to preserve current behavior. In a separate
+step, skip the escape regex when there is no backslash. Never use this
+rule to skip reading user prompts or detecting created files.
+
+Profile the original transcript reader before timing. Verify each
+line's URLs and mentions and each complete result, including prompts
+and created paths. Compare original, a control with both switches off,
+the literal guard alone and both guards. Use all 24 permutations after
+one untimed-for-analysis warmup round. One workload contains a deployment
+or artifact example every 199 lines, the other on every line. The cases
+measure warm local input. Timings include reader setup and collecting
+the resulting maps. Treat a dense regression as a cost even if the rare
+workload improves. No production changes to places.py in this experiment.
