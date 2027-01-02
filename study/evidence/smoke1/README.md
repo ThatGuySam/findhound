@@ -31,3 +31,13 @@ The 50 observations per phase include two passes over 25 distinct inputs.
 CPU counters include only children already reaped at each boundary.
 They can miss work in a persistent subprocess. Run transaction comparisons
 before assigning a specific cause to the difference between elapsed and CPU time.
+
+## Sensitivity check
+
+Tiki job q33077, python3 -B study/check_oracle.py, passed on the stored
+78 initial and 78 post-edit lists. It rejected a separate consistent
+ordering or membership error on every one of the 26 queries, plus four
+damaged responses covering trace context, excluded content, prompt
+priority and audit excerpts. For the three larger sizes the job checked
+only that the expected lists were defined and within the result limit.
+Those checks do not certify engine output at scale.
