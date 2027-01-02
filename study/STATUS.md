@@ -297,3 +297,17 @@ with warm source data, including durable writes and no global eviction.
 The previous index moves aside before timing to prevent saved::write
 from skipping a build. Compare within each overlap group only. Include
 worker CPU and peak RSS even when elapsed times are indistinguishable.
+
+## Agent accounting
+
+The independent profile took 104 seconds after 5,895 seconds queued.
+Keep queue delay separate from execution and agent budgets. Attribute
+usage only to a unique worker matched by assigned checkout and execution
+window, with a total that agrees with the local usage meter. Cached
+input is part of input. Compute uncached input by subtraction and count
+output once. The private aggregate ledger is in ignored local/study.
+Keep per-session data, worker logs, credentials, subscription balances
+and account configuration out of the repository and benchmark inputs.
+If billing supplies no per-run charge, leave the amount unknown.
+The matched time and generation ceilings are assignments. Verify
+actual use and report deviations before comparing development cost.
