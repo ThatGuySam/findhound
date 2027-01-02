@@ -81,3 +81,17 @@ Blood thread entry per batch and one per call. Negative rounds are warmup.
 The 24 measured rounds balance all six orders. These are calling costs only.
 They do not establish the cost of adapting a search data structure or the
 speed of either language on the selected kernel.
+
+## Rust compilation cost
+
+    mq2 submit --class build --reserve-mb 2600 --scratch-mb 1800 --name findhound-build-cost -- python3 -B study/build_cost.py 4d607632311c7a083bd293fcc78fed75bdc1c01f rustBase1
+
+Repeat with the candidate hash and a new label. Only the release build
+starts with a completely empty target. Debug check, test compilation and
+execution reuse earlier artifacts as Cargo normally would. The second call
+of each compilation command is unchanged. Use the shared dependency cache
+offline. The isolated snapshot supplies the Rust sources, icons, completions
+and test module when present. Check test-run.log for coverage. The costs
+belong to Findhound's default Rust build. Compare the two isolated kernel
+builds separately. Linux wait4 peak RSS is a high-water mark, not the sum
+of concurrent workers' memory. Store raw logs under local/study/LABEL.
