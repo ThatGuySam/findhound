@@ -434,3 +434,14 @@ deadline failures and do not relax the reference to admit missing hits.
 
 After validation schedule the 200k comparison. Retain the seeds until
 all trials pass, then use checkpoint.py finish with the trial labels.
+
+## Independent refresh controls
+
+    python3 -B study/refresh.py refresh1 certified1
+
+Use mq2. The same three open engines must observe a trace-only append,
+a changed line containing a secret before and after rescanning, and
+deletion of that transcript. The positive control is a different live
+reply. Check that stale audit entries disappear and return after review
+refresh. Reopen saved engines to exercise a catalog-only overlay.
+Require the expected IDs and full response hash equality throughout.
