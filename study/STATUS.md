@@ -44,3 +44,22 @@ the first round and separates audit subprocess time. Serial throughput is
 the reciprocal of average latency, excluding driver think time. Tail cells
 stay blank when a tail would contain less than one observation.
 The oracle is specific to this corpus and does not replace independent QA.
+
+## Fresh CLI processes
+
+Run after the residency oracle passes, with an even number of rounds.
+
+    python3 -B study/residency.py 1000 2 --startup
+
+Each query invokes the production search command with source and uid
+fields, including saved-index integrity checks and any fallback. The
+saved_allowed column records permission to use the saved index. It does
+not prove a cache hit. The audit preset bypasses ranking in either mode.
+Both calls start new processes. Only the first requests file eviction.
+Read resident_before and read_bytes to distinguish actual storage reads
+from cache hits. The repeated process can still incur misses. The file
+set covers database and index files, excluding transcripts, libraries and
+executables. The parent verifies every ordered result before writing a row.
+CPU and peak RSS come from wait4, with I/O read before reaping the child.
+Profile and residency timings use different endpoints and deadlines.
+Keep fresh process timings separate from warm keystroke latency.

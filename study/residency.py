@@ -167,6 +167,10 @@ def run():
         with measure("review-scan"):
             assert not review.scan(db)
             db.commit()
+    if startup:
+        from startup import run as launches
+        launches(BINARY, home, out, n, int(sys.argv[2]))
+        return
     for mode in ["saved", "loaded"]:
         evict(mode)
         with measure(mode+"-evicted-wall"):
@@ -181,13 +185,18 @@ def run():
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
     n = int(sys.argv[1])
+    if sys.argv[3:] not in ([], ["--profile"], ["--startup"]):
+        raise SystemExit("expected SIZE ROUNDS [--profile|--startup]")
+    startup = sys.argv[3:] == ["--startup"]
     profile = sys.argv[3:] == ["--profile"]
     if profile:
         BINARY = ROOT / "target/study-profile/release/finder"
         # Do not start a profiler inside the separate audit Python process.
         QUERIES.remove("audit:claude")
     out = ROOT / "local/study" / (f"cpu-{n}" if profile else f"pilot-{n}")
-    out.mkdir(parents=True, exist_ok=True)
+    if startup:
+        out = ROOT / "local/study" / f"startup-{n}"
+    out.mkdir(parents=True, exist_ok=not startup)
     def table(name, header):
         w = csv.writer((out/(name+".csv")).open("w", newline="", buffering=1))
         w.writerow(header.split())
