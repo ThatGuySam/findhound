@@ -55,3 +55,19 @@ Process startup leaves the filesystem cache intact.
 First smoke jobs q33018 and q33019. Check the setup log and semantic CSV
 under local/study before running the larger cases. The first keyword smoke
 job is q33015 and the independent profile is q33005.
+
+## Python attribution
+
+The trace profiling run also measures function calls for steps.read and
+review.inspect_file over the first 1,000 fixture paths. The semantic run
+profiles one complete local query after timing and checks its reply again.
+Its plans.txt comes from the SELECT statements actually issued in that pass.
+The calls CSV reports elapsed seconds inside a function and including its
+callees, so the inclusive column must never be summed. These passes carry
+profiler overhead and are only for attribution.
+
+The semantic resources CSV counts process CPU plus waited child CPU.
+Linux read_bytes tracks storage traffic and rchar counts logical reads,
+including pipes. The outer wall timer also covers the capture context.
+Use semantic.csv for latency. The two RSS fields are cumulative high-water
+marks for the driver and its largest child respectively.

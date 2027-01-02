@@ -15,6 +15,7 @@ import tempfile
 import time
 
 from run import repo, row
+from python_cost import attribution, resources
 
 sys.path.insert(0, str(repo))
 questions = ["calendar import", "calnedar", "move appointments between accounts",
@@ -47,7 +48,7 @@ def profile(n, rounds, out):
         shutil.copyfile(repo/script, app/script)
     expected = {}
     relevant = dict(zip(questions, [0, 0, 0, 1, 2, 3, 6]))
-    with (out/"semantic.csv").open("x", buffering=1) as log:
+    with (out/"semantic.csv").open("x", buffering=1) as log, resources(out) as stage:
         writer = csv.writer(log)
         writer.writerow(["round", "phase", "query", "ns", "ids"])
         quality = {}
@@ -81,10 +82,11 @@ def profile(n, rounds, out):
             for trial in range(rounds):
                 for q in questions:
                     if trial == 0:
-                        start = time.perf_counter_ns()
-                        cold = subprocess.check_output([sys.executable, "-B", str(app/"vectors.py"),
-                                                        "semantic", q])
-                        elapsed = time.perf_counter_ns()-start
+                        with stage(trial, "process", q):
+                            start = time.perf_counter_ns()
+                            cold = subprocess.check_output([sys.executable, "-B", str(app/"vectors.py"),
+                                                            "semantic", q])
+                            elapsed = time.perf_counter_ns()-start
                         expected[q] = json.loads(cold)
                         ids = "|".join(r["key"] for r in expected[q])
                         writer.writerow([trial, "process", q, elapsed, ids])
@@ -93,7 +95,7 @@ def profile(n, rounds, out):
                     writer.writerow([trial, "encode", q, time.perf_counter_ns()-start, ""])
                     vectors.encoder = lambda: lambda text: vec
                     try:
-                        with contextlib.redirect_stdout(io.StringIO()) as output:
+                        with stage(trial, "query_without_encoder", q), contextlib.redirect_stdout(io.StringIO()) as output:
                             start = time.perf_counter_ns()
                             vectors.query(db, False, q)
                             elapsed = time.perf_counter_ns()-start
@@ -110,6 +112,24 @@ def profile(n, rounds, out):
                         raise ValueError("semantic subprocess mismatch for "+q)
                     writer.writerow([trial, "query_without_encoder", q, elapsed,
                                      "|".join(r["key"] for r in result)])
+
+
+            # Collect only the SELECT statements from the synthetic query.
+            # Run after all measurements so callbacks do not perturb trials.
+            sql = []
+            db.set_trace_callback(sql.append)
+            try:
+                with attribution(out, "semantic"), contextlib.redirect_stdout(io.StringIO()) as output:
+                    vectors.query(db, False, questions[0])
+            finally:
+                db.set_trace_callback(None)
+            if json.loads(output.getvalue()) != expected[questions[0]]:
+                raise ValueError("profiling changed results")
+            with (out/"plans.txt").open("x") as f:
+                print("database bytes", store.file().stat().st_size, file=f)
+                for stmt in sql:
+                    if stmt.lstrip().upper().startswith("SELECT"):
+                        print(stmt, *db.execute("EXPLAIN QUERY PLAN "+stmt), sep="\n", file=f)
 
 
 if __name__ == "__main__":

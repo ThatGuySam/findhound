@@ -111,6 +111,15 @@ def run(n, binary, rounds, paired):
         plan(db,"SELECT * FROM catalog ORDER BY updated DESC")
         with measure("merge"):
             assert sum(1 for _ in db.execute("SELECT * FROM catalog")) == n
+    if profile:
+        from python_cost import attribution
+        sample = paths()[:1000]
+        with attribution(out, "jsonl"):
+            for path in sample:
+                steps.read(path, "Claude Code")
+        with attribution(out, "audit"):
+            for path in sample:
+                list(review.inspect_file(path))
     with measure("parse"):
         for path in paths():
             steps.read(path,"Claude Code")
