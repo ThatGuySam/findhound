@@ -613,3 +613,14 @@ output tokens. Blood 30,356 uncached input and 2,866 output. Including
 the initial assignments the Rust pair used 64,128 uncached input and
 11,248 output, the Blood pair 87,812 uncached input and 11,624 output.
 This excludes common harness and review work. No per-run billing data.
+
+## File test retry
+
+q33160 ran 34 tests. Two host-identity tests failed because the runner
+set FINDHOUND_HOST=fixture. store.computer prioritizes that override
+over the tests' mocked socket hostname. q33161 never started. q33179
+reruns the same source at 1cbf659 without FINDHOUND_HOST and with
+disposable HOME, TMPDIR and FINDHOUND_HOME. q33180 then runs the
+filesCompare1 matrix. No production change or test suppression.
+
+    python3 -B -m unittest -v test_store.Store test_sources test_places
