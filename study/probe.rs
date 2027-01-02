@@ -48,6 +48,15 @@ fn engine_study() {
                 (rank, docs, rows)
             };
             let total = t.elapsed().as_nanos();
+            if q == "hiddenopal" {
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0]["text"], "");
+                assert!(!rows[0].to_string().contains("synthetic_private_marker"));
+            }
+            if q == "helperagate" {
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0]["found"], "In a helper agent's reply");
+            }
             let ids = rows
                 .iter()
                 .map(|r| {

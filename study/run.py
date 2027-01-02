@@ -15,7 +15,8 @@ repo = Path(__file__).resolve().parents[1]
 queries = ["c", "ca", "cal", "cale", "calen", "calendar", "calendar import",
            "calnedar", "move appointments between accounts", "orichalcum",
            "東京", "réunion", "tracequartz", "calendar -status:archived",
-           'project:"Orchard 2" -source:files', "audit:claude", "zznomatch"]
+           'project:"Orchard 2" -source:files', "audit:claude", "zznomatch",
+           "amended", "helperagate", "hiddenopal", "promptberyl", "overlapping"]
 topics = ["calendar import", "repair broken build", "plan a trip to 東京",
           "réunion à Paris", "migrate database", "search transcripts", "مواعيد العمل"]
 
@@ -24,6 +25,8 @@ def row(i, delta=False):
     title = topics[i % len(topics)]
     uid = str(uuid.UUID(int=i+1))
     text = title + " from workspace " + str(i % 32)
+    if i == 5:
+        text += " promptberyl"
     if i == 42:
         text += " orichalcum"
     if i % 100 == 0:
@@ -38,6 +41,10 @@ def row(i, delta=False):
 def transcript(i):
     r = row(i)
     reply = "I skipped the last page." if i % 101 == 0 else "Reviewed the document."
+    if i == 6:
+        reply += " promptberyl"
+    if i == 8:
+        reply += " hiddenopal password=synthetic_private_marker"
     if i % 997 == 0:
         reply += " tracequartz"
     for kind, text in [("user", r["text"]), ("assistant", reply)]:
@@ -87,7 +94,13 @@ def run(n, binary, rounds):
         for i in range(n):
             if i%4 != 3:
                 (files/(row(i)["uid"]+".jsonl")).write_text("".join(transcript(i)))
-    paths = lambda: sorted(files.glob("*.jsonl"))
+        # Two helpers, each with two matching steps, lead to one parent.
+        helpers = files/row(5)["uid"]/"subagents"
+        helpers.mkdir(parents=True)
+        event = json.dumps(dict(type="assistant", message=dict(content="helperagate"))) + "\n"
+        for i in (n, n+1):
+            (helpers/(row(i)["uid"]+".jsonl")).write_text(event*2)
+    paths = lambda: sorted(files.rglob("*.jsonl"))
     steps.PATHS = {"Claude Code": paths}
     review.sources.claude_paths = paths
     with store.opened() as db:
@@ -141,6 +154,8 @@ def run(n, binary, rounds):
         for i in range(3):
             store.insert(db,"local:fixture",row(i,True))
     probe("delta",rounds)
+    from check_results import verify
+    verify(out, n, rounds, queries)
     (out/"sizes.json").write_text(json.dumps({p.name:p.stat().st_size for p in root.iterdir()}))
 
 
